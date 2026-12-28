@@ -225,6 +225,28 @@ class ExperimentEngine(unittest.TestCase):
                                           if frame["beacon_tx"] == "1"))
         self.assertLess(first_beacons[1], first_beacons[0])
 
+    def test_interference_capture_place_and_dead_spans(self):
+        # Development seeds, MODEL. One limit of 1 %, 32 Clients.
+        scenario = {"frame_format": "v9", "clients": 32, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                    "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2"}
+
+        def age(seed=1, **change):
+            row, _, _ = self.run_model(scenario | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)
+            return float(row["aoi_norm_mean"])
+
+        clear, all_lost = age(), age(x_jam=0.05)
+        self.assertGreater(all_lost, clear)
+        self.assertLess(age(x_jam=0.05, x_jam_capture=6), all_lost)
+        for place in (1, 2):
+            self.assertGreater(age(x_jam=0.05, x_jam_where=place), clear)
+            self.assertLess(age(x_jam=0.05, x_jam_where=place), all_lost)
+        rule = {"x_dead_undo": 1, "x_dead_resend": 1, "x_once": 1, "x_listen": 1}
+        old = statistics.fmean(age(seed, x_jam=0.05) for seed in range(1, 6))
+        new = statistics.fmean(age(seed, x_jam=0.05, **rule) for seed in range(1, 6))
+        self.assertLess(new, 0.97 * old)
+        # Random samples: an empty slot proves nothing, so no span counts as dead.
+        self.assertEqual(age(traffic="poisson", **rule), age(traffic="poisson"))
+
     def test_v8_payload_must_hold_a_record_header(self):
         for payload in ("fixed:5", "uniform:5:32"):
             with self.subTest(payload=payload):

@@ -67,6 +67,14 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
+| `x_jam`, `x_jam_burst` | Share of the time with foreign bursts, and their length in seconds. Starts are random. A burst destroys each packet that it touches. | `0`, `0.5` |
+| `x_jam_where` | Who hears the bursts: `0` all radios the same ones, `1` only the Gateway, `2` only the Clients, `3` each radio its own. | `0` |
+| `x_jam_capture` | A packet survives a burst if it is this many dB stronger at its receiver. The burst comes from a random place in a disc around the receiver. `0` disables this. | `0` |
+| `x_jam_floor`, `x_jam_exponent` | Level of a burst from the edge of the disc in dB over the noise, and path loss exponent. | `-20`, `3.5` |
+| `x_dead_undo` | `1` takes back the polls of a span in which three announced samples and nobody else in the table answered. | `0` |
+| `x_dead_resend` | `1` sends the next Beacon early after such a span, when the airtime account allows it. | `0` |
+| `x_once` | `1` counts the unanswered polls of one Client under one Beacon as one. Only announced samples. | `0` |
+| `x_listen` | `1` moves a Beacon by one frame if the Gateway hears a burst over the noise at its start. | `0` |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8 and v9. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |
