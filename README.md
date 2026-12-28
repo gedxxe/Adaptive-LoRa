@@ -57,8 +57,8 @@ times in advance. [Main result](#main-result)
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
    The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
    (`MODEL`, 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts).
-4. **When feedback pays.** A map over limit and number of Clients shows where a schedule with acknowledgments has
-   younger data than a calendar or ALOHA without them, and where it does not.
+4. **Where the schedule wins.** A map over limit and number of Clients shows where this schedule, with acknowledgments and announced
+   samples, has younger data than a calendar or ALOHA without them, and where it does not.
 
 The next step is the test with two boards, then an industrial trial. [Steps](docs/research/README.md#11-from-the-model-to-an-industrial-trial)
 
@@ -86,8 +86,8 @@ With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calc
 Age is the time since the newest received reading was taken, divided by the
 reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
 periodic readings. The [plan](tools/v9_study.py) of the study was committed before the run:
-77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`). This is the third confirming run. Faults that were
-found in the first two led to new runs with unused seeds.
+77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`). This is the third confirming run. After the first the
+baselines were tuned again, and after the second a fault in the span rule of the adaptive schedule was corrected. Each new run used unused seeds.
 
 ![Age ratio of the adaptive schedule to four designs against the limit](docs/research/figures/adaptive-results.svg)
 
@@ -107,7 +107,7 @@ schedule has the younger data. Bold values show where the other design is better
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
 reporting periods, which the adaptive schedule has to learn. It does not know the sampling times, which the Clients of the adaptive schedule
 announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
-([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
+([check after the run](docs/research/README.md#rq2-comparison-with-the-calendar-and-aloha)).
 
 - **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, links are stable, the Clients have permanent power and
   each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
@@ -118,7 +118,7 @@ announce. A calendar that knows these too, before the start, is better: with 64 
   mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or
   a queue of eight (1.01 to 1.09), with weak links and 16 Clients at 2 % (1.05), and with periods from 60 to 2,860 s in one network (1.06 with 64 Clients at 0.5 %, 1.04 with 128 at 0.7 %).
 - **The parts.** Without the announced times the data are 21 % older, and with 64 or 128 Clients at 1 % or more 9 to 34 % older than those of the calendar. The computed span is in the mean as good as the best constant span chosen for each cell, and
-  one constant for all cells is at least 3 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
+  one constant for all cells is at least 3 % older on the tuning seeds 1 to 10. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
 - **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.
 

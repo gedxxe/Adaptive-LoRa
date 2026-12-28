@@ -193,7 +193,7 @@ each of 128 Clients gets a slot or an authenticated open-slot reception within 2
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
-sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat. A table of at most 8 frames that serves all is
+sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. Before two announcements have given its period, one sample in 20 frames is assumed. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
 and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
 $`S`$ counts the slots for overdue polls, due probes and known samples before any other slots are added.
@@ -201,12 +201,12 @@ $`G`$ is the number of frames to the next Beacon, including a pacing gap. For th
 it. The order in a table is:
 
 1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.
-2. In each frame the due probes of silent Clients, then the Clients whose announced sample is ready
+2. In each frame the probes of silent Clients that are due at the first frame of the span, then the Clients whose announced sample is ready
    before the frame, by the index. Silence requires at least two unanswered
    polls and two expected samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
-4. Clients with older records, in turn.
+4. Clients with older records, in each frame from another start in the registry.
 5. Silent Clients whose probe is not due, longest silence of the Gateway first.
 
 Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
@@ -236,7 +236,7 @@ DATA starts at SF9. The Gateway uses DATA SNR with EWMA gain 0.25 and
 thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtracts a
 bias bounded to −1 through +8 dB from the SNR and requires another 1.5 dB of margin
 before lowering SF. An answer lowers the bias by 0.05 dB. Each qualifying unanswered poll
-adds 0.10 dB in a full span or 0.45 dB with spare time. An unanswered poll counts when
+adds 0.10 dB or 0.45 dB. The step depends on the span in which the next answer arrives: 0.10 dB in a full span, 0.45 dB with spare time. An unanswered poll counts when
 a sample was due and the next DATA has the same boot number. A longer run counts
 as two polls. A missed Beacon can cause an unanswered poll. A span has spare time when every known sample got a
 slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits

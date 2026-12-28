@@ -460,8 +460,9 @@ $`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The s
 1. It tries $`F=2,3,\dots,16,18,\dots,32`$. For each $`F`$ it places the Clients with a known need in the frames, as
    many as the largest affordable Beacon can hold. The first $`F`$ that serves them all ends the search. If it has at most 8 frames, one
    minute, it is taken. Without a limit this is $`F=2`$ in most cases, one Beacon in 15 s.
-2. If the search without repeats found no complete span, it also builds tables in which each Client with a known period repeats, with
-   $`\kappa_i`$ equal to the period rounded up to whole frames, or to the spacing that the limit of the Client needs if that is longer.
+2. If the search without repeats found no complete span, it also builds tables in which each Client with an announced sample repeats, with
+   $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up to whole frames, or to the spacing that the limit of the Client needs if that is longer.
+   Before two announcements have given the period, the assumed rate of one sample in 20 frames counts.
    A table of at most 8 frames that serves them all is taken as in step 1.
    Otherwise the Gateway takes from all tables that it built the one with the largest
 
@@ -470,6 +471,7 @@ V=\frac{S}{G^{2}} .\qquad(7)
 ```
 
 For $`F=32`$ it also tries a longer Beacon with a pause after the span, $`G>F`$. It can win below about 0.6 %.
+The $`G`$ in (7) is taken before older records fill free places, which can lengthen the Beacon and the pause. A Client whose own limit does not allow a slot yet counts as not served.
 
 The reason for (7): in overload a Client waits for its turn in proportion to $`G/S`$, and everything that goes wrong costs time in
 proportion to $`G`$. That is a lost Beacon, a lost DATA packet or a sample that nobody announced. The product of the two is $`G^2/S`$. The reason against short spans is that
@@ -488,14 +490,14 @@ numbers and the times of reception, so lost records count as well. One more bit 
 The Gateway fills the span in this order. A Client that does not fit is skipped and the next one is tried.
 
 1. Clients that have waited more than $`W`$ Beacons, the longest wait first, one slot each, in all frames of the span.
-2. Frame by frame, probes of silent Clients that are due, and announced samples that are ready before the frame. A Client with a short
+2. Frame by frame, probes of silent Clients that are due at the first frame of the span, and announced samples that are ready before the frame. A Client with a short
    period gets several slots in a span, one for each sample, by several entries or by one that repeats. A Client is silent after two unanswered polls and two
    samples that should have come. It gets a slot when the time since its last poll
    reaches 15 % of its silence, so the probes become rare while it is off and are
    frequent after a short loss.
 3. Clients without an announcement, by the index (8), each once. They do not make the span longer.
-4. Clients with older records, in turn, in each frame with room.
-5. Silent Clients whose probe is not due, in places that would stay empty.
+4. Clients with older records, in each frame with room, starting from a Client that changes with the frame number.
+5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
 
 Within group 2, and for all of group 3, the order is given by the index
 
@@ -861,7 +863,7 @@ The tested cells were chosen after the exploring map. 39 of the 77 comparisons w
 
 **Table 5.** The same ratios, geometric means over 40 seeds. Bold, only in the first three rows: the calendar is younger, and the 95 % interval excludes 1.
 
-### RQ2. When feedback pays
+### RQ2. Comparison with the calendar and ALOHA
 
 **Against the calendar.** The limit and the number of Clients decide:
 
@@ -919,7 +921,7 @@ A follow-up allowed up to [15 calendar repeats](../../logs/test/iteration-090-wi
 - **Random samples.** The calendar is younger in all eight cells, by 1 to 19 %.
   The better form of ALOHA is within 4 %, but 8 % older with 128 Clients and no limit.
 - **Drifting links** are the weakest point. The ratio to the calendar is 1.27 to 1.85. The better form of ALOHA also has a lower mean age in seven cells. With 128 Clients and no limit that is not resolved, and pure ALOHA is older. For the typical Client, the geometric mean over the Clients of a run, the ratio is 0.85 to 1.06.
-  The calendar can keep sending for an hour after its last synchronization, and ALOHA needs no Beacon. The adaptive schedule needs the SF9 Beacon. This may explain the gap.
+  The calendar can keep sending for an hour after its last synchronization, and ALOHA needs no Beacon. The adaptive schedule needs the SF9 Beacon, and a [diagnosis after the run](#10-discussion) finds the gap there.
 - **Spread periods** and **power on and off** change little. With spread periods and 128 Clients at 0.7 % the calendar becomes younger, by 3 %.
 - **Lost Beacons, weak links and a queue** make the adaptive schedule lose at 0.7 % and below, although a queue with 128 Clients
   is not resolved. With 64 Clients at 1 % weak links take away its gain, and the calendar is 1 % younger with the other two. At 2 % or more it mostly wins. The clear
@@ -960,6 +962,10 @@ an adaptive Client transmits 1.02 to 1.32 times as long, and its samples are del
 was not counted. At 128 Clients and 0.5 % the calendar delivers 89.2 % and the adaptive schedule 76.5 %. Only the adaptive schedule tells a Client that its record has arrived.
 At 0.7 % the 95th percentile Client has older data than with the calendar: by 9 % with 128 Clients, where the mean is 5 % younger, and by 6 % with 64.
 
+A periodic report has a mean age of at least 0.5, whatever the access. The part above 0.5 is what a schedule can change. From Table 7 it is, for the adaptive schedule and the calendar,
+0.050 and 0.062 with 64 Clients at 1 %, 0.054 and 0.101 with 128 Clients at 1 %, 0.035 and 0.092 with 128 Clients and no limit, and 0.249 and 0.147 with 128 Clients at 0.5 %.
+So the ratios of the whole age in Table 5 understate the differences between the designs, in both directions.
+
 ### RQ3. Parts
 
 | Without | 21 cells, pooled | One cell | 64 and 128 Clients at 0.5 %, 128 at 0.7 % | Random samples, 8 cells |
@@ -997,6 +1003,11 @@ schedule better at light load. Our map agrees at its strict end and shows the ot
 covers many frames, and the Clients announce their samples, the price for each record is small enough from about 0.7 to 1 % on.
 
 **What announcing the next sample means.** The Gateway does not have to guess demand from silence. One byte in a DATA packet adds at most one LoRa coded block with the tested PHY, and Clients that cannot announce are found through the open slots and the learned rate. A device that samples on a timer knows this byte.
+
+**Where drifting links lose.** After the run we replayed the eight drift cells on seeds 1 to 20 and divided the Clients by the share of time in which they miss the SF9 Beacon. The 6.7 % of the Clients that
+miss it at least half of the time carry the whole excess over the calendar (101 %, the others together are slightly younger). If every Beacon were received, the age would fall by 54 % and beat
+the calendar in all eight cells, and the best SF for every DATA packet would give 10 %. So the common Beacon at one SF is the limit, not the choice of the slots. A Beacon at SF10 for weak Clients lowered the age with drift by 18 %,
+still 22 % above the calendar, and made it up to 29 % older in the stable cells, so it is not adopted ([tables](../../logs/test/iteration-092-drift-and-random-samples.md)).
 
 **Transfer.** The idea does not need this hardware. Any half-duplex star network in which the central station may send only a small share of the time
 could use the same span. The numbers hold for SF7 to SF10 at 125 kHz and 32 B only.
@@ -1042,7 +1053,7 @@ The transmit profile must be permitted at the site.
 | Internal | The baselines were tuned twice, and the first search was too coarse. | All settings now run for the full time. Outside the search, in nine cells of the plane, other settings made ALOHA at most 0.1 % younger. [Check](../../logs/test/iteration-090-wire-v9-tuning-edge.log) More repeats and finer weights made the calendar at most 0.8 % younger in the plane, 1.9 % with weak links and 4.8 % with drifting links. [Check](../../logs/test/iteration-090-wire-v9-calendar-edge.log) With 15 repeats it is up to 2.3 % younger with lost Beacons, and the planned comparisons still pass. |
 | Internal | The constants of the adaptive rule were chosen on development seeds, in part on cells of this study. | ADR-117, ADR-118 and [ERR-232](../en/ERROR_LOG.md) name such cells, and no log lists them all. So the rule may be fitted to them. |
 | Internal | No design has a clock error in the model. Only the adaptive slots carry guard time for it. The calendar keeps its time for one hour after a lost sync. | This favors the calendar. |
-| Internal | One project wrote the design, the model and the plan. | The plan was committed before each run. Another agent reviewed the code and the plan. No independent implementation has confirmed a result. |
+| Internal | One project wrote the design, the model and the plan. | The plan was committed before each run. Another agent reviewed the code and the plan. After the run a third agent wrote a [second simulator](../../tools/independent_model/README.md) from the text alone and tuned its own calendar. It gives the same direction in seven stable periodic cells with 64 or 128 Clients, with adaptive-to-calendar ratios of 0.911 to 0.968 at 1 % or more and 1.113 with 128 Clients at 0.5 %. The size of the gain depends on the calendar and the channel: with a more detailed calendar the ratio for 64 Clients at 1 % is 1.003 [0.996, 1.009]. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | The loss correction costs 0.6 % over the plane. With weak links it helps by 1 to 2 % in five of eight cells. |
 | Internal | Fading has 1 dB and is new every 15 s, which is two frames. This is mild. | Blockage and drift are separate cells. The rule has not seen recorded links. |
 | Internal | Model and firmware share the code for sizes, tables, SF and airtime. | An error in that code would not show in a comparison of the two. |
