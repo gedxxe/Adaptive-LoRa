@@ -26,7 +26,8 @@ struct DataIdentity {
     bool backlog = false;
 };
 
-// One DATA for each frame, up to 480 s after the last Beacon that the Client heard. A port token
+// One DATA for each frame, up to 480 s after the last Beacon that the Client heard, then one in every 7th until
+// 2400 s. A Client that filled the list waits for a Beacon. A port token
 // identifies the immutable record while its attempt is outstanding. All attempts of a list have the
 // same session and boot, so an entry keeps only what its acknowledgment needs.
 struct SpanAttempt {
@@ -46,10 +47,10 @@ struct SpanAttempts {
     // spanFrame is the frame of the current Beacon, or zero for an attempt without it.
     bool append(const DataIdentity& data, uint32_t record, uint32_t spanFrame, uint8_t slots,
                 const uint8_t (&tag)[beacon_frame::kTagEchoBytes]);
-    int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
-    bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
+    bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
     void clear() { count = 0; }
-    static constexpr uint8_t kCapacity = 2 * beacon_frame::v9::kMaxFrames;
+    static constexpr uint8_t kCapacity = 2 * beacon_frame::v10::kMaxFrames;
     SpanAttempt entries[kCapacity]{};
     uint32_t session = 0;
     uint32_t boot = 0;
@@ -75,9 +76,9 @@ public:
     void confirmSession(uint32_t session);
 
     bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
-                     beacon_frame::v9::Beacon& body) const;
+                     beacon_frame::v10::Beacon& body, const beacon_frame::v10::Rest& rest = {}) const;
     bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
-    bool sealSpan(BeaconIdentity identity, const beacon_frame::v9::Beacon& body, uint8_t* bytes, size_t& length);
+    bool sealSpan(BeaconIdentity identity, const beacon_frame::v10::Beacon& body, uint8_t* bytes, size_t& length);
     bool inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
     bool openSpanData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
     bool sealSpanData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);

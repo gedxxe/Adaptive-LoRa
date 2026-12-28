@@ -23,7 +23,7 @@
 namespace adaptive_lora::test::soak {
 using namespace adaptive_lora::multiclient;
 namespace bf = beacon_frame;
-namespace v9 = beacon_frame::v9;
+namespace v10 = beacon_frame::v10;
 
 // Deterministic xorshift generator, independent of library distributions.
 struct Rng {
@@ -86,9 +86,9 @@ struct Node {
 
 // One Beacon and the DATA of its span.
 struct SpanRecord {
-    v9::Beacon roster;
+    v10::Beacon roster;
     uint64_t start = 0, beaconEnd = 0;
-    v9::SlotMap sent, accepted;
+    v10::SlotMap sent, accepted;
     std::set<uint8_t> openAccepted;   // Registry positions.
 };
 
@@ -216,7 +216,7 @@ private:
         if (!duplicate && net.rng_.perMille(net.s_.refusePerMille)) { ++net.refusals_; return SinkResult::REFUSED; }
         auto* span = net.spanOf(d.gatewayBoot, d.frame);
         TEST_ASSERT_NOT_NULL_MESSAGE(span, "Gateway delivered DATA of an unknown Beacon");
-        if (v9::openSlot(uint8_t(d.sequence))) span->openAccepted.insert(uint8_t(registryPosition(d.source, 1)));
+        if (v10::openSlot(uint8_t(d.sequence))) span->openAccepted.insert(uint8_t(registryPosition(d.source, 1)));
         else span->accepted.set(d.sequence);
         net.accepted_.insert(std::make_pair(key, d.frame));
         net.firstDelivery_.emplace(source, uint32_t(net.now_ / kAdaptivePeriodUs));
@@ -353,13 +353,13 @@ private:
             if (sender) fail("Client sent a Beacon", f, sender);
             const auto* before = beaconBefore(f.bootId, f.frameId);
             auto& r = spans_[{f.bootId, f.frameId}];
-            if (!v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], r.roster) ||
-                !v9::validSpan(f.frameId, r.roster.frames)) fail("Beacon roster or span is invalid", f, sender);
+            if (!v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], r.roster) ||
+                !v10::validSpan(f.frameId, r.roster.frames)) fail("Beacon roster or span is invalid", f, sender);
             r.start = now_;
             if (r.roster.ackBack) {
                 const auto it = spans_.find({f.bootId, f.frameId - r.roster.ackBack});
-                if (it == spans_.end() || &it->second != before || v9::slotCount(it->second.roster) != r.roster.m ||
-                    std::memcmp(&it->second.accepted, &r.roster.bitmap, sizeof(v9::SlotMap)))
+                if (it == spans_.end() || &it->second != before || v10::slotCount(it->second.roster) != r.roster.m ||
+                    std::memcmp(&it->second.accepted, &r.roster.bitmap, sizeof(v10::SlotMap)))
                     fail("Beacon feedback differs from the final sink decisions", f, sender);
                 for (uint8_t i = 0; i < r.roster.o; ++i)
                     if (!it->second.openAccepted.count(r.roster.open[i].position))
@@ -369,7 +369,7 @@ private:
                 if (f.frameId <= lastBeaconFrame_) fail("Beacon frame ID did not advance", f, sender);
                 if (before && f.frameId - lastBeaconFrame_ < before->roster.frames)
                     fail("Beacon inside the previous span", f, sender);
-                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * v9::kFrameUs;
+                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * v10::kFrameUs;
                 const uint64_t deviation = now_ > expected ? now_ - expected : expected - now_;
                 if (deviation >= kBeaconLaunchUs + s_.tickUs) fail("Beacon off the session lattice", f, sender);
             }
@@ -382,16 +382,17 @@ private:
         if (f.type != MessageType::DATA || !sender) fail("Unexpected packet type", f, sender);
         uint32_t first = 0;
         const auto slot = uint8_t(f.sequence);
-        const bool open = v9::openSlot(slot);
+        const bool open = v10::openSlot(slot);
         const auto fits = [&](uint64_t at, uint32_t guard) {
             // The Client measures from its reception of the Beacon, so its start can lie one tick earlier.
             return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + kLaunchUs + kBeaconLaunchUs + s_.tickUs;
         };
-        if (slot >= v9::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
+        const bool rescue = s_.mode == ScheduleMode::ADAPTIVE && v10::rescueFrame(f.frameId);
+        if (slot >= v10::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
             const auto* base = beaconBefore(f.bootId, f.frameId, &first);
-            if (!base || sf != kControlSf ||
-                !fits(base->start + uint64_t(f.frameId - first) * v9::kFrameUs + v9::reservedStartUs(slot, kDefaultPayloadCeiling),
-                      v9::kReservedGuardUs))
+            if (!base || (rescue ? sf != v10::kRescueSf || slot != v10::kRescueSlot : sf != kControlSf) ||
+                !fits(base->start + uint64_t(f.frameId - first) * v10::kFrameUs + v10::reservedStartUs(slot, kDefaultPayloadCeiling),
+                      rescue ? v10::rescueGuardUs(kDefaultPayloadCeiling) : v10::kReservedGuardUs))
                 fail("DATA outside the reserved open slots", f, sender);
             ++dataTx_;
             return;
@@ -400,24 +401,24 @@ private:
         if (!span || !span->beaconEnd) fail("DATA without a completed Beacon for its frame", f, sender);
         beaconBefore(f.bootId, f.frameId, &first);
         const auto offset = uint8_t(f.frameId - first);
-        const auto slots = v9::frameSlots(span->roster, offset);
-        const auto frameAt = span->start + uint64_t(offset) * v9::kFrameUs;
+        const auto slots = v10::frameSlots(span->roster, offset);
+        const auto frameAt = span->start + uint64_t(offset) * v10::kFrameUs;
         if (open) {
-            const auto index = uint8_t(slot - v9::kOpenBase);
-            if (sf != kControlSf || index + v9::kReservedOpen >= slots.open ||
-                !fits(frameAt + v9::openStartUs(slots, index, span->roster.ceiling), v9::kClockGuardUs))
+            const auto index = uint8_t(slot - v10::kOpenBase);
+            if (sf != kControlSf || index + v10::kReservedOpen >= slots.open ||
+                !fits(frameAt + v10::openStartUs(slots, index, span->roster.ceiling), v10::kClockGuardUs))
                 fail("DATA outside the open slots", f, sender);
             ++dataTx_;
             return;
         }
         if (slot < slots.first || slot >= slots.first + slots.count) fail("DATA slot is outside its frame", f, sender);
-        const auto& entry = span->roster.entries[slots.entries[slot - slots.first]];
+        const auto& entry = slots.slots[slot - slots.first];
         if (registeredId(entry.position, 1) != f.sourceId || sf != entry.sf ||
-            f.payloadLength > entry.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
+            f.payloadLength > span->roster.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
             fail("DATA identity, size or SF differs from the order", f, sender);
         auto start = frameAt + slots.firstUs;
-        for (unsigned i = 0; i + slots.first < slot; ++i) start += v9::spanSlotUs(span->roster.entries[slots.entries[i]]);
-        if (!fits(start, v9::kClockGuardUs) || span->sent.has(slot))
+        for (unsigned i = 0; i + slots.first < slot; ++i) start += v10::tableSlotUs({slots.slots[i].position, slots.slots[i].sf, span->roster.ceiling}, offset);
+        if (!fits(start, v10::tableGuardUs(offset)) || span->sent.has(slot))
             fail("DATA outside its launch window or duplicate slot", f, sender);
         span->sent.set(slot);
         ++dataTx_;
@@ -437,9 +438,9 @@ private:
             f.frameId = get32(header + 16);
             f.sequence = header[20];
             f.payloadLength = header[26];
-            if (bytes.length < kHeaderSize || header[2] != v9::kWireVersion ||
-                get16(header + 24) != v9::kScheduleVersion) fail("Unexpected wire header", f, i);
-            const bool open = f.type == MessageType::DATA && v9::openSlot(uint8_t(f.sequence));
+            if (bytes.length < kHeaderSize || header[2] != v10::kWireVersion ||
+                get16(header + 24) != v10::kScheduleVersion) fail("Unexpected wire header", f, i);
+            const bool open = f.type == MessageType::DATA && v10::openSlot(uint8_t(f.sequence));
             Transmission next{i, now_ + airAtSf(bytes.length, n.radio.sf), n.radio.sf, open, f, {}};
             for (auto& other : air_) {
                 if (!open || !other.open) fail("Two transmissions overlap outside the open slots", f, i);
@@ -488,7 +489,7 @@ private:
             if (end == std::string::npos) end = out.size();
             const std::string line = out.substr(start, end - start);
             start = end + 1;
-            if (line.find("event=V9_") == std::string::npos) continue;
+            if (line.find("event=V10_") == std::string::npos) continue;
             if (s_.traceNode) {
                 char key1[32], key2[32];
                 std::snprintf(key1, sizeof(key1), "source_id=%u,", unsigned(s_.traceNode));

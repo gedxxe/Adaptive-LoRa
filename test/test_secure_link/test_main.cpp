@@ -116,8 +116,8 @@ struct Storage final : ConfigStorage {
     void end() override { sessionOpen = false; credential = false; }
 };
 
-void v9_span_envelope_and_open_data_authenticate() {
-    namespace v9 = adaptive_lora::beacon_frame::v9;
+void v10_span_envelope_and_open_data_authenticate() {
+    namespace v10 = adaptive_lora::beacon_frame::v10;
     Storage gatewayStore(config(1)), clientStore(config(2));
     SecureLink gateway, client;
     TEST_ASSERT_NULL(gateway.load(gatewayStore, config(1), entropy));
@@ -126,7 +126,7 @@ void v9_span_envelope_and_open_data_authenticate() {
     const auto boot = client.newBoot(0);
     TEST_ASSERT_NOT_EQUAL(0, session);
     TEST_ASSERT_NOT_EQUAL(0, boot);
-    v9::Beacon body;
+    v10::Beacon body;
     body.frames = 3;
     body.ceiling = 32;
     uint8_t packet[kRadioPacketLimit]{}, epoch[epochBytes]{};
@@ -134,22 +134,22 @@ void v9_span_envelope_and_open_data_authenticate() {
     TEST_ASSERT_FALSE(gateway.sealSpan({session, UINT32_MAX - 1}, body, packet, length));
     TEST_ASSERT_TRUE(gateway.sealSpan({session, UINT32_MAX - 2}, body, packet, length));
     BeaconIdentity received;
-    v9::Beacon decoded;
+    v10::Beacon decoded;
     packet[2] = 8;
     TEST_ASSERT_FALSE(client.inspectSpan(packet, length, received, decoded));
-    packet[2] = v9::kWireVersion;
+    packet[2] = v10::kWireVersion;
     TEST_ASSERT_TRUE(client.inspectSpan(packet, length, received, decoded));
     TEST_ASSERT_TRUE(client.verifySpan(packet, length, epoch));
     client.acceptEpoch(epoch);
     TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 2, received.frame);
     const uint8_t sample[] = {0x27, 0xa3};
     uint8_t plain[sizeof(sample)]{};
-    DataIdentity data{{session, UINT32_MAX}, boot, 2, 158, kControlSf, sizeof(sample), 0, true, true};
+    DataIdentity data{{session, UINT32_MAX}, boot, 2, v10::kReservedOpenBase, kControlSf, sizeof(sample), 0, true, true};
     TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet, length));
     DataIdentity inspected;
     packet[2] = 8;
     TEST_ASSERT_FALSE(gateway.inspectSpanData(packet, length, inspected));
-    packet[2] = v9::kWireVersion;
+    packet[2] = v10::kWireVersion;
     TEST_ASSERT_TRUE(gateway.inspectSpanData(packet, length, inspected));
     TEST_ASSERT_TRUE(inspected.confirmed && inspected.backlog);
     TEST_ASSERT_TRUE(gateway.openSpanData(packet, length, data, plain));
@@ -160,8 +160,8 @@ void v9_span_envelope_and_open_data_authenticate() {
     TEST_ASSERT_FALSE(client.sealSpanData(data, sample, packet, length));
 }
 
-void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
-    namespace v9 = adaptive_lora::beacon_frame::v9;
+void v10_ack_matches_the_second_attempt_and_the_stale_frame() {
+    namespace v10 = adaptive_lora::beacon_frame::v10;
     SpanAttempts attempts;
     DataIdentity data{{2, 10}, 1, 2, 0, 7, 6, 0, false, false};
     const uint8_t none[8]{}, tag[8]{95};
@@ -177,7 +177,7 @@ void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, none));
     --data.beacon.session;
     TEST_ASSERT_TRUE(attempts.append(data, 42, 10, 3, none));
-    v9::Beacon feedback;
+    v10::Beacon feedback;
     feedback.ackBack = 3;
     feedback.m = 3;
     feedback.bitmap.set(1);
@@ -187,13 +187,13 @@ void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     for (unsigned i = 0; i < attempts.count; ++i)
         TEST_ASSERT_EQUAL(i == 1, attempts.acknowledged(i, {2, 13}, feedback, 0));
     attempts.clear();
-    data.slot = 159;
+    data.slot = v10::kReservedOpenBase + 1;
     data.confirmed = true;
     TEST_ASSERT_TRUE(attempts.append(data, 43, 0, 3, none));
     feedback.o = 2;
     feedback.open[0] = {0, 1};
     feedback.open[1] = {0, 2};
-    TEST_ASSERT_EQUAL_INT(129, attempts.ackIndex(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_EQUAL_INT(v10::kOpenBase + 1, attempts.ackIndex(0, {2, 13}, feedback, 0));
     TEST_ASSERT_TRUE(attempts.acknowledged(0, {2, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempts.acknowledged(0, {3, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempts.acknowledged(0, {2, 13}, feedback, 1));
@@ -446,7 +446,7 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
     const uint8_t sample[] = {'B','a','t','a'};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
     pair.runFrames(4);
-    TEST_ASSERT_TRUE(output.find("event=V9_DATA_RX") != std::string::npos);
+    TEST_ASSERT_TRUE(output.find("event=V10_DATA_RX") != std::string::npos);
     assertNoSecrets(output);
 }
 
@@ -503,9 +503,9 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
 
         // Nothing went on air, so the next frame carries a new Beacon.
         calls.delayUs[slowCall] = 0;
-        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
+        host_clock::set(firstBeacon + beacon_frame::v10::kFrameUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
         gateway.update(host_clock::value(), {});
-        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs);
+        host_clock::set(firstBeacon + beacon_frame::v10::kFrameUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
         TEST_ASSERT_TRUE(driver.transmitting());
@@ -697,8 +697,8 @@ int main() {
     RUN_TEST(long_stationary_sweep_reaches_every_client);
     return UNITY_END();
 #endif
-    RUN_TEST(v9_span_envelope_and_open_data_authenticate);
-    RUN_TEST(v9_ack_matches_the_second_attempt_and_the_stale_frame);
+    RUN_TEST(v10_span_envelope_and_open_data_authenticate);
+    RUN_TEST(v10_ack_matches_the_second_attempt_and_the_stale_frame);
     RUN_TEST(rfc3610_ccm_known_answer);
     RUN_TEST(rfc6979_p256_sha256_known_answer);
     RUN_TEST(rfc4231_hmac_sha256_known_answer);

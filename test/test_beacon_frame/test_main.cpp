@@ -2,6 +2,7 @@
 #include <unity.h>
 #include "common/protocol/beacon_frame.h"
 #include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/airtime_accountant.h"
 
 namespace bf = adaptive_lora::beacon_frame;
@@ -246,12 +247,8 @@ unsigned lossesOfPolls(ds::Link& link, ds::Client& client, uint32_t& frame, floa
     return losses;
 }
 
-constexpr ds::LinkParams weighedRule() {
-    ds::LinkParams rule;
-    rule.minBias = -1;
-    rule.width = 1;
-    return rule;
-}
+// The rule of the firmware.
+constexpr ds::LinkParams weighedRule() { return adaptive_lora::span_schedule::kLink; }
 
 void random_loss_does_not_raise_the_sf_of_a_good_link() {
     // 6 dB of margin at SF7 and one poll in five lost at any SF, in a table with spare time.

@@ -157,7 +157,7 @@ void secure_envelope_opens_only_unaltered_packets() {
     TEST_ASSERT_NULL(client.load(cs, cc, soak::soakEntropy));
     const uint32_t session = gateway.newBoot(0);
     TEST_ASSERT_NOT_EQUAL(0, session);
-    beacon_frame::v9::Beacon roster;
+    beacon_frame::v10::Beacon roster;
     roster.n = roster.count[0] = 2;
     roster.ceiling = 32;
     roster.entries[0] = {0, 9, 32};
@@ -197,7 +197,7 @@ void secure_envelope_opens_only_unaltered_packets() {
         const bool same = length == (toGateway ? dataLength : beaconLength) && !std::memcmp(bytes, source, length);
         DataIdentity data;
         BeaconIdentity beacon;
-        beacon_frame::v9::Beacon body;
+        beacon_frame::v10::Beacon body;
         const bool ok = toGateway
             ? gateway.inspectSpanData(bytes, length, data) && gateway.openSpanData(bytes, length, identity, decoded)
             : client.inspectSpan(bytes, length, beacon, body) && client.verifySpan(bytes, length, epoch);
