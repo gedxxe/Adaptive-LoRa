@@ -47,7 +47,7 @@ recorded runs and the research report.
    only a small share of the time. Before each Beacon the Gateway looks for the shortest span that its
    limit pays for and that has a slot for every reading that it knows to be due. If that takes more than a minute,
    it weighs the slots against the length of the span. If no span serves all, entries of the table can repeat. The due times come from one
-   byte in each packet. Every Client gets a slot within a proven number of Beacons.
+   byte in each packet. Every Client gets a slot, or is received in an open slot, within a proven number of Beacons.
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame. At a limit of 1 % or
    more the design is 5 to 10 % above it (`MODEL`, 7 to 15 % with lost Beacons, weak links or power cuts).

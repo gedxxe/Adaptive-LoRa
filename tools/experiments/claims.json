@@ -20,8 +20,8 @@
     },
     {
       "id": "V9-wait-bound",
-      "text": "In a Gateway session every Client gets a table slot within a bounded number of sent Beacons.",
-      "scope": "Proof for a fixed registry of 128 Clients: a slot within X = 16 + ceil(128 / C) sent Beacons, where C is the fewest waiting Clients that one Beacon serves. X is 38 at 0.5 and 1 %, 48 at 0.7 % and 35 without a limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
+      "text": "In a Gateway session every Client gets a table slot, or is received in an open slot, within a bounded number of sent Beacons.",
+      "scope": "Proof for a fixed registry of 128 Clients: a slot or an open reception within X = 16 + ceil(128 / C) sent Beacons, where C is the fewest waiting Clients that one Beacon serves. X is 38 at 0.5 and 1 %, 48 at 0.7 %, 59 at 2 % and 35 without a limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
