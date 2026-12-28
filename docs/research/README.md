@@ -953,7 +953,7 @@ TODO-CONFIRM. The confirming run of plan 7 has not finished. This section will h
 
 ### What the development showed
 
-These ratios divide the age with the rule of wire v10 by the age with the rule of wire v9. They are exploratory, `MODEL`, seeds 11 to 20, and [all cells are in the log](../../logs/test/iteration-093-development.md).
+These ratios divide the age with the rule of wire v10 by the age with the rule of wire v9. They are exploratory, `MODEL`, seeds 11 to 20, from before the last [repairs](../../logs/test/iteration-093-development.md#repairs), and [all cells are in the log](../../logs/test/iteration-093-development.md).
 
 | Cells | Mean ratio | Lowest | Highest |
 | --- | ---: | ---: | ---: |

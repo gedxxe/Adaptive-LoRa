@@ -32,7 +32,7 @@ The end of each frame is open to Clients without a slot. Every 7th frame has a s
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
 **Result of the present version, wire v10.** TODO-CONFIRM: the confirming run has not finished. On development seeds its data are 1 % younger than with wire v9 in the main load, 8 % with one change of traffic or links and 13 % with
-other load or disturbances. The highest ratio of 121 cells is 1.009 ([log](logs/test/iteration-093-development.md)). This compares two versions of this schedule and says nothing about a calendar.
+other load or disturbances. The highest ratio of 121 cells is 1.009 ([log](logs/test/iteration-093-development.md)). This compares two versions of this schedule and says nothing about a calendar. The numbers are from before the last repairs of the rule.
 
 **Result of the version before, wire v9, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
 keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
