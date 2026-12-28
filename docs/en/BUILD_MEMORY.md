@@ -507,8 +507,9 @@ The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 co
 | H4 older than the calendar with random samples | 8 of 8 |
 | H5 younger than both forms of ALOHA with 64 and 128 Clients | 28 of 28 |
 | H6 each part helps where it was predicted, and the order of the slots changes less than 1 % | 7 of 7 |
+| H7 older than the calendar with drifting links | 8 of 8 |
 
-The other eight comparisons are those with drifting links, where the calendar is younger. In the plane the data are 2 to 10 % younger than those of the
+With periodic samples and stable links the data are 2 to 10 % younger than those of the
 calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
 and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
 [Hypotheses](../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
@@ -520,10 +521,11 @@ and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
 
 - Last round, with the repairs: @FINAL@
 - Native suites of `d93c93f`: 513/513 in each mode, with the 128-Client suite.
-  [Adaptive Mode](../../logs/test/iteration-090-native.log) · [Rotation Mode](../../logs/test/iteration-090-native-rotation.log)
+  [Adaptive Mode](https://github.com/gedxxe/Adaptive-LoRa/blob/bcfb950/logs/test/iteration-090-native.log) ·
+  [Rotation Mode](https://github.com/gedxxe/Adaptive-LoRa/blob/bcfb950/logs/test/iteration-090-native-rotation.log)
 - Address and undefined-behavior sanitizers of `d93c93f`, Adaptive Mode: 513/513. [Log](../../logs/test/iteration-090-sanitizers.log)
 - Both images of `d93c93f`: 61,288 B static RAM, 152 B below the limit of CI, and 475,040 B flash each.
-  [Build](../../logs/build/iteration-090-build.log)
+  [Build](https://github.com/gedxxe/Adaptive-LoRa/blob/bcfb950/logs/build/iteration-090-build.log)
 - CI of `bcfb950` failed in one job, run 52188889911: the Python test of the records, because this entry was still missing. Its other ten jobs
   passed, among them fuzzing, sanitizers and both images. The nightly run 52188893539 of the same commit passed.
 - Firmware against model before the repairs, 11 scenarios with 8 to 128 Clients: ages equal within 0.5 % in eight, 2 to 3 % apart in three with lost

@@ -664,7 +664,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Log privacy | No payload or key fields in the logs |
 
 A confirmed sample was accepted by the application and acknowledged, once
-each. A reset run passes the reset check only with all of these:
+each. Check a wire-v9 reset run manually against all of these:
 
 - exactly one BOOT on each board that you reset, none on any other board;
 - for each affected Client one confirmed sample before the reset and one in
@@ -678,8 +678,8 @@ each. A reset run passes the reset check only with all of these:
 Eligible slots count by the Gateway Beacon timestamp on the
 capture clock. In `reset-client` count from the Client BOOT timestamp
 plus its wait for airtime: up to 311 s for
-`ID_920_923` and 32 B, and zero for a profile without a duty window. For the other
-reset cases count from the applicable BOOT timestamp.
+`ID_920_923` and 32 B, and zero for a profile without a duty window. For the other reset cases count from the applicable BOOT timestamp.
+Use a common clock for the board reset and Gateway Beacon observations.
 
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2

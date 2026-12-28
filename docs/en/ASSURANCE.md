@@ -24,7 +24,7 @@ measurement on boards or in the field.
 
 | Type of evidence | What exists for this release |
 |---|---|
-| `ANALYTICAL` | Frame capacity, bound on the wait for a slot, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
+| `ANALYTICAL` | Frame capacity, bound on the wait for a slot or an open reception, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against other access methods over a modeled channel. [Research report](../research/README.md) |
 | `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
@@ -108,7 +108,7 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v9_study.py`, `tools/v8_study.py`, `tools/experiments/` | `test_v9_study.py`, `test_v8_tables.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
 | R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |
-| R50 | Under a duty limit the Gateway takes the shortest span that the limit pays for | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
+| R50 | The Gateway compares spans that fit the airtime budget. A complete table of up to 8 frames takes priority. Otherwise the Gateway scores slots against the squared time to the next Beacon. | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
 
 ## Failure modes
 

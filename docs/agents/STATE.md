@@ -88,7 +88,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three Gateway `APP_PAYLOAD` lines with Client
+  boards. Match three accepted Gateway `V9_DATA_RX` lines with Client
   `V9_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
