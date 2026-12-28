@@ -468,8 +468,7 @@ private:
     }
 
     bool fixedAnchor(uint8_t p, uint32_t frame, double start, double end) {
-        auto& node = e_.nodes[p];
-        node.advance(e_.s, e_.measure, end);
+        const auto& node = e_.nodes[p];  // data() takes the samples up to the start of the packet, not this check.
         const auto& anchor = node.anchor;
         const auto& client = clients_[p];
         if (!client.anchored || client.resetBoot != node.boot || anchor.session != e_.gatewayRestarts + 1 ||
@@ -511,8 +510,8 @@ private:
         auto& node = e_.nodes[p];
         auto& client = clients_[p];
         if (!hears) return;
-        const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
-                                  rescuing_ ? 0 : start - node.anchor.acceptedAt, fs);
+        const auto at = rescuing_ ? rescueStart(lattice, frame, p)
+                                  : e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= kTableSlots].until)) return;
         if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= anchorLifeUs_) return;
         // Sample selection precedes the seal budget. Arrivals during that
@@ -528,6 +527,7 @@ private:
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
+        if (sample.generatedAt > at) throw std::runtime_error("a packet carries a sample from its future");
         const uint32_t air = bf::dataAir(sample.bytes, entry.sf);
         if (fixed_ && !spareAirtime(node, client, sample, frame, at, air)) return;
         const bool measured = e_.measure.contains(at);
@@ -570,7 +570,8 @@ private:
         const auto snr = node.link.channelSnr(e_.seed, p, lattice / fadeFrames_);
         if (!packet.complete || collision_ || packet.end >= e_.nextGatewayRestart() ||
             micros(start) < micros(radioFree) ||
-            !receiveWindow(micros(packet.end), micros(start), air) ||
+            !(rescuing_ ? std::abs(packet.start - rescueAt_) <= rescueSlack_ / 2 + seconds(bf::kBeaconLaunchUs)
+                        : receiveWindow(micros(packet.end), micros(start), air)) ||
             !heard(e_.s, e_.seed, lattice, p, DATA_RX, entry.sf, snr, (49.0 + sample.bytes) / 81) ||
             e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) return;
         radioFree = packet.end + seconds(bf::kRxWorkUs + kRetuneLeadUs);
@@ -888,18 +889,27 @@ private:
     }
 
     // One SF10 packet in the room of the two reserved slots of every 7th frame, for a Client that missed the Beacon and whose
-    // last one is too old for these slots. The room on both sides of the packet covers the clock error since that Beacon.
+    // last one is too old for these slots. It starts by its own clock from that Beacon, in the middle of the room. The
+    // Gateway listens in the whole room, so there is place for the largest clock error in both directions.
     static constexpr uint32_t kRescueEvery = 7;
     static constexpr double kRescueFromS = 480, kRescueUntilS = 2400;
     static constexpr uint8_t kRescueSf = phy::maxDataSf;
     std::vector<uint8_t> rescued_;
-    double rescueAt_ = 0;
+    double rescueAt_ = 0, rescueSlack_ = 0;  // Start of the packet without a clock error, and the room that it leaves.
+    double rescueOffset_ = 0;  // The same start, from the begin of the frame.
     bool rescuing_ = false;
+    double rescueStart(uint32_t lattice, uint32_t frame, uint16_t p) const {
+        const auto& anchor = e_.nodes[p].anchor;
+        const double gap = (frame - anchor.lattice) * frameS_ + rescueOffset_;
+        const double jitter = e_.s.jitter ? e_.s.jitter * frameStream(e_.seed, DATA_JITTER, p, lattice).normal() : 0;
+        return anchor.start + gap + (gap * e_.s.clockDrift + jitter) / kUsPerSecond;
+    }
     bool stale(uint16_t p, double at) const { return at - e_.nodes[p].anchor.acceptedAt > kRescueFromS; }
     void rescueSlot(uint32_t frame, double stop) {
         const double room = seconds(ss::kReserved * ss::reservedSlotUs(e_.s.ceiling));
-        const double slack = room - seconds(bf::slotUs({0, kRescueSf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
-        rescueAt_ = stop - room + slack / 2 + seconds(bf::kBeaconLaunchUs);
+        rescueSlack_ = room - seconds(bf::slotUs({0, kRescueSf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
+        rescueAt_ = stop - room + rescueSlack_ / 2 + seconds(bf::kBeaconLaunchUs);
+        rescueOffset_ = rescueAt_ - (stop + seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs) - frameS_);
         rescued_.clear();
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
@@ -916,14 +926,15 @@ private:
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kRescueSf))) continue;
             if (node.air.availableUs(micros(rescueAt_)) < bf::dataAir(sample.bytes, kRescueSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (client.openSerial == sample.serial && bf::later(client.openFrame, frame)) continue;
-            if (std::abs(since * e_.s.clockDrift / kUsPerSecond) > slack / 2) continue;
+            if (since * kClockDriftPpm / kUsPerSecond > rescueSlack_ / 2) continue;
             rescued_.push_back(uint8_t(p));
         }
     }
     void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
         collision_ = rescued_.size() > 1;
         for (const auto p : rescued_) {
-            const bool answered = feedback_.open < ss::kOpenAcks;
+            // The list of open receptions has no place for a frame later than the longest span.
+            const bool answered = feedback_.open < ss::kOpenAcks && frame - feedback_.frame < ss::kMaxFrames;
             const auto index = kTableSlots + (answered ? feedback_.open : ss::kOpenAcks);
             feedback_.positions[index] = p;
             rescuing_ = true;

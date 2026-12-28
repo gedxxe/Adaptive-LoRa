@@ -47,7 +47,7 @@ those of study 6. The same limits of the evidence hold.
 | v10 | The rule under test: the rule of study 6 with five new parts. `margin`: the SF correction weighs each loss by the SNR margin. `dead_span`: a span in which nobody answers does not count against the Clients, and the next Beacon comes early. `list`: a compact list of Clients with turns. `irregular`: steady and open slots for Clients that cannot announce a sample. `rescue`: one SF10 slot in every 7th frame for Clients with an old Beacon |
 | v9 | The rule of study 6 |
 | no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
-| dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (two clocks with 100 ppm each) |
+| dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (the clocks of a Client and the Gateway differ by at most 100 ppm, in both directions) |
 | calendar | The calendar of study 6: frames of 15 s, hold of one hour, no guard |
 | known-times | A calendar with the frames of study 6 that also knows each sampling time before the run. Not with random samples. The tuning chooses between the plan of study 6 (`fixed_phase=1`), which was 1 % older at 10 % than at 5 %, and a plan that gives each slot at a time at which the Client has airtime for it (`fixed_phase=2`), which is better at loose limits and worse at strict ones |
 | aloha, slotted | As in study 6 |
@@ -191,7 +191,7 @@ SECOND = ("calendar", "known-times", "slotted", "sense-half")  # Left out in the
 SHORT = tuple(f"-{name}" for name in ("length", "all300", "jam5", *DISTURBANCES))
 BASELINES = (*CALENDARS, "aloha", "slotted", "sense", "sense-half")
 
-GUARD_US_PER_S = 200  # Two clocks with an error of 100 ppm each.
+GUARD_US_PER_S = 200  # A Client differs from the Gateway by at most 100 ppm, in both directions.
 # The values of each part of a setting. The search starts in GRIDS and moves along these.
 STEPS, ORDERS, WEIGHTS = (0, 1, 2, 3), (0, 1), (0, 0.25, 0.5, 0.75, 1)
 ALOHA_LADDER = ((7, 8, 9, 10), (0, 5, 15, 30, 60), (1, 2, 3, 4, 6, 8, 12, 16), (1, 2, 5, 20, 60, 120, 240), ORDERS)

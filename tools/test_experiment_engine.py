@@ -669,6 +669,19 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertLess(new[0], age * old[0])
                 self.assertLess(new[1], airtime * old[1])
 
+    def test_a_strict_limit_still_allows_the_compact_list(self):
+        # Beacons at 0.5 % come more than 32 frames apart. The list needs the same pause after its span as the other tables.
+        base = {"frame_format": "v9", "clients": 128, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 5000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "fixed:60", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+        age = [float(self.run_model(base | {"list": on}, access="ADAPTIVE", sf="OUTER_LOOP")[0]["aoi_norm_mean"]) for on in (0, 1)]
+        self.assertLess(age[1], 0.7 * age[0])
+
+    def test_a_calendar_sends_no_sample_from_the_future(self):
+        # The engine stops if a packet carries one. This run had some before the calendar took its samples only in data().
+        self.run_model({"frame_format": "v8", "clients": 64, "hours": 24, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                        "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2",
+                        "interference_share": 0.05, "fixed_dense": 1, "fixed_repeats": 4, "fixed_weight": 0.5}, access="FIXED_TDMA")
+
     def test_dense_calendar_pays_for_its_guard_and_gains_from_its_slots(self):
         base = {"frame_format": "v8", "clients": 64, "hours": 6, "period_mix": "two_class:60:900:0.2", "fixed_weight": 0.5,
                 "rf": "homogeneous:20"}

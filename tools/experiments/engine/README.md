@@ -73,7 +73,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `fixed_sync_s` | 0 to 3600 s, the smallest distance of two syncs. An airtime limit can make it longer. `fixed_dense` only. | `0` |
 | `fixed_slot_weight` | 0 to 1. The number of slots is also in proportion to the slot length to the power of minus this value. `fixed_dense` only. | `0` |
 | `fixed_many_slots`, `fixed_tail_us` | `0` gives a Client at most one slot in a frame. Empty time at the end of a frame without a following sync, 0 to 1000000. `fixed_dense` only. | `1`, `0` |
-| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. Two clocks with an error of 100 ppm each need a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
+| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. A Client that differs from the Gateway by at most 100 ppm, in both directions, needs a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |

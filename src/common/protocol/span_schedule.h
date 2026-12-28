@@ -19,6 +19,7 @@ constexpr uint8_t kMaxFrames = 32;   // Longest span, 240 s.
 constexpr uint8_t kEveryLength = 16; // Longer spans have an even number of frames. That halves the search.
 constexpr uint8_t kShortSpan = 8;    // Up to one minute a table that serves every known sample is always taken.
 constexpr uint8_t kEntries = 64;     // Table entries of one Beacon.
+constexpr uint8_t kListEntries = 62; // The same beside a list, whose codes take the rest of the 7 bits.
 constexpr uint8_t kSlots = 128;      // Table slots of one span, with the repeats.
 constexpr uint8_t kGroupSlots = 216; // Table slots of one span with a group, a compact list of Clients.
 constexpr uint8_t kFrameSlots = 32;  // Table slots of one frame.
@@ -264,6 +265,7 @@ public:
                     if (same) cycle_ = frames;
                     attempt(frames, true, false);
                 }
+                if (turns_ && !bestTurns) attempt(rules_.maxFrames, true, true);
             };
             if (rules_.group & 1) {
                 if ((cycle_ = common())) search(false);
@@ -325,7 +327,7 @@ private:
 
     static unsigned listed(const Table& table) { return table.n - (table.turns ? 0u : table.members); }  // Entries outside the list.
     bool fits(const Table& table, bool repeats) const {
-        return listed(table) < kEntries && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
+        return listed(table) < (turns_ || cycle_ ? kListEntries : kEntries) && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
     }
     bool full(const Table& table) const { return !fits(table, false); }
 
@@ -429,6 +431,7 @@ private:
         forced_ = true;
         for (uint16_t i = 0; i < n; ++i) if (!placeFirst(table, order_[i])) left = true;
         forced_ = false;
+        if (turns_ && left) return false;  // Turns only beside all Clients that waited too long.
         for (uint16_t i = 0; i < table.n; ++i) served(table.entries[i], frames);
         bool late = false;
         for (uint8_t f = 0; f < frames; ++f) {
@@ -461,7 +464,7 @@ private:
         unsigned n = 0, slower = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             const auto& c = clients_[p];
-            if (servesIrregular(p)) continue;
+            if (servesIrregular(p) || uint16_t(turn_ - c.lastTurn) > kWaitBeacons) continue;
             if ((c.silent() && (c.knownDue() || c.missed >= rules_.quiet)) || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
             in_[p / 64] |= uint64_t{1} << (p % 64);
             most = std::max(most, c.rate);
