@@ -29,8 +29,10 @@ the results of wire v8 and v9 are unchanged.
 Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
 revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
 table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
-than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
-every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
+than those of a tuned calendar with 64 or 128 Clients and a limit of 1 % or more, and younger than ALOHA at
+every limit. This holds for periodic samples, stable links, permanent power and a queue of one sample. With 64 Clients at 1 %, lost Beacons and blockage,
+weak links or a queue of eight, as in the default firmware, take away the gain over the calendar (ratio 1.00 to 1.01). The calendar is younger at 0.5 %, with
+random samples, and in the mean with drifting links. All 85 planned
 comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
 one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
 Everything on air is NOT MEASURED.

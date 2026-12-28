@@ -104,11 +104,14 @@ reporting periods, which the adaptive schedule has to learn. It does not know th
 announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
 ([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
 
-- **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
+- **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, links are stable, the Clients have permanent power and
+  each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
   Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
-- **It is even** with 16 Clients, within 2 % of the calendar.
+  With 64 Clients at 1 %, lost Beacons and blockage (ratio 1.01), weak links (1.00) or a queue of eight readings as in the default firmware (1.01) take away the gain over the calendar.
+- **It is even** with 16 Clients under the same conditions, within 2 % of the calendar.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
-  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons or weak links.
+  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or
+  a queue of eight (1.01 to 1.09), with weak links and 16 Clients at 2 % (1.05), and with periods from 60 to 2,860 s in one network (1.06 with 64 Clients at 0.5 %, 1.04 with 128 at 0.7 %).
 - **The parts.** Without the announced times the data are 21 % older, and with 64 or 128 Clients at 1 % or more 9 to 34 % older than those of the calendar. The computed span is in the mean as good as the best constant span chosen for each cell, and
   one constant for all cells is at least 3 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
