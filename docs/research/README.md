@@ -174,11 +174,11 @@ after [8]. Of [51] only the abstract was read.
 
 A LoRa symbol of spreading factor $`s`$ carries $`s`$ bits and lasts
 $`T_{\mathrm{sym}}(s)=2^{s}/B_{\mathrm{w}}`$ at the bandwidth $`B_{\mathrm{w}}`$. One SF
-more doubles the symbol time and adds one bit. A packet of $`L`$ bytes with 8 preamble
+more doubles the symbol time and adds one bit. A packet of $`\ell`$ bytes with 8 preamble
 symbols, explicit header, CRC and coding rate 4/5 takes at SF7 to SF10
 
 ```math
-T_{\mathrm{air}}(L,s)=\left(20.25+5\left\lceil\frac{8L-4s+44}{4s}\right\rceil\right)\frac{2^{s}}{B_{\mathrm{w}}} .
+T_{\mathrm{air}}(\ell,s)=\left(20.25+5\left\lceil\frac{8\ell-4s+44}{4s}\right\rceil\right)\frac{2^{s}}{B_{\mathrm{w}}} .
 ```
 
 This is the formula of the SX1261/2 datasheet, section 6.1.4, with these settings.
@@ -189,13 +189,13 @@ The longer symbol makes a weaker signal readable. The receiver needs an SNR abov
 threshold $`\Gamma_s`$, so its sensitivity in dBm is
 
 ```math
-P_{\min}(s)=-174+10\log_{10}B_{\mathrm{w}}+F+\Gamma_s ,
+P_{\min}(s)=-174+10\log_{10}B_{\mathrm{w}}+N_{\mathrm{F}}+\Gamma_s ,
 ```
 
-with $`B_{\mathrm{w}}`$ in Hz and the noise figure $`F`$ of the receiver in dB. The
+with $`B_{\mathrm{w}}`$ in Hz and the noise figure $`N_{\mathrm{F}}`$ of the receiver in dB. The
 rule of [Section 5](#data-rate) assumes that $`\Gamma_s`$ falls by 2.5 dB with each SF,
 from −7.5 dB at SF7 to −15 dB at SF10. It works with the measured SNR and needs
-neither $`F`$ nor the transmit power. A strong link should use a low SF to save
+neither $`N_{\mathrm{F}}`$ nor the transmit power. A strong link should use a low SF to save
 airtime, and a weak link needs a high one.
 
 Two properties shape a network with one radio. The SX1262 receives one SF at a time,
@@ -377,17 +377,17 @@ of 9 B confirm Clients that have just started ([Section
 B=108+\left\lceil\frac{43+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]}{8}\right\rceil+9e\le237 .\qquad(1)
 ```
 
-A DATA packet with $`L`$ bytes of payload has $`49+L`$ bytes. It is sent in the
+A DATA packet with $`\ell_{\mathrm{p}}`$ bytes of payload has $`49+\ell_{\mathrm{p}}`$ bytes. It is sent in the
 slot and at the SF that the Beacon gave, SF7 to SF10. Slots $`\mathcal{S}_f`$ are allowed in frame
 $`f`$ of the span when they fit together with the two reserved open slots:
 
 ```math
 T_{\mathrm{B}}\,[f=0]+\sum_{i\in\mathcal{S}_f}\tau_i+2\tau_{\mathrm{R}}+T_0\le T_{\mathrm{f}},
-\qquad \tau_i=T_{\mathrm{D}}(s_i,L)+188\ \mathrm{ms}.\qquad(2)
+\qquad \tau_i=T_{\mathrm{D}}(s_i,\ell_{\mathrm{p}})+188\ \mathrm{ms}.\qquad(2)
 ```
 
 $`T_{\mathrm{B}}=T_{\mathrm{air}}(B,9)`$ and
-$`T_{\mathrm{D}}(s,L)=T_{\mathrm{air}}(49+L,s)`$ are the airtimes of the two packets at
+$`T_{\mathrm{D}}(s,\ell_{\mathrm{p}})=T_{\mathrm{air}}(49+\ell_{\mathrm{p}},s)`$ are the airtimes of the two packets at
 $`B_{\mathrm{w}}=125`$ kHz ([Section 3](#the-lora-link)). Of the 188 ms, 140 ms
 cover the launch window, decryption, the hand-over to the application and the change
 of the radio settings, and 48 ms the clocks: a slot can be 240 s after the Beacon. The assumed clock error is 100 ppm.
@@ -403,7 +403,7 @@ time budgets are taken from the firmware and are NOT MEASURED on a board.
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. Two
 Clients in one slot are lost. The table never takes the last two slots of a frame. A Client that missed the Beacon
-does not know the table and uses only these two.
+does not know the table and uses only these two, and only after a span of more than two frames.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
 until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears.
@@ -429,13 +429,13 @@ not the time. At 1 % wire v8 could announce 4.6 slots for each 15 s. A span anno
 entry has four slots ([Section 6](#6-analysis)).
 
 A network is overloaded when there are not enough slots for the samples. With the mean
-reporting period $`T_i`$, the share $`\rho_i`$ of slots that deliver, and $`R`$ slots that the Beacons can announce in a second,
-two conditions are necessary to avoid that. They do not promise that the slots of each
+reporting period $`T_i`$, the share $`\rho_i`$ of slots that deliver, and $`Q`$ slots that the Beacons can announce in a second,
+there are two conditions to avoid that. The first is necessary, and the second if all samples use table slots. They do not promise that the slots of each
 frame fit or that the age is low:
 
 ```math
 \sum_{i=1}^{N}\frac{\tau_i}{\rho_iT_i}\le1,\qquad
-\sum_{i=1}^{N}\frac{1}{\rho_iT_i}\le R .\qquad(3)
+\sum_{i=1}^{N}\frac{1}{\rho_iT_i}\le Q .\qquad(3)
 ```
 
 ### Objective
@@ -450,11 +450,11 @@ J=\frac{1}{N}\sum_{i=1}^{N}\frac{1}{\lvert\mathcal{T}_i\rvert}\int_{\mathcal{T}_
 $`\mathcal{T}_i`$ is the time in which Client $`i`$ has power, because a Client
 without power has no data to deliver. At power-on its age starts again from zero.
 
-For a periodic source whose samples all arrive after a mean delay $`d_i`$, the
+For a periodic source whose samples all arrive after a mean delay $`\theta_i`$, the
 age is
 
 ```math
-J_i=\tfrac12+d_i/T_i .\qquad(5)
+J_i=\tfrac12+\theta_i/T_i .\qquad(5)
 ```
 
 In this steady state no schedule can bring the age below 0.5. In the study the age also
@@ -561,8 +561,8 @@ Rotation Mode, which lists each Client once in registry order. Rotation Mode is 
 The Client uses the open part when it has a sample and the table gives it no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots of the frame at
 random. After a missed Beacon it does not wait and picks one of the two reserved slots, for up to 480 s after the last Beacon that it heard. This needs a
-confirmed boot and a last span of more than two frames. A Client cannot tell a pause from a missed Beacon, and such a packet is lost in a pause.
-One rule limits all of this: a record goes out at most once between two Beacons that the Client hears. The first 31 packets received in a span are acknowledged. Later ones are
+confirmed boot and a last span of more than two frames. Otherwise it waits for the next Beacon. A Client cannot tell a pause from a missed Beacon, and such a packet is lost in a pause.
+One rule limits all of this: a record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged. Later ones are
 delivered, and the Client repeats them because it does not know.
 
 ### Data rate
@@ -614,13 +614,13 @@ The duty cycle of the European rules is a share of an observation time, one hour
 stated [55]. A device that forgets its transmissions in a reset can exceed it. LoRaWAN counts its limit for
 join requests from the last power-up or reset [56], and wire v8 stayed silent for one hour after each reset.
 
-The account is a token bucket with rate $`r\le1`$ and depth $`b`$. It is empty after a reset, and each packet is charged in full before it starts.
+The account is a token bucket with rate $`r\le1`$ and depth $`b`$. It is empty after a reset, and each packet is charged in full at its start.
 
 **Proposition 1 (exact).** The airtime in any window $`T_{\mathrm{win}}`$ is at most $`L`$, for any number of resets.
 
 *Proof.* Let the window start at $`t`$, and let a packet of length $`a`$, started at $`u<t`$, still run. After its charge the bucket held at most $`b-a`$, so at $`t`$ it holds at most $`b-a+r(t-u)`$. A reset only lowers the level. The packets that start in the window therefore use at most $`b-a+r(t-u)+rT_{\mathrm{win}}`$. The running packet adds $`a-(t-u)`$. The sum is $`b+rT_{\mathrm{win}}-(1-r)(t-u)\le L`$. Without a running packet it is at most $`b+rT_{\mathrm{win}}=L`$. ∎
 
-A Client can send 233 s (SF7) to 311 s (SF10) after power-on, where wire v8 stays silent for an hour. *Limits:* one bucket for each transmitter and band, and a clock that is not fast, or a margin in $`r`$. In 300 random runs with resets the largest hour held 35.98 s.
+A Client can send 233 s (SF7) to 311 s (SF10) after power-on, where wire v8 stays silent for an hour. *Limits:* one bucket for each transmitter and band, and a clock that is not fast, or a margin in $`r`$. A charge that comes $`x`$ seconds before the start adds up to $`rx`$ to the bound.
 
 ### Length of a span
 
@@ -632,7 +632,7 @@ The Gateway earns $`rT_{\mathrm f}=68.4`$ ms of airtime in a frame, so a Beacon 
 603.4+\beta n+\gamma F\le T_{\mathrm B}\le 625.7+\beta n+\gamma F,\qquad \beta=6.258,\ \gamma=0.569,
 ```
 
-and the shortest span that carries $`\lambda`$ slots in each frame satisfies
+and the shortest span that carries $`\lambda`$ slots in each frame, if one exists with $`n\le64`$ and $`F\le32`$, satisfies
 
 ```math
 \left\lceil\frac{603.4}{68.4-\gamma-\beta\lambda}\right\rceil\le F^*(\lambda)\le\left\lceil\frac{625.7+\beta}{68.4-\gamma-\beta\lambda}\right\rceil .
@@ -640,9 +640,9 @@ and the shortest span that carries $`\lambda`$ slots in each frame satisfies
 
 *Proof.* At SF9, 36 bits take 20.48 ms. An entry with one slot costs 11 bits (9 for the entry, 1 in the frame list, 1 for its later acknowledgment) and a frame 1 bit. Rounding to bytes and symbol blocks gives the two constants, the extremes over all sizes up to 237 B. Insert $`\lambda F\le n<\lambda F+1`$ into $`T_{\mathrm B}\le rT_{\mathrm f}F`$ and solve for $`F`$. ∎
 
-At 1 % the exact $`F^*`$ is 10 frames for up to 2 slots in 15 s, 12 for 4, 13 for 6 and 15 for 8.
+At 1 % the exact $`F^*`$ is 10 frames for 1 to 2 slots in 15 s, 12 for 4, 13 for 6 and 15 for 8.
 
-An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, so a repeat pays from two slots on. The table shows the most slots in 15 s that a Beacon can announce if every entry has $`j`$ slots, $`o=e=0`$, with the entries and the frames that reach it.
+An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, but in a table with a repeat every other entry costs one bit more. With $`j=2`$ repeats pay if they are more than a fifth of the entries. The table shows the most slots in 15 s that a Beacon can announce if every entry has $`j`$ slots, $`o=e=0`$, with the entries and the frames that reach it.
 
 | Limit | $`j=1`$ | $`j=2`$ | $`j=4`$ |
 |---|---:|---:|---:|
@@ -693,7 +693,7 @@ E[J]\ge\frac1N\sum_{i=1}^{N}\frac{V_i(\mu_i)-\mu_iB_i}{\lvert\mathcal T_i\rvert}
 
 $`J`$ is the age (4) and $`\mathcal T_i`$ the measured time with power. $`B_i`$ is the most airtime that the account allows in it. $`V_i(\mu)`$ is the smallest mean of (age integral)$`/T_i+\mu\,\cdot`$ (airtime) for Client $`i`$ alone.
 
-*Proof.* (1) Drop the Gateway: no Beacon, no collision, each result known at once. This only adds schedules. (2) No condition now joins two Clients, and nothing known about the others helps to predict the fading of Client $`i`$. The smallest sum is therefore the sum of the smallest values. (3) The airtime of Client $`i`$ is at most $`B_i`$ on each path: after power-on it is at most $`r`$ times the elapsed time, less $`\sigma`$. For $`\mu_i\ge0`$ the age integral is thus at least its value plus $`\mu_i`$ (airtime $`-B_i`$). Take the mean. (4) The state of one Client is its newest delivered sample. Within a frame it is best to send as soon as the chosen sample exists, since $`p`$ and the price do not depend on the time inside a frame. Backward induction over the frames, with $`Z`$ shared by two frames, gives $`V_i`$. ∎
+*Proof.* (1) Drop the Gateway: no Beacon, no collision, each result known at once. This only adds schedules. (2) No condition now joins two Clients, and nothing known about the others helps to predict the fading of Client $`i`$. The smallest sum is therefore the sum of the smallest values. (3) The airtime of Client $`i`$ is at most $`B_i`$ on each path: after power-on it is at most $`r`$ times the elapsed time, less $`\sigma`$. If the power came on before the measured time, the level at its start, at most $`b`$, is added. For $`\mu_i\ge0`$ the age integral is thus at least its value plus $`\mu_i`$ (airtime $`-B_i`$). Take the mean. (4) The state of one Client is its newest delivered sample. Within a frame it is best to send as soon as the chosen sample exists, since $`p`$ and the price do not depend on the time inside a frame. Backward induction over the frames, with $`Z`$ shared by two frames, gives $`V_i`$. The program takes the mean over $`Z`$ with 10 Gauss-Hermite nodes. ∎
 
 | Clients, limit | Every packet received | **Bound** | Greedy, no Gateway | Adaptive | Calendar | Better ALOHA |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -715,11 +715,11 @@ Geometric means over seeds 1 to 5, in brackets the ratio to the bound. "Better A
 
 The bound is hardly above the floor 0.5 of (5) with permanent power. Blockage adds 0.23, which no schedule can recover. "Greedy" knows each result at once, has no collisions and no Gateway limit. It stays within 2 % of the bound at 1 % and more, so the bound is nearly tight for a network without a Gateway. At 0.5 % the limit of the Clients opens a gap of up to 10 % between the two. With periodic samples and permanent power the adaptive schedule is 5 to 10 % above the bound at 1 % or more, 7 to 15 % with the three changes, and up to 44 % at 0.5 %, where the Gateway cannot pay for enough slots.
 
-*Limits:* the limit on the Gateway does not enter, since ALOHA needs no Beacon. How much of the gap a real Gateway could close is unknown. The values need the fading and seeds of the model. No arm was below the bound in 325 runs; the smallest ratio was 1.02. For the Client with the hardest limit among 16 a second program gave 0.6350, the bound 0.6346.
+*Limits:* the limit on the Gateway does not enter, since ALOHA needs no Beacon. How much of the gap a real Gateway could close is unknown. The values need the fading and seeds of the model. No arm was below the bound in 325 runs; the smallest ratio was 1.02.
 
 ### Reserved open slots
 
-A Client that missed the Beacon may use only the last two open slots of a frame.
+A Client that missed the Beacon may use only the last two open slots of a frame, and only if its last span was longer than two frames.
 
 **Proposition 5 (exact for Poisson contenders).** Let the Clients that missed the Beacon and send a sample in a frame be Poisson with mean $`\varepsilon\lambda`$ in a frame, where $`\lambda`$ is now the number of samples in a frame. Let $`h`$ Clients that heard it choose uniformly among all $`s`$ open slots. Without capture a Client that missed the Beacon succeeds with probability
 
@@ -731,11 +731,11 @@ where $`q`$ is the probability that a packet without collision arrives.
 
 *Proof.* Each of the $`K`$ other Clients that missed the Beacon avoids the slot with probability 1/2, and $`E[2^{-K}]=e^{-\varepsilon\lambda/2}`$. Each of the $`h`$ avoids it with probability $`1-1/s`$. ∎
 
-| Clients, $`q=0.97`$, $`h=0`$ | $`\varepsilon=0.03`$ | 0.11 | 0.35 | 1 |
+| Clients ($`\lambda`$), $`q=0.97`$, $`h=0`$ | $`\varepsilon=0.03`$ | 0.11 | 0.35 | 1 |
 |---|---:|---:|---:|---:|
-| 16 | 0.963 | 0.943 | 0.888 | 0.753 |
-| 64 | 0.941 | 0.868 | 0.680 | 0.352 |
-| 128 | 0.913 | 0.776 | 0.477 | 0.128 |
+| 16 (0.51) | 0.963 | 0.943 | 0.888 | 0.753 |
+| 64 (2.03) | 0.941 | 0.868 | 0.680 | 0.352 |
+| 128 (4.05) | 0.913 | 0.776 | 0.477 | 0.128 |
 
 Two slots carry independent losses, but not a Beacon that all 128 Clients lost. With $`s=8`$ and $`h=2`$ each value falls by 23 %. *Limits:* repeats are not counted. A Beacon acknowledges 31 open receptions; with a Poisson mean of 24 in a span 0.8 % get no acknowledgment, with 31 it is 7 %.
 
