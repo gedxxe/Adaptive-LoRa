@@ -1,0 +1,48 @@
+Iteration 092 independent model checks, Python 3.11.18.
+
+The first integration check rejected the new methods page because it was outside
+the documented page layout, a log link before the log existed, and the tuner
+option declaration because the option scanner expects double quotes. The methods
+now live in the engine reference, and the tuner keeps the same CLI.
+
+$ python tools/check_consistency.py
+docs/research/MODEL.md: merge the page into an existing one or add it to LAYOUT
+logs/README.md: broken relative link test/iteration-092-independent-model-checks.log
+docs/research/EXPERIMENTS.md: tools/independent_model/tune.py has no option --initial
+tools/independent_model/README.md: tools/independent_model/tune.py has no option --initial
+FAIL: documents, records and source (4 errors)
+Exit code: 1
+
+$ python tools/check_consistency.py
+PASS: documents, records and source (0 errors)
+Exit code: 0
+
+$ python -m unittest discover -s tools -p test_independent_model.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.300s
+
+OK
+Exit code: 0
+
+$ python -m tools.experiments.claims --check
+Exit code: 0
+
+$ python -m unittest discover -s tools -p 'test_*.py'
+.....................................................................................................................................................................................ram: 56896 B (+0 B against the baseline 56896 B, budget 61440 B)
+flash: 475728 B (+0 B against the baseline 475728 B, budget 524288 B)
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  firmware.elf  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  bootloader.bin  4 B
+9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  partitions.bin  4 B
+MODEL 128 Clients, 24 h, MARGIN_KALMAN/FRESHNESS, seed 1, wall_s=0.25977025
+.............................................................................................................................no .su files for src/ found; build with -fstack-usage first
+...........................
+----------------------------------------------------------------------
+Ran 333 tests in 100.335s
+
+OK
+Reproducible build: SOURCE_DATE_EPOCH=1700000000
+Reproducible build: SOURCE_DATE_EPOCH=1796031965
+Reproducible build: no commit time found, the image embeds its build time
+Exit code: 0

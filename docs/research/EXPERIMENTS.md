@@ -48,6 +48,19 @@ python tools/compare_bench_model.py .pio/n-adaptive/native/program .pio/engine/s
 
 `--only` runs one scenario. The build keeps only one test program, so copy it before you build another suite.
 
+## Independent stable-periodic model
+
+The [independent model](../../tools/independent_model/README.md) uses Python 3.11 and the standard library. Run from the repository root. Times are approximate for one worker.
+
+| Command | Time | Expected output |
+|---|---:|---|
+| `python tools/independent_model/simulator.py > first.csv` | About 6 min | 70 paired rows on seeds 50100–50109 over seven cells |
+| `python tools/independent_model/tune.py --initial first.csv > tuned.csv` | About 3 min | 70 paired rows with unchanged Adaptive ages and the selected calendar setting in each cell |
+| `python tools/independent_model/compare.py logs/test/iteration-090-wire-v9-runs.csv.gz tuned.csv` | Under 1 s | Seven comparisons with 95% intervals, including A/C 1.1128 [1.0685, 1.1589] at 128 Clients and 0.5% |
+| `python -m unittest discover -s tools -p test_independent_model.py` | Under 2 s | Four passing tests |
+
+To use the archived independent rows, replace `tuned.csv` in the comparison command with `logs/test/iteration-092-independent-model-tuned.csv`. The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) describe the published study used in the comparison.
+
 ## Wire v8, the format before
 
 Sections and tables of these commands are those of the [report at commit `cc3be32`](https://github.com/gedxxe/Adaptive-LoRa/blob/cc3be32/docs/research/README.md).
