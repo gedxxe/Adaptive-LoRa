@@ -162,10 +162,13 @@ slot at random. Two Clients in one slot are lost.
 
 ### Frame grid
 
-The Gateway sends Beacons on the grid of 7.5 s, never before the last span has ended. Under a strict limit a
-pause can follow the span. In it nobody has a slot. The frame number counts all grid points. After a
-Gateway restart no Beacon goes out for the longest span that a full Beacon needs under the limit, at least
-15.160 s, because an old table can still be in use. [Pacing and duty](RF_PROFILES.md#airtime-accounting)
+In the same session, the Gateway sends Beacons on the 7.5 s grid after each announced span ends.
+Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. The frame number
+counts all grid points. After a restart, the Gateway waits at least 15.160 s or the airtime spacing of a
+full Beacon, whichever is longer. An old table can cover up to 240 s and can still be in use after that
+hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
+old span ends. DATA sent under the old table during the overlap is lost.
+[Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
 
