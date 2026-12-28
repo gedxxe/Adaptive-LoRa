@@ -9,6 +9,10 @@ namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
 constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
+// An empty slot of a Client that cannot announce is no loss: it had no sample with the probability e^-n, where n is the
+// number of expected samples. Only n = 3 counts as one unanswered due poll,
+// and n = 4 as silence.
+constexpr float kQuietLoss = 3, kQuietSilent = 4;
 constexpr uint8_t kNoHint = 0;
 constexpr uint8_t kFarHint = 255;
 
@@ -18,12 +22,14 @@ struct Client {
     uint16_t record = 0, lastTurn = 0;
     uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
 
-    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8;
+    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8, kIrregular = 16;
     bool answered() const { return flags & kAnswer; }
     bool delivered() const { return flags & kSample; }
     bool knownDue() const { return flags & kKnownDue; }
     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
-    bool silent() const { return unanswered >= 2 && missed >= 2.0f; }
+    // The last DATA announced no next sample. Such a Client is quiet for two mean periods in 13 % of the cases.
+    bool irregular() const { return flags & kIrregular; }
+    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? kQuietSilent : 2.0f); }
 };
 static_assert(sizeof(Client) == 36, "Selector state per Client");
 
@@ -40,7 +46,7 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
                  float certain = 1) {
     const auto gap = frame - client.lastPoll;
     const float expected = client.rate * float(gap);
-    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= certain;
+    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= (client.irregular() ? kQuietLoss : certain);
     if (answered) {
         client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
         if (useHint && next && next != kFarHint) {
@@ -56,7 +62,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
-            if (client.duePolls != UINT8_MAX) ++client.duePolls;
+            if (client.irregular()) client.duePolls = uint8_t(std::min(client.missed / kQuietLoss, 255.0f));
+            else if (client.duePolls != UINT8_MAX) ++client.duePolls;
         } else if (!useHint || !client.knownDue()) {
             client.missed += expected;
         }
@@ -78,8 +85,17 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
     if (next && elapsed && elapsed < 0x80000000u) {
         const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
         const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
-        // interval: random samples are smoothed as intervals. The mean of their rates is too high.
-        client.rate = first ? seen : interval && !announced ? 1 / (0.75f / client.rate + 0.25f / seen) : 0.75f * client.rate + 0.25f * seen;
+        if (client.irregular()) {
+            // The mean of 1 / interval is far above the rate of random samples. The mean interval is not.
+            const float n = std::min<float>(count, 4), cycle = 1 / client.rate;
+            client.rate = std::clamp(1 / std::max(cycle + 0.125f * n * (float(elapsed) / count - cycle), 1e-2f), 1.0f / 65536, 16.0f);
+        } else if (first) {
+            client.rate = seen;
+        } else if (interval && !announced) {
+            client.rate = 1 / (0.75f / client.rate + 0.25f / seen);
+        } else {
+            client.rate = 0.75f * client.rate + 0.25f * seen;
+        }
         if (first) client.flags |= Client::kPeriod;
     }
     client.lastDue = announced ? client.nextDue : 0;

@@ -178,6 +178,12 @@ struct Rules {
     float margin = 1.2f;                    // Turns are blind, so their value must be so many times larger.
     bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
+    float steady = 0;     // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
+    float steadyMax = 32; // Longest mean period in frames that gets steady slots.
+    float defer = 0;      // No poll of another irregular Client before this many samples are expected.
+    float open = 0;       // Open slots kept free in a frame for each sample expected there from irregular Clients.
+    float time = 0;       // And at most this share of the time of a frame beside the open slots. 0: no limit.
+    float fill = 0;       // Steady slots take at most this share of the slots of a span. 0: no limit.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -204,6 +210,15 @@ public:
         // costs in proportion to F. So the table with the largest n / F^2 is taken. A table that serves every known sample
         // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
+        float load = 0;
+        steadyRate_ = steadyUs_ = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (steady(p)) {
+            steadyRate_ += clients_[p].rate;
+            steadyUs_ += clients_[p].rate * float(length_[dataSf_[p] - phy::dataSf]);
+        }
+        for (uint16_t p = 0; p < count_; ++p)
+            if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
+        open_ = uint32_t(std::min(8.0f, std::ceil(rules_.open * load))) * openSlotUs(ceiling_);
         struct Choice {
             uint8_t frames = 0;
             bool repeat = false, pause = false;
@@ -235,6 +250,7 @@ public:
         unsigned known = 0, all = 0;
         if (rules_.group) for (uint16_t p = 0; p < count_; ++p) {
             if (clients_[p].silent() && (clients_[p].knownDue() || clients_[p].missed >= rules_.quiet)) continue;
+            if (servesIrregular(p)) continue;
             all += clients_[p].delivered();
             if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
         }
@@ -298,6 +314,8 @@ private:
         in_[0] = in_[1] = 0;
         table.frames = frames;
         beacon_ = beaconAir(most_, frames, back);
+        share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
+        if (rules_.time > 0) share_ = std::max(share_, steadyUs_ / (rules_.time * float(kFrameUs - open_ - kReserved * reservedSlotUs(ceiling_) - beacon_ / frames)));
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
@@ -340,14 +358,15 @@ private:
         const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
         if (group ? tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
         const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
-        const auto rest = spacing_[dataSf_[p] - phy::dataSf];
-        if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
+        const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
+        if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
+        const uint32_t open = !forced_ && clients_[p].irregular() ? open_ : 0;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
             if (number_[g] == kFrameSlots || table.slots + slots == cap) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + slotUs(p, g) + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
+            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + slotUs(p, g) + open + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {
             used_[g] += slotUs(p, g);
@@ -368,6 +387,9 @@ private:
     }
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.
     bool place(Table& table, uint8_t offset, uint8_t p) {
+        if (steady(p) && offset + turnOf(p) < table.frames) {
+            return put(table, offset, p, turnOf(p));
+        }
         if (cycle_ && announced(p) && !member(p) && offset < cycle_) {
             const bool once = offset + std::min(step(p), cycle_) >= table.frames;
             if ((once || step(p) == cycle_) && put(table, offset, p, once ? 0 : cycle_, false, true)) return true;
@@ -399,10 +421,13 @@ private:
             score_[p] = priority(p, 0);
             due_[p] = score_[p].tier == 2 ? 0 : score_[p].tier < 2 && announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+            if (steady(p) && score_[p].tier < 2) due_[p] = int16_t(std::clamp<int32_t>(int32_t(c.lastPoll + turnOf(p) - frame_), 0, turnOf(p) - 1));
             if (score_[p].tier == 3) order_[n++] = uint8_t(p);
         }
         sort(n);
+        forced_ = true;
         for (uint16_t i = 0; i < n; ++i) if (!placeFirst(table, order_[i])) left = true;
+        forced_ = false;
         for (uint16_t i = 0; i < table.n; ++i) served(table.entries[i], frames);
         bool late = false;
         for (uint8_t f = 0; f < frames; ++f) {
@@ -435,6 +460,7 @@ private:
         unsigned n = 0, slower = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             const auto& c = clients_[p];
+            if (servesIrregular(p)) continue;
             if ((c.silent() && (c.knownDue() || c.missed >= rules_.quiet)) || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
             in_[p / 64] |= uint64_t{1} << (p % 64);
             most = std::max(most, c.rate);
@@ -473,6 +499,14 @@ private:
         table.nextRound = next.round;
         table.complete = false;
     }
+    // Keep irregular Clients with the steady-entry rule when both builders are enabled.
+    // Slow Clients in that rule use open access and stay out of the turn list as well.
+    bool servesIrregular(uint16_t p) const { return rules_.steady > 0 && clients_[p].irregular(); }
+    bool steady(uint16_t p) const {
+        const auto& c = clients_[p];
+        return servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax;
+    }
+    uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(share_ * cycle(p)), 1l, 31l)); }
     bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
@@ -496,6 +530,8 @@ private:
         for (uint16_t p = 0; p < count_; ++p) {
             if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
             score_[p] = priority(p, 0);
+            if (rules_.defer > 0 && score_[p].tier == 1 && clients_[p].irregular() &&
+                clients_[p].rate * float(frame_ - clients_[p].lastPoll) < rules_.defer) continue;
             if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
@@ -543,6 +579,9 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
+    float share_ = 0, steadyRate_ = 0, steadyUs_ = 0;  // Expected samples between two steady slots. In a frame, samples and slot time of all Clients with them.
+    uint32_t open_ = 0;  // Time kept free for open slots.
+    bool forced_ = false;
     uint16_t most_ = 0;  // Bits for the entries.
     bool repeat_ = false, turns_ = false, random_ = false;
     uint8_t cycle_ = 0, rounds_ = 1;

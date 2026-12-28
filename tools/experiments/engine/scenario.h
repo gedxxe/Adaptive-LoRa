@@ -109,6 +109,7 @@ struct Scenario {
     span_schedule::Rules v9Rules{};
     float v9Certain = 1;
     bool v9Interval = false;
+    bool v9Irregular = false;  // The Gateway marks Clients that announce no next sample.
     float v8ThresholdError = 0;
     float linkWidth = 0, linkStep = 0.5f, linkFloor = 0.2f, linkNeed = 2;  // Weighed steps of the SF rule, off at width 0.
     bool v8OuterLoop = true;
@@ -559,6 +560,14 @@ Scenario parseScenario(const std::string& path) {
         s.v9Interval = integer(file.take("v9_interval", "0"), "v9_interval", 0, 1) != 0;
         s.v9Rules.margin = float(real(file.take("v9_turn_margin", "1.2"), "v9_turn_margin"));
         s.v9Rules.tight = integer(file.take("v9_tight", "0"), "v9_tight", 0, 1) != 0;
+        // Iteration 093: steady slots for fast Clients that cannot announce, and no early poll of the slow ones.
+        s.v9Rules.steady = float(real(file.take("v9_steady", "0"), "v9_steady", 0, 4));
+        s.v9Rules.steadyMax = float(real(file.take("v9_steady_max", "32"), "v9_steady_max", 0, 1000));
+        s.v9Rules.defer = float(real(file.take("v9_defer", "0"), "v9_defer", 0, 100));
+        s.v9Irregular = integer(file.take("v9_irregular", "0"), "v9_irregular", 0, 1) != 0;
+        s.v9Rules.open = float(real(file.take("v9_open_load", "0"), "v9_open_load", 0, 100));
+        s.v9Rules.time = float(real(file.take("v9_time", "0"), "v9_time", 0, 1));
+        s.v9Rules.fill = float(real(file.take("v9_fill", "0"), "v9_fill", 0, 1));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         s.v9DeadSpanUndo = integer(file.take("v9_dead_span_undo", "0"), "v9_dead_span_undo", 0, 1) != 0;
         s.v9DeadSpanResend = integer(file.take("v9_dead_span_resend", "0"), "v9_dead_span_resend", 0, 1) != 0;

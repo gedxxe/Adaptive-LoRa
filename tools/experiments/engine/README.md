@@ -89,6 +89,11 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_tight` | `1` sizes the slot guard for the elapsed time since the Beacon. | `0` |
 | `v9_certain` | Expected samples before an unannounced empty poll counts as loss evidence. | `1` |
 | `v9_interval` | `1` enables interval smoothing for samples without a period announcement. | `0` |
+| `v9_irregular` | `1` marks Clients that send without a next-sample hint, estimates their rate from mean intervals and delays loss evidence. | `0` |
+| `v9_steady`, `v9_steady_max` | Expected samples between polls for fast irregular Clients and their maximum mean period in frames. With steady polling enabled, irregular Clients stay out of the compact lists. | `0`, `32` |
+| `v9_time`, `v9_fill` | Maximum shares of frame time and span slots used to size steady polling intervals. A zero share disables its limit. | `0`, `0` |
+| `v9_open_load` | Open slots reserved for each expected sample from irregular Clients outside steady polling. | `0` |
+| `v9_defer` | Expected samples before a non-forced, unannounced irregular Client is polled outside steady polling. | `0` |
 | `v9_dead_span_undo` | `1` takes back the polls of a span in which three announced samples and nobody else in the table answered. | `0` |
 | `v9_dead_span_resend` | `1` sends the next Beacon early after such a span, when the airtime account allows it. | `0` |
 | `v9_miss_once_per_beacon` | `1` counts the unanswered polls of one Client under one Beacon as one. Only announced samples. | `0` |
