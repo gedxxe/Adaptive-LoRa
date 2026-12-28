@@ -17,7 +17,7 @@
 | 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
-| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v9 | 跨度长度，每个表内时隙的客户端、字节上限和 SF |
+| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v10 | 跨度长度，每个表内时隙的客户端、字节上限和 SF，名单成员 |
 | 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
 | 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
 | 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
@@ -376,8 +376,10 @@ flowchart TD
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
 | 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
+| 有名单时 | 216 | TODO-FW |
+| 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | TODO-FW |
 | 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
-| 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms 和 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
+| 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms，以及自 Beacon 起每帧 1.5 ms，最多 48 ms；开放时隙固定为 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |
 | 长度 | 报头 28 B，报文 237 B，载荷 64 B | `project_config.h`、`secure_wire.h` |

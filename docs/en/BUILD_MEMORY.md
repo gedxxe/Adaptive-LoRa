@@ -470,3 +470,24 @@ No board was used. Nothing on air was measured.
 **Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
 (GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
 The author of each part and the leading session read the changes. A Codex session that wrote no part of it reviewed the diff and reported 12 findings, all about the text. All are repaired. No person reviewed the change.
+
+## Iteration 093 wire v10, five parts against the weak cells
+
+2026-12-29. Branch `claude/093-link-margin` on top of iteration 092, merged for the study at `2e9c168`. Target: wire version 10 instead of 9, schedule revision 7 instead of 6. PHY unchanged. **In progress**: the firmware, the proof and the confirming run are open.
+
+**Changed.**
+
+- Rule of the study model: compact list, weighed losses in the SF rule, dead spans, steady slots for random samples, rescue slot at SF10 (ADR-120). Each part was written and judged by one author in its own branch, then merged.
+- Plan 7 with 123 cells and a calendar without empty time as primary baseline, tuned for each cell ([plan](../../tools/v10_study.py)).
+- Report, protocol page, operator pages and figures for wire v10. `TODO-CONFIRM`, `TODO-P1` and `TODO-FW` mark what is missing.
+- Seven statements from iteration 092 corrected, in the report, both READMEs, the protocol pages, ADR-119 and ERR-242. Three logs keep their text, and the [new log](../../logs/test/iteration-093-development.md#corrections-to-earlier-logs) names the corrections.
+
+**Evidence, `MODEL`, exploration.** Seeds 11 to 20, used more than once: mean ratio to the rule of wire v9 0.988 in the plane, 0.921 with one change, 0.872 with other load or disturbances, highest of 121 cells 1.009.
+[Tables of all cells](../../logs/test/iteration-093-development.md). Before the audit below.
+
+**Found by the audit of the rule, open.** An early Beacon can cut a running span, the model launches a rescue packet by the clock of the Gateway, late rescue packets have no acknowledgment code, the least distance of turns is missing on the wire, and the new
+calendar baseline chose records before they were sampled. The proof work found that turns can pass a Client that waited more than 16 Beacons.
+
+**Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. No firmware image, full native run, sanitizer or fuzzer has run for wire v10. No board was used. Nothing on air was measured.
+
+**Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. An independent audit of the rule is under way. No person reviewed the change.

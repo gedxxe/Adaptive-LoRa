@@ -82,7 +82,7 @@ NOT MEASURED.
 |---|---|---|
 | Registered Clients per Gateway | 128 | `kPopulationLimit` |
 | Frame and span | 7.5 s per frame. Adaptive Mode 2 to 32 frames per span, Rotation Mode at most 16 | `kFrameUs`, `kMinFrames`, `kMaxFrames` |
-| Slots | Up to 64 entries per Beacon and 128 table slots per span. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kMaxSlots`, `kMaxFrameSlots` |
+| Slots | Up to 64 entries per Beacon and 128 table slots per span, or 62 entries and 216 slots with a list. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9, and each 7th frame one rescue slot at SF10. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kMaxSlots`, `kMaxFrameSlots` |
 | Transmissions per sample | 1 between two Beacons that the Client hears. A lost sample is sent again after the next one. | |
 | Clients confirmed after a start | At most 6 in a Beacon | `kMaxEchoes` |
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
@@ -102,10 +102,10 @@ sample that the application accepted but did not store.
 
 | Limit | Operator action |
 |---|---|
-| A healthy Client that reports very rarely can be marked unreachable, and its slots then use SF10 more often than the link needs. The model of wire v8 showed this from a report interval of about 64 min. The limit of wire v9 is NOT MEASURED. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
+| A healthy Client that reports very rarely can be marked unreachable, and its slots then use SF10 more often than the link needs. The model of wire v8 showed this from a report interval of about 64 min. The limit of the present format is NOT MEASURED. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
 | After a jump of about 65,500 sequence numbers without a record at the Gateway, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
 | The queue in flash holds eight records and refuses new ones when it is full. At 1 % a Client can make samples faster than it gets slots, and then most of them are refused. | Sample less often, or combine readings. For a test at 1 % use `interval_ms` 10,000. Handle `QUEUE_FULL` at the application. Check `QUEUE` for `rejected_full`, `store_errors` and depth, and investigate the store if the backlog does not drain. |
-| Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. | Expect a pause after a lost Beacon. The sample stays in the queue. |
+| Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. From 480 to 2,400 s it may use the rescue slot at SF10, once per record. | Expect a pause after a lost Beacon. The sample stays in the queue. |
 
 ## Health
 
@@ -213,7 +213,7 @@ missed can, if somebody replays it late (ADR-117).
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
 | Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
-| Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
+| Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
 | Client silent | It gets a slot more and more rarely, and also places that no other Client needs. Every third one uses SF10. | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
 
@@ -450,9 +450,9 @@ too high for so many resets.
 ## Migrate or roll back firmware
 
 All boards of a network need the same release and schedule revision. Stop the
-network for a change. Wire v7, v8 and v9 do not understand each other, so
-flash all boards of a network before you start it again. The credentials of wire v7 and v8
-stay valid. The images of wire v8 and v9 both show release `0.4.0-alpha.1`, so compare
+network for a change. Wire v7, v8, v9 and v10 do not understand each other, so
+flash all boards of a network before you start it again. The credentials of wire v7, v8 and v9
+stay valid (TODO-FW: confirm for v10). Images of different wire versions can show the same release `0.4.0-alpha.1`, so compare
 `protocol` in `STATUS`.
 
 Older firmware kept its airtime account in another way. Under a duty-cycle limit switch
@@ -581,7 +581,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
 | A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B6](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
-| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that every DATA uses reserved slot 158 or 159, with at most one attempt per record and no attempt beyond 480 s from the last heard Beacon. A confirmed Client uses this path only if the last span was longer than 2 frames. The time to `LINK_LOST` follows the [threshold](#failure-states), at 1 % at most 720 s. |
+| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that every DATA uses a reserved slot (TODO-FW: numbers) up to 480 s from the last heard Beacon, then only the rescue slot at SF10 in frames whose number is a multiple of 7, and none beyond 2,400 s. Each record goes out at most once. A confirmed Client uses the reserved slots only if the last span was longer than 2 frames. The time to `LINK_LOST` follows the [threshold](#failure-states), at 1 % at most 720 s. |
 | A5 | Two Clients that report at least every 75 s | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 of its slots, the other Client keeps delivering |
 | A6 | The intended application | Normal traffic | `worst_sink_us` below 10,000 |
 | A7 | Two boards | 24 h without faults | `history_writes` and `log_dropped` do not change |

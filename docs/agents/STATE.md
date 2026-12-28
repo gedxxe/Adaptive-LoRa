@@ -13,14 +13,19 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `9` |
 | Schedule revision | `6` |
-| Last iteration | 092 |
+| Last iteration | 093 |
 | Last error entry | ERR-243 |
-| Last decision | ADR-119 |
-| Next numbers | Iteration 093, ERR-244, ADR-120 |
+| Last decision | ADR-120 |
+| Next numbers | Iteration 094, ERR-244, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
+
+Iteration 093 is in progress. It adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair after a Beacon that nobody heard, steady slots for random samples and a rescue slot at SF10 (ADR-120).
+On development seeds 119 of 121 cells have a ratio to wire v9 of at most 1.005, and the highest is 1.009 (`MODEL`). The firmware, the wait bound and the confirming run are open, and an audit of the rule has
+open findings. The table above names the firmware in the source, which is still wire v9.
+[Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
 A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
@@ -51,6 +56,7 @@ Everything on air is NOT MEASURED.
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
 | `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
+| `claude/093-link-margin` | Iteration 093, on top of 092 | In progress: firmware, proof, plan 7, pages. Search the pages for `TODO-FW`, `TODO-P1` and `TODO-CONFIRM`. |
 
 ## Next
 

@@ -27,11 +27,14 @@ Client. Its one radio either sends or receives.
 2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
 3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
 
-The end of each frame is open to Clients without a slot. There are no other packets.
+The end of each frame is open to Clients without a slot. Every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result so far, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
+**Result of the present version, wire v10.** TODO-CONFIRM: the confirming run has not finished. On development seeds its data are 1 % younger than with wire v9 in the main load, 8 % with one change of traffic or links and 13 % with
+other load or disturbances. The highest ratio of 121 cells is 1.009 ([log](logs/test/iteration-093-development.md)). This compares two versions of this schedule and says nothing about a calendar.
+
+**Result of the version before, wire v9, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
 keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
 This holds with 64 or 128 Clients, each with a 20 % chance of reporting every 60 s and else every 900 s, links with 3 dB of margin, no interference, permanent power, a queue of one reading and a transmit-time limit of 1 % or more.
 The calendar is better at a limit of 0.5 %, with readings at random times, in the mean with links that drift out of range, and when it knows all sampling
@@ -52,7 +55,7 @@ times in advance. [Main result](#main-result)
    Before each Beacon the Gateway looks for a span of at most one minute that its airtime pays for and that serves every reading known to be due.
    If there is none, it weighs the number of slots against the time to the next Beacon. A table entry can repeat if no span serves all readings without that.
    For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 20 sent Beacons at 1 % and
-   35 without a limit ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
+   35 without a limit (TODO-P1: proved for the tables of wire v9, [conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
    The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
@@ -72,16 +75,30 @@ In a targeted search, which was not a systematic review, we found no LoRa networ
 that is left and from announced readings.
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
+## New in wire v10
+
+Five parts were added against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
+
+| Case | What the schedule does now |
+|---|---|
+| Many Clients report every minute, and the Beacon is full | One bit for each Client names it in a list. Listed Clients share a period or take turns, and Gateway and Clients compute the same slots. |
+| Packets are lost although the signal is strong | The SF stays, because a higher SF would not help |
+| No Client heard the Beacon | The Gateway takes back the misses and sends the next Beacon earlier |
+| Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
+| A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
+
 ## Frame
 
-![Spans and frames of wire v9 to scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v10 to scale](docs/research/figures/adaptive-frame.svg)
 
 A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
-With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calculated).
+With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
+
+TODO-CONFIRM: the results of plan 7 for wire v10 replace this section. Everything below is the study of **wire v9**, without the five new parts.
 
 Age is the time since the newest received reading was taken, divided by the
 reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
@@ -142,6 +159,7 @@ open slots, next-sample hints and the correction for missed polls.
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
 | A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
+| Compact list | Yes, when entries cannot serve the demand | No (TODO-FW) |
 | A Client stays silent | Rarer probes | One slot in each pass |
 | Use it for | Normal operation | Baseline of a comparison |
 | Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |
@@ -156,6 +174,8 @@ open slots, next-sample hints and the correction for missed polls.
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
+
+<img src="docs/research/figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="560">
 
 ## How to start
 

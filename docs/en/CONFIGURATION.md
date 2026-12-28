@@ -18,7 +18,7 @@ provisioning.
 | Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Each span, in the signed Beacon | Wire v9 | Length of the span, Client, byte limit and SF of each table slot |
+| Negotiated | Each span, in the signed Beacon | Wire v10 | Length of the span, Client, byte limit and SF of each table slot, members of the list |
 | Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
 | Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
@@ -394,8 +394,10 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
 | Maximum table slots per span | 128 | `kMaxSlots` |
+| The same with a list | 216 | TODO-FW |
+| Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | TODO-FW |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
-| Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 48 ms | `multiclient_protocol.h`, `span_schedule.h` |
+| Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 1.5 ms for each frame since the Beacon, 48 ms at most and in open slots | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
 | Hand-over to the application | 20 ms | `beacon_frame.h` |
 | Sizes | 28 B header, 237 B packet, 64 B payload | `project_config.h`, `secure_wire.h` |

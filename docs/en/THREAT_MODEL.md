@@ -89,6 +89,8 @@ and prevention of jamming.
   one Gateway with an earlier image (ERR-075). Verification on a Client is
   NOT MEASURED. `SECURITY_TIMING` reports the longest times.
 
+The list, the 216 slots and the rescue slot of wire v10 are inside the signed body or follow from it, and add no key or packet type.
+
 [Wire format](SCHEDULED_LINK.md#secure-wire-v9)
 
 ## Threats and controls
@@ -100,16 +102,16 @@ and prevention of jamming.
 | TH3 | T2 replays a Beacon of an older session | The Client refuses session numbers below the stored `session_floor` or below the latest session seen in RAM (ADR-071). | A Beacon at the stored floor can still set an unconfirmed time reference after a Client reset. A verified newer session can replace that reference. See RR4. |
 | TH4 | T2 replays DATA, or an acknowledgment for other DATA | DATA: session, frame, slot and boot number, one DATA per slot and at most one from each Client in a frame. Acknowledgment: compared with the transmissions of the Client since its last Beacon, and for a new boot with the echo of its own tag. | Controlled |
 | TH5 | T3 sends as another Client | One key per Client | Controlled |
-| TH6 | T3 sends more than its share or announces false sample times | One DATA per slot. Every other Client keeps the [bound on its wait](../research/README.md#bound-on-the-wait) whatever a Client announces. Revocation. | Table slots: a false announcement can take the slots that others do not need for the bound. Open slots: a registered Client can fill them in every frame and destroy the packets of others there. The table does not depend on them. |
+| TH6 | T3 sends more than its share or announces false sample times | One DATA per slot. Every other Client keeps the [bound on its wait](../research/README.md#bound-on-the-wait) whatever a Client announces. Revocation. | Table slots: a false announcement can take the slots that others do not need for the bound. Open slots: a registered Client can fill them in every frame and destroy the packets of others there. The table does not depend on them. The rescue slot has one place in 7 frames, so one registered Client can block it for all. |
 | TH7 | T2 floods packets to use Client CPU time | Header, session and applicable frame-grid checks precede signature verification. | Packets that pass these checks can still reach verification. The Client has no general pre-verification rate limit. |
-| TH8 | T2 replays Beacons to use Client airtime, or replays one before a radio restart to end a session | As TH2 and TH3, growing pauses for an unconfirmed session, and one attempt for each record between two accepted Beacons. A Beacon that the Client accepted before, or one without a valid signature, does not make a radio restart drop the session. A signed one that the Client missed and that comes late does, because it looks like a wrong time reference. | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. |
+| TH8 | T2 replays Beacons to use Client airtime, or replays one before a radio restart to end a session | As TH2 and TH3, growing pauses for an unconfirmed session, and one attempt for each record between two accepted Beacons. A Beacon that the Client accepted before, or one without a valid signature, does not make a radio restart drop the session. A signed one that the Client missed and that comes late does, because it looks like a wrong time reference. | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. TODO-FW: the rescue slot lets a Client whose time reference has expired send after one signed Beacon, without a second one or an echo. A replayed Beacon of an accepted session can then place it at a wrong time (ERR-103). The pauses and the airtime limit bound the cost, and the check of the session floor stays. |
 | TH9 | Malformed packets, records or console input | Fixed buffers, length checks, fuzz tests with ASan and UBSan in CI | Controlled in the tested inputs |
 | TH10 | Weak entropy at boot | Check before use, deterministic signatures | Depends on S2 |
 | TH11 | T4 reads keys from flash or an old core dump | New core dumps are suppressed | Open (RR1, RR2) |
 | TH12 | T4 installs changed firmware | None | Open (RR1) |
 | TH13 | T4 or T5 restores an old generation or a revoked Client | Installer checks ancestors and revocations | Controlled in the installer, open for direct flash writes (RR6) |
 | TH14 | Keys or samples in logs | Fixed log fields, tested with known keys and samples | Controlled |
-| TH15 | Jamming, also of the open slots only | None. Health lines show the loss. | Open |
+| TH15 | Jamming, also of the open or rescue slots only | None. Health lines show the loss. | Open. If no Client answers for a span, the Gateway sends its next Beacon earlier, at most twice in a row and within its airtime limit. |
 | TH16 | T2 sends in open slots without a key | The checks of TH5. A packet without a valid tag is not acknowledged and does not use one of the 31 open acknowledgments. | Nothing is accepted. It can collide as in TH15, and each packet with a plausible header costs one tag check. |
 
 ## Security requirements traceability

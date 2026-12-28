@@ -16,7 +16,7 @@ Dated 2026-12-29. The logs themselves stay as they were written. Each point was 
 
 All tables are `MODEL`, 24 h runs, paired seeds. A ratio is the geometric mean age with the new part divided by the age with the rule of wire v9, unless the line names a calendar. Below 1 the data are younger. Brackets hold the 95 % interval.
 A star marks an interval that includes 1. Cell names are Clients, limit in percent (`05` is 0.5, `07` is 0.7) and change. Constants were chosen on seeds 1 to 10. Seeds 11 to 20 judged them, and the last section says where they were used more than once.
-The word *calendar* means a calendar tuned for the cell on development seeds, before the tuning of plan 7.
+The word *calendar* means a calendar tuned for the cell on development seeds, before the tuning of plan 7. That tuning later found better settings, on seeds 1 to 60: the calendar used here is 24 % older than the best one in `64-1-drift` and 3 % in `128-1-all60`, and at most 0.3 % in the 7 other cells named in the report of the plan. The other drift, load and threshold cells were not checked. So the ratios to the calendar below favor the schedule there.
 
 ## Compact list
 
@@ -95,7 +95,7 @@ The calendar stays younger. The other 113 cells do not change. Mean of the eight
 | Random samples | 1.005 | 1.011 |
 | Interference without capture | 1.015 | 1.027 |
 
-Against the calendar the eight drift cells have a mean ratio of 0.949 (0.807 to 1.094), and seven of the eight intervals include 1. If Clients with an unconfirmed boot stay out of the slot, six cells give 0.903 instead of 0.715 (seeds 1 to 10).
+Against the calendar the eight drift cells have a mean ratio of 0.949 (0.807 to 1.094), and seven of the eight intervals include 1. This calendar was too old in at least one of them, so the ratio says nothing about a win. If Clients with an unconfirmed boot stay out of the slot, six cells give 0.903 instead of 0.715 (seeds 1 to 10).
 The geometric mean over the Clients falls by 3 to 7 % in the three cells that were checked, so the gain is in few Clients.
 
 ## Merge of the parts

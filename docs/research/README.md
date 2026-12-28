@@ -28,7 +28,7 @@ One signed Beacon gives the slots and spreading factors of the next 2 to 32 fram
 
 The design targets industrial monitoring on one channel, where readings are small and a single Gateway can be acceptable. [Section 11](#11-from-the-model-to-an-industrial-trial) describes the validation still needed. Of the single-radio designs in [Table 1](#comparison-with-earlier-designs), some use fixed slots [13], [14] and some schedule data after a wake-up call [15], [30]. Other LoRa protocols place slots by the period of each node [68]–[70], one of them for a single-channel gateway [69]. Haxhibeqiri et al. [10] allocate the periodic slots of one node with one reply, and compute how long such a schedule should last from the airtime of the gateway. Here one Beacon does this for the whole network.
 
-The earlier wire v8 format put slots only in the frame of the Beacon. At 1 % the intervening frames left empty calendar time, and a fixed calendar gave younger data in the model. Wire v9 assigns slots in those frames as well.
+The earlier wire v8 format put slots only in the frame of the Beacon. At 1 % the intervening frames left empty calendar time, and a fixed calendar gave younger data in the model. Wire v9 assigns slots in those frames as well. Its study named the cases in which a calendar stayed ahead: many Clients at short periods, random samples, interference, lost DATA and drifting links. Wire v10 adds one part against each of them.
 
 ## 2. Research questions and contributions
 
@@ -60,7 +60,7 @@ sampling times. The Gateway still needs its registry of Clients and its transmit
    of the ages is 1.000 [1.000, 1.001]. It removes that setting. The best single length for all cells gives 3.4 % older data ([Section 9](#rq3-parts)).
 2. **What the limit costs with this packet format.** We give the shortest affordable span, a bound on the wait in Beacons under the
    conditions of Proposition 3, and a numerical lower bound on the age under the assumptions of Proposition 4. In the periodic cells
-   evaluated at 1 % or more or without a limit the schedule is 5 to 10 % above this bound. The method is not new ([10], [71]).
+   evaluated at 1 % or more or without a limit the schedule of wire v9 is 5 to 10 % above this bound (TODO-CONFIRM for wire v10). The method is not new ([10], [71]).
 3. **When a schedule with announced samples and feedback beats a calendar without them.** We give the first comparison that we know of, in age of
    information and by simulation, between a LoRa schedule whose gateway pays for grants and group acknowledgments
    and a calendar with blind repeats tuned for each cell, over the limit, the number of nodes, the loss and the
@@ -125,7 +125,7 @@ The acknowledgment and protection columns reflect the material checked for each 
 | DSME-LoRa [39] | One slot in every multisuperframe, agreed by request, response and notify | No limit found in the text | Contention period |
 | J. Li [51] | Not stated in the abstract | Not checked | Slots that nobody owns |
 | Power-line beacon [48] | The current and later beacon periods, number given in the beacon | Chosen by the coordinator, rule not looked up | CSMA in a region that the beacon allocates |
-| This work | 2 to 32 frames, 15 to 240 s | Gateway airtime budget and announced samples | Free end of each frame, SF9 |
+| This work | 2 to 32 frames, 15 to 240 s | Gateway airtime budget and announced samples | Free end of each frame, SF9. One SF10 slot in each 7th frame after a long silence |
 
 **Table 1.** Earlier designs, and how long one control packet is valid.
 
@@ -531,7 +531,7 @@ A list names a Client with one bit for each place of the registry, plus 2 bits f
 
 <img src="figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="620">
 
-Members are the Clients with a period of at most 32 frames that are not silent. Those with less than a third of the highest rate take part in every second, 4th or 8th round. At most 216 slots of a span
+Members are the Clients with a period of at most 32 frames that are not silent. TODO-P1: Clients that waited more than $`W`$ Beacons get entries first and are no members. Those with less than a third of the highest rate take part in every second, 4th or 8th round. At most 216 slots of a span
 with a list are acknowledged, and Algorithm 4 spreads them over the frames. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice
 ([Section 12](#12-threats-to-validity)).
 
@@ -583,7 +583,7 @@ Every two unanswered due polls in a row raise the SF of the next slot by one ste
 
 If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples of a span got no answer and no table slot was answered, the Gateway takes this as proof. It takes back the misses of this span, except for
 Clients that it heard in an open slot, and sends the next Beacon as soon as the airtime account can pay for one of the same length. The span after it is longer by the frames taken in advance, so the mean pace stays.
-After two dead spans in a row the rule stops, because then the Clients are off. An open reception proves nothing, since a Client that missed the Beacon sends there as well.
+TODO-CONFIRM: whether the early Beacon may cut a running span is open. After two dead spans in a row the rule stops, because then the Clients are off. An open reception proves nothing, since a Client that missed the Beacon sends there as well.
 
 ## 6. Analysis
 

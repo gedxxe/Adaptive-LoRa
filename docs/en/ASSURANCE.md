@@ -6,6 +6,8 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
+The firmware that is tested below has wire v9. The [protocol page](SCHEDULED_LINK.md) already describes wire v10, whose firmware is in preparation (ADR-120). No test here covers the list, the rescue slot, the weighed losses or the dead spans.
+
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
 
@@ -156,8 +158,9 @@ NOT MEASURED.
 | TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md) |
 | TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms, clock guard 48 ms for each slot, 20 ms for the application, 400 ms at the end of the frame and the verification time are provisional | Measure | B2, B3, B10 |
 | TD13 | LOW | No stored airtime record, so each reset costs a wait of 4 to 6 min at 1 % and the long-run share is 0.91 to 0.92 % | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
-| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
-| TD15 | LOW | The Beacon check and the clock guard of the slots assume 100 ppm drift | Measure and set the bound | B10 |
+| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Wire v10 gives Clients that miss the Beacon a rescue slot (ADR-120). Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
+| TD15 | LOW | The Beacon check, the clock guard of the slots and the room of the rescue slot (±267 ms for 2,400 s) assume 100 ppm drift | Measure and set the bound | B10 |
 | TD16 | LOW | The wire format does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
 | TD17 | LOW | The session and boot numbers are in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
 | TD19 | LOW | The Gateway estimates the age of a record from its reception. In the model the time of generation gave up to 4 % younger data with 128 Clients under a 1 % limit. | Reopen with the next wire version | none |
+| TD20 | MEDIUM | The Gateway has to receive at SF10 in the whole room of the rescue slot. The search for a preamble in ±267 ms and the retune are NOT MEASURED | Measure | B3 |

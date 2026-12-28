@@ -14,6 +14,18 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 ([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
 
+### Wire v10, in preparation
+
+The study model has this format. The firmware on this branch still sends wire v9. **Flash all boards of a network together** when it changes: wire v9 and v10 do not understand each other.
+
+- A Beacon can name many Clients in a compact list, one bit for each registry place, with up to 216 slots in a span (ADR-120).
+- A Client that heard no Beacon for 480 s to 2,400 s can use a rescue slot at SF10 in each 7th frame.
+- The SF no longer rises for losses that the measured SNR margin does not explain.
+- If no Client answers in a span, the Gateway takes back the misses and sends its next Beacon earlier.
+- Clients with samples at random times get repeating slots.
+- The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
+- Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
+
 ### Wire v9
 
 - One Beacon gives the slots of a span of 2 to 32 frames of 7.5 s. The Gateway chooses the
