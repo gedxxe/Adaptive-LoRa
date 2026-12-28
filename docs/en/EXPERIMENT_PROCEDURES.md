@@ -57,10 +57,10 @@ Serial lines used below. The Gateway lines `V9_BEACON_TX` with `result=sent`, `V
 
 ## P1. Compare Adaptive Mode and Rotation Mode
 
-Both modes use the same packets and the same SF rule. The Gateway image selects
-the mode. Rotation Mode gives the registered Clients one table slot in turn, up to 64 in one
+Both modes use the same packet format. The Gateway image selects the table rule, and the Client image selects
+whether to announce sample times and use open slots after its last table slot. Rotation Mode gives the registered Clients one table slot in turn, up to 64 in one
 Beacon, also to absent ones. Adaptive Mode rarely gives a slot to a silent Client and fills free
-places with older records of the live ones. One Beacon of wire v9 can hold a registry of 64, so the
+places with older records of the live ones. One Beacon of wire v9 can hold up to 64 table entries. The
 two-board test uses a registry of 128, of which most Clients do
 not exist. This shows how a mode treats absent Clients. It does not measure a
 network of 128 live ones.
@@ -73,13 +73,13 @@ that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay
 
 | Item | Design |
 |---|---|
-| Factor | Mode of the Gateway image: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
+| Factor | Mode of both board images: `heltec_wifi_lora_32_V3_secure` or `heltec_rotation` |
 | Fixed | Commit, one generation with `clients=128`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first Beacon. |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
-| Length | At 1 %, allow up to about 347 s for airtime to accrue and up to 135 s per Beacon spacing. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
+| Length | At 1 %, allow about 347 s for a full Beacon's initial airtime wait. A span may take up to 240 s. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
 | Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
 | Primary result | Table slots of the live Client for each counted Beacon, one difference for each pair |
-| Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. |
+| Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. Its `slot_share` counts table entries per Beacon. A repeating entry can contribute more than one slot to the board result. |
 | Second result | Share of the counted Beacons with at least one slot. |
 | Conformance | Every slot table of an Adaptive Mode run equals the table that the host code computes from the logged results of the spans before |
 | Stop | After four valid pairs. A run is invalid after an unplanned reset, lost log lines or a wrong setting, judged before the result is computed. Repeat it once and report both. |
@@ -90,20 +90,20 @@ that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay
    [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 128. Install only
    `gateway-1.bin` and `client-2.bin`, and keep the other images private. The profile needs
    `"interval_ms": 10000`, as in the runbook.
-2. Flash the Gateway with the image of the run. The Client keeps the default
-   image. Check `scheduler` and `registered_count=128` in `SCHEDULE_CONFIG`.
+2. Flash both boards with the image of the run. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
    hold `V9_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
    1 %, or after about 15 s without a duty-cycle limit.
 
    ```sh
-   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 16800 --out "$HOME/alora-private/pair1-adaptive"
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 29400 --out "$HOME/alora-private/pair1-adaptive"
    ```
 
-   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spacings
-   of up to 135 s, and time for the reset and the end of the last span. Verify the Beacon count in the log.
+   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spans
+   of up to 240 s and time for the reset. Verify the span count in the log.
 
 4. Compute both results from the Gateway log. Use the first 120 Beacons of one session. Check that all 120 spans are complete.
+   The last `V9_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
    python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V9_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<128 for i in t if i.get('event') in ('V9_DATA_RX','V9_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
@@ -156,8 +156,8 @@ deliveries, ACKs and airtime.
    a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at
    least 2700 s of observation. Extend both runs of a pair equally until the
    observation has 80 sent Beacons and six generated samples per slow Client. Every
-   Client needs an accepted sample in the warm-up. At 1 %, 80 spacings at the
-   135 s upper limit take 3 h. Use the observed Beacon count to end the run.
+   Client needs an accepted sample in the warm-up. At 1 %, 80 spans of 32 frames
+   take 5 h 20 min. Use the observed Beacon count to end the run.
 5. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`
    in seconds from second 0, warm-up included, and score it with `--deliveries`
    and `"case":"mixed"`. The tool calculates the mean age divided by the period
