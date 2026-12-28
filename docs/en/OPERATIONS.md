@@ -157,7 +157,8 @@ After a Gateway reset the account starts empty. At 1 % a full Beacon and its wat
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
 The Client restarts its radio once during silence and counts it in `stall_restarts`. It keeps the
 session and time reference unless it refused a newer Beacon from that session that did not
-fit its time reference. A replayed Beacon cannot cause this change (ADR-117).
+fit its time reference and had a valid signature. A Beacon that it accepted before cannot cause this change. One that it
+missed can, if somebody replays it late (ADR-117).
 
 ## Diagnose a fault
 

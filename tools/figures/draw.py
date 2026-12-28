@@ -67,10 +67,10 @@ def slots():
     """One span of a small example: who gets a slot, from the rules of span_schedule.h."""
     f = Figure("adaptive-slots", 1200, 474, "Who gets a slot in the two modes",
                "Example of one span with eight Clients and room for three table slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
-               "Client 8 cannot announce its samples, Client 7 has no power, and Clients 4 and 6 have announced samples after the span. (a) Rotation Mode lists each Client once in registry order, and a listed Client uses no open slot. The later samples of 1, 2, 3 and 5 wait for the next span.  "
+               "Client 8 cannot announce its samples, Client 7 has no power, and Client 6 has an announced sample after the span. (a) Rotation Mode lists each Client once in registry order, and a listed Client uses no open slot. The later samples of 1, 2, 3 and 4 wait for the next span. "
                "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot.")
     x0, wide, frames = 176, 252, 4
-    ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 5)}
+    ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 4)}
     f.text(20, 58, "New sample", 17)
     for n in range(frames):
         f.text(x0 + n * wide + 118, 26, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
@@ -102,8 +102,8 @@ def slots():
         return sum(map(len, table))
 
     # Client 1 reports every two frames. Its two slots can be one entry of the table.
-    counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8), ()), {}, {1, 2, 3, 5}),
-              row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 5)), {2: 8}, set()))
+    counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8), ()), {}, {1, 2, 3, 4}),
+              row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 4)), {2: 8}, set()))
     assert counts == (8, 8)
     middle = lambda n, m: x0 + n * wide + 8 + m * 43 + 19.5
     f.parts.append(f'<path d="M{middle(0, 0)} 262 v18 H{middle(2, 0)} v-18" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="5 3"/>')

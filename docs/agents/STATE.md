@@ -13,14 +13,20 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `9` |
 | Schedule revision | `6` |
-| Last iteration | 091 |
-| Last error entry | ERR-240 |
-| Last decision | ADR-118 |
-| Next numbers | Iteration 092, ERR-241, ADR-119 |
+| Last iteration | 092 |
+| Last error entry | ERR-243 |
+| Last decision | ADR-119 |
+| Next numbers | Iteration 093, ERR-244, ADR-120 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
+
+Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
+A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
+that miss the SF9 Beacon most of the time. The gain over the calendar at 1 % ends with a higher load, interference, lost DATA or less link margin. Five variants of the rule were tried and not adopted (ADR-119).
+The schedule, the wire and the study results are unchanged.
+[Record](../en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells)
 
 Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and
 the results of wire v8 and v9 are unchanged.
@@ -29,8 +35,10 @@ the results of wire v8 and v9 are unchanged.
 Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
 revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
 table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
-than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
-every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
+than those of a tuned calendar with 64 or 128 Clients and a limit of 1 % or more, and younger than ALOHA at
+every limit. This holds for periodic samples, stable links, permanent power and a queue of one sample. With 64 Clients at 1 %, lost Beacons and blockage,
+weak links or a queue of eight, as in the default firmware, take away the gain over the calendar (ratio 1.00 to 1.01). The calendar is younger at 0.5 %, with
+random samples, and in the mean with drifting links. All 85 planned
 comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
 one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
 Everything on air is NOT MEASURED.
@@ -42,6 +50,7 @@ Everything on air is NOT MEASURED.
 | Branch | Work | State |
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
+| `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
 
 ## Next
 
@@ -101,7 +110,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
-  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 220 ms to sign a Beacon.
+  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 200 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.

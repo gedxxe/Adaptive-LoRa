@@ -364,6 +364,8 @@ The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 co
 | H6 each part helps where it was predicted, and the order of the slots changes less than 1 % | 7 of 7 |
 | H7 older than the calendar with drifting links | 8 of 8 |
 
+Correction, 2026-12-28. The last part of H6 is a test of the mean over the 21 cells of the stable periodic plane, 1.000 [1.000, 1.001]. Single cells differ by more: 1.017 [1.010, 1.024] with 128 Clients at 0.5 %, and outside the plane 0.930 with random samples and 1.070 with drifting links, both with 128 Clients at 2 %.
+
 With periodic samples and stable links the data are 2 to 10 % younger than those of the
 calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
 and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
@@ -428,3 +430,43 @@ No firmware was built here, because no source of it changed, and the other nativ
 
 **Authors and reviews.** Claude (Claude Opus 5.6) made the change. A Codex session (GPT-6.2 Sol) reviewed it. It found that seven of the deleted logs
 were not about wire v7 and that one check had no replacement. Both are repaired. No person reviewed the change.
+
+## Iteration 092 audit, second simulator and diagnosis of the weak cells
+
+2026-12-28. Branch `claude/092-reaudit` on top of iteration 091 (`a32f0ac`). Wire version 9, schedule revision 6, PHY and NVS schema: unchanged.
+The schedule rule and the results of the third confirming run are unchanged.
+
+**Changed.**
+
+- Firmware: a Client checks the signature of a late Beacon before it doubts its time reference (ERR-241).
+- The pages give the limits of the repeat filter (ERR-242), the missing forward secrecy and the erased boot counter. A cut sector erase is open (ERR-243).
+- Report: related work with 12 more references [68] to [79], three contributions with their limits, steps that were missing in the proofs of
+  Propositions 2 and 3, the text of the rule in line with its code, and a row on packet length in Section 12.
+- Corrected numbers: the excess of the first ALOHA settings, and the claim on the slot order, which holds for the mean over the plane only.
+- Operator pages in both languages, and the first screen of the README.
+
+**New evidence, all `MODEL`, exploration after the confirming run.**
+
+- [Second simulator](../../tools/independent_model/README.md). Its first version was written before its author read the engine. With its own tuned calendar the
+  adaptive-to-calendar ratio is 0.911 to 0.968 in six stable periodic cells at 1 % or more and 1.113 with 128 Clients at 0.5 %. With a more detailed calendar 64 Clients at 1 % give
+  1.003 [0.996, 1.009].
+- [Drifting links and random samples](../../logs/test/iteration-092-drift-and-random-samples.md), 4,500 runs. The Clients that miss the SF9 Beacon at least half of the time carry the whole
+  excess. Four variants were tried and not adopted (ADR-119).
+- [Fairness review](../../logs/test/iteration-092-fairness-review.md). At 1 % the calendar is younger when all Clients report every 60 s, with another transmitter 5 % of the time and with 1.5 dB less link margin.
+  Against a better calendar that also pays for clock error the gain stays, 0.98 with 64 Clients and 0.93 with 128 at 1 %. The report and the README say this now.
+- [Slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md). Better with 128 Clients at 0.5 %, worse in most other tight cells, not adopted (ADR-119).
+
+**Evidence.** Host, macOS arm64, Python 3.11.18.
+
+- Native suites in Adaptive Mode: 520/520, commit `d588768`. [Log](../../logs/test/iteration-092-native.log)
+- `beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart` failed before the repair of ERR-241 and passes after it.
+- Image `heltec_wifi_lora_32_V3_secure`: builds, 61,288 B of RAM and 473,276 B of flash.
+- Python tools: 334/334, none skipped, commit `7a38f97`. [Log](../../logs/test/iteration-092-python.log)
+
+The native suites in Rotation Mode, the sanitizers and the fuzzers were left to CI.
+
+No board was used. Nothing on air was measured.
+
+**Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
+(GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
+The author of each part and the leading session read the changes. A Codex session that wrote no part of it reviewed the diff and reported 12 findings, all about the text. All are repaired. No person reviewed the change.

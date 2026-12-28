@@ -85,10 +85,35 @@ For wire v9, on 27 and 28 December, with the same tools and with DataCite, HAL a
 - "LoRaWAN Class B uplink scheduling, aggregated acknowledgement", "gateway downlink airtime budget determines scheduling horizon LPWAN"
 - "LoRaWAN duty cycle after reset", "token bucket duty cycle sub-GHz sliding window EN 300 220", "token bucket starts empty after restart", "duty cycle counter lost on power cycle"
 - "age of information feedback cost duty cycle multiple nodes", "scheduling against random access crossover LoRa", "LoRaWAN age of information confirmed NbTrans"
-- "LoRa TDMA single-channel gateway adaptive superframe length duty cycle beacon schedule age of information", "LoRa gateway duty cycle limited beacon multiple frames schedule validity", "node announces next sample time, persistent against dynamic grants, cost of control". These found nothing that was not known.
+- "LoRa TDMA single-channel gateway adaptive superframe length duty cycle beacon schedule age of information", "LoRa gateway duty cycle limited beacon multiple frames schedule validity", "node announces next sample time, persistent against dynamic grants, cost of control".
 - Patents through the general search: beacon with a slot table for several frames, scheduled and random slots with a group acknowledgment, slot assignment for later frames with the next transmission time, transmit budget after a power loss. No patent database with a search of claims was used.
 
-The follow-up search included “LoRa single-radio gateway TDMA duty cycle adaptive
+On 28 December 2026 a second reader searched again with Consensus, a general web search and OpenAlex (titles, abstracts,
+and the works that cite 10 and 77), and took the metadata of the new entries from Crossref:
+
+- "LoRa TDMA single gateway adaptive superframe duty cycle", "adaptive beacon interval LoRa"
+- "age of information LoRaWAN gateway duty cycle", and in OpenAlex `"age of information" AND (LoRa OR LoRaWAN)` from 2018, which gave 17 records
+- "semi-persistent slot LoRa", "resynchronization period and schedule lifetime"
+- "single-channel LoRa gateway real-time slots"
+- "known future sampling times and age", "configured grant and age"
+- "static against dynamic schedule with limited control", "6TiSCH cell lifetime"
+
+These found works that the earlier searches had missed: LoRa schedules by task period (68 to 70), an adaptive beacon period in LoRaWAN
+(71, 72), acknowledgments against repeats at a limited gateway (73), age over LoRa (74 to 76, 78) and the implementation
+of 10 (77). Reading 10 again showed that it computes the best time between two schedules. The report now says so.
+No published LoRa design with all parts of the first contribution was found. This does not prove that none exists.
+
+Found, but not used in the report, because they do not change an argument. Read as abstracts, except the second, which was searched in the text:
+
+- H. Alahmadi et al., a survey of LoRaWAN MAC schemes, *IEEE Commun. Surveys Tuts.*, 2025. [DOI](https://doi.org/10.1109/COMST.2025.3585091)
+- H. P. Tran et al., a schedule that is updated when the network changes, *Sensors*, 2022. [DOI](https://doi.org/10.3390/s22093518)
+- T. D. Nguyen et al., periodic and aperiodic traffic in industrial control, *IEEE Trans. Ind. Informat.*, 2026. [DOI](https://doi.org/10.1109/TII.2026.3653757)
+- A. K. Nugroho et al., integer programming for one-channel gateways, *IEEE Access*, 2026. [DOI](https://doi.org/10.1109/ACCESS.2026.3681393)
+- E. I. Shayo et al., multi-frame scheduling over several SFs, 2023. [DOI](https://doi.org/10.1186/s43067-023-00077-2)
+- A. Dossa and E. M. Amhoud, synchronization under a duty cycle, 2024. [arXiv:2405.14740](https://arxiv.org/abs/2405.14740)
+- Age over LoRa: Kumari et al., [2022](https://doi.org/10.1109/WoWMoM54355.2022.00025) and [2023](https://doi.org/10.1109/ICC45041.2023.10278736), Kim et al., [2024](https://doi.org/10.1109/ACCESS.2024.3510776), Chache et al., [2024](https://doi.org/10.1109/JSEN.2024.3442917)
+
+The follow-up search of 26 to 28 December included “LoRa single-radio gateway TDMA duty cycle adaptive
 superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot
 allocation” and “LoRa next packet duty cycle TDMA”. The closest sources checked
 were Low-Power Wireless Bus, Low Overhead Scheduling of LoRa Transmissions,
@@ -103,10 +128,10 @@ The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
 al., both papers of Liu et al. and WiFresh were read as well. Papers citing
 Kadota and Modiano or Hsu et al. were filtered by keyword. Some OpenAlex
 queries returned an error, and the arXiv queries that joined "age of
-information" with LoRa returned nothing.
+information" with LoRa returned nothing. The OpenAlex query above fills this gap.
 
 This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
-ACM Digital Library were not searched. A systematic review would fix its
+ACM Digital Library were not searched, and no patent database. A systematic review would fix its
 protocol before the search, search these four databases, and let two people
 select the papers.
 
@@ -118,13 +143,15 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18 |
-| Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38 |
-| In part | 1, 4, 10, 19, 26 |
-| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33 |
-| From 39 on | The entry in the report says it |
+| Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77 |
+| In part | 1, 4, 19, 26, and 79 (one clause) |
+| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78 |
+| 39 to 67 | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
-and not compared with the published version.
+and not compared with the published version. Work 77 was read as the accepted manuscript. On 28 December the points
+used from 8, 10, 13, 14, 21, 30, 40, 42, 47, 53, 65 and 66 were compared with their texts again. Works 19, 41 and 48 could not be
+opened that day. The full texts to read next are 70, 73 and 74, which are closest to the open slots and to the comparison.
 
 <a name="prices"></a>
 

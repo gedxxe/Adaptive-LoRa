@@ -19,8 +19,6 @@ A pacing gap can follow the span before the next Beacon. There are two packet ty
 
 A Client with an empty queue sends nothing.
 
-<a name="secure-wire-v7"></a>
-
 ## Secure wire v9
 
 With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
@@ -195,20 +193,20 @@ each of 128 Clients gets a slot or an authenticated open-slot reception within 2
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
-sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with a known period repeat. A table of at most 8 frames that serves all is
+sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
-and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/F^2`$.
+and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
 $`S`$ counts the slots for overdue polls, due probes and known samples before any other slots are added.
-$`F`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
+$`G`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
 it. The order in a table is:
 
 1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.
-2. In each frame the due probes of silent Clients, then the Clients whose announced sample is ready
+2. In each frame the probes of silent Clients that are due at the first frame of the span, then the Clients whose announced sample is ready
    before the frame, by the index. Silence requires at least two unanswered
    polls and two expected samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
-4. Clients with older records, in turn.
+4. Clients with older records that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
 5. Silent Clients whose probe is not due, longest silence of the Gateway first.
 
 Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
@@ -238,7 +236,7 @@ DATA starts at SF9. The Gateway uses DATA SNR with EWMA gain 0.25 and
 thresholds −7.5, −10, −12.5 and −15 dB for SF7 through SF10. It subtracts a
 bias bounded to −1 through +8 dB from the SNR and requires another 1.5 dB of margin
 before lowering SF. An answer lowers the bias by 0.05 dB. Each qualifying unanswered poll
-adds 0.10 dB in a full span or 0.45 dB with spare time. An unanswered poll counts when
+adds 0.10 dB or 0.45 dB. The step depends on the span in which the next answer arrives: 0.10 dB in a full span, 0.45 dB with spare time. An unanswered poll counts when
 a sample was due and the next DATA has the same boot number. A longer run counts
 as two polls. A missed Beacon can cause an unanswered poll. A span has spare time when every known sample got a
 slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits
@@ -378,7 +376,10 @@ record on once and answers a repeat with `DUPLICATE`. Its filter keeps four wind
 can deliver newer records first. A new stream, a jump of 64 numbers or more as after an outage, or a number that would push an accepted one
 out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
-after a Client restart. Only a record whose ACK was lost and that waited in the queue for so long would be passed on again.
+after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
+4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.
+On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost this happened to 14 of 10,671 records in 24 h, and to none of 7,256 with a sample every 15 s (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
+So the application needs the key below also without a Gateway reset.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
 After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number
 that the Gateway still remembers. The Gateway acknowledges a sample with that number without

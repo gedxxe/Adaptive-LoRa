@@ -26,6 +26,9 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
   order.** Sort them by record number or measurement ID (ADR-116).
 - After a reset under a duty-cycle limit a board can send after a few minutes and no longer waits one hour. The
   limit still holds in every window (ADR-115).
+- A Beacon without a valid signature no longer makes a Client drop its session at a radio restart (ERR-241).
+- **The application can get a record twice also without a Gateway reset**, when the sample interval is short and samples were refused. Use the
+  measurement ID to recognize it (ERR-242, [limits](docs/en/SCHEDULED_LINK.md#delivery-semantics)).
 - Several records can wait for one Beacon. The flash queue removes all acknowledged ones in one write.
 - The Gateway keeps four windows of record numbers for each Client to recognize repeats after an outage.
 - A Client reports `LINK_LOST` not before three lengths of the last span, up to 12 min after a span of 32 frames.
@@ -120,8 +123,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - [CI and release checks](docs/en/CI.md), a weekly refresh of the Python locks
   and dated exceptions for advisories (ADR-077, ADR-087, ADR-107).
-- An experiment framework that runs a committed plan, a simulation engine and a
-  claim table (ADR-076).
+- A simulation engine and a claim table (ADR-076).
   [Research report](docs/research/README.md)
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
