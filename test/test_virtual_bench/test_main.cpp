@@ -7,6 +7,7 @@
 #include <esp_system.h>
 #include <unity.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <deque>
@@ -34,6 +35,8 @@ struct Settings {
     float snr = 6;
     uint64_t seed = 1;
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
+    std::vector<uint32_t> randomPeriods;    // Mean of random intervals for the last Clients, which announce nothing.
+    std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
     bool duty = true;                   // 1 % for each board, else no limit.
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
 };
@@ -134,6 +137,7 @@ struct Source {
     uint64_t period = 0, next = 0, newest = 0, since = 0;
     double area = 0;
     unsigned generated = 0;
+    bool random = false;
     std::set<uint32_t> delivered;
 };
 
@@ -162,6 +166,10 @@ public:
             if (!i) continue;
             auto& source = sources_[i];
             source.period = s_.periods[(i - 1u) % s_.periods.size()] * kSecond;
+            if (i + s_.randomPeriods.size() > s_.live) {
+                source.random = true;
+                source.period = s_.randomPeriods[i + s_.randomPeriods.size() - s_.live - 1] * kSecond;
+            }
             source.next = 20 * kSecond + 1000ull * phase.below(uint32_t(source.period / 1000));
         }
     }
@@ -216,13 +224,18 @@ public:
     }
     void report(const char* name) const {
         std::printf("VIRTUAL_BENCH,evidence=HOST_SM,name=%s,registered=%u,live=%u,seconds=%lu,seed=%llu,age=%.4f,delivery=%.4f,"
-                    "refused=%u,beacons=%u,data=%u,open=%u,open_collisions=%u,duplicates=%u,gateway_busiest_hour_s=%.2f\n",
+                    "refused=%u,beacons=%u,first_lists=%u,turn_lists=%u,rescues=%u,rescues_heard=%u,data=%u,open=%u,open_collisions=%u,duplicates=%u,gateway_busiest_hour_s=%.2f\n",
                     name, unsigned(s_.registered), unsigned(s_.live), static_cast<unsigned long>(s_.seconds),
-                    static_cast<unsigned long long>(s_.seed), age(), delivery(), refused, beacons, data, open, collisions,
+                    static_cast<unsigned long long>(s_.seed), age(), delivery(), refused, beacons, listed[1], listed[2], rescues, rescuesHeard, data, open, collisions,
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0;
+    unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
+    double delivery(uint16_t client) const {
+        const auto& source = sources_.at(client);
+        return double(source.delivered.size()) / source.generated;
+    }
 
 private:
     static constexpr uint64_t kSecond = 1000000;
@@ -267,14 +280,16 @@ private:
         put16(bytes, uint16_t(i + 1));
         put32(bytes + 2, uint32_t(source.next / 1000));
         enter(board, t);
-        const auto next = source.next + source.period;
+        // A random Client has exponential intervals of at least 2 s and cannot announce the next sample.
+        const auto next = source.next + (source.random ?
+            std::max<uint64_t>(2 * kSecond, uint64_t(-std::log((rng_.next() + 1.0) / 4294967297.0) * double(source.period)) / 1000 * 1000) : source.period);
         const auto result = board.runtime->submitPayload(bytes, sizeof(bytes));
         if (s_.durable && result == SubmitResult::BUSY) return;  // A flash write waits for a quiet time.
         if (s_.durable && result == SubmitResult::QUEUE_FULL) {
             board.runtime->skipSample();
             ++refused;
         } else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(result));
-        board.runtime->setNextSampleAt(board.local(next));
+        if (!source.random) board.runtime->setNextSampleAt(board.local(next));
         if (source.next >= s_.warmup * kSecond) ++source.generated;
         source.next = next;
     }
@@ -306,6 +321,11 @@ private:
         TEST_ASSERT_EQUAL(i == 0, beacon);
         Packet packet{i, board.real(radio.txStart), board.real(radio.txEnd), radio.sf, !beacon && v9::openSlot(radio.out[20])};
         beacon ? ++beacons : ++data;
+        if (beacon) {
+            v9::Beacon body;
+            TEST_ASSERT_TRUE(v9::decode(radio.out + kHeaderSize, radio.out[26], body));
+            ++listed[body.list.form];
+        } else if (radio.out[20] == v9::kRescueSlot && radio.sf == v9::kRescueSf) ++rescues;
         open += packet.open;
         for (auto& other : air_) {
             if (packet.start >= other.end) continue;
@@ -338,7 +358,12 @@ private:
                 const bool listened = radio.rx && !radio.flags && radio.sf == packet.sf &&
                     radio.rxSince <= board.local(packet.start) + 1000;
                 const bool lost = rng_.next() / 4294967296.0 < (beacon ? s_.beaconLoss : s_.dataLoss);
-                if (!listened || lost || packet.collided) continue;
+                const bool deaf = beacon && std::any_of(s_.deaf.begin(), s_.deaf.end(), [&](const auto& d) {
+                    return d[0] == j && t >= d[1] * kSecond && t < d[2] * kSecond; });
+                const bool rescue = !beacon && sender.out[20] == v9::kRescueSlot && packet.sf == v9::kRescueSf;
+                rescuesCollided += rescue && packet.collided;
+                if (!listened || lost || packet.collided || deaf) continue;
+                rescuesHeard += rescue;
                 std::memcpy(radio.in, sender.out, sender.outLength);
                 radio.inLength = sender.outLength;
                 radio.flags = radio_irq::rxDone | radio_irq::headerValid;
@@ -425,6 +450,64 @@ void no_limit_uses_the_shortest_span() {
     TEST_ASSERT_GREATER_THAN_UINT(100, bench.beacons);
 }
 
+// All Clients of the largest registry report each minute. The Gateway has 36 s in an hour, so only a list reaches all of them.
+// The clocks differ from the Gateway by 100 ppm in both directions, the most that a table slot has room for.
+void a_full_registry_shares_the_channel_by_lists() {
+    Settings s;
+    s.registered = s.live = 128;
+    s.seconds = 4500;
+    s.warmup = 2700;  // At first the Gateway knows no period and all Clients meet in the open slots.
+    s.driftPpm = 100;
+    Bench bench(s);
+    bench.run();
+    bench.report("full_registry");
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    TEST_ASSERT_TRUE(bench.busiestHour(0) <= 36);
+    if (kScheduleMode != ScheduleMode::ADAPTIVE) return;
+    TEST_ASSERT_GREATER_THAN_UINT(bench.beacons / 2, bench.listed[1] + bench.listed[2]);
+    TEST_ASSERT_GREATER_THAN_UINT(3, bench.listed[2]);
+    TEST_ASSERT_TRUE(bench.delivery() > 0.6);
+}
+
+void periodic_and_random_clients_share_the_channel() {
+    Settings s;
+    s.registered = s.live = 48;
+    s.randomPeriods.assign(16, 180);
+    s.periods = {60, 120, 300};
+    s.seconds = 3000;
+    s.beaconLoss = s.dataLoss = 0.05;
+    s.driftPpm = 50;
+    Bench bench(s);
+    bench.run();
+    bench.report("mixed");
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    if (kScheduleMode != ScheduleMode::ADAPTIVE) return;
+    TEST_ASSERT_TRUE(bench.delivery() > 0.7);
+}
+
+// One Client hears no Beacon for 39 minutes, another one was reset just before. Both clocks have the largest error.
+void clients_without_a_beacon_use_the_rescue_slot() {
+    Settings s;
+    s.registered = s.live = 12;
+    s.seconds = 4200;
+    s.periods = {120};
+    s.driftPpm = 100;
+    s.deaf = {{3, 1200, 3540}, {4, 1200, 3540}};
+    s.resets = {{1100, 4}};
+    Bench bench(s);
+    bench.run();
+    bench.report("rescue");
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    if (kScheduleMode != ScheduleMode::ADAPTIVE) {
+        TEST_ASSERT_EQUAL_UINT(0, bench.rescues);
+        return;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(20, bench.rescues);
+    // The Gateway hears each one that did not meet the packet of the other Client.
+    TEST_ASSERT_EQUAL_UINT(bench.rescues, bench.rescuesHeard + bench.rescuesCollided);
+    TEST_ASSERT_GREATER_THAN_UINT(5, bench.rescuesHeard);
+}
+
 // A span of 8 frames is 60 s, as long as the shortest time without a Beacon that counts as a lost link (ERR-233).
 void a_long_span_is_not_a_lost_link() {
     Settings s;
@@ -475,6 +558,9 @@ int main() {
     RUN_TEST(clocks_that_differ_by_40_ppm_stay_inside_the_slots);
     RUN_TEST(resets_of_each_role_recover_without_a_second_nonce);
     RUN_TEST(no_limit_uses_the_shortest_span);
+    RUN_TEST(a_full_registry_shares_the_channel_by_lists);
+    RUN_TEST(periodic_and_random_clients_share_the_channel);
+    RUN_TEST(clients_without_a_beacon_use_the_rescue_slot);
     RUN_TEST(a_long_span_is_not_a_lost_link);
     return UNITY_END();
 }

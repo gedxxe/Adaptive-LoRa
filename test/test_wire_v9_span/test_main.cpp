@@ -168,8 +168,8 @@ void gateway_restarts_only_after_the_old_span_can_end() {
 
 class ScriptedClient {
 public:
-    explicit ScriptedClient(regulatory::Installation site = attenuatedSite())
-        : pair(1, nullptr, nullptr, 1, nullptr, kScheduleMode, site) {
+    explicit ScriptedClient(regulatory::Installation site = attenuatedSite(), uint16_t registered = 1)
+        : pair(1, nullptr, nullptr, registered, nullptr, kScheduleMode, site) {
         at(0);
         session = pair.gateway().security->newBoot(0);
         TEST_ASSERT_NOT_EQUAL(0, session);
@@ -383,6 +383,51 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     TEST_ASSERT_EQUAL_UINT(0, attempts(351, 365));
 }
 
+// The room for the clocks grows by 1.5 ms in each frame of the span, and the packet starts in its middle. Another Client has the
+// slot before. The own slot comes once from an entry and once from each form of the list.
+void a_client_starts_in_the_middle_of_the_room_for_the_clocks() {
+    for (const uint8_t form : {v9::List::NONE, v9::List::FIRST, v9::List::TURNS}) {
+        ScriptedClient client(attenuatedSite(), 8);
+        v9::Beacon beacon;
+        beacon.ceiling = 32;
+        constexpr uint64_t start = 20000000, second = start + 2 * uint64_t(v9::kFrameUs);
+        client.hear(1, start, beacon);
+        beacon.frames = 24;
+        beacon.n = 1;
+        beacon.entries[0] = {5, 7, 32};
+        const unsigned offset = form == v9::List::TURNS ? 0 : 20;
+        beacon.count[offset] = 1;
+        if (form == v9::List::NONE) {
+            beacon.n = beacon.count[offset] = 2;
+            beacon.entries[1] = {0, 10, 32};
+        } else {
+            beacon.list.form = form;
+            beacon.list.bytes = 1;
+            beacon.list.cycle = 30;
+            beacon.list.least = 24;
+            beacon.list.set(beacon.list.in, 0);
+            beacon.list.sf[0] = 10;
+            beacon.list.first[0] = uint8_t(offset);
+        }
+        client.at(second);
+        client.hear(3, second, beacon);
+        client.submit();
+        const auto frameAt = second + offset * uint64_t(v9::kFrameUs);
+        const auto air = airAtSf(beacon_frame::kDataOverhead + 32, 7);
+        const uint64_t slot = frameAt + v9::frameSlots(beacon, uint8_t(offset)).firstUs +
+            air + beacon_frame::kDataSlotGuardUs + 1500 * (offset + 1) + 750 * (offset + 1);
+        auto& radio = client.pair.client().radio;
+        client.at(slot - 200000);
+        client.at(slot - kRetuneLeadUs);
+        client.at(slot - 1);
+        TEST_ASSERT_FALSE(radio.transmitting());
+        client.at(slot);
+        TEST_ASSERT_TRUE(radio.transmitting());
+        TEST_ASSERT_EQUAL_UINT8(10, radio.sf);
+        TEST_ASSERT_EQUAL_UINT8(1, radio.lastTx.bytes[20]);
+    }
+}
+
 void a_pause_of_38_frames_keeps_the_lattice() {
     ScriptedClient client;
     v9::Beacon beacon;
@@ -440,6 +485,7 @@ int main() {
     RUN_TEST(link_loss_waits_three_announced_maximum_spans);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);
     RUN_TEST(each_record_has_one_attempt_after_a_missed_beacon);
+    RUN_TEST(a_client_starts_in_the_middle_of_the_room_for_the_clocks);
     RUN_TEST(a_pause_of_38_frames_keeps_the_lattice);
     RUN_TEST(sample_generated_during_table_time_can_use_open_time);
     RUN_TEST(prints_native_state_sizes);
