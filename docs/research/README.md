@@ -472,7 +472,7 @@ frames. $`L`$ is the allowed airtime in the window $`T_{\mathrm{win}}`$, 36 s in
 $`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The Gateway decides in three steps.
 
 1. It tries $`F=2,3,\dots,16,18,\dots,32`$ and places the Clients with a known need in the frames, as many as the largest affordable Beacon can hold.
-   The first $`F`$ that serves them all ends the search. Up to 8 frames, one minute, it is taken. Without a limit this is $`F=2`$ in most cases.
+   The first $`F`$ that serves them all ends the search. That is judged at the last frame: no Client whose newest sample is due is left without a slot after it. $`S`$ counts all slots placed so far, also probes and steady slots. Up to 8 frames, one minute, it is taken. Without a limit this is $`F=2`$ in most cases.
 2. If none serves them all, it also builds tables in which a Client with an announced sample repeats, with $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up,
    or to the spacing that its own limit needs if that is longer. A complete one of at most 8 frames is taken as in step 1. Otherwise the Gateway takes from all tables the one with the largest
 
@@ -522,15 +522,14 @@ success probability and age. The square root of the rate was chosen on developme
 1 % it announced 5.2 slots in a frame that has room for about 11 (`MODEL`, one seed, [log](../../logs/test/iteration-093-development.md#compact-list)).
 A list names a Client with one bit for each place of the registry, plus 2 bits for the SF of each member. It has two forms.
 
-- **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is the most common announced period, or $`F`$. Other Clients keep entries. These tables compete by (7).
+- **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is first the most common spacing of repeats, if at least three Clients share it, and then $`F`$. Other Clients keep entries. These tables compete by (7).
 - **Turns.** The members get no first frame. They take turns in registry order through the room that the entries leave, from where the last span ended. Gateway and Clients compute the same slots from the Beacon with Algorithm 4.
-  A turn is blind, so $`S`$ is then the slots of the entries plus the new samples that the turns are expected to find. This form is tried when the best other table serves less than 80 % of the known samples, or when more than half of the Clients outside
-  the group with random samples announce nothing that the Gateway can use. Against known samples its $`V`$ has to be 1.2 times larger.
+  A turn is blind, so $`S`$ is then the slots of the entries plus the new samples that the turns are expected to find. This form is tried in two cases. In the first the best other table has fewer slots than 80 % of the estimated demand of the announced Clients, their own limits counted, and turns need a $`V`$ 1.2 times larger. In the second fewer than half of the Clients that delivered before announce a sample, not counting irregular ones and those silent for long. Then turns win without this comparison.
 
 <img src="figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="620">
 
-Members are the Clients with a period of at most 32 frames that are not silent and have not waited more than $`W`$ Beacons. Those that waited longer get an entry first, and a table with turns that leaves one of them out is refused.
-Without this condition turns could pass a Client without end ([Section 6](#bound-on-the-wait)). Members with less than a third of the highest rate take part in every second, 4th or 8th round. If no span up to 32 frames pays for a list with turns, the Gateway tries one
+Members are the announced Clients with a spacing of at most 32 frames and those without an announcement, a silent one of these until it missed six expected samples. Irregular Clients with the rule below and those that waited more than $`W`$ Beacons are no members. Those that waited longer get an entry first, and a table with turns that leaves one of them out is refused.
+Without this condition turns could pass a Client without end ([Section 6](#bound-on-the-wait)). Members with less than a third of the highest rate take part in every second, 4th or 8th round. If no table with turns has won so far, the Gateway tries one
 of 32 frames with a pause after it. If a selection takes longer than the 400 ms that are free before the signature, the next 32 tables have no list. The model has no such limit. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice ([Section 12](#12-threats-to-validity)).
 
 ### Clients with random samples
@@ -540,13 +539,13 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 - **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 instead of 2. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
 - **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
   if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
-- **Open slots.** The slower ones use open slots. The entries of irregular Clients leave room for 2.5 open slots for each sample expected there in a frame, at most 8.
+- **Open slots.** The slower ones use open slots. The Gateway places an entry of an irregular Client only where 2.5 open slots for each sample expected there in a frame stay free, at most 8. Other entries and overdue Clients do not keep this room.
 
 ### Open slots and the rescue slot
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
-random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged.
+random. A record goes out at most once between two Beacons that the Client hears. At most 31 accepted packets from open slots are acknowledged, each at most 31 frames after the Beacon.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 
@@ -557,7 +556,7 @@ A Client that missed the Beacon does not know the table. It may use the last two
 
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. In every 7th frame, 52.5 s apart, one SF10 slot takes the place of the two
 reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause.
-Two Clients in one rescue slot are both lost, and the slot has no random choice. So two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. In a host test over 1,900 s with a sample every 20 s, one Client delivered 36 of 36 packets and two Clients 0 of 72. With a sample every 120 s two Clients delivered 30 of 32. The model counts these collisions. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
+In the model and the host tests two packets in one rescue slot are both lost, and the slot has no random choice. So two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. In a host test over 1,900 s with a sample every 20 s, one Client delivered 36 of 36 packets and two Clients 0 of 72. With a sample every 120 s two Clients delivered 30 of 32. The model counts these collisions. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
 
 ### Data rate
 
@@ -579,7 +578,7 @@ Every two unanswered due polls in a row raise the SF of the next slot by one ste
 
 ### Dead spans
 
-If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples got no answer and no table slot was answered so far in a span, the Gateway takes this as proof and takes the span back: it forgets the polls so far, except for
+If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples got no answer and no table slot was answered so far in a span, the Gateway acts as if no Client heard the Beacon and takes the span back. This is a heuristic, because silence does not prove it. The Gateway forgets the polls so far, except for
 Clients that it heard in an open slot. At most two spans in a row are taken back, because after that the Clients are probably off. An open reception proves nothing, since a Client that missed the Beacon sends there as well. The next Beacon comes at the end of the span as usual.
 
 ## 6. Analysis
@@ -591,7 +590,7 @@ Sizes and times are `ANALYTICAL`, ages are `MODEL`. Nothing was measured.
 | Symbol | Meaning |
 |---|---|
 | $`T_{\mathrm f}=7.5`$ s, $`F`$ | Frame, and frames assigned by a Beacon, 2 to 32. |
-| $`n,\ m`$ | Entries of the table, at most 64, and table slots acknowledged, at most 128. With a list 62 and 216 |
+| $`n,\ m`$ | Entries of this table, at most 64, or 62 with a list. Table slots acknowledged, at most 128, or 216 if the table before had a list |
 | $`o,\ e`$ | Open receptions acknowledged (at most 31), echoes for new boots (at most 6) |
 | $`L,\ T_{\mathrm{win}}`$ | Airtime allowed in a window, 36 s in 3,600 s at 1 % |
 | $`\sigma,\ b`$ | Watchdog reserve of 2 s; longest packet of the role $`+\,\sigma`$ |
@@ -653,7 +652,7 @@ The list raises what a Beacon can announce, not what a Client may send. Turns ar
 
 Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback takes a part of the Beacon: before airtime rounding, an additional open acknowledgment costs the equivalent of 4.55 ms once the open list is present, and an echo costs 40.96 ms, the equivalent of about 6.5 single-slot entries. At 1 % a Beacon in 16 frames has 54 entries with $`o=16`$, $`e=1`$, 43 with $`o=31`$, $`e=1`$, and 10 with $`o=31`$, $`e=6`$.
 
-If each Beacon is lost independently with probability $`\varepsilon`$, a sample at a uniform time waits longer by $`\varepsilon T_{\mathrm f}F(1+\varepsilon)/(2(1-\varepsilon))`$ in the mean: half a span, then a geometric number of spans (5.7 s for $`\varepsilon=0.11`$, $`F=11`$). This rises with $`F`$, so of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
+If each Beacon is lost independently with probability $`\varepsilon`$, the next one that a Client hears comes $`\varepsilon/(1-\varepsilon)`$ spans later in the mean. So of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
 
 ### Bound on the wait
 
@@ -852,13 +851,13 @@ or random access is younger are part of the result. All results are `MODEL`. The
 
 **Designs.** The primary baseline is the *dense calendar*: frames of 7.5 s, room for a sync only in frames that have one, several slots of a Client in a frame, and a guard of 200 µs for each second of its hold time. It knows all links and reporting periods.
 The others are the calendar of the earlier study, a calendar that knows all sampling times, pure and slotted ALOHA, and pure ALOHA with ideal carrier sense in which all Clients, or half of the pairs, hear each other. The schedule of wire v9 and wire v10 without one
-of its parts run as references. The adaptive schedule has one setting for all cells.
+of its parts run as references. The adaptive schedule has one setting for all cells. Not every arm runs in every cell: the calendar that knows all times needs periodic samples, and the cells with other payload lengths, 300 s periods or disturbances leave out both of these other calendars, slotted ALOHA and the half-deaf ALOHA.
 
-**Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229).
+**Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229). The calendar of the earlier study keeps its frozen setting where one exists and is not part of this step.
 
-**Test.** Seeds 9900 to 9939 are used once. Outcomes are the normalized age and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. The run is from the clean commit `2f65e7a`. The SHA-256 of the settings begins with `f11e0e79c2489d39`, that of the hypotheses with `7a5e91b3947a5cb6`.
+**Test.** Seeds 9900 to 9939 are used once. The primary outcome is the normalized age. The secondary ones are those of the earlier study (typical Client, 95th percentile, delivered share, transmit times) and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. The run is from the clean commit `2f65e7a`. The SHA-256 of the settings begins with `f11e0e79c2489d39`, that of the hypotheses with `7a5e91b3947a5cb6`.
 
-**Hypotheses.** They were written after the exploration on seeds 1 to 20 and before the confirming run. A test is a group of cells: the mean of their log ratios, paired by seed. Each family has its own Holm correction at 0.05.
+**Hypotheses.** They were written after the exploration on seeds 1 to 20 and before the confirming run. A test is a group of cells: the mean of their log ratios, paired by seed, in a one-sided t test. Each family has its own Holm correction at 0.05.
 
 | Family | Expected | Groups of cells, number of cells |
 |---|---|---|

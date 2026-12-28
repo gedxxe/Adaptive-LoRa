@@ -629,8 +629,8 @@ valid for 960 s without a Beacon.
 | Part | Change | On the wire | Alone, seeds 11 to 20 (`MODEL`) |
 |---|---|---|---|
 | Compact list | One bit for each registry place names the members. They get a common period and a first frame, or take turns. The clock guard of a table slot grows with its distance from the Beacon. | List fields, up to 216 table slots | 0.495 with 128 Clients at 60 s and 1 % |
-| SF rule | A loss raises the SF correction only as far as the SNR margin leaves the result open | None | 0.93 with 10 % of the DATA lost at 1 % |
-| Dead span | When nobody answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
+| SF rule | A loss at a high SNR margin raises the SF correction less. Two due misses in a row still raise the SF of the next slot | None | 0.93 with 10 % of the DATA lost at 1 % |
+| Dead span | When three announced samples stayed away and no table slot was answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
 | Random samples | A repeating entry for the faster Clients, room in the open part for the slower ones, loss and rate from expected samples | None | 0.845 to 0.991 |
 | Rescue slot | SF10 in each 7th frame, in place of the two reserved SF9 slots, 480 to 2,400 s after the last Beacon | New meaning of a slot | 0.698 with drifting links |
 

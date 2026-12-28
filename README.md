@@ -27,7 +27,7 @@ Client. Its one radio either sends or receives.
 2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
 3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
 
-The end of each frame is open to Clients without a slot. Every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
+The end of each frame is open to Clients without a slot. In Adaptive Mode every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
@@ -58,8 +58,8 @@ times in advance. [Main result](#main-result)
    73 without a limit, or 21 and 35 if the Gateway takes no span back ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
-   The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
-   (`MODEL`, 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts).
+   The bound leaves out the Gateway limit. At 1 % or more, with periodic readings and continuous power, the age is 5 to 8 % above a numerical estimate of it
+   (`MODEL`, [other seeds](docs/research/README.md#cost-and-service)). With wire v9 it was 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts.
 4. **Where the schedule wins.** A map over limit and number of Clients shows where this schedule, with acknowledgments and announced
    samples, has younger data than a calendar or ALOHA without them, and where it does not.
 
@@ -82,8 +82,8 @@ Five parts were added against the cases in which wire v9 lost ([decision](docs/e
 | Case | What the schedule does now |
 |---|---|
 | Many Clients report every minute, and the Beacon is full | One bit for each Client names it in a list. Listed Clients share a period or take turns, and Gateway and Clients compute the same slots. |
-| Packets are lost although the signal is strong | The SF stays, because a higher SF would not help |
-| No Client heard the Beacon | The Gateway takes back the misses, so no Client gets a higher SF for it |
+| Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
+| Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
 | A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
 

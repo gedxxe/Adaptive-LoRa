@@ -41,10 +41,10 @@
   \Line{1}{keep $\mathcal S$ if $V=S/G^2$ is the largest so far\quad(\textit{equation (7), $G$: frames to the next Beacon})}
   \Line{1}{\If each due sample has a slot in time\Then end the search, and keep $\mathcal S$ if $F\le8$}
   \Line{0}{if no table served all, also $F=32$ with a full Beacon and a pause after the span, $G>F$}
-  \Line{0}{\If the kept table does not serve all\Then\quad(\textit{compact list})}
-  \Line{1}{search again with a list of all Clients of one period $C$ and $w_i\le W$, for the most common $C$ and for $C=F$}
-  \Line{1}{\If the best table still has $S<0.8\,F\sum_i1/\kappa_i$\Then}
-  \Line{2}{search again with $\Call{Turns}$ (Algorithm 4), at last with a pause as in line 6; keep it if its $V$, with $S$ the slots of the entries and the expected new samples of the turns, is above 1.2 times the best and all $i$ with $w_i>W$ have a slot}
+  \Line{0}{\If the kept table does not serve all\Oder few Clients announce (Section 5)\Then\quad(\textit{compact list})}
+  \Line{1}{search again with a list of all Clients of one spacing $C$ and $w_i\le W$, for the most common $C$ and for $C=F$}
+  \Line{1}{\If the best table still leaves samples out and has $S<0.8\,F\sum_i1/\kappa_i$\Oder few Clients announce\Then}
+  \Line{2}{search again with $\Call{Turns}$ (Algorithm 4), at last with a pause as in line 6 if none was kept. Keep a table if all $i$ with $w_i>W$ have a slot and its $V$, with $S$ the slots of the entries and the expected new samples of the turns, is above 1.2 times the best. If few Clients announce, the best table with turns is kept without this comparison}
   \Line{0}{\If$\mathcal S$ has no turns\Then fill its free places up to size $c$:}
   \Line{1}{Clients without an announcement by falling $I_i$ (8), each once, first frame with room}
   \Line{1}{Clients with older records, in turn, in each frame with room}
@@ -108,13 +108,14 @@
 \end{algorithm}
 
 \begin{algorithm}{4}{Turns of the list, the same at the Gateway and at each Client}
-  \Input{entries of the table; list with the members, their SF $s_i$ and slow marks, the number of rounds $\chi$, and the cursor: position $\pi$ and round $\xi$}
+  \Input{entries of the table; list with the members, their SF $s_i$ and slow marks, the least distance $\kappa_{\min}$ (4, or 2 if few Clients announce), the number of rounds $\chi$, and the cursor: position $\pi$ and round $\xi$}
   \Output{slots of the members in the $F$ frames; new cursor}
   \Line{0}{\For $f=0,\dots,F-1$\Do}
-  \Line{1}{give the entries their slots in frame $f$}
+  \Line{1}{give the entries their slots in frame $f$\quad(\textit{frame 0 begins after the Beacon, with its airtime})}
   \Line{1}{\For the members from $\pi$ on in registry order, at most $\chi$ passes\Do}
   \Line{2}{skip $i$ if it is slow and $\xi+i$ is no multiple of $\chi$}
-  \Line{2}{skip $i$ if its last slot is less than $\max(4,\,\psi(s_i))$ frames ago}
+  \Line{2}{skip $i$ if its last slot is less than $\max(\kappa_{\min},\,\psi(s_i))$ frames ago}
+  \Line{2}{end the passes if frame $f$ has 32 slots or the span has $216\,(f+1)/F$}
   \Line{2}{\If a slot at SF $s_i$ fits in frame $f$ by (2)\Then give it to $i$}
   \Line{2}{\Else remember the first such $i$, and end the pass after 16 more of them}
   \Line{2}{$\xi\gets\xi+1$ after the last position of the registry}

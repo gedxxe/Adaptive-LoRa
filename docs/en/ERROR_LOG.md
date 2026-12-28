@@ -1218,12 +1218,11 @@ Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 093, in the 
 
 A Client whose boot is not confirmed pauses after each attempt. It drew the random wait of 0 to 7 frames for an open slot while this pause still ran, so the
 wait was over when the pause ended. Clients with the same history then sent in the same frame and lost their packets again. It showed as a gap between
-firmware and model: with 128 Clients at 1 % the ages of the firmware were 6 to 8 % higher over 2 h (`HOST_SM`). After the first hours both agree within 1 %.
+firmware and model: with 128 Clients at 1 % the ages of the firmware were 6 to 8 % higher over 2 h (`HOST_SM`). Without the first hours both agreed within 1 % ([log](../../logs/test/iteration-093-development.md)).
 
-Fix: `MulticlientLink::planOpen` draws the wait only after the pause (commit `c307916`). In a cold start of 128 Clients the data of the first hour are 7 % younger (`HOST_SM`, reported by the author of the fix).
-The steady state does not change.
+Fix: `MulticlientLink::planOpen` draws the wait only after the pause (commit `c307916`). In a cold start of 128 Clients the data of the first hour are 7 % younger, and about 3 % above the model remain without a found cause (`HOST_SM`, 16 seeds, reported by the author of the fix).
 
-Check: `the_random_wait_begins_after_the_backoff` in `test_span_evidence`. With the repair taken out all 16 trials sent in one frame and the test failed. It passes with the repair (macOS arm64). NOT MEASURED on a board.
+Check: `the_random_wait_begins_after_the_backoff` in `test_span_evidence`. With the repair taken out all 16 trials sent in one frame and the test failed. It passes with the repair (macOS arm64). It shows that the wait starts after the pause and that the first packets spread over more than two frames in 16 trials, not that two Clients never send together. NOT MEASURED on a board.
 
 ## ERR-245 — The calendar could send a sample from its near future
 
