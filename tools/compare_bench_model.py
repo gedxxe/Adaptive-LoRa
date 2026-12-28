@@ -18,7 +18,7 @@ import statistics
 import subprocess
 import tempfile
 
-# name: Clients, report period in s, Beacon loss, limit of 1 %, every record kept in flash
+# name: Clients, report period in s, Beacon loss, limit of 1 %, every record kept in flash, SNR in dB if not 20
 SCENARIOS = {
     "8-60s": (8, 60, 0.0, 1, 1),
     "8-60s-loss": (8, 60, 0.2, 1, 1),
@@ -32,12 +32,15 @@ SCENARIOS = {
     # A short table that leaves samples out competes with the complete one here (ERR-232).
     "96-90s-none-latest": (96, 90, 0.1, 0, 0),
     "128-120s-none-latest": (128, 120, 0.1, 0, 0),
+    # Spans of 8 frames are as long as the shortest time without a Beacon that restarts a radio (ERR-233).
+    "30-60s-none-sf10": (30, 60, 0.0, 0, 1, -11),
+    "32-60s-none-sf10-latest": (32, 60, 0.0, 0, 0, -11),
 }
 
 
 def bench(program, scenario, seed, hours):
-    clients, period, loss, duty, durable = scenario
-    text = f"{clients},{clients},{hours * 3600},{hours * 600},{period},{loss},{duty},{seed},{durable}"
+    clients, period, loss, duty, durable, snr = (*scenario, 20)[:6]
+    text = f"{clients},{clients},{hours * 3600},{hours * 600},{period},{loss},{duty},{seed},{durable},{snr}"
     result = subprocess.run([str(program)], env=os.environ | {"ADAPTIVE_LORA_BENCH_SCENARIO": text},
                             capture_output=True, text=True, check=True, timeout=7200)
     row = dict(re.findall(r"(\w+)=([^,\s]+)", result.stdout))
@@ -45,10 +48,10 @@ def bench(program, scenario, seed, hours):
 
 
 def model(engine, scenario, seed, hours):
-    clients, period, loss, duty, durable = scenario
+    clients, period, loss, duty, durable, snr = (*scenario, 20)[:6]
     options = {
         "clients": clients, "hours": hours, "warmup_fraction": 1 / 6, "payload": "fixed:32", "payload_ceiling": 32,
-        "period_mix": f"fixed:{period}", "rf": "homogeneous:20", "traffic": "periodic", "control_loss": loss,
+        "period_mix": f"fixed:{period}", "rf": f"homogeneous:{snr}", "traffic": "periodic", "control_loss": loss,
         "profile": "ID_920_923" if duty else "US_FCC_15_249", "frame_format": "v9", "paced_duty": 1,
         "tx_watchdog_reserve": 1, "queue_depth": 8 * durable, "newest_first": durable, "count_refused": durable,
     }

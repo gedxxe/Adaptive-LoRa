@@ -1115,6 +1115,20 @@ void records_of_an_outage_arrive_once() {
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 2, 11)));
 }
 
+// The Client can hold accepted records whose ACK was lost while it refuses 57 to 62 samples (ERR-234).
+void a_new_record_shifts_no_accepted_record_out() {
+    for (uint16_t gap = 1; gap < 80; ++gap) {
+        RecordFilter filter;
+        for (uint16_t sequence = 1; sequence < 9; ++sequence) filter.accept(0, 1, sequence);
+        filter.accept(0, 1, uint16_t(8 + gap));
+        for (uint16_t sequence = 1; sequence < 9; ++sequence)
+            TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, sequence)));
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, uint16_t(8 + gap))));
+        for (uint16_t sequence = 9; sequence < 8 + gap; ++sequence)
+            TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, sequence)));
+    }
+}
+
 void span_queue_removes_every_acked_record_with_one_write() {
     PayloadQueue queue;
     MemoryRecordStore store;
@@ -1569,6 +1583,7 @@ int main() {
     RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
     RUN_TEST(record_filter_accepts_backfill_without_moving_the_window);
     RUN_TEST(records_of_an_outage_arrive_once);
+    RUN_TEST(a_new_record_shifts_no_accepted_record_out);
     RUN_TEST(span_queue_removes_every_acked_record_with_one_write);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);

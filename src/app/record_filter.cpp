@@ -18,8 +18,11 @@ void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence)
     uint8_t found = kWindows;
     for (uint8_t i = 0; i < kWindows && found == kWindows; ++i)
         if (windows[i].stream == stream && uint16_t(windows[i].highest - sequence) < kRecordWindow) found = i;
-    for (uint8_t i = 0; i < kWindows && found == kWindows; ++i)
-        if (windows[i].stream == stream && uint16_t(sequence - windows[i].highest) < kRecordWindow) found = i;
+    for (uint8_t i = 0; i < kWindows && found == kWindows; ++i) {
+        // Never shift out an accepted record. It can still wait in the queue of the Client.
+        const uint16_t ahead = uint16_t(sequence - windows[i].highest);
+        if (windows[i].stream == stream && ahead && ahead < kRecordWindow && !(windows[i].seen >> (kRecordWindow - ahead))) found = i;
+    }
     Window window{stream, sequence, 0};
     if (found == kWindows) found = kWindows - 1;
     else {

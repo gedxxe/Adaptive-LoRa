@@ -222,7 +222,7 @@ public:
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
-    unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0;
+    unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0;
 
 private:
     static constexpr uint64_t kSecond = 1000000;
@@ -351,6 +351,7 @@ private:
     void scanLog(const std::string& output) {
         for (const char* word : {"security_launch_late", "radio_launch_late", "completion_missing", "seal_failed"})
             if (output.find(word) != std::string::npos) ++lateOrDropped;
+        for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) ++restarts;
     }
 
     const Settings s_;
@@ -424,12 +425,27 @@ void no_limit_uses_the_shortest_span() {
     TEST_ASSERT_GREATER_THAN_UINT(100, bench.beacons);
 }
 
+// A span of 8 frames is 60 s, as long as the shortest time without a Beacon that counts as a lost link (ERR-233).
+void a_long_span_is_not_a_lost_link() {
+    Settings s;
+    s.registered = s.live = 30;
+    s.duty = false;
+    s.durable = true;
+    s.snr = -11;  // SF10
+    s.seconds = 2400;
+    Bench bench(s);
+    bench.run();
+    bench.report("long_span");
+    TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.97));
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
     unsigned registered = 0, live = 0, seconds = 0, warmup = 0, period = 0, duty = 0, seed = 0, durable = 0;
-    TEST_ASSERT_EQUAL_INT(9, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u,%u", &registered, &live, &seconds, &warmup, &period,
-                                         &s.beaconLoss, &duty, &seed, &durable));
+    TEST_ASSERT_EQUAL_INT(10, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u,%u,%f", &registered, &live, &seconds, &warmup, &period,
+                                          &s.beaconLoss, &duty, &seed, &durable, &s.snr));
     s.registered = uint16_t(registered);
     s.live = uint16_t(live);
     s.seconds = seconds;
@@ -457,5 +473,6 @@ int main() {
     RUN_TEST(clocks_that_differ_by_40_ppm_stay_inside_the_slots);
     RUN_TEST(resets_of_each_role_recover_without_a_second_nonce);
     RUN_TEST(no_limit_uses_the_shortest_span);
+    RUN_TEST(a_long_span_is_not_a_lost_link);
     return UNITY_END();
 }

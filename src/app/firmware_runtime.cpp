@@ -191,8 +191,8 @@ void FirmwareRuntime::setup() {
     if (!loadError_ && loaded_.role == DeviceRole::CLIENT) {
         if (!queue_ && loaded_.payloadCeiling > kRecordHeaderBytes) {
             QueueSettings settings;
-            settings.capacity = 1;  // LATEST_VALUE: a new sample replaces the old one, also while that waits for its ACK.
-            settings.overflow = OverflowRule::DROP_OLDEST;
+            settings.policy = QueuePolicy::LATEST_VALUE;
+            settings.capacity = 1;  // A new sample replaces the old one, also while that waits for its ACK.
             managedQueue_.emplace();
             if (managedQueue_->begin(settings, loaded_.payloadCeiling, recordStream_)) queue_ = &*managedQueue_;
             else loadError_ = "volatile_queue_unavailable";

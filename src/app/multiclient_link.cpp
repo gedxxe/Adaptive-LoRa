@@ -84,7 +84,8 @@ MulticlientTelemetry MulticlientLink::telemetry() const {
 
 uint64_t MulticlientLink::beaconPaceUs() const {
     // A lost Beacon looks like a slower Gateway. The profile limits the learned spacing.
-    return std::max<uint64_t>(uint64_t(v9::kMinFrames) * v9::kFrameUs, beaconGapUs_ ? std::min(beaconGapUs_, initialBeaconGapUs_) : initialBeaconGapUs_);
+    // The next Beacon never comes before the end of the span that the last one announced.
+    return std::max<uint64_t>(uint64_t(std::max(v9::kMinFrames, beacon_.frames)) * v9::kFrameUs, beaconGapUs_ ? std::min(beaconGapUs_, initialBeaconGapUs_) : initialBeaconGapUs_);
 }
 
 bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
