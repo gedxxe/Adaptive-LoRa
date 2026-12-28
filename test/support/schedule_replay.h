@@ -126,6 +126,7 @@ public:
         ++turn_;
         uint8_t echoes = 0;
         for (unsigned p = 0; p < population_; ++p) echoes += echo_[p];
+        if (turn_ > 1) dead_.endFrame(demand_, sent_);
         const auto limit = ss::echoLimit(demand_, population_, turn_);
         const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit)} : ss::Feedback{};
         const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
@@ -139,15 +140,20 @@ public:
         };
         const auto backlog = [&](uint8_t p) { return backlog_[p]; };
         const auto left = uint8_t(std::min<uint64_t>(ss::kMaxFrames, uint64_t(UINT32_MAX) - frame + 1));
-        ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap,
-                            ss::Rules{ss::kMinFrames, left});
+        ss::Rules rules;
+        rules.maxFrames = left;
+        rules.turnStart = turns_.start;
+        rules.turnRound = turns_.round;
+        ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap, rules);
         builder.build(expected_, frame, turn_, back);
+        if (expected_.turns) turns_ = {expected_.nextStart, expected_.nextRound};
         TEST_ASSERT_EQUAL_UINT(frames, expected_.frames);
         TEST_ASSERT_EQUAL_UINT(entries, expected_.n);
         TEST_ASSERT_EQUAL_UINT(slots, expected_.slots);
         unsigned i = 0;
         ss::forEachSlot(expected_, [&](const ss::Slot& slot, uint8_t offset) { slots_[i++] = {slot, offset}; });
-        frame_ = frame;
+        frame_ = last_ = frame;
+        dead_.begin(demand_, sent_, population_, frame);
         checked_ = openAcks_ = 0;
         std::fill(std::begin(echo_), std::end(echo_), false);
     }
@@ -157,8 +163,10 @@ public:
         namespace ss = span_schedule;
         namespace ds = demand_schedule;
         TEST_ASSERT_LESS_THAN_UINT(population_, p);
-        TEST_ASSERT_TRUE(frame >= frame_ && frame - frame_ < expected_.frames);
-        const bool open = slot >= ss::kSlots;
+        const bool open = beacon_frame::v10::openSlot(uint8_t(slot));
+        // A packet in the rescue slot can come after the span, before the next Beacon.
+        TEST_ASSERT_TRUE(frame >= frame_ && (open || frame - frame_ < expected_.frames));
+        for (; last_ < std::min(frame, frame_ + expected_.frames - 1); ++last_) dead_.endFrame(demand_, sent_);
         if (!open) {
             TEST_ASSERT_LESS_THAN_UINT(expected_.slots, slot);
             TEST_ASSERT_EQUAL_UINT(checked_, slot);
@@ -170,11 +178,12 @@ public:
         }
         auto& demand = demand_[p];
         if (!r.valid) {
-            if (!r.heard || spare) demand.lastTurn = turn_;
+            if (spare) return;
+            if (!r.heard) demand.lastTurn = turn_;
             else {
-                const bool due = demand.knownDue() ? demand.due(frame) : demand.missed + demand.rate * float(frame - demand.lastPoll) >= 1;
-                ds::poll(demand, frame, turn_, false, true, 0);
-                if (due) sent_[p] = frame;
+                if (ss::sampleDue(demand, frame)) sent_[p] = frame;
+                dead_.empty(demand, frame);
+                ss::slotEmpty(demand, frame, turn_, frame_);
             }
             return;
         }
@@ -188,13 +197,14 @@ public:
         const bool sameStream = r.stream && r.stream == streams_[p];
         const bool backfill = demand.delivered() && ((sameStream && uint16_t(r.record - demand.record) >= 0x8000)
                                                     || (r.stream && r.stream < streams_[p]));
-        ds::poll(demand, frame, turn_, true, true, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint);
-        if (accepts && (!open || openAcks_ < ss::kOpenAcks)) {
+        ss::slotAnswered(demand, frame, turn_, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint, accepts);
+        if (!open) dead_.answer();
+        if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;
             echo_[p] = echo_[p] || !r.confirmed;
         }
         if (r.fresh && !backfill) {
-            ds::sample(demand, frame, r.record, sameStream, true);
+            ss::recordTaken(demand, frame, r.record, sameStream);
             if (r.stream) streams_[p] = r.stream;
         }
     }
@@ -219,8 +229,10 @@ private:
     uint32_t sent_[multiclient::kPopulationLimit]{}, boots_[multiclient::kPopulationLimit]{}, streams_[multiclient::kPopulationLimit]{};
     bool backlog_[multiclient::kPopulationLimit]{}, echo_[multiclient::kPopulationLimit]{};
     span_schedule::Table expected_;
-    struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kSlots]{};
-    uint32_t frame_ = 0;
+    span_schedule::Cursor turns_{};
+    struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kGroupSlots]{};
+    span_schedule::DeadSpan dead_;
+    uint32_t frame_ = 0, last_ = 0;
     uint16_t turn_ = 0;
     unsigned checked_ = 0;
     uint8_t openAcks_ = 0;

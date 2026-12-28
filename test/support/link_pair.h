@@ -80,9 +80,9 @@ public:
     size_t size() const { return nodes_.size(); }
     bool ackBeacon() {
         const auto& packet = gateway().radio.lastTx;
-        beacon_frame::v9::Beacon body;
+        beacon_frame::v10::Beacon body;
         return packet.bytes[3] == uint8_t(MessageType::BEACON) &&
-            beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && (body.bitmap.count() || body.o);
+            beacon_frame::v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body) && (body.bitmap.count() || body.o);
     }
 
     // A reset: RAM state, the pending sample and the radio state are lost.
@@ -173,7 +173,7 @@ private:
             if (!n.powered || !n.radio.transmitting() ||
                 std::any_of(air_.begin(), air_.end(), [i](const auto& item) { return item.sender == i; })) continue;
             const bool data = n.radio.lastTx.bytes[3] == uint8_t(MessageType::DATA);
-            const bool open = data && beacon_frame::v9::openSlot(n.radio.lastTx.bytes[20]);
+            const bool open = data && beacon_frame::v10::openSlot(n.radio.lastTx.bytes[20]);
             Transmission next{i, now + airAtSf(n.radio.lastTx.length, n.radio.sf), n.radio.sf, open};
             for (auto& existing : air_) {
                 TEST_ASSERT_TRUE_MESSAGE(open && existing.open, "A scheduled transmission overlaps another packet");

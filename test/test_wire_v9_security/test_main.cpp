@@ -10,7 +10,7 @@
 using namespace adaptive_lora;
 using namespace adaptive_lora::test::soak;
 namespace bf = beacon_frame;
-namespace v9 = beacon_frame::v9;
+namespace v10 = beacon_frame::v10;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
@@ -88,7 +88,7 @@ void ack_binds_span_count_slot_session_and_confirmation_at_tx() {
     const uint8_t tag[8]{9};
     SpanAttempts attempt;
     TEST_ASSERT_TRUE(attempt.append(data, 17, 100, 2, tag));
-    v9::Beacon feedback;
+    v10::Beacon feedback;
     feedback.m = 2;
     feedback.ackBack = 3;
     feedback.bitmap.set(1);
@@ -118,18 +118,18 @@ void wire_round_trip_and_authenticated_data_fields() {
     TEST_ASSERT_NULL(client.load(clientStore, config(false), soakEntropy));
     const auto session = gateway.newBoot(0);
     const auto boot = client.newBoot(0);
-    v9::Beacon roster;
+    v10::Beacon roster;
     roster.n = roster.count[0] = 1;
     roster.ceiling = 32;
     roster.entries[0] = {0, 9, 32};
     uint8_t bytes[kRadioPacketLimit];
     size_t length;
     TEST_ASSERT_TRUE(gateway.sealSpan({session, 1}, roster, bytes, length));
-    TEST_ASSERT_EQUAL(9, bytes[2]);
-    TEST_ASSERT_EQUAL(6, get16(bytes + 24));
-    TEST_ASSERT_EQUAL(v9::beaconBytes(1, 0, 2, 0, 0, 0), length);
+    TEST_ASSERT_EQUAL(10, bytes[2]);
+    TEST_ASSERT_EQUAL(7, get16(bytes + 24));
+    TEST_ASSERT_EQUAL(v10::beaconBytes(1, 0, 2, 0, 0, 0), length);
     BeaconIdentity identity;
-    v9::Beacon decoded;
+    v10::Beacon decoded;
     uint8_t epoch[secure::epochBytes];
     TEST_ASSERT_TRUE(client.inspectSpan(bytes, length, identity, decoded));
     TEST_ASSERT_TRUE(client.verifySpan(bytes, length, epoch));
@@ -178,7 +178,7 @@ void revoked_or_wrong_key_cannot_open_data() {
         TEST_ASSERT_NULL(client.load(clientStore, config(false), soakEntropy));
         const auto session = gateway.newBoot(0);
         const auto boot = client.newBoot(0);
-        v9::Beacon roster;
+        v10::Beacon roster;
         roster.n = roster.count[0] = 1;
     roster.ceiling = 32;
         roster.entries[0] = {0, 9, 32};
@@ -223,7 +223,7 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
     for (unsigned i = 0; i < relayed; ++i) frame();
     net.delay = nullptr;
     const auto last = MulticlientLinkTestAccess::beaconFrame(link);
-    TEST_ASSERT_EQUAL_UINT32(first + v9::kMinFrames * relayed, last);  // A period is one span of two frames.
+    TEST_ASSERT_EQUAL_UINT32(first + v10::kMinFrames * relayed, last);  // A period is one span of two frames.
     TEST_ASSERT_EQUAL_UINT32(stale, link.telemetry().staleBeacons);
     const auto shift = MulticlientLinkTestAccess::reference(link) - before - uint64_t(relayed) * kAdaptivePeriodUs;
     // The simulated loop adds at most one tick.
@@ -241,7 +241,7 @@ void relayed_beacons_shift_the_reference_slowly_and_the_client_recovers() {
         net.tick();
     }
     TEST_ASSERT_EQUAL_UINT(1, restarts);
-    TEST_ASSERT_EQUAL_UINT32(last + v9::kMinFrames * (kLinkLostPeriods + 1), MulticlientLinkTestAccess::beaconFrame(link));
+    TEST_ASSERT_EQUAL_UINT32(last + v10::kMinFrames * (kLinkLostPeriods + 1), MulticlientLinkTestAccess::beaconFrame(link));
     const auto accepted = link.telemetry().accepted;
     for (int i = 0; i < 3; ++i) frame();
     TEST_ASSERT_GREATER_THAN_UINT32(accepted, link.telemetry().accepted);

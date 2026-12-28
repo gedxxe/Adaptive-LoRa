@@ -13,7 +13,7 @@ import fitz
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "docs/research/figures"
 BUILD = ROOT / ".pio"
-PAGES = {"adaptive-algorithm": (("gateway", "client", "adr"), fitz.csGRAY)}
+PAGES = {"adaptive-algorithm": (("gateway", "client", "adr", "turns"), fitz.csGRAY)}
 
 BUILD.mkdir(exist_ok=True)
 for source, (names, colours) in PAGES.items():

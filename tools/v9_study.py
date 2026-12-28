@@ -376,7 +376,7 @@ def run_engine(engine, label, policies, options, seed, fields):
         scenario.write_text("".join(f"{key}={value}\n" for key, value in options.items()), encoding="ascii")
         command = [str(engine), "--scenario", str(scenario), "--sf-policy", sf,
                    "--access", access, "--seed", str(seed), "--out", temp]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=1200)
         if result.returncode:
             raise RuntimeError(f"{label}: {result.stderr.strip()}")
         row = read_row(path / "run.csv") | read_row(path / "power.csv")

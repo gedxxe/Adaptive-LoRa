@@ -14,13 +14,13 @@
 | `src/main.cpp` | Arduino `setup` and `loop` |
 | `src/app/esp32_firmware.h` | Owns the storage, radio and display adapters and the entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, watchdog, role, console, status lines |
-| `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and v9 events |
+| `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and v10 events |
 | `src/app/secure_link.*` | Credential load, Beacon signatures, session and boot numbers, DATA encryption, ACK matching |
 | `src/app/payload_port.h`, `payload_queue.*`, `record_filter.*` | Port between queue and link, the bounded queue, duplicate suppression on the Gateway |
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client queue in `alora_fifo` |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Restart hold, bounded radio restarts, `HEALTH` line |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
-| `src/common/protocol/beacon_frame.*` | Beacon codec, airtime and calendar of wire v9 in the namespace `v9`, and of wire v8 as a reference |
+| `src/common/protocol/beacon_frame.*` | Beacon codec, airtime and calendar of wire v10 in the namespace `v10`, and of wire v8 as a reference |
 | `src/common/protocol/span_schedule.h` | Choice of the span and of its table slots. The engine uses the same file. |
 | `src/common/protocol/demand_schedule.h` | Shared demand state, index, SF rule and Beacon pacer |
 | `src/common/protocol/multiclient_protocol.*` | Time budgets and registry functions of the firmware, and the packet format of wire v7 for the engine |
@@ -40,20 +40,20 @@ there.
 |---|---|
 | `test_role_config`, `test_config_store`, `test_provisioning_console` | Record schemas, ranges, NVS readback, console parser |
 | `test_radio_driver`, `test_sx1262_adapter`, `test_airtime` | Radio state and deadlines, the adapter, time on air |
-| `test_beacon_frame_v9` | Beacon codec, limits and calendar of wire v9 |
+| `test_beacon_frame_v9` | Beacon codec, limits and calendar of wire v10 |
 | `test_beacon_frame` | The same for wire v8, and the shared SF rule and index |
 | `test_airtime_accountant` | Token bucket and rolling account, with resets |
 | `test_wire_v9_span` | Spans, open slots, their ACKs and long pauses |
 | `test_wire_v9_pair` | A Gateway and a Client with `support/link_pair.h`: slots, ACK, SF, pacing, one live Client among many registered ones |
 | `test_virtual_bench` | The complete runtime of one Gateway and several Clients, each with its own clock. `ADAPTIVE_LORA_BENCH_SCENARIO` runs one scenario instead of the tests. |
-| `test_schedule_replay` | `support/schedule_replay.h` compares Adaptive Mode tables using a wire-v9 Gateway log; also reads the historical wire-v8 fixture |
+| `test_schedule_replay` | `support/schedule_replay.h` compares Adaptive Mode tables using a Gateway log of the present wire; also reads the historical wire-v8 fixture |
 | `test_wire_v9_security` | Session and boot numbers, authentication and ACK matching |
 | `test_scheduler`, `test_rotation`, `test_adr_policy` | Baseline rules of wire v7. `test_scheduler` also runs Adaptive Mode end to end. |
 | `test_secure_link` | Crypto vectors, envelope, sessions, timing budget, log secrecy, long-run tests up to 128 Clients |
 | `test_delivery`, `test_application_output`, `test_model_check` | Delivery stages, queue, flash FIFO, record output, every queue sequence up to depth 7 |
 | `test_runtime`, `test_display`, `test_serial_logger` | Provisioning, status lines, OLED, whole-line log drops |
 | `test_recovery`, `test_fault_injection` | Restart hold, radio restarts, outages, replays, resets |
-| `test_frame_codec`, `test_fuzz` | Codec of the wire-v7 baseline, seeded fuzzing of all parsers with the v9 envelope |
+| `test_frame_codec`, `test_fuzz` | Codec of the wire-v7 baseline, seeded fuzzing of all parsers with the v10 envelope |
 | `test_bench_acceptance` | Fixture for `tools/bench_acceptance.py` |
 | `test_experiments` | `HOST_SM` experiments; a short check without `ADAPTIVE_LORA_HOST_EXPERIMENTS=1` |
 
@@ -63,10 +63,10 @@ A change in `test/support/` needs every suite that includes the file.
 
 | Tool | Purpose | Python test |
 |---|---|---|
-| `model_span_frame.py` | Wire v9 packet airtime, capacity and Beacon spacing | `test_model_span_frame.py` |
+| `model_span_frame.py` | Wire v10 packet airtime, capacity and Beacon spacing | `test_model_span_frame.py` |
 | `independent_model/` | Independent stable-periodic age model and comparison with the archived wire-v9 study | `test_independent_model.py` |
 | `v9_study.py`, `v9_tables.py` | Plan, runner and report tables of the wire-v9 study | `test_v9_study.py`, `test_v9_tables.py` |
-| `v10_study.py` | Draft of study plan 7: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py` | `test_v10_study.py` |
+| `v10_study.py` | Study plan 7 of wire v10: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py` | `test_v10_study.py` |
 | `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | `test_wait_bound.py` |
 | `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | none |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |

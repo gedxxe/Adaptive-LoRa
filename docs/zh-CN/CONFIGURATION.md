@@ -17,7 +17,7 @@
 | 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
-| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v9 | 跨度长度，每个表内时隙的客户端、字节上限和 SF |
+| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v10 | 跨度长度，每个表内时隙的客户端、字节上限和 SF，名单成员 |
 | 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
 | 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
 | 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
@@ -143,11 +143,11 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-自适应模式和轮换模式镜像均使用 61,288 B 静态 RAM 和 473,224 B 闪存。
-[构建日志](../../logs/build/iteration-090-build.log) 距离 CI 的 RAM 上限只剩 152 B。
+自适应模式镜像使用 70,616 B 静态 RAM 和 489,296 B 闪存（提交 `d705b9a`，由固件作者构建一次，没有保存日志，数值还可能再变）。轮换模式镜像未测。
+为失效跨度保存的客户端状态副本约占 5 KB，时隙表约占 2 KB。图中为迭代 090 的镜像：61,288 B 和 473,224 B。
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
-静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
+静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
 <a name="effective-configuration"></a>
 
@@ -163,7 +163,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 ```
 
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=9` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=6`、凭据代次、会话和会话下界。
+`STATUS` 报告版本、`protocol=10` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=7`、凭据代次、会话和会话下界。
 网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
 其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
@@ -289,7 +289,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的时隙。
+关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。网关和所有客户端须使用同一模式：自适应客户端在轮换网关下发出的 SF10 救援报文不会被接收。主机测试中，2,700 s 没有 Beacon 时发出 18 个，没有一个能到达。
 两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。[结果（英文）](../research/README.md)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
@@ -376,8 +376,10 @@ flowchart TD
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
 | 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
+| 有名单时 | 216，名单之外最多 62 个表项 | `span_schedule.h` |
+| 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | [协议](SCHEDULED_LINK.md#rescue-slot) |
 | 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
-| 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms 和 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
+| 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms，以及自 Beacon 起每帧 1.5 ms，最多 48 ms；开放时隙固定为 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |
 | 长度 | 报头 28 B，报文 237 B，载荷 64 B | `project_config.h`、`secure_wire.h` |

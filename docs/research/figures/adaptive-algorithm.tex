@@ -1,5 +1,5 @@
-% Algorithms 1 to 3 of the research report. Symbols: docs/research/README.md, section 5.
-% Source: span_schedule.h (1), demand_schedule.h (3), multiclient_link.cpp (2).
+% Algorithms 1 to 4 of the research report. Symbols: docs/research/README.md, section 5.
+% Source: span_schedule.h (1, 4), demand_schedule.h (3), multiclient_link.cpp (1, 2).
 % Build: docs/references/README.md.
 \documentclass[10pt,multi=algorithm,border=6pt]{standalone}
 \usepackage{amsmath}
@@ -41,21 +41,27 @@
   \Line{1}{keep $\mathcal S$ if $V=S/G^2$ is the largest so far\quad(\textit{equation (7), $G$: frames to the next Beacon})}
   \Line{1}{\If each due sample has a slot in time\Then end the search, and keep $\mathcal S$ if $F\le8$}
   \Line{0}{if no table served all, also $F=32$ with a full Beacon and a pause after the span, $G>F$}
-  \Line{0}{fill free places of $\mathcal S$ up to size $c$:}
+  \Line{0}{\If the kept table does not serve all\Then\quad(\textit{compact list})}
+  \Line{1}{search again with a list of all Clients of one period $C$ and $w_i\le W$, for the most common $C$ and for $C=F$}
+  \Line{1}{\If the best table still has $S<0.8\,F\sum_i1/\kappa_i$\Then}
+  \Line{2}{search again with $\Call{Turns}$ (Algorithm 4), at last with a pause as in line 6; keep it if its $V$, with $S$ the slots of the entries and the expected new samples of the turns, is above 1.2 times the best and all $i$ with $w_i>W$ have a slot}
+  \Line{0}{\If$\mathcal S$ has no turns\Then fill its free places up to size $c$:}
   \Line{1}{Clients without an announcement by falling $I_i$ (8), each once, first frame with room}
   \Line{1}{Clients with older records, in turn, in each frame with room}
   \Line{1}{silent Clients by falling $k-p_i$, first frame with room\quad(\textit{not before a pause})}
   \Line{0}{sign and send $\Call{Beacon}(k,F,\mathcal S,\mathbf a,\mathcal E)$\quad(\textit{$\mathcal E$: tags of at most six unconfirmed boots})}
   \Line{0}{\For each slot of $\mathcal S$ and each open slot in the span\Do}
-  \Line{1}{\If authentic DATA of $i$ arrives\Then update $\bar y_i,b_i,d_i$ (Algorithm 3), $\eta_i$ and $c_i$ from the announcement}
+  \Line{1}{\If authentic DATA of $i$ arrives\Then update $\bar y_i,b_i,d_i$ (Algorithm 3), $\eta_i$ and $c_i$ or $\hat\lambda_i$}
   \Line{2}{\If the application accepts the record or knows it as a repeat\Then acknowledge it in $\mathbf a$}
-  \Line{1}{\Elif it was a table slot and a sample was due\Then count a miss}
+  \Line{1}{\Elif it was a table slot and a sample was due\Then count a miss, one for each Beacon}
+  \Line{1}{\If no table slot was answered so far and three announced samples stayed away\Then\quad(\textit{dead span})}
+  \Line{2}{take back the misses of this span so far, but not in a third span in a row}
   \vspace{4pt}
   \Line{0}{\textbf{function} $\Call{Known}(F,c,\mathit{rep})$\quad(\textit{a slot needs room in (2), and the airtime account of its Client})}
   \Line{1}{\For $i$ with $w_i>W$ by falling $w_i$\Do\enspace one slot in the first frame with room}
   \Line{1}{\For $f=0,\dots,F-1$\Do}
   \Line{2}{\For $i$ that is silent with a due probe, then $i$ with $\eta_i\le k+f$ by falling $I_i$\Do}
-  \Line{3}{\If$\mathit{rep}=1$ and $i$ announces\Then slots in frames $f,f+\kappa_i,f+2\kappa_i,\dots$}
+  \Line{3}{\If$i$ is irregular, or $\mathit{rep}=1$ and $i$ announces\Then slots in frames $f,f+\kappa_i,f+2\kappa_i,\dots$}
   \Line{3}{\Else slot in frame $f$}
   \Line{3}{$\eta_i\gets$ first $\eta_i+jc_i$ after the last slot of $i$}
 \end{algorithm}
@@ -67,16 +73,20 @@
   \Line{1}{\For each attempt in $\mathcal A$ that the Beacon acknowledges\Do}
   \Line{2}{\If its echo equals the tag that was sent\Then$\mathit{conf}\gets1$}
   \Line{2}{\If$\mathit{conf}=1$\Then remove the record from the queue}
-  \Line{1}{$\mathcal A\gets\varnothing$;\enspace take the table $\mathcal S$ and the $F$ frames of the span}
+  \Line{1}{$\mathcal A\gets\varnothing$;\enspace take the table $\mathcal S$ of the span, with its turns from Algorithm 4}
   \Line{0}{\For each frame $f$ of the span\Do}
   \Line{1}{$D\gets$ newest record, or the oldest that is not in $\mathcal A$ if the newest is\quad(\textit{none: send nothing})}
   \Line{1}{\If$i$ has a slot in frame $f$\Then send $D$ in it at SF $s_i$}
   \Line{1}{\Elif$i$ has no later slot in the span and its random delay has ended\Then}
-  \Line{2}{send $D$ at SF9 in a random open slot of the frame}
+  \Line{2}{send $D$ at SF9 in a random open slot of the frame\quad(\textit{not the rescue slot})}
   \Line{1}{add the attempt to $\mathcal A$}
-  \Line{0}{\If the next Beacon is missed after a span of $F>2$ and $\mathit{conf}=1$\Then}
-  \Line{1}{\For each frame until 480 s after the last Beacon\Do\enspace choose $D$ as above;}
-  \Line{2}{send $D$ in one of the last two slots of the frame and add the attempt to $\mathcal A$}
+  \Line{0}{\For each frame $k'$ after the span without a new Beacon, $a$ seconds after the last one\Do}
+  \Line{1}{choose $D$ as above, but only a record that is not in $\mathcal A$}
+  \Line{1}{\If$k'\bmod7\ne0$, $a\le480$, $\mathit{conf}=1$ and the span had $F>2$\Then}
+  \Line{2}{send $D$ at SF9 in one of the last two slots of the frame\quad(\textit{until 480 s after the last Beacon})}
+  \Line{1}{\Elif$k'\bmod7=0$, $480<a\le2400$ and the pause of a new boot has ended\Then}
+  \Line{2}{send $D$ at SF10 in the rescue slot}
+  \Line{1}{add the attempt to $\mathcal A$}
   \vspace{4pt}
   \Line{0}{\textbf{send} $D$ means: $\nu\gets$ frames to the next sample (0 unknown, at most 255);}
   \Line{1}{encrypt $(D,\nu,\mathit{conf})$ for boot number and frame; transmit if the airtime account allows it}
@@ -84,14 +94,30 @@
 
 \begin{algorithm}{3}{SF of Client $i$ for its next slot}
   \Input{DATA with SNR $y$ at SF $s$, or no DATA; $M_i$ misses in a row while a sample was due. At first $\hat s_i=9$ and $\bar y_i=y$}
-  \Step{$\delta^{+}=0.45$ dB if every known sample and every Client without one got a slot, or if $F>2$, else $0.1$ dB}
+  \Step{$\zeta=2$ dB if every known sample and every Client without one got a slot, or if $F>2$, else $0$ dB}
+  \Line{0}{\textbf{function} $\Call{Decodes}(\sigma)=1/(1+e^{(\Gamma_\sigma+b_i-\bar y_i)/\omega})$}
   \Line{0}{\If DATA arrived\Then}
   \Line{1}{$\bar y_i\gets\bar y_i+\alpha\,(y-\bar y_i)$}
-  \Line{1}{\If the boot number did not change\Then$b_i\gets b_i+\delta^{+}\min(M_i,2)$\quad(\textit{due misses})}
-  \Line{1}{$b_i\gets\clip_{[-1,\,+8]\,\mathrm{dB}}(b_i-\delta^{-}),\quad M_i\gets0$}
-  \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
+  \Line{1}{\If the boot number did not change\Then repeat $\min(M_i,2)$ times\quad(\textit{due misses})}
+  \Line{2}{$u\gets\Call{Decodes}(\hat s_i)$;\enspace$b_i\gets b_i+\delta\,(1-\varphi)\,u\,(1-u)\,/\,(1-(1-\varphi)\,u)$}
+  \Line{1}{$b_i\gets\clip_{[-1,\,+8]\,\mathrm{dB}}(b_i-\delta\,(1-\Call{Decodes}(s)))$;\enspace$M_i\gets0$}
+  \Line{1}{$\hat s_i\gets$ lowest SF $\sigma$ with $\bar y_i-b_i-\zeta\ge\Gamma_\sigma+h\,\mathbf 1[\sigma<s]$, else 10}
   \Line{0}{\If the Client is silent or was never heard\Then}
   \Line{1}{$s_i\gets10$ at every third attempt, else $\hat s_i$}
   \Line{0}{\Else$s_i\gets\min(\hat s_i+\lfloor M_i/2\rfloor,\,10)$}
+\end{algorithm}
+
+\begin{algorithm}{4}{Turns of the list, the same at the Gateway and at each Client}
+  \Input{entries of the table; list with the members, their SF $s_i$ and slow marks, the number of rounds $\chi$, and the cursor: position $\pi$ and round $\xi$}
+  \Output{slots of the members in the $F$ frames; new cursor}
+  \Line{0}{\For $f=0,\dots,F-1$\Do}
+  \Line{1}{give the entries their slots in frame $f$}
+  \Line{1}{\For the members from $\pi$ on in registry order, at most $\chi$ passes\Do}
+  \Line{2}{skip $i$ if it is slow and $\xi+i$ is no multiple of $\chi$}
+  \Line{2}{skip $i$ if its last slot is less than $\max(4,\,\psi(s_i))$ frames ago}
+  \Line{2}{\If a slot at SF $s_i$ fits in frame $f$ by (2)\Then give it to $i$}
+  \Line{2}{\Else remember the first such $i$, and end the pass after 16 more of them}
+  \Line{2}{$\xi\gets\xi+1$ after the last position of the registry}
+  \Line{1}{$(\pi,\xi)\gets$ the first member without room, if there is one}
 \end{algorithm}
 \end{document}

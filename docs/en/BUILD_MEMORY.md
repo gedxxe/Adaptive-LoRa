@@ -470,3 +470,26 @@ No board was used. Nothing on air was measured.
 **Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
 (GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
 The author of each part and the leading session read the changes. A Codex session that wrote no part of it reviewed the diff and reported 12 findings, all about the text. All are repaired. No person reviewed the change.
+
+## Iteration 093 wire v10, five parts against the weak cells
+
+2026-12-29. Branch `claude/093-link-margin` on top of iteration 092, merged for the study at `2e9c168`. Target: wire version 10 instead of 9, schedule revision 7 instead of 6. PHY unchanged. **In progress**: the confirming run is open.
+
+**Changed.**
+
+- Rule of the study model: compact list, weighed losses in the SF rule, dead spans, steady slots for random samples, rescue slot at SF10 (ADR-120). Each part was written and judged by one author in its own branch, then merged.
+- Plan 7 with 123 cells and a calendar without empty time as primary baseline, tuned for each cell ([plan](../../tools/v10_study.py)).
+- Report, protocol page, operator pages and figures for wire v10. `TODO-CONFIRM` marks what is missing.
+- Firmware: wire v10 with list, rescue slot, weighed losses, undo of dead spans and steady slots in Adaptive Mode. Rotation Mode uses the new wire without them. If a selection takes longer than 400 ms, the next 32 tables have no list.
+- Seven statements from iteration 092 corrected, in the report, both READMEs, the protocol pages, ADR-119 and ERR-242. Three logs keep their text, and the [new log](../../logs/test/iteration-093-development.md#corrections-to-earlier-logs) names the corrections.
+
+**Evidence, `MODEL`, exploration.** Seeds 1 to 20, after the repairs: mean ratio to the rule of wire v9 0.988 in the plane, 0.907 with one change, 0.876 with other load, length or disturbances, highest of 123 cells 1.009. Against the dense calendar 0.975, 1.008 and 0.996, with the calendar younger in 40 cells.
+[Tables of all cells](../../logs/test/iteration-093-development.md#exploration-of-plan-7).
+
+**Found by the audit and the proof, repaired before the confirming run.** Turns could pass a waiting Client without end, the list was never sent with a pause, the model dropped old tables after an early Beacon, a rescue packet started by the clock of the Gateway, late rescue
+packets had no acknowledgment code, the count of dead spans could be cleared by one late DATA, and the new calendar baseline chose records before they were sampled. The early Beacon was removed. ERR-244 and ERR-245 are older faults of the firmware and of the calendar. [Decisions](DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses).
+The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTICAL`).
+
+**Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. At `d705b9a` the author of the firmware reports 31 of 31 native suites in each mode and one build of the default image: 70,616 B of RAM and 489,296 B of flash, both can change once more. That is 9,176 B above the old RAM limit of CI, which is raised to 71,680 B: the copy of the Client states for the undo takes about 5 KB, the table 2 KB, the rest is mostly the larger Beacon, held twice. A second reader fuzzed the Beacon decoder for 190 s with ASan and UBSan without a report. No log of these runs is saved. No board was used. Nothing on air was measured.
+
+**Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. A second session audited the rule, and a third one the firmware at `d705b9a`. It found no fault that blocks the merge and four guards without a test. No person reviewed the change.

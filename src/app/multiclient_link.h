@@ -5,7 +5,7 @@
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
 #include "secure_link.h"
-#include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
 
 namespace adaptive_lora {
 #ifndef ADAPTIVE_LORA_ROTATION
@@ -46,12 +46,12 @@ private:
         uint16_t refusedRecord = 0;
         bool backlog = false;
     };
-    static constexpr unsigned kFeedbackEntries = beacon_frame::v9::kMaxSlots + beacon_frame::v9::kMaxOpen;
+    static constexpr unsigned kFeedbackEntries = beacon_frame::v10::kMaxSlots + beacon_frame::v10::kMaxOpen;
     struct Feedback {
         uint32_t frame = 0;
-        beacon_frame::v9::SlotMap accepted;
+        beacon_frame::v10::SlotMap accepted;
         uint8_t count = 0, openCount = 0;
-        beacon_frame::v9::OpenAck open[beacon_frame::v9::kMaxOpen]{};
+        beacon_frame::v10::OpenAck open[beacon_frame::v10::kMaxOpen]{};
         uint8_t positions[kFeedbackEntries]{};
         bool echo[kFeedbackEntries]{};
         uint8_t tags[kFeedbackEntries][beacon_frame::kTagEchoBytes]{};
@@ -66,21 +66,25 @@ private:
     void beginData(uint64_t at);
     void beginFrame(uint8_t offset);
     void beginOpen();
+    void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
     void receiveData(const RadioEvent& event, uint64_t now);
     void reviewReachability();
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
-    uint8_t entryIndex() const;
-    const beacon_frame::Entry& tableEntry() const;
-    bool hasOwnTableSlot(uint8_t offset) const;
+    bool rescueSlot() const;
+    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame); }
+    uint8_t openCount() const { return uint8_t(frameSlots_.open - (hasRescue(dataFrame_) && frameSlots_.open)); }
+    beacon_frame::v10::Rest restFrames() const;
+    const beacon_frame::v10::TableSlot& tableSlot() const;
+    bool hasOwnTableSlot(uint8_t offset) const { return lastOwnFrame_ >= int(offset); }
 
     uint64_t beaconPaceUs() const;
     void client(uint64_t now, const RadioEvent& event);
     void receiveBeacon(const RadioEvent& event, uint64_t now);
     void launchData(uint64_t now);
     void loseAnchor();
-    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::v9::Beacon& feedback);
+    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::v10::Beacon& feedback);
     void finishAttempts();
     void planClientFrame(uint32_t frame, uint64_t now);
     void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
@@ -104,6 +108,7 @@ private:
     const regulatory::AccessRules gatewayRules_;
     const regulatory::AccessRules clientRules_;
     const uint64_t initialBeaconGapUs_;
+    const beacon_frame::v10::Rest rest_;
     bool valid_ = false;
     bool started_ = false;
     uint64_t startedAt_ = 0;
@@ -120,15 +125,16 @@ private:
     uint64_t quietEnd_ = 0;
     MulticlientTelemetry telemetry_;
 
-    beacon_frame::v9::Beacon beacon_;
-    beacon_frame::v9::FrameSlots frameSlots_;
+    beacon_frame::v10::Beacon beacon_, incoming_;
+    beacon_frame::v10::FrameSlots frameSlots_;
     uint8_t slot_ = 0, spanSlots_ = 0, frameOffset_ = 0, openIndex_ = 0;
     uint32_t dataFrame_ = 0;
     uint64_t slotStart_ = 0;
     bool openPart_ = false;
+    bool pause_ = false;  // The Gateway has no table and listens only in the rescue slot.
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
-    bool spareEntries_[beacon_frame::v9::kMaxEntries]{};
+    bool spareEntries_[beacon_frame::v10::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;
@@ -140,11 +146,16 @@ private:
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;
+    static constexpr uint32_t kSelectionBudgetUs = beacon_frame::kTailUs + beacon_frame::kPrepareUs - secure::signingBudgetUs - multiclient::kRetuneLeadUs;
+    static constexpr uint8_t kPlainTables = 32;
+    uint8_t plainTables_ = 0;  // So many next tables have no list.
     uint16_t cursor_ = 0;
+    span_schedule::Cursor turns_{}, nextTurns_{};  // Where the turns of the next list begin, now and after the prepared Beacon.
     bool spare_ = false;
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     Peer peers_[multiclient::kPopulationLimit]{};
+    span_schedule::DeadSpan deadSpan_;
 
     // Client state. A transport boot and confirmation survive only while
     // this anchor is continuous. The pause survives anchor changes.
@@ -170,5 +181,6 @@ private:
     uint64_t clientOpenAt_ = 0;
     uint8_t openTries_ = 0;
     bool staleSlot_ = false;
+    int lastOwnFrame_ = -1;  // Of the present span.
 };
 }
