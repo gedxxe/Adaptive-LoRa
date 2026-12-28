@@ -7,9 +7,7 @@
 
 Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients. Under high load a compact list replaces single table entries. Clients that miss the Beacon for minutes can use a reserved slot at SF10, and the SF rule weighs each loss by the measured SNR margin.
 
-TODO-CONFIRM: one or two sentences with the result of plan 7 against the dense calendar and ALOHA, and the cells that are lost.
-
-In the earlier study, a simulation of 77 cells with 40 paired seeds per cell, the schedule without these three parts gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat ALOHA without carrier sense, pure and slotted, in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. In the mean over the periodic cells, announced sampling times gave the largest gain of the tested parts. Each Client reports every 60 s with probability 0.2 and else every 900 s. Exploration after the study shows that at 1 % a higher load, interference, lost DATA or less link margin removes the gain. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
+We compare it in a simulation of 123 cells with 40 paired seeds per cell. The main baseline is a fixed calendar without empty time, tuned for each cell, that knows the links and reporting periods. With 64 Clients at a limit of at least 1 % and with 128 at 0.7 % or more, and without a limit, the data of the schedule are 3 to 9 % younger in the mean. The calendar has the younger data with 16 Clients, with 128 at 0.5 %, with all 128 Clients at one report per minute, with random samples, with weak links or lost Beacons at tight limits and with reception thresholds 3 dB higher. With drifting links the comparison is open. Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open. The calendar also has fewer very old data nearly everywhere. ALOHA without carrier sense has older data with 64 or 128 Clients in the stable periodic cells. ALOHA with ideal carrier sense and a calendar that also knows the sampling times have younger data, by 4 to 5 % in the ratio of the ages. The rule was developed on seeds 1 to 20 and confirmed on seeds 9900 to 9939. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -60,7 +58,7 @@ sampling times. The Gateway still needs its registry of Clients and its transmit
    of the ages is 1.000 [1.000, 1.001]. It removes that setting. The best single length for all cells gives 3.4 % older data ([Section 9](#rq3-parts)).
 2. **What the limit costs with this packet format.** We give the shortest affordable span, a bound on the wait in Beacons under the
    conditions of Proposition 3, and a numerical lower bound on the age under the assumptions of Proposition 4. In the periodic cells
-   evaluated at 1 % or more or without a limit the age with wire v9 is 5 to 10 % above this numerical reference, which is itself close to the floor of 0.5 and ignores the cost of the Gateway's feedback (TODO-CONFIRM for wire v10). The method is not new ([10], [71]).
+   evaluated at 1 % or more or without a limit the age with wire v10 is 5 to 8 % above this numerical reference, on other seeds. The reference is itself close to the floor of 0.5 and ignores the cost of the Gateway's feedback. The method is not new ([10], [71]).
 3. **When a schedule with announced samples and feedback beats a calendar without them.** We give the first comparison that we know of, in age of
    information and by simulation, between a LoRa schedule whose gateway pays for grants and group acknowledgments
    and a calendar with blind repeats tuned for each cell, over the limit, the number of nodes, the loss and the
@@ -474,7 +472,7 @@ frames. $`L`$ is the allowed airtime in the window $`T_{\mathrm{win}}`$, 36 s in
 $`b`$ is the burst of the airtime account ([Section 6](#airtime-account)). The Gateway decides in three steps.
 
 1. It tries $`F=2,3,\dots,16,18,\dots,32`$ and places the Clients with a known need in the frames, as many as the largest affordable Beacon can hold.
-   The first $`F`$ that serves them all ends the search. Up to 8 frames, one minute, it is taken. Without a limit this is $`F=2`$ in most cases.
+   The first $`F`$ that serves them all ends the search. That is judged at the last frame: no Client whose newest sample is due is left without a slot after it. $`S`$ counts all slots placed so far, also probes and steady slots. Up to 8 frames, one minute, it is taken. Without a limit this is $`F=2`$ in most cases.
 2. If none serves them all, it also builds tables in which a Client with an announced sample repeats, with $`\kappa_i`$ equal to its period minus 0.1 frame, rounded up,
    or to the spacing that its own limit needs if that is longer. A complete one of at most 8 frames is taken as in step 1. Otherwise the Gateway takes from all tables the one with the largest
 
@@ -524,15 +522,14 @@ success probability and age. The square root of the rate was chosen on developme
 1 % it announced 5.2 slots in a frame that has room for about 11 (`MODEL`, one seed, [log](../../logs/test/iteration-093-development.md#compact-list)).
 A list names a Client with one bit for each place of the registry, plus 2 bits for the SF of each member. It has two forms.
 
-- **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is the most common announced period, or $`F`$. Other Clients keep entries. These tables compete by (7).
+- **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is first the most common spacing of repeats, if at least three Clients share it, and then $`F`$. Other Clients keep entries. These tables compete by (7).
 - **Turns.** The members get no first frame. They take turns in registry order through the room that the entries leave, from where the last span ended. Gateway and Clients compute the same slots from the Beacon with Algorithm 4.
-  A turn is blind, so $`S`$ is then the slots of the entries plus the new samples that the turns are expected to find. This form is tried when the best other table serves less than 80 % of the known samples, or when more than half of the Clients outside
-  the group with random samples announce nothing that the Gateway can use. Against known samples its $`V`$ has to be 1.2 times larger.
+  A turn is blind, so $`S`$ is then the slots of the entries plus the new samples that the turns are expected to find. This form is tried in two cases. In the first the best other table has fewer slots than 80 % of the estimated demand of the announced Clients, their own limits counted, and turns need a $`V`$ 1.2 times larger. In the second fewer than half of the Clients that delivered before announce a sample, not counting irregular ones and those silent for long. Then turns win without this comparison.
 
 <img src="figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="620">
 
-Members are the Clients with a period of at most 32 frames that are not silent and have not waited more than $`W`$ Beacons. Those that waited longer get an entry first, and a table with turns that leaves one of them out is refused.
-Without this condition turns could pass a Client without end ([Section 6](#bound-on-the-wait)). Members with less than a third of the highest rate take part in every second, 4th or 8th round. If no span up to 32 frames pays for a list with turns, the Gateway tries one
+Members are the announced Clients with a spacing of at most 32 frames and those without an announcement, a silent one of these until it missed six expected samples. Irregular Clients with the rule below and those that waited more than $`W`$ Beacons are no members. Those that waited longer get an entry first, and a table with turns that leaves one of them out is refused.
+Without this condition turns could pass a Client without end ([Section 6](#bound-on-the-wait)). Members with less than a third of the highest rate take part in every second, 4th or 8th round. If no table with turns has won so far, the Gateway tries one
 of 32 frames with a pause after it. If a selection takes longer than the 400 ms that are free before the signature, the next 32 tables have no list. The model has no such limit. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice ([Section 12](#12-threats-to-validity)).
 
 ### Clients with random samples
@@ -542,13 +539,13 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 - **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 instead of 2. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
 - **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
   if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
-- **Open slots.** The slower ones use open slots. The entries of irregular Clients leave room for 2.5 open slots for each sample expected there in a frame, at most 8.
+- **Open slots.** The slower ones use open slots. The Gateway places an entry of an irregular Client only where 2.5 open slots for each sample expected there in a frame stay free, at most 8. Other entries and overdue Clients do not keep this room.
 
 ### Open slots and the rescue slot
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
-random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged.
+random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 
@@ -559,7 +556,7 @@ A Client that missed the Beacon does not know the table. It may use the last two
 
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. In every 7th frame, 52.5 s apart, one SF10 slot takes the place of the two
 reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause.
-Two Clients in one rescue slot are both lost, and the slot has no random choice. So two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. In a host test over 1,900 s with a sample every 20 s, one Client delivered 36 of 36 packets and two Clients 0 of 72. With a sample every 120 s two Clients delivered 30 of 32. The model counts these collisions. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
+In the model and the host tests two packets in one rescue slot are both lost, and the slot has no random choice. So two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. In a host test over 1,900 s with a sample every 20 s, one Client delivered 36 of 36 packets and two Clients 0 of 72. With a sample every 120 s two Clients delivered 30 of 32. The model counts these collisions. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
 
 ### Data rate
 
@@ -581,7 +578,7 @@ Every two unanswered due polls in a row raise the SF of the next slot by one ste
 
 ### Dead spans
 
-If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples got no answer and no table slot was answered so far in a span, the Gateway takes this as proof and takes the span back: it forgets the polls so far, except for
+If the Beacon is lost for all Clients, every link looks bad at once. When three announced samples got no answer and no table slot was answered so far in a span, the Gateway acts as if no Client heard the Beacon and takes the span back. This is a heuristic, because silence does not prove it. The Gateway forgets the polls so far, except for
 Clients that it heard in an open slot. At most two spans in a row are taken back, because after that the Clients are probably off. An open reception proves nothing, since a Client that missed the Beacon sends there as well. The next Beacon comes at the end of the span as usual.
 
 ## 6. Analysis
@@ -593,7 +590,7 @@ Sizes and times are `ANALYTICAL`, ages are `MODEL`. Nothing was measured.
 | Symbol | Meaning |
 |---|---|
 | $`T_{\mathrm f}=7.5`$ s, $`F`$ | Frame, and frames assigned by a Beacon, 2 to 32. |
-| $`n,\ m`$ | Entries of the table, at most 64, and table slots acknowledged, at most 128. With a list 62 and 216 |
+| $`n,\ m`$ | Entries of this table, at most 64, or 62 with a list. Table slots acknowledged, at most 128, or 216 if the table before had a list |
 | $`o,\ e`$ | Open receptions acknowledged (at most 31), echoes for new boots (at most 6) |
 | $`L,\ T_{\mathrm{win}}`$ | Airtime allowed in a window, 36 s in 3,600 s at 1 % |
 | $`\sigma,\ b`$ | Watchdog reserve of 2 s; longest packet of the role $`+\,\sigma`$ |
@@ -655,7 +652,7 @@ The list raises what a Beacon can announce, not what a Client may send. Turns ar
 
 Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback takes a part of the Beacon: before airtime rounding, an additional open acknowledgment costs the equivalent of 4.55 ms once the open list is present, and an echo costs 40.96 ms, the equivalent of about 6.5 single-slot entries. At 1 % a Beacon in 16 frames has 54 entries with $`o=16`$, $`e=1`$, 43 with $`o=31`$, $`e=1`$, and 10 with $`o=31`$, $`e=6`$.
 
-If each Beacon is lost independently with probability $`\varepsilon`$, a sample at a uniform time waits longer by $`\varepsilon T_{\mathrm f}F(1+\varepsilon)/(2(1-\varepsilon))`$ in the mean: half a span, then a geometric number of spans (5.7 s for $`\varepsilon=0.11`$, $`F=11`$). This rises with $`F`$, so of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
+If each Beacon is lost independently with probability $`\varepsilon`$, the next one that a Client hears comes $`\varepsilon/(1-\varepsilon)`$ spans later in the mean. So of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
 
 ### Bound on the wait
 
@@ -725,7 +722,7 @@ Geometric means over seeds 1 to 5, also used for tuning, in parentheses the rati
 
 In the periodic cells with permanent power and no blockage the estimates are close to the floor of 0.5. In the loss-and-blockage cell the estimate was 0.731. "Greedy" knows each result at once, has no collisions and no Gateway limit. Its age is within about 2 % of the estimate in the tested cells at 1 % or more and without a limit. At 0.5 % the limit of the Clients opens a gap of up to 10 % between the two. The adaptive age is 5 to 10 % above the numerical estimate in the periodic plane cells evaluated at 1 % or more or without a limit, 7 to 15 % in the three changed cells, and 44 % with 128 Clients at 0.5 %.
 
-*What the bound shows.* No schedule under A1 to A3 can be much younger than the estimate. It does not show that the adaptive schedule is near the best one. A periodic report has a mean age of at least 0.5 with any access, and in most cells the estimate is close to this floor, so the ratio of whole ages looks small in any case. With 128 Clients at 1 % the adaptive age of wire v9 is 0.554 and the estimate 0.503. The difference of 0.051 is 94 % of the adaptive age above 0.5. How much of it a real Gateway could remove is unknown. TODO-CONFIRM: the adaptive column for wire v10.
+*What the bound shows.* No schedule under A1 to A3 can be much younger than the estimate. It does not show that the adaptive schedule is near the best one. A periodic report has a mean age of at least 0.5 with any access, and in most cells the estimate is close to this floor, so the ratio of whole ages looks small in any case. With 128 Clients at 1 % the adaptive age of wire v9 is 0.554 and the estimate 0.503. The difference of 0.051 is 94 % of the adaptive age above 0.5. How much of it a real Gateway could remove is unknown. The adaptive column of the table is wire v9. In the [confirming run of wire v10](#cost-and-service), on seeds 9900 to 9939, the geometric mean age is 0.539 with 16 or 64 Clients at 1 %, 0.543 and 0.532 with 128 at 1 and 2 %, and 0.524 and 0.531 with 64 and 128 without a limit. That is 5 to 8 % above the estimates. With 128 Clients at 0.5 % it is 0.689, 34 % above. The seeds differ from those of the table, so this is no paired comparison.
 
 The estimate leaves out the transmit-time limit of the Gateway, the Beacons, the shared channel and the delay until a result is known. A price on the shared channel would hardly raise it: 128 Clients make 4.05 samples in a frame in the mean, and their SF7 packets take 0.58 s of 7.5 s. The cost that is left out is the feedback, and a bound with it needs a model of what a Beacon must carry. We do not have one.
 
@@ -854,13 +851,13 @@ or random access is younger are part of the result. All results are `MODEL`. The
 
 **Designs.** The primary baseline is the *dense calendar*: frames of 7.5 s, room for a sync only in frames that have one, several slots of a Client in a frame, and a guard of 200 µs for each second of its hold time. It knows all links and reporting periods.
 The others are the calendar of the earlier study, a calendar that knows all sampling times, pure and slotted ALOHA, and pure ALOHA with ideal carrier sense in which all Clients, or half of the pairs, hear each other. The schedule of wire v9 and wire v10 without one
-of its parts run as references. The adaptive schedule has one setting for all cells.
+of its parts run as references. The adaptive schedule has one setting for all cells. Not every arm runs in every cell: the calendar that knows all times needs periodic samples, and the cells with other payload lengths, 300 s periods or disturbances leave out both of these other calendars, slotted ALOHA and the half-deaf ALOHA.
 
-**Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229).
+**Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229). The calendar of the earlier study keeps its frozen setting where one exists and is not part of this step.
 
-**Test.** Seeds 9900 to 9939 are used once. Outcomes are the normalized age and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. TODO-CONFIRM: commit of the plan and digest of the settings.
+**Test.** Seeds 9900 to 9939 are used once. The primary outcome is the normalized age. The secondary ones are those of the earlier study (typical Client, 95th percentile, delivered share, transmit times) and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. The run is from the clean commit `2f65e7a`. The SHA-256 of the settings begins with `f11e0e79c2489d39`, that of the hypotheses with `7a5e91b3947a5cb6`.
 
-**Hypotheses.** They were written after the exploration on seeds 1 to 20 and before the confirming run. A test is a group of cells: the mean of their log ratios, paired by seed. Each family has its own Holm correction at 0.05.
+**Hypotheses.** They were written after the exploration on seeds 1 to 20 and before the confirming run. A test is a group of cells: the mean of their log ratios, paired by seed, in a one-sided t test. Each family has its own Holm correction at 0.05.
 
 | Family | Expected | Groups of cells, number of cells |
 |---|---|---|
@@ -955,194 +952,259 @@ The tested cells were chosen after the exploring map. 39 of the 77 comparisons w
 
 ## 9. Results
 
-### Wire v10 against the calendars and ALOHA
+The confirming run of plan 7 has 45,040 runs: 123 cells, 40 seeds, 24 h each, all `MODEL`. The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939. A ratio is the age with wire v10 divided by the age with the other design, so below 1 the schedule has the younger data.
+It is a geometric mean over the seeds, with a 95 % interval over them.
 
-TODO-CONFIRM. The confirming run of plan 7 has not finished. This section will hold the ratio to the dense calendar over the plane and the load, the table of the other conditions, the parts, the service outcomes, and the hypotheses that passed and failed.
+**Main result.** With 64 Clients and a limit of at least 1 % or none, and with 128 Clients from 0.7 % on, the data are 3 to 9 % younger in the mean than with the dense calendar, which is tuned for each cell and knows links and periods.
+The calendar stays younger with 16 Clients, with 128 Clients at 0.5 %, with all 128 Clients at 60 s, with random samples, with weak links or lost Beacons at tight limits, and with thresholds 3 dB higher. With drifting links the comparison is open, 1.020 [0.976, 1.067].
+The calendar also has fewer very old data nearly everywhere ([service](#cost-and-service)).
 
-| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
+| Against | Cells in which v10 is younger | v10 is older | The interval holds 1 |
+| --- | ---: | ---: | ---: |
+| Dense calendar | 73 | 40 | 10 |
+| Adaptive, v9 | 117 | 2 | 4 |
+| ALOHA | 115 | 2 | 6 |
+
+**Table 5.** Count over the 123 cells. It is a description, not a test, and the cells are no sample of real networks. [Ages of each cell](../../logs/test/iteration-093-wire-v10-map.csv) · [counts](../../logs/test/iteration-093-wire-v10-counts.csv) · [rows](../../logs/test/iteration-093-wire-v10-runs.csv.gz) ·
+[metadata](../../logs/test/iteration-093-wire-v10-metadata.json)
+
+### Hypotheses
+
+All 33 tests of [Section 8](#8-experimental-design) are supported. The groups were cut after the exploration, so the number says that the exploration was repeated on new seeds. It is not a success rate over the map. The first 15 rows belong together: 7 groups in which the schedule is younger and 8 in which the calendar is.
+
+| Family | Cells | Number | Against | Expected v10 | Ratio | p, Holm | Supported |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Dense calendar, 16 | TODO-CONFIRM | | | | | | |
-| Dense calendar, 64 | TODO-CONFIRM | | | | | | |
-| Dense calendar, 128 | TODO-CONFIRM | | | | | | |
+| dense | plane-64 | 7 | Dense calendar | younger | 0.973 [0.972, 0.975] | 2.8e-29 | yes |
+| dense | plane-128-from-0.7 | 6 | Dense calendar | younger | 0.914 [0.911, 0.917] | 1.2e-40 | yes |
+| dense | all900 | 8 | Dense calendar | younger | 0.966 [0.965, 0.966] | 5.4e-53 | yes |
+| dense | half60-from-1 | 6 | Dense calendar | younger | 0.886 [0.883, 0.889] | 1.2e-42 | yes |
+| dense | all60-64-from-1 | 3 | Dense calendar | younger | 0.856 [0.853, 0.860] | 3.3e-42 | yes |
+| dense | length-from-1 | 6 | Dense calendar | younger | 0.941 [0.939, 0.943] | 9.6e-38 | yes |
+| dense | lost-packets | 12 | Dense calendar | younger | 0.953 [0.951, 0.954] | 1.6e-41 | yes |
+| dense-wins | plane-16 | 7 | Dense calendar | older | 1.021 [1.017, 1.025] | 1.7e-13 | yes |
+| dense-wins | 128-at-0.5 | 2 | Dense calendar | older | 1.071 [1.061, 1.081] | 5.8e-17 | yes |
+| dense-wins | all60-128 | 4 | Dense calendar | older | 1.532 [1.521, 1.542] | 6.3e-52 | yes |
+| dense-wins | fast-at-0.5 | 3 | Dense calendar | older | 1.155 [1.148, 1.162] | 1.8e-35 | yes |
+| dense-wins | poisson | 8 | Dense calendar | older | 1.011 [1.009, 1.013] | 5.4e-15 | yes |
+| dense-wins | weak-or-loss-strict | 8 | Dense calendar | older | 1.043 [1.037, 1.049] | 1.1e-17 | yes |
+| dense-wins | drift-or-thr3 | 12 | Dense calendar | older | 1.041 [1.005, 1.079] | 1.4e-02 | yes |
+| dense-wins | jam5 | 2 | Dense calendar | older | 1.031 [1.026, 1.036] | 5.6e-15 | yes |
+| v9 | plane | 21 | Adaptive, v9 | younger | 0.988 [0.987, 0.989] | 7.7e-24 | yes |
+| v9 | fast | 16 | Adaptive, v9 | younger | 0.752 [0.749, 0.756] | 1.7e-50 | yes |
+| v9 | poisson | 8 | Adaptive, v9 | younger | 0.905 [0.900, 0.910] | 7.4e-33 | yes |
+| v9 | lost-packets | 12 | Adaptive, v9 | younger | 0.969 [0.966, 0.972] | 1.1e-21 | yes |
+| v9 | drift-or-thr3 | 12 | Adaptive, v9 | younger | 0.718 [0.686, 0.752] | 9.3e-18 | yes |
+| v9 | jam5 | 2 | Adaptive, v9 | younger | 0.823 [0.812, 0.834] | 1.5e-28 | yes |
+| parts | margin-cells | 20 | no-margin | younger | 0.970 [0.967, 0.973] | 1.6e-22 | yes |
+| parts | jam5 | 2 | no-dead_span | younger | 0.968 [0.963, 0.973] | 1.0e-15 | yes |
+| parts | fast | 16 | no-list | younger | 0.770 [0.765, 0.774] | 3.8e-47 | yes |
+| parts | poisson | 8 | no-irregular | younger | 0.975 [0.973, 0.976] | 7.7e-36 | yes |
+| parts | drift-or-thr3 | 12 | no-rescue | younger | 0.740 [0.710, 0.770] | 6.0e-18 | yes |
+| aloha | plane-64-and-128 | 14 | ALOHA | younger | 0.710 [0.696, 0.724] | 1.4e-31 | yes |
+| aloha | fast | 16 | ALOHA | younger | 0.421 [0.410, 0.432] | 4.5e-41 | yes |
+| aloha | poisson | 8 | ALOHA | younger | 0.896 [0.890, 0.901] | 1.4e-31 | yes |
+| aloha-wins | 16-07-weak | 1 | ALOHA | older | 1.050 [1.035, 1.066] | 5.1e-08 | yes |
+| aloha-wins | 16-2-drift | 1 | ALOHA | older | 1.174 [1.067, 1.291] | 7.7e-04 | yes |
+| references-win | plane | 21 | Ideal carrier sense | older | 1.043 [1.038, 1.047] | 1.2e-22 | yes |
+| references-win | plane | 21 | Calendar with known sampling times | older | 1.047 [1.043, 1.051] | 1.7e-25 | yes |
 
-### What the development showed
+**Table 6.** Tests of the plan. The names of the groups are explained in Section 8. [File](../../logs/test/iteration-093-wire-v10-hypotheses.csv)
 
-Exploration, `MODEL`, seeds 1 to 20, with the repaired rule and the calendar and ALOHA of plan 7. The rule was chosen and the baselines were tuned on seeds that include these, so nothing here is confirmed. A ratio is the age with wire v10 divided by the age with the other design. The count uses the 95 % interval of each cell. [All cells](../../logs/test/iteration-093-development.md#exploration-of-plan-7).
+**Cells without a test against the dense calendar.** There are 29:
 
-| Against | Cells | Mean ratio | Lowest | Highest | Younger, older, undecided |
-| --- | --- | ---: | ---: | ---: | --- |
-| Dense calendar | Plane, 21 | 0.975 | 0.906 (128 Clients, 2 %) | 1.076 (128, 0.5 %) | 13, 8, 0 |
-| | One change of the earlier study, 38 | 1.008 | 0.881 (128, 2 %, spread periods) | 1.155 (64, 0.5 %, drift) | 11, 16, 11 |
-| | Load, length, disturbances, 64 | 0.996 | 0.826 (64, no limit, all at 60 s) | 1.633 (128, 0.5 %, all at 60 s) | 46, 16, 2 |
-| Wire v9 | Plane, 21 | 0.988 | 0.932 (128, 0.5 %) | 0.999 | 20, 0, 1 |
-| | One change of the earlier study, 38 | 0.907 | 0.656 (128, 0.7 %, drift) | 1.001 | 34, 0, 4 |
-| | Load, length, disturbances, 64 | 0.876 | 0.323 (128, 1 %, thresholds 3 dB higher) | 1.009 (64, 2 %, fading or thresholds 1.5 dB higher) | 60, 2, 2 |
+- `64-05-length`, `64-1-all300`, `128-1-all300`
+- `64-1-log`, `64-1-weak`, `64-1-outage`, `64-1-loss`, `64-1-queue8`, `64-2-weak`, `64-2-loss`
+- `128-2-log`, `128-2-weak`, `128-2-outage`, `128-2-loss`, `128-2-queue8`, `128-none-weak`, `128-none-loss`
+- `64-1-bdloss`, `64-1-thr15`, `64-1-fade5`, `64-2-bdloss`, `64-2-thr15`, `64-2-fade5`
+- `128-1-bdloss`, `128-1-thr15`, `128-1-fade5`, `128-none-bdloss`, `128-none-thr15`, `128-none-fade5`
 
-Over all 123 cells the calendar is younger in 40, the schedule in 70, and 13 are undecided. The calendar wins with 16 Clients in the plane, at 0.5 % with many 60 s Clients, with 128 Clients all at 60 s at every limit (1.40 to 1.63), and in the mean with random samples (1.013), with drifting links (1.061) and with thresholds 3 dB higher (1.109).
-The gain over wire v9 is small in the plane and large where the earlier rule was weak. An earlier check on seeds 1 to 10 showed that most of the gain with drifting links belongs to few Clients.
-
-### Results of wire v9
-
-Everything from here to the end of the section is the third confirming run of the earlier study, with the schedule of wire v9.
-
-![Age ratio of the adaptive schedule to four designs against the limit, for 16, 64 and 128 Clients](figures/adaptive-results.svg)
-
-**Figure 5.** Age with the adaptive schedule divided by the age with another design. Below 1 the adaptive schedule has the younger data.
-
-| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Calendar, 16 | **1.02** | **1.01** | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, 64 | **1.02** | 1.00 | 0.98 | 0.97 | 0.97 | 0.96 | 0.96 |
-| Calendar, 128 | **1.15** | 0.95 | 0.92 | 0.91 | 0.90 | 0.90 | 0.90 |
-| Calendar, equal slots, 16 | 1.01 | 1.01 | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, equal slots, 64 | 0.98 | 0.95 | 0.91 | 0.90 | 0.90 | 0.90 | 0.89 |
-| Calendar, equal slots, 128 | 1.08 | 0.88 | 0.83 | 0.81 | 0.81 | 0.81 | 0.81 |
-| ALOHA, 16 | 0.93 | 0.96 | 0.98 | 0.96 | 0.97 | 0.98 | 0.98 |
-| ALOHA, 64 | 0.79 | 0.82 | 0.81 | 0.79 | 0.78 | 0.78 | 0.78 |
-| ALOHA, 128 | 0.78 | 0.65 | 0.62 | 0.60 | 0.60 | 0.60 | 0.60 |
-| Slotted ALOHA, 16 | 0.92 | 0.95 | 0.97 | 0.96 | 0.97 | 0.97 | 0.96 |
-| Slotted ALOHA, 64 | 0.77 | 0.81 | 0.81 | 0.80 | 0.78 | 0.78 | 0.78 |
-| Slotted ALOHA, 128 | 0.75 | 0.67 | 0.66 | 0.64 | 0.63 | 0.63 | 0.63 |
-| Wire v8, 16 | 0.60 | 0.67 | 0.73 | 0.87 | 0.93 | 0.99 | 0.98 |
-| Wire v8, 64 | 0.56 | 0.63 | 0.71 | 0.81 | 0.90 | 0.97 | 0.97 |
-| Wire v8, 128 | 0.20 | 0.33 | 0.56 | 0.70 | 0.90 | 0.97 | 0.97 |
-
-**Table 5.** The same ratios, geometric means over 40 seeds. Bold, only in the first three rows: the calendar is younger, and the 95 % interval excludes 1.
+The calendar is younger in two of them, `64-1-thr15` (1.012) and `64-1-fade5` (1.021). The interval holds 1 in `64-1-weak`, `64-1-queue8`, `64-1-bdloss` and `64-2-thr15`. In the other 23 the schedule is younger.
 
 ### RQ2. Comparison with the calendar and ALOHA
 
-**Against the calendar.** The limit and the number of Clients decide:
-
 | Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 16 | 1.016 [1.009, 1.022] | 1.007 [1.003, 1.012] | 0.996 [0.992, 1.000] | 0.991 [0.986, 0.996] | 0.985 [0.980, 0.990] | 0.982 [0.977, 0.987] | 0.982 [0.977, 0.987] |
-| 64 | 1.016 [1.011, 1.022] | 1.000 [0.997, 1.004] | 0.980 [0.976, 0.983] | 0.972 [0.968, 0.975] | 0.965 [0.962, 0.968] | 0.963 [0.960, 0.966] | 0.962 [0.959, 0.965] |
-| 128 | 1.153 [1.130, 1.176] | 0.950 [0.947, 0.953] | 0.922 [0.920, 0.924] | 0.907 [0.904, 0.910] | 0.901 [0.898, 0.904] | 0.904 [0.901, 0.907] | 0.904 [0.901, 0.907] |
+| 16 | **1.020 [1.016, 1.025]** | **1.024 [1.019, 1.028]** | **1.023 [1.019, 1.027]** | **1.023 [1.018, 1.029]** | **1.021 [1.016, 1.026]** | **1.019 [1.016, 1.023]** | **1.018 [1.015, 1.021]** |
+| 64 | 0.990 [0.987, 0.993] | 0.980 [0.978, 0.982] | 0.972 [0.970, 0.974] | 0.971 [0.968, 0.974] | 0.969 [0.967, 0.971] | 0.967 [0.964, 0.969] | 0.966 [0.964, 0.968] |
+| 128 | **1.063 [1.053, 1.072]** | 0.929 [0.928, 0.931] | 0.914 [0.912, 0.917] | 0.908 [0.905, 0.912] | 0.909 [0.906, 0.912] | 0.911 [0.909, 0.914] | 0.911 [0.908, 0.914] |
 
-With 16 Clients the two are within 2 % in the stable periodic cells, and a better calendar is 2 to 3 % younger at 1 %, 2 % and without a limit, where it was tested ([below](#where-the-result-ends)). With 64 and 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 2 to 10 % younger than those of a calendar that knows all links and periods but not the sampling times.
-At 0.5 % the calendar is younger, by 2 % with 64 Clients and by 13 % with 128. At 0.7 % the two are equal for 64 Clients, and the adaptive data are 5 % younger for 128. If the calendar does not know the periods, it is 10 to 24 % older than the adaptive schedule with 64 or 128 Clients at 1 % or more.
+**Table 7.** The plane against the dense calendar. Bold: the calendar is younger and the interval excludes 1.
 
-**What the sampling times are worth.** Two more comparisons, which no hypothesis covers. The first divides the age of the adaptive schedule
-by that of a calendar that knows each sampling time before the start. It was made [after the run](../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv),
-with 2, 3, 7 or 15 repeats and 0 or 1 SF steps tuned on seeds 1 to 10, then tested on seeds 9800 to 9839. The second divides the age of the adaptive schedule without announced samples by that of the calendar of the study.
+![Age ratio of wire v10 to the dense calendar, ALOHA and ideal carrier sense against the limit, for 16, 64 and 128 Clients](figures/adaptive-results-v10.svg)
 
-| Ratio, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
+**Figure 5.** Age with wire v10 divided by the age with another design, over the limit.
+
+| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Against known sampling times, 16 | 1.075 [1.056, 1.095] | 1.034 [1.023, 1.046] | 1.010 [1.005, 1.016] | 1.005 [1.000, 1.011] | 0.999 [0.994, 1.004] | 0.996 [0.991, 1.001] | 0.995 [0.990, 1.001] |
-| Against known sampling times, 64 | 1.119 [1.108, 1.131] | 1.078 [1.070, 1.087] | 1.045 [1.040, 1.050] | 1.044 [1.040, 1.049] | 1.039 [1.035, 1.043] | 1.029 [1.026, 1.033] | 1.036 [1.032, 1.040] |
-| Against known sampling times, 128 | 1.363 [1.329, 1.397] | 1.111 [1.103, 1.119] | 1.076 [1.070, 1.082] | 1.061 [1.056, 1.065] | 1.055 [1.051, 1.058] | 1.056 [1.052, 1.059] | 1.058 [1.054, 1.061] |
-| Without announced samples, 16 | 1.231 [1.194, 1.269] | 1.191 [1.159, 1.224] | 1.033 [1.020, 1.046] | 1.019 [1.012, 1.025] | 1.002 [0.997, 1.008] | 1.006 [1.000, 1.012] | 1.006 [0.999, 1.012] |
-| Without announced samples, 64 | 1.288 [1.261, 1.316] | 1.273 [1.248, 1.299] | 1.173 [1.151, 1.195] | 1.244 [1.221, 1.268] | 1.106 [1.092, 1.121] | 1.086 [1.074, 1.099] | 1.086 [1.073, 1.099] |
-| Without announced samples, 128 | 1.584 [1.546, 1.623] | 1.370 [1.340, 1.400] | 1.301 [1.275, 1.327] | 1.337 [1.312, 1.363] | 1.202 [1.185, 1.218] | 1.194 [1.179, 1.210] | 1.192 [1.177, 1.207] |
+| Dense calendar, 16 | 1.020 | 1.024 | 1.023 | 1.023 | 1.021 | 1.019 | 1.018 |
+| Dense calendar, 64 | 0.990 | 0.980 | 0.972 | 0.971 | 0.969 | 0.967 | 0.966 |
+| Dense calendar, 128 | 1.063 | 0.929 | 0.914 | 0.908 | 0.909 | 0.911 | 0.911 |
+| Calendar of study 6, 16 | 1.004 | 0.996 | 0.987 | 0.990 | 0.987 | 0.984 | 0.983 |
+| Calendar of study 6, 64 | 0.989 | 0.980 | 0.968 | 0.965 | 0.962 | 0.960 | 0.959 |
+| Calendar of study 6, 128 | 1.067 | 0.927 | 0.907 | 0.901 | 0.899 | 0.901 | 0.901 |
+| Adaptive, v9, 16 | 0.986 | 0.986 | 0.990 | 0.995 | 0.998 | 0.998 | 0.998 |
+| Adaptive, v9, 64 | 0.976 | 0.981 | 0.988 | 0.994 | 0.997 | 0.997 | 0.997 |
+| Adaptive, v9, 128 | 0.933 | 0.974 | 0.982 | 0.992 | 0.995 | 0.995 | 0.995 |
+| ALOHA, 16 | 0.937 | 0.963 | 0.985 | 0.965 | 0.990 | 0.981 | 0.980 |
+| ALOHA, 64 | 0.789 | 0.816 | 0.818 | 0.801 | 0.798 | 0.796 | 0.795 |
+| ALOHA, 128 | 0.721 | 0.639 | 0.620 | 0.608 | 0.606 | 0.607 | 0.607 |
+| Slotted ALOHA, 16 | 0.928 | 0.952 | 0.973 | 0.960 | 0.986 | 0.980 | 0.979 |
+| Slotted ALOHA, 64 | 0.777 | 0.814 | 0.815 | 0.835 | 0.836 | 0.834 | 0.834 |
+| Slotted ALOHA, 128 | 0.709 | 0.664 | 0.653 | 0.639 | 0.637 | 0.639 | 0.639 |
+| Ideal carrier sense, 16 | 1.002 | 1.025 | 1.051 | 1.044 | 1.040 | 1.037 | 1.035 |
+| Ideal carrier sense, 64 | 1.014 | 1.037 | 1.051 | 1.044 | 1.039 | 1.036 | 1.036 |
+| Ideal carrier sense, 128 | 1.142 | 1.042 | 1.055 | 1.046 | 1.042 | 1.044 | 1.041 |
+| Carrier sense, half of the pairs, 16 | 0.880 | 0.984 | 1.008 | 0.984 | 1.003 | 0.995 | 0.994 |
+| Carrier sense, half of the pairs, 64 | 0.882 | 0.911 | 0.919 | 0.901 | 0.896 | 0.894 | 0.894 |
+| Carrier sense, half of the pairs, 128 | 0.862 | 0.789 | 0.780 | 0.764 | 0.762 | 0.764 | 0.763 |
+| Calendar with known sampling times, 16 | 1.059 | 1.016 | 1.001 | 1.003 | 1.005 | 1.009 | 1.008 |
+| Calendar with known sampling times, 64 | 1.088 | 1.050 | 1.027 | 1.041 | 1.040 | 1.037 | 1.036 |
+| Calendar with known sampling times, 128 | 1.257 | 1.082 | 1.055 | 1.052 | 1.049 | 1.051 | 1.051 |
 
-With 64 or 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 3 to 8 % older than with the first calendar, and without the announced samples 9 to 34 %
-older than with the calendar of the study. The follow-up calendar fills its slots by a greedy rule. In 17 of 21 cells 15 repeats, the most in the search, were best, so it could be younger still.
+**Table 8.** The plane against all designs. "ALOHA" is pure ALOHA, "Adaptive, v9" the rule of wire v9.
 
-**Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is
-0.93 to 0.98, with 64
-0.78 to 0.82 and with 128
-0.63 to 0.78. Collisions grow with the number of Clients and with repeats.
-
-**Against wire v8**, the earlier format, the ratio is 0.20 to 0.99 over the plane. In one other cell, random samples with 128 Clients and no limit, wire v8 is
-younger, 1.04. We did not look for the cause. The gain is largest where a Beacon is expensive: 0.56 with 128 Clients at 1 %
-and 0.20 at 0.5 %.
-
-**Other conditions.** Each value is the ratio to the calendar and to the better form of ALOHA:
-
-| Clients, limit | Spread periods | Power on and off | Lost Beacons, blockage | Weak links | Queue of 8 | Random samples | Drifting links |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 16, 0.7 % | 1.01 / 0.98 | 1.01 / 0.98 | 1.10 / 1.06 | 1.06 / 1.05 | 1.03 / 1.02 | 1.06 / 1.03 | 1.27 / 1.36 |
-| 16, 2 % | 0.99 / 0.97 | 0.99 / 0.98 | 0.97 / 0.96 | 1.05 / 0.99 | 1.00 / 0.97 | 1.01 / 1.01 | 1.31 / 1.46 |
-| 64, 0.5 % | 1.06 / 0.83 | 1.02 / 0.86 | 1.17 / 0.97 | 1.13 / 0.91 | 1.09 / 0.92 | 1.17 / 1.04 | 1.57 / 1.64 |
-| 64, 1 % | 0.97 / 0.77 | 0.98 / 0.87 | 1.01 / 0.89 | 1.00 / 0.82 | 1.01 / 0.85 | 1.10 / 1.01 | 1.46 / 1.46 |
-| 64, 2 % | 0.96 / 0.76 | 0.97 / 0.86 | 0.97 / 0.85 | 0.96 / 0.77 | 0.99 / 0.81 | 1.08 / 1.01 | 1.41 / 1.47 |
-| 128, 0.7 % | 1.04 / 0.67 | 0.96 / 0.76 | 1.10 / 0.85 | 1.04 / 0.75 | 1.01 / 0.74 | 1.24 / 1.03 | 1.85 / 1.59 |
-| 128, 2 % | 0.88 / 0.53 | 0.91 / 0.71 | 0.95 / 0.73 | 0.91 / 0.61 | 0.92 / 0.65 | 1.18 / 0.97 | 1.47 / 1.21 |
-| 128, no limit | 0.88 / 0.53 | 0.90 / 0.71 | 0.94 / 0.73 | 0.94 / 0.60 | 0.90 / 0.63 | 1.13 / 0.92 | 1.40 / 1.05 |
-
-**Table 6.** One change at a time. The first number compares with the calendar, the second with the better form of ALOHA.
-
-A follow-up allowed up to [15 calendar repeats](../../logs/test/iteration-090-wire-v9-calendar-15-repeats.csv). Relative to the primary calendar it reduced age by 1.4 to 2.3 % in the loss-and-blockage cells and 0.4 to 3.0 % in the drift cells. In the loss-and-blockage cells the adaptive-to-calendar ratios became, in table order, 1.119, 0.994, 1.189, 1.034, 0.995, 1.112, 0.961 and 0.957. The stable periodic plane changed by less than 0.05 % per cell.
-
-- **Random samples.** The calendar is younger in all eight cells, by 1 to 19 %.
-  The better form of ALOHA is within 4 %, but 8 % older with 128 Clients and no limit.
-- **Drifting links** are the weakest point. The ratio to the calendar is 1.27 to 1.85. The better form of ALOHA also has a lower mean age in seven cells. With 128 Clients and no limit that is not resolved, and pure ALOHA is older. For the typical Client, the geometric mean over the Clients of a run, the ratio is 0.85 to 1.06.
-  The calendar can keep sending for an hour after its last synchronization, and ALOHA needs no Beacon. The adaptive schedule needs the SF9 Beacon, and a [diagnosis after the run](#10-discussion) finds the gap there.
-- **Spread periods** and **power on and off** change little. With spread periods and 128 Clients at 0.7 % the calendar becomes younger, by 3 %.
-- **Lost Beacons, weak links and a queue** make the adaptive schedule lose at 0.7 % and below, although a queue with 128 Clients
-  is not resolved. With 64 Clients at 1 % weak links take away its gain, and the calendar is 1 % younger with the other two. At 2 % or more it mostly wins. The clear
-  exception is weak links with 16 Clients at 2 %, 1.05.
+- **ALOHA without carrier sense** has older data in every cell of the plane. The gain grows with the number of Clients, because collisions do.
+- **Ideal carrier sense**, where every Client hears every other one, is younger than the schedule in the mean over the plane, 1.043 [1.038, 1.047]. If half of the pairs do not hear each other, the schedule is younger, 0.883 [0.872, 0.894]. That share was not measured on a site.
+- **Known sampling times.** A calendar that knows every sampling time before the start is younger, 1.047 [1.043, 1.051], and with 64 or 128 Clients in every cell. The schedule learns these times from the Clients.
+- **The calendar of the earlier study** has 15 s frames and one slot for each Client in a frame. Against it the ratio is 0.962 [0.959, 0.965], against the dense one 0.976 [0.974, 0.977].
 
 ### Where the result ends
 
-In the plan each Client has a period of 60 s with probability 0.2 and else of 900 s, with no interference, DATA loss from the links only, and links that start 3 dB above the threshold of their SF. After the run a
-review changed one of these at a time, on development seeds, at 1 % ([all rows](../../logs/test/iteration-092-fairness-review.md)). The ratio to the calendar is then as follows. A star marks an interval that includes 1:
+![Age ratio of wire v10 to the dense calendar by the load, for 64 and 128 Clients](figures/adaptive-results-load.svg)
 
-| Change, limit of 1 % | 64 Clients | 128 Clients |
-| --- | ---: | ---: |
-| None | 0.98 | 0.92 |
-| All Clients at 900 s | 0.98 | 0.95 |
-| All Clients at 300 s | 0.96 | 0.88 |
-| Half of the Clients at 60 s | 0.97 | 1.38 |
-| All Clients at 60 s | 1.47 | 2.69 |
-| 10 % of the DATA packets lost | 1.06 | 1.00* |
-| 10 % of the Beacons and of the DATA packets lost | 1.17 | 1.12 |
-| Another transmitter 5 % of the time, no capture | 1.25 | 1.29 |
-| Thresholds 1.5 dB higher | 1.04 | 1.02* |
-| Thresholds 3 dB higher | 2.01 | 4.12 |
-| Fading of 5 dB instead of 1 dB | 1.04 | 1.03 |
-| Payload of 16 or 64 B | 0.97 to 0.98 | 0.91 to 0.92 |
+**Figure 6.** The load decides. Age with wire v10 divided by the age with the dense calendar.
 
-So the gain at 1 % belongs to a network with a moderate load, a clean channel and links with margin. With 128 Clients at 60 s the demand is 32 slots in 15 s, and without a list the Beacon can announce at most 18.3 at this limit ([Section 6](#length-of-a-span)). Without a limit the ratio with half of the
-Clients at 60 s is 0.91 for 64 and 0.97 [0.91, 1.03] for 128, and with all at 60 s 0.83 and 1.72. These cells were chosen to find the end of the region, and they are not a sample of real networks.
+| Change, Clients | 0.5 % | 1 % | 2 % | No limit |
+| --- | ---: | ---: | ---: | ---: |
+| All Clients at 900 s, 64 | 0.982 [0.981, 0.983] | 0.981 [0.981, 0.982] | 0.981 [0.980, 0.981] | 0.980 [0.979, 0.980] |
+| All Clients at 900 s, 128 | 0.951 [0.951, 0.952] | 0.952 [0.951, 0.953] | 0.951 [0.950, 0.952] | 0.951 [0.950, 0.951] |
+| Half of the Clients at 60 s, 64 | 1.054 [1.038, 1.070] | 0.943 [0.939, 0.947] | 0.932 [0.927, 0.936] | 0.917 [0.912, 0.921] |
+| Half of the Clients at 60 s, 128 | 1.172 [1.163, 1.181] | 0.864 [0.860, 0.868] | 0.832 [0.828, 0.835] | 0.836 [0.832, 0.839] |
+| All Clients at 60 s, 64 | 1.247 [1.235, 1.259] | 0.897 [0.892, 0.902] | 0.851 [0.846, 0.856] | 0.823 [0.820, 0.826] |
+| All Clients at 60 s, 128 | 1.633 [1.618, 1.648] | 1.396 [1.370, 1.423] | 1.528 [1.507, 1.550] | 1.580 [1.569, 1.592] |
+| Payload lengths, 64 | 0.990 [0.987, 0.993] | 0.974 [0.972, 0.975] | 0.972 [0.969, 0.975] | 0.965 [0.962, 0.967] |
+| Payload lengths, 128 | 1.079 [1.068, 1.091] | 0.916 [0.913, 0.918] | 0.911 [0.907, 0.914] | 0.912 [0.910, 0.915] |
 
-- **Lost DATA.** The loss correction of the SF rule takes the loss for a weak link and chooses longer packets. Without the correction the adaptive data are 6.7 % younger with 10 % lost DATA, and
-  younger than the calendar. A correction that stops when the measured SNR has margin is the next change to test.
-- **A better calendar.** The calendar of the study uses a frame of 15 s, gives a Client at most one slot in it, and pays nothing for clock error. A calendar with 7.5 s frames, several slots and a guard for its own hold time gives
-  ratios of 0.98 for 64 Clients and 0.93 for 128 at 1 %, and 0.97 and 0.91 without a limit. The gain stays. With 16 Clients this calendar is 2 to 3 % younger than the adaptive schedule at 1 %, 2 % and without a limit (ratios 1.029, 1.032 and 1.021). Other limits were not tested with 16 Clients.
-- **ALOHA with carrier sense.** Both forms of ALOHA here send without listening. If every Client hears every other one and sensing is perfect, ALOHA is 4 to 8 % younger than the adaptive schedule. If half of the pairs cannot hear
-  each other, the adaptive schedule is 23 % younger with 128 Clients at 1 %. Clients around one Gateway often cannot hear each other, but the share was not measured.
+**Table 9.** Load and packet length against the dense calendar. In the plane each Client has 60 s with probability 0.2 and else 900 s.
+
+| Cells | Number | Dense calendar | Lowest | Highest | Wire v9 | ALOHA | Ideal carrier sense |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plane, 16 Clients | 7 | 1.021 [1.017, 1.025] | 1.018 (16, no limit) | 1.024 (16, 0.7 %) | 0.993 [0.991, 0.994] | 0.971 [0.960, 0.983] | 1.033 |
+| Plane, 64 Clients | 7 | 0.973 [0.972, 0.975] | 0.966 (64, no limit) | 0.990 (64, 0.5 %) | 0.990 [0.989, 0.991] | 0.802 [0.785, 0.819] | 1.037 |
+| Plane, 128 Clients | 7 | 0.934 [0.932, 0.935] | 0.908 (128, 2 %) | 1.063 (128, 0.5 %) | 0.981 [0.979, 0.982] | 0.629 [0.616, 0.642] | 1.059 |
+| All Clients at 900 s | 8 | 0.966 [0.965, 0.966] | 0.951 (128, no limit) | 0.982 (64, 0.5 %) | 0.996 [0.996, 0.996] | 0.935 [0.933, 0.937] | 1.015 |
+| All Clients at 300 s | 2 | 0.913 [0.911, 0.914] | 0.876 (128, 1 %) | 0.951 (64, 1 %) | 0.990 [0.989, 0.990] | 0.658 [0.653, 0.663] | 1.046 |
+| Half of the Clients at 60 s | 8 | 0.938 [0.935, 0.940] | 0.832 (128, 2 %) | 1.172 (128, 0.5 %) | 0.821 [0.812, 0.830] | 0.473 [0.461, 0.486] | 1.117 |
+| All Clients at 60 s | 8 | 1.200 [1.196, 1.205] | 0.823 (64, no limit) | 1.633 (128, 0.5 %) | 0.689 [0.686, 0.692] | 0.374 [0.362, 0.386] | 1.498 |
+| Payload lengths | 8 | 0.963 [0.962, 0.965] | 0.911 (128, 2 %) | 1.079 (128, 0.5 %) | 0.973 [0.971, 0.976] | 0.719 [0.706, 0.732] | 1.059 |
+| Spread periods | 2 | 0.921 [0.919, 0.923] | 0.884 (128, 2 %) | 0.960 (64, 1 %) | 0.991 [0.990, 0.992] | 0.599 [0.586, 0.611] | 1.043 |
+| Power on and off | 2 | 0.941 [0.939, 0.943] | 0.910 (128, 2 %) | 0.973 (64, 1 %) | 0.990 [0.989, 0.991] | 0.781 [0.769, 0.793] | 1.048 |
+| Queue of 8 | 2 | 0.959 [0.954, 0.965] | 0.921 (128, 2 %) | 0.999 (64, 1 %) | 0.991 [0.990, 0.992] | 0.725 [0.711, 0.739] | 1.078 |
+| Random samples | 8 | 1.011 [1.009, 1.013] | 1.002 (64, 2 %) | 1.032 (128, 0.7 %) | 0.905 [0.900, 0.910] | 0.896 [0.890, 0.901] | 1.037 |
+| Weak links | 8 | 1.005 [0.998, 1.013] | 0.912 (128, no limit) | 1.066 (64, 0.5 %) | 0.983 [0.981, 0.985] | 0.768 [0.759, 0.777] | 1.153 |
+| Drifting links | 8 | 1.020 [0.976, 1.067] | 0.914 (128, 2 %) | 1.118 (16, 2 %) | 0.773 [0.740, 0.808] | 0.895 [0.822, 0.974] | 1.452 |
+| Lost Beacons, blockage | 8 | 1.001 [0.999, 1.004] | 0.953 (128, no limit) | 1.053 (64, 0.5 %) | 0.966 [0.963, 0.968] | 0.830 [0.823, 0.837] | 1.054 |
+| Lost DATA | 4 | 0.948 [0.947, 0.950] | 0.901 (128, no limit) | 0.988 (64, 1 %) | 0.955 [0.950, 0.959] | 0.671 [0.658, 0.685] | 1.039 |
+| Lost Beacons | 4 | 0.954 [0.953, 0.956] | 0.922 (128, no limit) | 0.983 (64, 1 %) | 0.980 [0.978, 0.983] | 0.716 [0.703, 0.730] | 1.065 |
+| Lost Beacons and DATA | 4 | 0.964 [0.962, 0.965] | 0.912 (128, no limit) | 1.003 (64, 1 %) | 0.906 [0.898, 0.913] | 0.684 [0.671, 0.697] | 1.059 |
+| Interference, capture | 4 | 0.955 [0.954, 0.957] | 0.915 (128, no limit) | 0.988 (64, 1 %) | 0.973 [0.970, 0.976] | 0.701 [0.688, 0.715] | 1.053 |
+| Interference, no capture | 2 | 1.031 [1.026, 1.036] | 1.025 (128, 1 %) | 1.036 (64, 1 %) | 0.823 [0.812, 0.834] | 0.741 [0.729, 0.753] | 1.133 |
+| Thresholds 1.5 dB higher | 4 | 0.961 [0.955, 0.967] | 0.899 (128, no limit) | 1.012 (64, 1 %) | 0.987 [0.984, 0.991] | 0.679 [0.665, 0.694] | 1.101 |
+| Thresholds 3 dB higher | 4 | 1.085 [1.045, 1.126] | 1.008 (128, no limit) | 1.165 (128, 1 %) | 0.619 [0.568, 0.676] | 0.610 [0.591, 0.631] | 1.296 |
+| Fading of 5 dB | 4 | 0.964 [0.962, 0.965] | 0.879 (128, no limit) | 1.021 (64, 1 %) | 0.963 [0.958, 0.969] | 0.906 [0.901, 0.912] | 1.123 |
+
+**Table 10.** All 123 cells in groups. "Lowest" and "Highest" are single cells against the dense calendar.
+
+- **Load.** With all 128 Clients at 60 s the calendar is 28 to 39 % younger. The demand is then 16 slots in each frame. With 64 such Clients the schedule is younger from 1 % on. At 0.5 % the calendar is younger with 128 Clients, and with 64 if half or all of them report every 60 s.
+- **Random samples.** The calendar is younger by about 1 % in the mean, and by 3 % in the highest cell. The schedule cannot announce anything here.
+- **Weak links** and **lost Beacons with blockage.** The calendar is younger at tight limits. As groups of eight cells, weak links are open and lost Beacons are even.
+- **Drifting links.** The intervals are wide. The calendar is younger in `16-2`, the schedule in `128-2` and in `128-none`, and five cells are open. The test together with thresholds 3 dB higher favors the calendar, 1.041 [1.005, 1.079].
+- **Interference.** With 6 dB capture the schedule is younger, without capture the calendar by 3 %.
+- **Less margin than the rule assumes.** With thresholds 3 dB higher the calendar is younger in three of four cells and one is open. With 1.5 dB it is younger only with 64 Clients at 1 %.
 
 ### Cost and service
 
 | Clients, limit | Design | Mean age | Typical Client | 95th percentile | Delivered | Gateway TX, s/h | Client TX, s/h |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64, 1 % | Adaptive | 0.550 | 0.542 | 0.70 | 95.9 % | 31.9 | 4.0 |
-| 64, 1 % | Calendar | 0.562 | 0.555 | 0.71 | 97.4 % | 29.5 | 7.2 |
-| 64, 1 % | ALOHA | 0.679 | 0.647 | 1.18 | 75.4 % | 0.0 | 9.9 |
-| 64, 1 % | Slotted ALOHA | 0.681 | 0.651 | 1.12 | 75.8 % | 29.5 | 9.9 |
-| 64, no limit | Adaptive | 0.528 | 0.526 | 0.63 | 99.9 % | 160.2 | 4.8 |
-| 64, no limit | Calendar | 0.549 | 0.547 | 0.69 | 100.0 % | 147.7 | 12.3 |
-| 64, no limit | ALOHA | 0.679 | 0.647 | 1.18 | 75.4 % | 0.0 | 9.9 |
-| 64, no limit | Slotted ALOHA | 0.681 | 0.664 | 1.00 | 87.7 % | 147.7 | 22.6 |
-| 128, 0.5 % | Adaptive | 0.749 | 0.663 | 1.57 | 76.5 % | 14.8 | 3.4 |
-| 128, 0.5 % | Calendar | 0.647 | 0.620 | 1.09 | 89.2 % | 14.8 | 4.8 |
-| 128, 0.5 % | ALOHA | 0.968 | 0.743 | 2.44 | 65.5 % | 0.0 | 6.3 |
-| 128, 0.5 % | Slotted ALOHA | 0.995 | 0.833 | 2.47 | 45.3 % | 14.8 | 5.9 |
-| 128, 1 % | Adaptive | 0.554 | 0.546 | 0.74 | 95.4 % | 32.5 | 3.8 |
-| 128, 1 % | Calendar | 0.601 | 0.594 | 0.75 | 96.8 % | 29.5 | 6.2 |
-| 128, 1 % | ALOHA | 0.892 | 0.824 | 1.75 | 59.0 % | 0.0 | 9.7 |
-| 128, 1 % | Slotted ALOHA | 0.845 | 0.786 | 1.60 | 61.6 % | 29.5 | 9.7 |
-| 128, no limit | Adaptive | 0.535 | 0.532 | 0.66 | 99.9 % | 163.4 | 4.7 |
-| 128, no limit | Calendar | 0.592 | 0.589 | 0.74 | 99.9 % | 147.7 | 9.8 |
-| 128, no limit | ALOHA | 0.892 | 0.824 | 1.75 | 59.0 % | 0.0 | 9.7 |
-| 128, no limit | Slotted ALOHA | 0.845 | 0.786 | 1.60 | 61.6 % | 147.7 | 9.7 |
+| 16, 1 % | Adaptive, v10 | 0.540 | 0.533 | 0.62 | 97.0 % | 31.0 | 3.8 |
+| 16, 1 % | Adaptive, v9 | 0.545 | 0.538 | 0.64 | 96.1 % | 31.0 | 3.7 |
+| 16, 1 % | Dense calendar | 0.527 | 0.522 | 0.56 | 97.3 % | 32.8 | 9.1 |
+| 16, 1 % | ALOHA | 0.548 | 0.541 | 0.65 | 93.1 % | 0.0 | 9.4 |
+| 64, 1 % | Adaptive, v10 | 0.539 | 0.533 | 0.65 | 97.2 % | 31.8 | 3.9 |
+| 64, 1 % | Adaptive, v9 | 0.546 | 0.539 | 0.69 | 96.0 % | 31.8 | 3.8 |
+| 64, 1 % | Dense calendar | 0.555 | 0.549 | 0.64 | 97.1 % | 32.8 | 8.2 |
+| 64, 1 % | ALOHA | 0.661 | 0.632 | 1.15 | 76.7 % | 0.0 | 9.4 |
+| 64, no limit | Adaptive, v10 | 0.524 | 0.523 | 0.62 | 99.9 % | 159.5 | 4.5 |
+| 64, no limit | Adaptive, v9 | 0.526 | 0.524 | 0.63 | 99.9 % | 159.6 | 4.5 |
+| 64, no limit | Dense calendar | 0.543 | 0.541 | 0.62 | 100.0 % | 73.9 | 17.4 |
+| 64, no limit | ALOHA | 0.661 | 0.632 | 1.15 | 76.7 % | 0.0 | 9.4 |
+| 128, 0.5 % | Adaptive, v10 | 0.691 | 0.630 | 1.39 | 80.0 % | 14.8 | 3.6 |
+| 128, 0.5 % | Adaptive, v9 | 0.741 | 0.657 | 1.62 | 76.2 % | 14.8 | 3.4 |
+| 128, 0.5 % | Dense calendar | 0.649 | 0.621 | 1.13 | 88.3 % | 14.8 | 6.0 |
+| 128, 0.5 % | ALOHA | 0.965 | 0.743 | 2.52 | 65.3 % | 0.0 | 6.2 |
+| 128, 1 % | Adaptive, v10 | 0.543 | 0.537 | 0.67 | 96.9 % | 32.3 | 4.0 |
+| 128, 1 % | Adaptive, v9 | 0.553 | 0.545 | 0.74 | 95.4 % | 32.5 | 3.8 |
+| 128, 1 % | Dense calendar | 0.594 | 0.586 | 0.74 | 96.4 % | 32.8 | 7.6 |
+| 128, 1 % | ALOHA | 0.878 | 0.812 | 1.73 | 59.7 % | 0.0 | 9.5 |
+| 128, no limit | Adaptive, v10 | 0.531 | 0.529 | 0.64 | 99.9 % | 166.4 | 4.7 |
+| 128, no limit | Adaptive, v9 | 0.534 | 0.531 | 0.66 | 99.8 % | 162.8 | 4.7 |
+| 128, no limit | Dense calendar | 0.583 | 0.580 | 0.72 | 99.6 % | 73.9 | 11.6 |
+| 128, no limit | ALOHA | 0.878 | 0.812 | 1.73 | 59.7 % | 0.0 | 9.5 |
+| 128, 1 %, all at 60 s | Adaptive, v10 | 1.453 | 1.418 | 2.44 | 67.5 % | 32.0 | 13.8 |
+| 128, 1 %, all at 60 s | Adaptive, v9 | 2.879 | 2.774 | 5.04 | 39.2 % | 30.7 | 22.3 |
+| 128, 1 %, all at 60 s | Dense calendar | 1.037 | 1.016 | 1.65 | 90.1 % | 32.8 | 13.3 |
+| 128, 1 %, all at 60 s | ALOHA | 4.144 | 3.058 | 15.96 | 31.7 % | 0.0 | 15.4 |
 
-**Table 7.** Ages in reporting periods, mean over 40 seeds. The typical Client is the geometric mean over the Clients. The percentile is over the
-mean ages of the Clients. The Gateway of the calendar sends a sync as often as the limit allows, which favors the calendar.
+**Table 11.** Ages in reporting periods, mean over 40 seeds. The typical Client is the geometric mean over the Clients. The percentile is over the mean ages of the Clients.
 
-At 1 % and without a limit delivery in Table 7 is at most 1.6 percentage points below the calendar. The calendar does it with blind repeats, so its Clients transmit longer: in the plane an adaptive Client needs 0.22 to 0.72 times the transmit time.
-With one repeat it is at most 0.2 % older in every cell of the plane, and
-the ratio is 0.33 to 0.87, and 0.57 to 0.72 with 64 or 128 Clients at 1 % or more ([check after the run](../../logs/test/iteration-090-wire-v9-one-repeat.csv)). With random samples it reverses:
-an adaptive Client transmits 1.02 to 1.32 times as long, and its samples are delivered 5 to 30 percentage points less often. This does not cover energy: the time a Client listens
-was not counted. At 128 Clients and 0.5 % the calendar delivers 89.2 % and the adaptive schedule 76.5 %. Only the adaptive schedule tells a Client that its record has arrived.
-At 0.7 % the 95th percentile Client has older data than with the calendar: by 9 % with 128 Clients, where the mean is 5 % younger, and by 6 % with 64.
+| Cells, % of the time older than 2 / 3 periods | Adaptive, v10 | Adaptive, v9 | Dense calendar | ALOHA |
+| --- | ---: | ---: | ---: | ---: |
+| Plane, 16 Clients | 0.38 / 0.12 | 0.45 / 0.16 | 0.33 / 0.08 | 0.62 / 0.21 |
+| Plane, 64 Clients | 0.38 / 0.11 | 0.47 / 0.16 | 0.36 / 0.09 | 3.24 / 1.30 |
+| Plane, 128 Clients | 0.56 / 0.17 | 0.78 / 0.30 | 0.42 / 0.10 | 7.46 / 3.41 |
+| All Clients at 900 s | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.00 | 0.27 / 0.04 |
+| All Clients at 300 s | 0.02 / 0.00 | 0.03 / 0.00 | 0.02 / 0.00 | 5.93 / 1.89 |
+| Half of the Clients at 60 s | 1.99 / 0.57 | 5.89 / 2.92 | 1.38 / 0.38 | 15.66 / 8.55 |
+| All Clients at 60 s | 15.24 / 5.31 | 28.81 / 17.09 | 3.87 / 1.14 | 38.18 / 25.55 |
+| Payload lengths | 0.67 / 0.21 | 0.97 / 0.39 | 0.47 / 0.13 | 5.35 / 2.42 |
+| Spread periods | 0.10 / 0.02 | 0.13 / 0.02 | 0.08 / 0.01 | 6.24 / 2.87 |
+| Power on and off | 0.22 / 0.08 | 0.31 / 0.10 | 0.20 / 0.05 | 3.36 / 1.26 |
+| Queue of 8 | 0.49 / 0.29 | 0.58 / 0.30 | 0.34 / 0.06 | 5.05 / 2.05 |
+| Random samples | 14.91 / 5.56 | 18.02 / 7.11 | 14.64 / 5.42 | 18.52 / 7.91 |
+| Weak links | 2.82 / 1.28 | 3.03 / 1.40 | 2.20 / 0.64 | 7.41 / 3.75 |
+| Drifting links | 3.34 / 2.47 | 4.13 / 3.16 | 4.40 / 2.30 | 13.50 / 7.30 |
+| Lost Beacons, blockage | 3.09 / 1.77 | 3.82 / 2.00 | 2.84 / 1.62 | 7.02 / 3.57 |
+| Lost DATA | 0.37 / 0.09 | 0.98 / 0.25 | 0.37 / 0.09 | 6.69 / 2.95 |
+| Lost Beacons | 0.25 / 0.07 | 0.45 / 0.11 | 0.16 / 0.03 | 5.06 / 2.05 |
+| Lost Beacons and DATA | 0.53 / 0.14 | 1.99 / 0.58 | 0.37 / 0.08 | 6.69 / 2.95 |
+| Interference, capture | 0.35 / 0.10 | 0.71 / 0.21 | 0.26 / 0.06 | 5.65 / 2.35 |
+| Interference, no capture | 1.60 / 0.56 | 5.06 / 2.21 | 0.59 / 0.16 | 6.62 / 2.91 |
+| Thresholds 1.5 dB higher | 0.82 / 0.33 | 0.96 / 0.43 | 0.55 / 0.15 | 7.03 / 3.49 |
+| Thresholds 3 dB higher | 3.42 / 2.11 | 4.74 / 3.41 | 1.38 / 0.50 | 11.37 / 6.66 |
+| Fading of 5 dB | 1.22 / 0.37 | 1.90 / 0.63 | 0.94 / 0.26 | 2.64 / 0.95 |
 
-A periodic report has a mean age of at least 0.5, whatever the access. The part above 0.5 is what a schedule can change. From Table 7 it is, for the adaptive schedule and the calendar,
-0.050 and 0.062 with 64 Clients at 1 %, 0.054 and 0.101 with 128 Clients at 1 %, 0.035 and 0.092 with 128 Clients and no limit, and 0.249 and 0.147 with 128 Clients at 0.5 %.
-So the ratios of the whole age in Table 5 understate the differences between the designs, in both directions.
+**Table 12.** Share of time in which the newest record of a Client is older than two and three periods. These are means without a test or an interval.
+
+- **Very old data.** The calendar has fewer of them in nearly every group, also where its mean age is higher: with 128 Clients in the plane 0.42 against 0.56 % of the time beyond two periods. With all Clients at 60 s it is 3.87 against 15.24 %.
+- **Delivery.** With 128 Clients at 0.5 % the calendar delivers 88.3 % and the schedule 80.0 %, at 1 % 96.4 and 96.9 %. Only the schedule tells a Client that its record has arrived.
+- **Transmit time.** In the plane a Client transmits 0.23 to 0.60 times as long as with the dense calendar, which repeats blindly. Over all cells the range is 0.14 to 1.52. The time that a Client listens was not counted, so this is no statement on energy. Without a limit the Gateway transmits more than twice as long as that of the calendar.
+- **Above the floor.** A periodic report has a mean age of at least 0.5 with any access. The part above 0.5 is 0.043 for the schedule and 0.094 for the calendar with 128 Clients at 1 %, 0.039 and 0.055 with 64 at 1 %, and 0.191 and 0.149 with 128 at 0.5 %. The ratios of the whole age understate such differences, in both directions.
 
 ### RQ3. Parts
+
+| Without | Plane, 21 cells | The cells that it was made for |
+| --- | ---: | ---: |
+| SF margin | 0.991 [0.990, 0.992] | lost Beacons, blockage 0.972 [0.969, 0.974]; lost DATA 0.961 [0.957, 0.964]; interference, capture 0.978 [0.975, 0.981]; fading of 5 dB 0.967 [0.962, 0.973] |
+| Dead spans | 1.000 [1.000, 1.000] | lost Beacons 0.999 [0.998, 0.999]; lost Beacons and DATA 0.997 [0.996, 0.997]; interference, capture 0.997 [0.997, 0.998]; interference, no capture 0.968 [0.963, 0.973] |
+| Compact list | 0.999 [0.998, 0.999] | half of the Clients at 60 s 0.835 [0.826, 0.845]; all Clients at 60 s 0.709 [0.706, 0.712] |
+| Rules for random samples | 1.000 [1.000, 1.000] | random samples 0.975 [0.973, 0.976] |
+| Rescue slot | 0.998 [0.998, 0.999] | weak links 0.995 [0.994, 0.996]; drifting links 0.786 [0.755, 0.819]; thresholds 1.5 dB higher 0.987 [0.983, 0.990]; thresholds 3 dB higher 0.654 [0.606, 0.706] |
+
+**Table 13.** Age of the complete schedule divided by its age without one of the parts of wire v10. Below 1 the part helps.
+
+In the plane the five parts change little. Each helps in the cells that it was made for. The largest effects are those of the list with all Clients at 60 s and of the rescue slot with thresholds 3 dB higher. The two cells in which wire v9 is younger, `64-2-thr15` and `64-2-fade5`, differ by at most 1.0 %.
+
+The older parts were tested in the study of wire v9 and were not separated again. Announced samples, the variable span, repeats and open slots are still in the rule.
 
 | Without | 21 cells, pooled | One cell | 64 and 128 Clients at 0.5 %, 128 at 0.7 % | Random samples, 8 cells |
 | --- | ---: | ---: | ---: | ---: |
@@ -1154,24 +1216,24 @@ So the ratios of the whole age in Table 5 understate the differences between the
 | Loss correction of the SF rule | 1.006 [1.005, 1.007] | 1.00 to 1.03 | 1.02 | 1.02 |
 | Order by the index (due time instead) | 1.000 [1.000, 1.001] | 1.00 to 1.02 | 1.01 | 0.98 |
 
-**Table 8.** Age of the complete schedule divided by its age without one part. Below 1 the part helps.
+**Table 14.** The same division for the older parts, with the schedule and the baselines of wire v9. [Comparisons](../../logs/test/iteration-090-wire-v9-hypotheses.csv)
 
-- **Announced samples** give the most in the mean: without them the data are 21 % older. No entry can repeat then, so this row includes the repeats, and the rows do not add up.
-  With 64 and 128 Clients at 0.5 % long spans with repeats give more. With random samples there is nothing to announce.
-- **A variable span** and **spans above 16 frames with repeats** matter where the limit is tight. Of this, the **repeats** alone
-  give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 6 % with 64 at 0.5 %, 1 % with 128 at 1 % and nothing in the other periodic cells at 1 % or more.
-- **Against a tuned constant.** After the run we chose the best of 14 constant lengths for each of the 77 cells on seeds 1 to 10
-  and compared on the seeds of the run. The ratio is 1.000 [1.000, 1.001] over the plane and 1.001 [0.998, 1.003] over the other 56 cells, 0.93 to 1.08 in one. The best constant is 2
-  frames for 16 Clients without a limit and 32 for 128 at 0.5 %, and the best single length for the plane, 28 frames, is 3.4 % older than the best of each cell on seeds 1 to 10. [Rows](../../logs/test/iteration-090-wire-v9-constant-span.csv.gz)
-- **Open slots** help by 3 % over the plane, up to 13 % in one cell, and 27 % with power on and off (128 Clients, 0.7 %). They decide with random samples: without them the data are 1.5 times as old.
-- **The loss correction of the SF rule** costs 0.6 % in the mean when the thresholds of the model are exact, and up to
-  8 % with lost Beacons.
-- **The order of the slots** hardly matters. The index and the plain order by due time differ by 0.0 % over the plane. The index is younger with random samples, by
-  2 % over the eight cells and by 7 % with 128 Clients at 2 %, and with weak links by 2 to 3 % with 128 Clients at 2 % or no limit. It is 2 % older with 128 Clients at 0.5 %, and 7 % at 2 % with drifting links. The equivalence test covers only the mean over the plane.
+- **Announced samples** gave the most: without them the data were 21 % older. No entry can repeat then, so this row includes the repeats, and the rows do not add up.
+- **A variable span** and long spans with **repeats** matter where the limit is tight. Against the best of 14 constant lengths for each cell, chosen after the run, the ratio is 1.000 [1.000, 1.001] over the plane. The best single length, 28 frames, is 3.4 % older than that on seeds 1 to 10. [Rows](../../logs/test/iteration-090-wire-v9-constant-span.csv.gz)
+- **Open slots** decide with random samples: without them the data were 1.5 times as old.
+- **The order of the slots** hardly matters. The index and the plain order by due time differ by 0.0 % over the plane.
+
+### What remains of the study of wire v9
+
+Its [hypotheses](#the-earlier-study-of-wire-v9) and [ages](../../logs/test/iteration-090-wire-v9-map.csv) stay as recorded, and `python -m tools.v9_tables` prints all its tables. In short, for the older rule and the calendar with 15 s frames:
+
+- With 64 or 128 Clients and at least 1 % or no limit the data were 2 to 10 % younger than with that calendar. At 0.5 %, with random samples and with drifting links (1.27 to 1.85) the calendar was younger.
+- A [review after that run](../../logs/test/iteration-092-fairness-review.md) found where the gain ended at 1 %: 1.47 and 2.69 with all of 64 or 128 Clients at 60 s, 1.25 and 1.29 with interference without capture, 1.06 with 64 Clients and 10 % lost DATA. These cells led to the parts of wire v10.
+- Against wire v8 the ratio was 0.20 to 0.99 over the plane.
 
 ## 10. Discussion
 
-**Choice of access.** With periodic samples, 64 or 128 Clients and at least 1 % or no limit, the adaptive schedule beat the calendar that knew the links and periods, and lost by 3 to 8 % to the one that also knew the sampling times. For 16 Clients the ages were within 2 % of the primary calendar. With random samples or drifting links the calendar had the lower mean age in all eight cells each. This holds under the assumptions of Section 8.
+**Choice of access.** For periodic samples, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and where very old data matter more than the mean. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here. This holds under the assumptions of Section 8.
 
 **Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
 Badia [47] found that feedback at the cost of a transmission can almost double the age of one source at a duty cycle of 1 %. Hegde et al. [53] found a fixed
@@ -1180,12 +1242,12 @@ covers many frames, and the Clients announce their samples, the price for each r
 
 **What announcing the next sample means.** The Gateway does not have to guess demand from silence. One byte in a DATA packet adds at most one LoRa coded block with the tested PHY, and Clients that cannot announce are found through the open slots and the learned rate. A device that samples on a timer knows this byte.
 
-**Where drifting links lose.** After the run we replayed the eight drift cells on seeds 1 to 20 and divided the Clients by the share of time in which they miss the SF9 Beacon. The 6.7 % of the Clients that
+**Drifting links.** With wire v9 the calendar was younger in all eight cells. After that run we replayed the eight drift cells on seeds 1 to 20 and divided the Clients by the share of time in which they miss the SF9 Beacon. The 6.7 % of the Clients that
 miss it at least half of the time carry 101 % of the net excess age over the calendar, so the others together are slightly younger. Without lost Beacons in the model the age falls by 54 %, with point estimates below
 the calendar in all eight cells. With the reception curve of SF10 for the DATA packets that were sent, at their own airtime, it falls by 10 %. This points to the common Beacon at one SF as the larger limit. A Beacon at SF10 for weak Clients lowered the age with drift by 18 %,
 still 22 % above the calendar, and made it up to 29 % older in the stable cells, so it is not adopted ([tables](../../logs/test/iteration-092-drift-and-random-samples.md)).
 
-Wire v10 leaves the Beacon at SF9 and gives these Clients the rescue slot instead. On seeds 11 to 20 this alone lowered the mean age in the drift cells by 30 % (`MODEL`), most of it because a Client with a new boot may send there before the Gateway has confirmed it.
+Wire v10 leaves the Beacon at SF9 and gives these Clients the rescue slot instead. On seeds 11 to 20 this alone lowered the mean age in the drift cells by 30 % (`MODEL`), most of it because a Client with a new boot may send there before the Gateway has confirmed it. In the confirming run the age with the slot is 0.786 [0.755, 0.819] times that without it, and the comparison with the calendar is open.
 
 **Transfer.** The idea does not need this hardware. Any half-duplex star network in which the central station may send only a small share of the time
 could use the same span. The numbers hold for SF7 to SF10 at 125 kHz and 32 B only.
@@ -1225,7 +1287,7 @@ The transmit profile must be permitted at the site.
 
 | Type | Threat | Consequence or treatment |
 |---|---|---|
-| Construct | The age is normalized, so the same age in seconds contributes 15 times as much for a 60 s source as for a 900 s source. The per-Client normalized ages then have equal weight. | Table 7 also has the typical Client, the 95th percentile and the delivered share. |
+| Construct | The age is normalized, so the same age in seconds contributes 15 times as much for a 60 s source as for a 900 s source. The per-Client normalized ages then have equal weight. | Table 11 also has the typical Client, the 95th percentile and the delivered share. |
 | Construct | In steady operation a periodic report cannot have an age below 0.5, so ratios of ages near this floor are small. | Section 6 gives the distance to a lower bound. |
 | Construct | At power-on the age starts from zero. | Before first delivery the age is the time since power-on. In the power-cycle cells this can lower the measured age relative to an age that carries across an outage. |
 | Internal | The baselines were tuned twice, and the first search was too coarse. | All settings now run for the full time. Outside the search, in nine cells of the plane, other settings made ALOHA at most 0.1 % younger. [Check](../../logs/test/iteration-090-wire-v9-tuning-edge.log) More repeats and finer weights made the calendar at most 0.8 % younger in the plane, 1.9 % with weak links and 4.8 % with drifting links. [Check](../../logs/test/iteration-090-wire-v9-calendar-edge.log) With 15 repeats it is up to 2.3 % younger with lost Beacons, and the planned comparisons still pass. |
@@ -1245,20 +1307,20 @@ The transmit profile must be permitted at the site.
 | Internal | The SF rule assumes a decoding curve of the same shape as the model, 1 dB wide against 0.75 dB. | This favors the rule. Real curves are NOT MEASURED. |
 | Internal | No Client has a clock error in the runs of the study. A rescue packet starts by the clock of the Client, and it is refused only if the worst case of 100 ppm would leave its room. | The room is a cost in the model and is not shown to be sufficient on air. |
 | Internal | The arms with frames of 15 s share traffic, shadowing and interference with the others, but draw the reception of each packet separately. | Their differences to the arms with 7.5 s have more noise. The means do not shift. |
-| Internal | Under heavy load at a strict limit the Beacon cannot carry enough feedback. It acknowledges at most 216 table slots, about once in 30 frames at 0.5 %. A calendar has no such limit. | With all or half of 128 Clients at 60 s and 0.5 % the calendar stays younger (ratios 1.63 and 1.18, exploration). With all at 60 s it is also younger at 1 % or more (1.40 to 1.58), where the cause was not examined. More slots need a table without acknowledgment bits, which is a new format. |
-| Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in all eight such cells: ratios of 1.02 to 1.07 at 0.5 and 0.7 %, and 1.06 and 1.02 with 16 Clients at 2 % (exploration). In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
-| Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide, and seven of eight include 1. That the shorter hold is the cause was not tested. |
-| Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the loss is much larger. Both are in plan 7. |
+| Internal | Under heavy load at a strict limit the Beacon cannot carry enough feedback. It acknowledges at most 216 table slots, about once in 30 frames at 0.5 %. A calendar has no such limit. | With all or half of 128 Clients at 60 s and 0.5 % the calendar stays younger (ratios 1.63 and 1.17). With all at 60 s it is also younger at 1 % or more (1.40 to 1.58), where the cause was not examined. More slots need a table without acknowledgment bits, which is a new format. |
+| Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in all eight such cells: ratios of 1.02 to 1.07 at 0.5 and 0.7 %, and 1.06 and 1.02 with 16 Clients at 2 %. In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
+| Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide. Five of eight include 1, one is above it and two are below. That the shorter hold is the cause was not tested. |
+| Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the calendar is younger by 3 %, with capture the schedule by 5 % (Table 10). |
 | Internal | In plan 7 the best hold time of the calendar can be 7,200 s, twice what the firmware allows. | This favors the calendar. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |
 
 ## 13. Conclusion
 
-TODO-CONFIRM: the result of plan 7 replaces the second paragraph, which is about wire v9.
-
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-With the rule of wire v9, in the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older. Pure and slotted ALOHA without carrier sense had older data with 64 or 128 Clients in the stable periodic cells at every limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. With 128 Clients at 0.7 % the mean was 5 % below that calendar, the 95th percentile Client 9 % above it. In the mean over the periodic cells, announcing the sampling times had the largest effect of the tested parts. At 1 % the gain over the calendar is limited to a moderate load, a clean channel and links with margin.
+In the simulation, with 64 Clients at a limit of at least 1 % and with 128 at 0.7 % or more, and without a limit, its data are 3 to 9 % younger in the mean than those of a tuned calendar without empty time that knows the links and periods. The calendar has the younger data with 16 Clients, with 128 at 0.5 %, with all 128 Clients at 60 s, with random samples, with weak links or lost Beacons at tight limits and with thresholds 3 dB higher. With drifting links the comparison is open. The calendar also has fewer very old data nearly everywhere. Over the 123 cells the schedule is younger in 73, the calendar in 40, and 10 are open.
+
+A calendar that also knows the sampling times is younger than the schedule, and so is ALOHA with ideal carrier sense. The five parts of wire v10 change little in the stable periodic cells and help in the cells that they were made for. The rule was developed on seeds 1 to 20 and confirmed on seeds 9900 to 9939, in the same cells.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 
@@ -1269,7 +1331,8 @@ each claim to its files.
 
 ```sh
 python tools/model_span_frame.py              # Capacity
-python -m tools.v9_tables                     # Tables 5 to 8 and the table of the bound, from the archived run
+python -m tools.v10_tables                    # Tables 5 to 13, from the archived run of wire v10
+python -m tools.v9_tables                     # Table 14, the table of the bound and all tables of wire v9
 python -m tools.experiments.bounds.wait_bound # Bound on the wait
 python -m tools.experiments.claims --check
 ```

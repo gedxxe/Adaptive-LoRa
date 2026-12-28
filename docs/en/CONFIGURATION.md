@@ -146,7 +146,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The Adaptive image uses 70,616 B of static RAM and 489,296 B of flash (commit `d705b9a`, one build by the author of the firmware, no saved log; the sizes can change once more). The Rotation image was not measured.
+The Adaptive image uses 70,616 B of static RAM and 491,456 B of flash (commit `672f2f1`, one build by the author of the firmware, no saved log). The Rotation image was not measured.
 The copy of the Client states for the dead spans takes about 5 KB, the table 2 KB. The figure shows the image of iteration 090 with 61,288 B and 473,224 B.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free

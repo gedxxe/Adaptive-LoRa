@@ -22,8 +22,8 @@ the records. Keep the row names.
 
 ## Last iteration
 
-Iteration 093 is in progress. It adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair after a Beacon that nobody heard, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-In the exploration on seeds 1 to 20, 121 of 123 cells have a ratio to wire v9 of at most 1.005, and the highest is 1.009. The tuned calendar is younger in 40 cells, the schedule in 70, and 13 are undecided (`MODEL`). An audit and the proof found errors, which are repaired in the rule. The bound on the wait is proved again. The firmware runs in host tests. The confirming run is open.
+Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
+The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. The calendar has fewer very old data nearly everywhere. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
@@ -55,7 +55,7 @@ Everything on air is NOT MEASURED.
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
 | `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
-| `claude/093-link-margin` | Iteration 093, on top of 092 | In progress: confirming run of plan 7. Firmware, proof and pages are written. Search the pages for `TODO-CONFIRM`. |
+| `claude/093-link-margin` | Iteration 093, on top of 092 | Done on the host. The pull request is open for the owner. |
 
 ## Next
 
@@ -115,7 +115,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
-  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 200 ms to sign a Beacon.
+  encryption of DATA in it, clock guard of 1.5 to 48 ms for a table slot and 48 ms for an open slot, 20 ms for the application, 200 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
@@ -162,7 +162,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms.
+  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
 
 ### On the host
 

@@ -620,7 +620,7 @@ valid for 960 s without a Beacon.
 
 ## ADR-120 — Wire v10: a compact list, a rescue slot and weighed losses
 
-2026-12-29. Accepted. The firmware runs in host tests, and the confirming run of plan 7 has not finished (TODO-CONFIRM).
+2026-12-29. Accepted. The firmware runs in host tests, and the confirming run of plan 7 is done (`MODEL`). No board has run it.
 
 **Problem.** The schedule of wire v9 lost to a calendar when all Clients report every minute, with lost DATA or interference, with random samples and in the mean with drifting links ([ADR-119](#adr-119--five-variants-of-the-schedule-are-not-adopted), iteration 092).
 
@@ -629,13 +629,13 @@ valid for 960 s without a Beacon.
 | Part | Change | On the wire | Alone, seeds 11 to 20 (`MODEL`) |
 |---|---|---|---|
 | Compact list | One bit for each registry place names the members. They get a common period and a first frame, or take turns. The clock guard of a table slot grows with its distance from the Beacon. | List fields, up to 216 table slots | 0.495 with 128 Clients at 60 s and 1 % |
-| SF rule | A loss raises the SF correction only as far as the SNR margin leaves the result open | None | 0.93 with 10 % of the DATA lost at 1 % |
-| Dead span | When nobody answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
+| SF rule | A loss at a high SNR margin raises the SF correction less. Two due misses in a row still raise the SF of the next slot | None | 0.93 with 10 % of the DATA lost at 1 % |
+| Dead span | When three announced samples stayed away and no table slot was answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
 | Random samples | A repeating entry for the faster Clients, room in the open part for the slower ones, loss and rate from expected samples | None | 0.845 to 0.991 |
 | Rescue slot | SF10 in each 7th frame, in place of the two reserved SF9 slots, 480 to 2,400 s after the last Beacon | New meaning of a slot | 0.698 with drifting links |
 
-Together, after the repairs below, on seeds 1 to 20, the mean ratio to the rule of wire v9 is 0.988 in the 21 cells of the plane, 0.907 in 38 cells with one change and 0.876 in 64 cells with other load, packet length or disturbances. The highest of the 123 ratios is 1.009.
-Against the dense calendar the three means are 0.975, 1.008 and 0.996, and the calendar is younger in 40 of 123 cells. The rule was chosen on these seeds, so this is exploration and no confirmation. [Tables](../../logs/test/iteration-093-development.md)
+**Result.** The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, commit `2f65e7a`, 45,040 runs. All 33 tests are supported. Over the 123 cells it is younger than the dense calendar in 73, older in 40 and open in 10, against wire v9 117, 2 and 4, against ALOHA 115, 2 and 6.
+The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.756] with half or all Clients at 60 s, at most 1.010 in one cell. [Results](../research/README.md#9-results) · [development](../../logs/test/iteration-093-development.md)
 
 **Repairs after the audit, before the confirming run.** The constants stay. The column of the single parts above is from before these repairs.
 
@@ -680,9 +680,9 @@ Against the dense calendar the three means are 0.975, 1.008 and 0.996, and the c
 
 - All boards of a network change together. The PHY, the packet limit, the NVS layout and the credentials stay. The label of the DATA key is `Adaptive-LoRa/v10/data`, and the log events are `V10_*`. All boards use the same scheduling mode.
 - The bound on the wait is proved again for the new tables: 31 sent Beacons at 1 % and 73 without a limit, 21 and 35 if no span is taken back ([Proposition 3](../research/README.md#bound-on-the-wait)).
-- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`d705b9a`, can change once more). The board has 327,680 B.
+- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`672f2f1`). Flash is 491,456 B. The board has 327,680 B.
 - The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. The model counts this.
 - The receive window of the rescue slot, the retune to SF10 and the search time on the board are NOT MEASURED.
-- The calendar is not beaten everywhere. In the exploration it is younger with random samples (ratio 1.013), with 128 Clients all at 60 s (1.40 to 1.63), at 0.5 % with many 60 s Clients, with drifting links (1.061) and with 16 Clients (1.020).
+- With 64 or 128 Clients and at least 1 % (0.7 % for 128) the data are 3 to 9 % younger than with the dense calendar. The calendar stays younger with 16 Clients (1.021), with 128 at 0.5 % (1.063), with all 128 at 60 s (1.40 to 1.63), with random samples (1.011), with weak links or lost Beacons at tight limits (1.043) and with thresholds 3 dB higher (1.085). Drifting links are open, 1.020 [0.976, 1.067]. The calendar also has fewer very old data nearly everywhere.
 
-**Open.** The confirming run, and the time of the search on the board.
+**Open.** The time of the search on the board.
