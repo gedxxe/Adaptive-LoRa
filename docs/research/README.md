@@ -764,6 +764,8 @@ The [plan](../../tools/v9_study.py) varies the transmit-time limit and the numbe
 how much feedback a Gateway can pay for. The stable periodic plane has 16, 64 and 128 Clients at limits of 0.5, 0.7, 1, 2, 5 and 10 % and
 without a limit, 21 cells. At eight of these cells seven single changes follow, 56 cells more. All results are `MODEL`.
 
+The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) specify the channel draws, calendar, span search and airtime admission used in these runs.
+
 - **Traffic.** 32 B in each record. A Client reports every 60 s with probability 0.2 and else every 900 s, with a random
   phase. In the periodic cells each Client knows its next sampling time. Clients keep the newest record except in the queue ablation.
 - **Links.** Each Client starts 3 dB above the threshold of SF7, SF8, SF9 or SF10 with probability 0.55, 0.25, 0.15 and

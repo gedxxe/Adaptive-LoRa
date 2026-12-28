@@ -156,15 +156,15 @@ The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study
 
 - **Decoding.** Probability `1 / (1 + exp((threshold − SNR) / 0.75))` with
   thresholds −7.5, −10, −12.5 and −15 dB for SF7 to SF10. The curve is not
-  fitted to measurements. Shadowing is Gaussian with 1 dB, one draw for each
-  Client and frame. Links are symmetric.
+  fitted to measurements. Shadowing is Gaussian with 1 dB standard deviation,
+  one draw for each Client and 15 s channel step. Links are symmetric.
 - **Interference.** Only the `loss`, `control_loss` and `blockage` inputs.
   There is no second network.
 - **ALOHA.** Two overlapping packets are both lost unless one is stronger by
   the capture margin.
 - **Random numbers.** Each purpose has its own stream, keyed by seed,
-  Client and frame. All policies of a seed see the same samples and the
-  same decode draws.
+  Client and frame. Policies share sample draws. Matching Client, purpose and
+  lattice indices share decode draws within a seed.
 - **Clients.** The default queue holds the newest sample. A positive
   `queue_depth` models FIFO. The v8 Client takes a queued sample for its
   scheduled DATA slot.
@@ -179,8 +179,228 @@ The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study
   also after a restart.
 - **Restarts.** A Gateway restart clears histories, cursor and SF state. A
   Client restart clears its sample and its timing.
-- **Not modeled.** Cryptographic time, radio retune, flash storage and
-  security backoff. Signed and encrypted packets count with their full size.
+- **Implementation abstractions.** The model charges full signed and encrypted
+  packet sizes and applies configured timing allowances. It abstracts cryptographic
+  computations, physical retuning and flash persistence.
+
+## Model rules that the report leaves out
+
+These rules describe the stable periodic study used in
+[Section 8](../../../docs/research/README.md#8-experimental-design) and
+[Table 7](../../../docs/research/README.md#cost-and-service). They specify the published engine. The
+[independent Python model](../../independent_model/README.md) uses separate assumptions and seeds. Both give
+`MODEL` evidence. RF timing and range are NOT MEASURED.
+
+### Samples and radio channel
+
+Each registry position has independent draws for period, phase and link class. A 60 s period has probability
+0.2. The remaining Clients report every 900 s. The first sample is at a uniform time in `[0, period)`. Each
+subsequent sample is one period later. The queue holds the newest 32 B record. The run lasts 24 h and the
+first 4 h are warm-up. Between deliveries the age grows at one second per second. On delivery the age
+becomes the time since generation of the newest accepted sample. Divide each Client's time-mean age by its
+period and average over Clients. See `configureClient`, `Source::Source` and `Source::following` in
+[environment.h](environment.h), `COMMON` in [v9_study.py](../../v9_study.py), and `ClientStats::powered` and
+`writePowerReport` in [report.h](report.h).
+
+The thresholds for SF7, SF8, SF9 and SF10 are −7.5, −10, −12.5 and −15 dB. Draw a base class with
+probabilities 0.55, 0.25, 0.15 and 0.05 in that order. Its mean SNR is the class threshold plus 3 dB. Add a
+zero-mean normal deviate with standard deviation 1 dB for each Client and 15 s channel step. For scheduled
+v9, use the lattice index divided by two, rounded down. For scheduled v8 and ALOHA, use the 15 s lattice
+index. The channel step is tied to the global lattice, even when the slot grid starts at an offset. A Client
+shares the same fade for Gateway-to-Client control and Client-to-Gateway DATA within that step, across arms
+using the same seed.
+
+With SNR `y` and threshold `theta`, decode when a uniform draw is below `1 / (1 + exp((theta - y) / 0.75 dB))`. The
+Gateway sends control at SF9. Decode draws use seed, Client, packet purpose and the arm's **global lattice index**,
+so the two 7.5 s v9 frames can share a fade and have different decode draws. Attempts of the same Client and
+purpose in the same frame reuse the draw. Reproduction of the exact draws uses the SplitMix-based streams
+and Box–Muller normal in `Stream` and `frameStream`. See `Link::channelSnr` and `heard` in
+[environment.h](environment.h), `hearBeacon`, `data` and `fadeFrames_` in
+[v8_schedule.inc](v8_schedule.inc), and `Environment::control`, `Aloha::sync` and `Aloha::launch` in
+[lora_experiment.cpp](lora_experiment.cpp).
+
+### Fixed calendar
+
+The weighted calendar assigns slots on a 15 s grid. Each Client keeps its initial SF for the whole run. Use
+the smallest SF whose threshold is at least 3 dB below its mean SNR, with SF10 as the upper bound, then add
+the configured SF steps and cap again at SF10. Before the run, compute `step[p] = period[p]^w` and
+`turn[p] = step[p] × (p+1)/N` for zero-based registry position `p`. In each frame, sort Clients by ascending
+`(turn, p)`. Visit each once. Append a slot if it fits and increase that Client's turn by its step, leaving
+other turns unchanged. The equal-slot arm packs consecutive registry positions into groups and cycles over
+those groups. The table builder uses periods, link classes and registry positions. Sampling phase and queue
+state enter at the Client when it uses its slot. See `configureClient` in [environment.h](environment.h) and
+`reset`, `weightedCalendar` and `append` in [v8_schedule.inc](v8_schedule.inc).
+
+- A frame holds at most 32 slots. A scheduled DATA packet is 81 B for the 32 B record. Each fixed slot is
+  DATA airtime at its assigned SF plus 140 ms. That allowance consists of 60 ms launch, 40 ms seal/open
+  budget, 20 ms sink time and 20 ms retune time. The packet airtime is calculated by
+  [The LoRa link](../../../docs/research/README.md#the-lora-link).
+- Each frame reserves the airtime of a 115 B SF9 sync, 615.424 ms. Also reserve 60 ms for sync launch, 340
+  ms after sync for verification and guard, 400 ms at the tail and 220 ms to prepare control. On the stable
+  grid the first DATA slot begins 955.424 ms after the frame start on both sync and non-sync frames. The
+  windows stay at their assigned offsets when a slot is unused. Scheduled reception is accepted 60 ms after
+  DATA ends if reception and sink processing finish before the end of the run or a Gateway restart. See
+  `slotUs` and `calendarUs` in [beacon_frame.h](../../../src/common/protocol/beacon_frame.h) and `data` and
+  `frame` in [v8_schedule.inc](v8_schedule.inc).
+- The first calendar frame begins 15.160 s after the Gateway starts. Attempt a sync every `S(615.424 ms)`
+  frames, starting at the first frame. The spacing function `S` is defined below. The DATA calendar runs
+  each frame. A Client can use a slot when it hears the first sync. It can also use the time reference from
+  a previous sync in the same Gateway session and Client boot while the reference is under 1 h old and
+  within the timing tolerance of 80 ms plus 100 ppm of the interval since the sync. The stable study has
+  zero launch jitter and zero clock drift. See `reset`, `frame`, `hearBeacon` and `fixedAnchor` in
+  [v8_schedule.inc](v8_schedule.inc) and `kRestartHoldUs` and `kBeaconAnchorLifetimeUs` and
+  `beaconToleranceUs` in [beacon_frame.h](../../../src/common/protocol/beacon_frame.h) and
+  [multiclient_protocol.h](../../../src/common/protocol/multiclient_protocol.h).
+- Pick the newest pending record at slot start minus 40 ms. A record gets at most one original send plus the
+  configured number of blind repeats. It can be replaced by a newer sample. A repeat needs at least
+  `S(airtime)` frames since the last send by that Client. If that spacing exceeds one frame, a periodic
+  Client also requires `launch time + (spacing - 1) × 15 s <= next sample time`. This protects the next
+  sample's airtime. The fixed table builder has no sampling phase input. The periodic Client uses its own
+  next generation time for repeat admission. Each attempt still needs actual airtime credit. See `data` and
+  `spareAirtime` in [v8_schedule.inc](v8_schedule.inc).
+
+The winning fixed-calendar settings below are from `FROZEN_SETTINGS` and `options_for` in
+[v9_study.py](../../v9_study.py). The two 2% cells are also listed for the independent comparison.
+Newest-first queue ordering is off in all seven cells. The stable cells use a one-record queue.
+
+| Clients | Limit | Power `w` | Extra SF steps | Blind repeats | Sync interval, frames |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 1% | 1 | 0 | 2 | 5 |
+| 64 | 2% | 1 | 0 | 2 | 3 |
+| 64 | None | 1 | 0 | 2 | 1 |
+| 128 | 0.5% | 0.5 | 0 | 2 | 10 |
+| 128 | 1% | 0.5 | 0 | 2 | 5 |
+| 128 | 2% | 0.5 | 0 | 2 | 3 |
+| 128 | None | 0.5 | 0 | 2 | 1 |
+
+### Adaptive search and feedback
+
+Use the v9 frame and packet sizes in [Sections 4 and 5](../../../docs/research/README.md#4-system-model).
+The first frame starts after the larger of 15.160 s and `min(32, S(full Beacon)) × 7.5 s`. Initialize all
+Client history timestamps, counters, missed-sample estimate, flags and Gateway turn to zero. The
+reporting-rate prior is 0.05 per frame and the delivery prior is 230/255. The initial link state has SNR and
+bias zero, invalid SNR history and SF9. A hint stores the next due frame only when its value is in 1–254.
+Use positive sequence deltas below 32768 between accepted records of the same stream to estimate the rate.
+Divide the delta by elapsed announced due frames when both are available, else by elapsed reception frames.
+Clamp a valid estimate to `[1/65536, 16]` reports per frame. The first valid two-hint estimate replaces the
+prior. Other valid estimates use 0.25 gain. See `reset` and `data` in [v8_schedule.inc](v8_schedule.inc) and
+`Client`, `Link`, `poll` and `sample` in
+[demand_schedule.h](../../../src/common/protocol/demand_schedule.h).
+
+For each candidate, reserve the previous table's ACK bitmap and the first 31 accepted open-slot receptions
+at most. The bitmap is included when the previous feedback frame is within 255 frames. Open successes beyond
+the cap can be delivered but get no ACK. Collect at most one echo candidate per unconfirmed Client, scanning
+table feedback first, then open feedback. Transmit up to six echoes, or at most one if any Client has waited
+more than 16 Beacons. Choose the least recently echoed first and preserve scan order on ties. Candidate
+packing keeps this feedback fixed and uses the remaining bytes for the table. It rejects candidates that
+cannot fit a single entry. See `spanBeacon`, `openPart` in [v8_schedule.inc](v8_schedule.inc), and
+`echoLimit`, `beaconBytes` and `Builder::start` in
+[span_schedule.h](../../../src/common/protocol/span_schedule.h).
+
+1. Generate candidates in the order 2 through 16 frames, then 18 through 32 in steps of two. For a candidate
+   without a pause, compute the largest Beacon table-bit budget within 237 B whose planned Beacon spacing is
+   no greater than the candidate span. Start at 1024 table bits and subtract eight until a budget passes.
+   Reject the candidate if the budget falls below 10 bits. Then increase by one bit at a time until an
+   additional bit fails or the budget reaches 1024 bits. Use the corresponding maximum Beacon airtime for
+   first-frame slot packing. Try non-repeating entries first. Stop this pass at a complete candidate. When
+   the pass finds none, also try a 32-frame candidate with a pacing pause. Make a second pass allowing
+   repeats if there is still no complete table. The second pass has the same stopping and pause rules. A
+   paused candidate may use all bytes left by the packet size limit. See `Builder::build` and
+   `Builder::start` in [span_schedule.h](../../../src/common/protocol/span_schedule.h).
+2. Assign a single slot in the earliest feasible frame to each Client whose wait exceeds 16 Beacons. Then
+   fill frames in order from due probes and announced samples. Initially, a due probe is eligible from
+   offset zero. An announced sample is eligible from its predicted offset. An insertion must fit every
+   occurrence of its entry, including the two reserved open slots, the 64-entry, 32-slots-per-frame and
+   128-slots-per-span caps, and the Client's spacing from its previous assumed or observed send and from its
+   other slots. When repeats are enabled, try a repeating entry first for a Client with an announcement. Its
+   interval is the larger of the Client spacing and the ceiling of estimated period in frames minus 0.1
+   frame. Fall back to a single slot if the repeated entry cannot fit. After placement, advance the due time
+   by whole estimated periods, rounded to the nearest integer frame, to the first predicted sample after the
+   last occurrence. Preserve the sample phase when serving an overdue Client. Count a candidate as complete
+   if it places the initial overdue Clients and leaves no unplaced due candidate in its final frame. See
+   `Builder::known`, `put`, `place`, `placeFirst` and `served` in
+   [span_schedule.h](../../../src/common/protocol/span_schedule.h).
+3. Sort candidates by tier, numerical index, elapsed Beacons since last poll, and then registry position.
+   The first three keys descend and the last ascends. The tiers in decreasing order are overdue, due silent
+   probe, positive index, and zero index. A Client is silent after at least two unanswered polls and two
+   expected misses. Its probe is due when frames since last poll reach 15% of frames since last answer.
+   Initial expected misses accumulate using estimated rate times elapsed frames. With a due hint, count at
+   least one expected miss on the first due failure. An answer clears the miss counters. Due polls and
+   answers update delivery via integer division by 8 of seven times its current numerator plus 259 on an
+   answer or zero on failure. See `poll`, `priority` and `before` in
+   [demand_schedule.h](../../../src/common/protocol/demand_schedule.h).
+4. With age `A` in frames since last new reception, use `A = frame + 1` for a Client never heard. Let `g` be
+   frames since its last poll, `r` its rate and `d` its delivery estimate. With a hint, `q` is 1 when due
+   and 0 otherwise. Without a hint, use `q = 1 - exp(-r*g)`. For a due hint, `z = min(A, frame - next_due)`.
+   Otherwise set `u = min(A, g)`, then use `z = min(A, 1/r - u/expm1(r*u))` when `r*u > 0.001`, or `z = u/2`
+   otherwise. The index is `sqrt(r) × q × d × (A² - z²)`. A Client already placed in the candidate is
+   evaluated with `sqrt(r) × d` for another due slot in that span. See `priority` in
+   [demand_schedule.h](../../../src/common/protocol/demand_schedule.h) and `Builder::known` in
+   [span_schedule.h](../../../src/common/protocol/span_schedule.h).
+5. Take a complete candidate of at most eight frames when found. Otherwise maximize
+   `known slots / max(span, S(actual candidate Beacon))²`, retaining the earlier candidate on a tie. Count
+   repeated occurrences as slots. Rebuild the winner, then fill spare space with one slot per eligible
+   Client without a due hint, then with older records in frame order and registry order rotated by the
+   current frame number, then with single probes for unplaced silent Clients if there is no pause. Give
+   those probes to the Clients with longest time since last poll first, with registry position breaking
+   ties. Stably sort the final entries by starting offset and expand them frame by frame. See
+   `Builder::build`, `others`, `older`, `probe` and `forEachSlot` in
+   [span_schedule.h](../../../src/common/protocol/span_schedule.h).
+
+The Gateway records an assumed send on an unanswered due table poll unless the slot was for older records.
+It records an observed send on an answer or a decoded open packet. The v9 link rule smooths SNR with 0.25
+gain and starts with the first observed value. A received DATA decreases bias by 0.05 dB. Before that
+decrease it charges at most two due misses from the same boot, at 0.1 dB per miss, or 0.45 dB if the filled
+table was complete or the span exceeded two frames. Clamp bias to [−1, 8] dB. Pick the first SF whose
+threshold fits smoothed SNR minus bias, with an extra 1.5 dB margin to lower SF. Between answers, add one SF
+per two due misses up to SF10. Silent and unheard Clients use the last SF (initially SF9), except every
+third unanswered poll uses SF10. See `spanFrame` and `data` in [v8_schedule.inc](v8_schedule.inc),
+`linkAnswer` and `linkSf` in [demand_schedule.h](../../../src/common/protocol/demand_schedule.h), and
+`timeIsFree` and `linkParams` in [span_schedule.h](../../../src/common/protocol/span_schedule.h).
+
+Open slots at SF9 are packed from the frame end, at most 32 including two reserved slots. A Client that
+heard the current Beacon uses them only when it has no slot in this or a later frame of the span. With `j`
+consecutive stretches between heard Beacons with an unacknowledged open attempt, draw a wait of 0 through
+`2^min(j,3)-1` frames on each new record, then choose uniformly from the open slots. A Client that missed
+the Beacon can use only the two reserved slots without a random frame wait. It needs confirmation, a last
+heard span longer than two frames, the current session and a timing reference no more than 480 s old. A
+pause or at least two contenders in one slot causes loss, but any sent packet still consumes airtime. Each
+record can be sent at most once between heard Beacons. Before confirmation, table and open sends have
+separate timers, waiting `(2^min(attempt_index,4) - 0.5)` frames after a send, counting the first attempt in
+each slot class as index zero. A matching acknowledged echo confirms the Client. See `choose`, `data`,
+`spanBeacon` and `openPart` in [v8_schedule.inc](v8_schedule.inc).
+
+### Credit and launch
+
+For a limited transmitter use a token bucket initially empty. A limit of fraction `d` gives `L = 3600*d`
+seconds of airtime per hour. Set burst capacity `B` to the role's longest modeled packet plus the 2 s
+watchdog reserve. For both scheduled arms and ALOHA, the Gateway uses the 237 B SF9 maximum of 1.168384 s
+and the Client uses the 81 B SF10 maximum of 0.862208 s. Refill at `r = (L - B) / 3600.36` airtime seconds
+per elapsed second. The extra 0.36 s in the denominator allows 100 ppm for the clock. The engine stores
+airtimes in integer microseconds and rounds available credit down. Use `S(a) = max(1, ceil(a / (r*T)))` for
+airtime `a` and the arm's frame duration `T`. Without a limit the spacing is one frame and the airtime
+account permits each non-overlapping send. See `clientBurst`, `gatewayBurst` and `paceOf` in
+[lora_experiment.cpp](lora_experiment.cpp), `refillWindow` in
+[airtime_accountant.h](../../../src/common/radio/airtime_accountant.h), and `Pacer::spacingFrames` in
+[demand_schedule.h](../../../src/common/protocol/demand_schedule.h).
+
+- A scheduled Gateway checks available credit at the frame start before trying a Beacon. Adaptive also waits
+  for the span to end and for the spacing of the previous completed Beacon. A fixed calendar tries on its
+  sync cadence. A scheduled Client prechecks when launching DATA, after any repeat eligibility check.
+  Adaptive open traffic also checks spacing from the Client's last actual send and credit at the open-window
+  start before choosing a slot. These prechecks reserve no tokens. See `sendBeacon`, `spanFrame`, `frame`,
+  `data` and `openPart` in [v8_schedule.inc](v8_schedule.inc).
+- ALOHA Clients check credit only for the attempted send. Plain ALOHA uses no Gateway sync. Slotted ALOHA
+  tries a 115 B sync every `S(615.424 ms)` frames and applies the same credit check. See `Aloha::run`,
+  `sync` and `launch` in [lora_experiment.cpp](lora_experiment.cpp).
+- At every actual launch, require at least nominal airtime plus 2 s credit. Charge that amount at launch,
+  then refund its excess over the airtime sent when the packet ends or is interrupted. A failed admission
+  sends nothing. Scheduled launch offsets are in [0, 60 ms), and DATA end times are in [−80 ms, +80 ms)
+  around the nominal end. With zero jitter and drift the stable cells use nominal launch times. See `transmit`
+  and `Environment::launch` in [lora_experiment.cpp](lora_experiment.cpp),
+  `AirtimeAccountant::reserveFrame`, `admit` and `settle` in
+  [airtime_accountant.cpp](../../../src/common/radio/airtime_accountant.cpp), and `receiveWindow` in
+  [multiclient_protocol.cpp](../../../src/common/protocol/multiclient_protocol.cpp).
 
 ## Outputs and metrics
 
