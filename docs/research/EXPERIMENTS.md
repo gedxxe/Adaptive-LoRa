@@ -30,6 +30,10 @@ hypotheses. The archive holds the [rows](../../logs/test/iteration-093-wire-v10-
 columns `older_than_2` and `older_than_3` are the share of the time in which the data of a Client are older than two and three of its periods.
 [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-093-wire-v10-against-a-denser-calendar)
 
+Use the commit above to repeat the run. A later repair changes the engine: the cursor of the turns moves only after a complete Beacon, as in the firmware.
+On development seeds 1 and 2 this changes the age in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that
+includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002. The confirming run was not repeated.
+
 ## Wire v9
 
 | Result | Command | Time | Expected output |
@@ -38,7 +42,7 @@ columns `older_than_2` and `older_than_3` are the share of the time in which the
 | Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
 | Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 20, 26 and 35 sent Beacons for the listed limits |
 | Numerical estimate of the age relaxation | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
-| Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| The archived figure and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 77 cells, 40 seeds | The commands below | 14 min, 4 jobs | 40,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm` | About 1 h, 4 jobs | The table `FROZEN_SETTINGS` of the plan |
@@ -56,7 +60,8 @@ python -m tools.v9_study .pio/engine/span --confirm --out .pio/v9-confirm --jobs
 The [metadata](../../logs/test/iteration-090-wire-v9-metadata.json) name the commit, the seeds 9800 to 9839, the compiler and the
 hashes of the engine, the settings and the hypotheses. The [rows](../../logs/test/iteration-090-wire-v9-runs.csv.gz) hold each run, the
 [map](../../logs/test/iteration-090-wire-v9-map.csv) all ratios with intervals, and the
-[tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The
+[tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The archived
+[figure](figures/adaptive-results.svg) shows the ratios of the plane. The
 [exploration](../../logs/test/iteration-090-wire-v9-explore-map.csv) with seeds 1 to 20 is the map from which the hypotheses were written. The
 [first confirming run](../../logs/test/iteration-090-wire-v9-first-metadata.json) used seeds 9600 to 9639 at `c68729b` and baselines that were not tuned
 well enough ([ERR-229](../en/ERROR_LOG.md)). The [second](../../logs/test/iteration-090-wire-v9-second-metadata.json) used seeds 9700 to 9739 at `e486901` and a
