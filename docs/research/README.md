@@ -12,10 +12,12 @@ direction. One signed Beacon gives the slots of a span of 2 to 32 frames of 7.5 
 of the span before. The Gateway computes the length of the span for each Beacon from its remaining airtime and from the sample times that the Clients announce
 in one byte of their data. When airtime is short, one table entry gives a slot in every *k*-th frame.
 We bound the wait of each Client for a slot, calculate how many slots a Beacon can pay for, and give a lower bound on the age of
-the data for any schedule. A planned simulation compares the scheme with ALOHA and with a fixed calendar that
+the data for schedules that send at most one packet of a Client in a frame. A planned simulation compares the scheme with ALOHA and with a fixed calendar that
 knows all links and reporting periods. Both send blind repeats and are tuned for each of 77 cells. With 64 or 128 Clients, periodic samples and a limit of
-1 % or more, the scheme gives 2 to 10 % younger data than the calendar, with 0.39 to 0.62 times the transmit time of a Client. With periodic samples and stable links ALOHA is older with 64 or 128 Clients at every
+1 % or more, the scheme gives 2 to 10 % younger data than the calendar, with 0.57 to 0.72 times the transmit time of a Client if the
+calendar sends one repeat, which makes it 0.2 % older. With periodic samples and stable links ALOHA is older with 64 or 128 Clients at every
 limit. At 0.5 % the calendar is 2 to 13 % younger. It is also younger with samples at random times and with links that drift out of range.
+Without tuning, the computed span is as good as the best constant span of each cell.
 The announced sample time gives most of the gain, and the order of the slots hardly matters. All results come from
 calculation, simulation and tests on a host. Performance on air is NOT MEASURED.
 
@@ -89,8 +91,9 @@ No result here has the last two classes.
    and entries may repeat only if no span serves every known sample. The sample times come from one byte in each DATA packet. Every Client gets a
    slot within a proven number of Beacons, and the SF of each slot follows the losses of the link.
 2. **What the limit costs.** For a given transmit share we calculate how many slots a Beacon can pay
-   for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age that
-   holds for every schedule. At 1 % or more the design is 5 to 10 % above it, so little is left for a better rule.
+   for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age for
+   every schedule that sends at most one packet of a Client in a frame, under the channel model. At 1 % or more the design is 5 to 10 % above it with periodic
+   samples and permanent power, and 7 to 15 % with the three changes tested. The bound leaves out the limit of the Gateway.
 3. **When feedback pays.** We compare the schedule with a fixed calendar and with ALOHA, both without
    feedback, with blind repeats and tuned for each scenario. The study varies the limit, the number of Clients, the loss
    and the regularity of the samples. The result is a map of the region in which each design has
@@ -104,7 +107,11 @@ gives the steps from here to a trial in a plant. None of them has been done yet.
 
 We found no other LoRa network in which the number of frames covered by one Beacon is computed
 for each Beacon from the airtime that the gateway has left and from sample times announced by the nodes.
-The closest are Haxhibeqiri et al. [10], who assign all slots of a node until its next
+The parts are known. In the Low-Power Wireless Bus [65] a host computes the time to the next schedule for each round, from the periods
+and start times that the nodes report and from the number of slots that one schedule packet can hold. LoRaMesher [66] computes the length of a LoRa
+superframe from the transmit time of its manager and a duty-cycle target. Ours differs in the airtime account that decides, together with the
+due samples, how long a span is, in slots placed after each announced sample, and in one acknowledgment for the span. Close as well are
+Haxhibeqiri et al. [10], who assign all slots of a node until its next
 synchronization in one reply, and Nico [40], who runs a gateway with one single-channel module for each channel, a fixed cycle
 of 240 s, reserved slots and open access. The search was targeted and not a systematic
 review. Its [strings, sources and gaps](../references/README.md#literature-search) are
@@ -112,9 +119,10 @@ listed.
 
 ### What we do not claim
 
-None of the parts is new. Slots for several periods in one control packet [10], [39], [48],
+None of the parts is new. A schedule period computed for each round from reported demand [65], a superframe length computed from a duty cycle [66],
+slots for several periods in one control packet [10], [39], [48],
 a grant that repeats [21], [60], [61], a slot only when the next packet is expected [59], contention in slots that nobody owns [40], [41], [51], one packet that acknowledges many [8], [9], [11],
-[29], the newest sample first [45], a node that announces its next packet [7] or its period [10], an
+[29], the newest sample first [45], a node that announces its next packet [7] or its period [10], [65], an
 index of age and probability [2], [6], [37], and an SF threshold that moves with the losses [14], as the SINR offset in cellular networks [38], all have earlier sources. The airtime account that stays within its limit across resets is a token
 bucket that starts empty. The index of [Section 5](#who-gets-a-slot) is a heuristic, and the study shows
 that it hardly changes the age against the order of the due times when the samples are periodic. The design is not the best one everywhere, and
@@ -150,6 +158,9 @@ after [8]. Of [51] only the abstract was read.
 | Nico [40] | A cycle of 240 s | Constant, about twice the 115.5 s that a node must wait at 1 % | First 216 s of the cycle |
 | Haxhibeqiri et al. [10] | All slots of one node until its next synchronization | Clock accuracy or a period that the node asks for | Synchronization requests |
 | Liu et al. [21] | All slots of one node until a new allocation | Not limited | Access requests in one reserved slot |
+| Low-Power Wireless Bus [65], IEEE 802.15.4 with several hops | One round. The next one follows after 1 to 30 s in the prototype. | Computed for each round from the reported periods and the slots of one schedule packet | Contention slot, and requests in data packets |
+| LoRaMesher [66], a LoRa mesh | One superframe | Computed from the transmit time of the manager and a duty-cycle target | Not checked |
+| DynaMO [67], IEEE 802.15.4 DSME | A multisuperframe | Changed at run time with the size of the network | Contention period |
 | DSME-LoRa [39] | One slot in every multisuperframe, agreed by request, response and notify | No limit found in the text | Contention period |
 | J. Li [51] | Not stated in the abstract | Not checked | Slots that nobody owns |
 | Power-line beacon [48] | The current and later beacon periods, number given in the beacon | Chosen by the coordinator, rule not looked up | CSMA in a region that the beacon allocates |
@@ -225,8 +236,14 @@ parameters and time. TREMA [33] probes the traffic and switches a LoRaWAN betwee
 ALOHA and synchronized access. Polonelli et al. [35] measured slotted ALOHA on
 LoRaWAN, which needs a common clock but no slot table, and collisions remain.
 
-**Schedules for more than one frame.** A control packet that is valid for several periods
-is an old idea. In DSME, a mode of IEEE 802.15.4, a beacon interval holds several
+**Schedules for more than one frame.** To compute the time between two schedules from the demand is known from the
+Low-Power Wireless Bus [65]. Each node reports the period and the start time of its packets, in a contention slot or with its data. The host adds the rates
+and sets the period of the rounds so that every round uses all slots that one schedule packet can hold, within 1 to 30 s in the prototype. The goal is
+a low radio duty cycle of battery nodes, and the sync of the nodes sets the longest period. In our case the transmit-time limit of the Gateway sets
+the shortest span, and the length of the Beacon grows with the table. LoRaMesher [66] stretches a superframe until the transmit time of its manager meets a duty-cycle target,
+without the remaining airtime or the times of samples. DynaMO [67] adapts the multisuperframe of DSME to the size of the network.
+
+A control packet that is valid for several periods is an old idea. In DSME, a mode of IEEE 802.15.4, a beacon interval holds several
 superframes with a contention period and guaranteed slots. Álamos et al. [39] ran it over
 LoRa, after a first study [12]. In a power-line network the beacon holds a persistent schedule and the number
 of later beacon periods for which it is valid, so that a station can miss a beacon and
@@ -953,8 +970,9 @@ and 0.20 at 0.5 %.
 **Table 7.** Ages in reporting periods, mean over 40 seeds. The typical Client is the geometric mean over the Clients. The percentile is over the
 mean ages of the Clients. The Gateway of the calendar sends a sync as often as the limit allows, which favors the calendar.
 
-The calendar and the adaptive schedule deliver about the same share of the samples at 1 % and more. The calendar does it with blind repeats, so
-its Clients transmit longer: in the plane an adaptive Client needs 0.22 to 0.71 times the transmit time. This is the largest difference between the two. With random samples it reverses:
+The calendar and the adaptive schedule deliver about the same share of the samples at 1 % and more. The calendar does it with blind repeats, so its Clients transmit longer: in the plane an adaptive Client needs 0.22 to 0.71 times the transmit time.
+The calendar was tuned for age only, and the second repeat hardly helps it. With one repeat it is at most 0.2 % older in every cell of the plane, and
+the ratio is 0.33 to 0.87, and 0.57 to 0.72 with 64 or 128 Clients at 1 % or more ([check after the run](../../logs/test/iteration-090-wire-v9-one-repeat.csv)). This is the largest difference between the two. With random samples it reverses:
 an adaptive Client transmits 1.02 to 1.32 times as long, and its samples are delivered 5 to 30 percentage points less often. It is not a statement about energy, because a Client also has to listen for the Beacon and
 its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers 89 % and the adaptive schedule 76 %. Only the adaptive schedule tells a Client that its record has arrived.
 
@@ -977,6 +995,10 @@ its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers
 - **A variable span** and **spans above 16 frames with repeats** matter where the limit is tight. Of this, the **repeats** alone
   give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 6 % with 64 at 0.5 %, 1 % with 128 at 1 %, and nothing in the other cells
   at 1 % or more. There a table without repeats already serves every known sample.
+- **Against a tuned constant** the variable span gives no younger data. After the run we chose the best of 14 constant lengths for each of the 77 cells on seeds 1 to 10
+  and compared on the seeds of the run. The ratio is 1.000 [1.000, 1.001] over the plane and 1.001 [0.998, 1.003] over the other 56 cells. The best constant is 2
+  frames for 16 Clients without a limit and 32 for 128 at 0.5 %, and the best single length for the whole plane, 28 frames, is 3.4 % older than the best of each cell. So the
+  value of the rule is that nobody has to choose the length for a limit and a number of Clients. [Rows](../../logs/test/iteration-090-wire-v9-constant-span.csv.gz)
 - **Open slots** help by 3 % over the plane and by up to 27 % under a tight limit. They decide with random samples: without them the data are 1.5 times as old.
 - **The loss correction of the SF rule** costs 0.6 % in the mean when the thresholds of the model are exact, and up to
   8 % with lost Beacons. It is kept as insurance against wrong thresholds, which this study did not vary.
@@ -1051,7 +1073,7 @@ The transmit profile must be permitted at the site.
 | Construct | The age is normalized, so a Client that reports each minute weighs more than one that reports each quarter hour. | Table 7 also has the typical Client, the 95th percentile and the delivered share. |
 | Construct | In steady operation a periodic report cannot have an age below 0.5, so ratios of ages near this floor are small. | Section 6 gives the distance to a lower bound. |
 | Construct | At power-on the age starts from zero. | It favors designs that serve a returned Client late. Only the cells with power on and off are affected. |
-| Internal | The baselines were tuned twice, and the first search was too coarse. | All settings now run for the full time. Outside the search, more repeats and finer weights changed the calendar by at most 0.5 %, and longer gaps, more sends and longer delays made ALOHA at most 0.1 % younger on test seeds. [Check](../../logs/test/iteration-090-wire-v9-tuning-edge.log) |
+| Internal | The baselines were tuned twice, and the first search was too coarse. | All settings now run for the full time. Outside the search, longer gaps, more sends and longer delays made ALOHA at most 0.1 % younger. [Check](../../logs/test/iteration-090-wire-v9-tuning-edge.log) More repeats and finer weights made the calendar at most 0.8 % younger in the plane, 1.9 % with weak links and 4.8 % with drifting links. [Check](../../logs/test/iteration-090-wire-v9-calendar-edge.log) No verdict depends on this. |
 | Internal | The calendar has no clock error and one hour of reference after a lost sync. | This favors the calendar. |
 | Internal | One project wrote the design, the model and the plan. | The plan was committed before each run. Another agent reviewed the code and the plan. No independent implementation has confirmed a result. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | The loss correction costs 0.6 % over the plane. With weak links it helps by 1 to 2 % in five of eight cells. |
@@ -1069,9 +1091,9 @@ frames as its transmit-time limit demands. The Gateway computes this span for ea
 announce, lets entries repeat when the airtime is short, and gives every Client a slot within a proven number of Beacons.
 
 In the model this schedule has younger data than a tuned calendar that knows all links and periods, once 64 or more Clients share a limit of 1 % or more:
-by 2 to 10 %, with 0.39 to 0.62 times the transmit time of a Client and with acknowledgments. With periodic samples and stable links ALOHA is older with 64 and 128 Clients at every limit. The calendar
+by 2 to 10 %, with 0.57 to 0.72 times the transmit time of a Client of the calendar with one repeat, and with acknowledgments. With periodic samples and stable links ALOHA is older with 64 and 128 Clients at every limit. The calendar
 stays better at 0.5 %, with random samples, and in the mean age with links that drift out of range. So the answer to RQ2 is a map and not a winner.
-The announced sample time gives most of the gain, the length of the span decides under a tight limit, and the order of the slots hardly matters.
+The announced sample time gives most of the gain, the computed length of the span is as good as the best constant one of each cell without a choice by hand, and the order of the slots hardly matters.
 
 The next step is the measurement on boards. Performance on air is NOT MEASURED.
 
@@ -1158,3 +1180,6 @@ work.
 62. A. Rolich, M. Yildiz, I. Turcanu, A. Vinel, and A. Baiocchi, "Rethinking Persistent Scheduling in 5G New Radio Vehicle-to-Everything Sidelink Communications," *IEEE Access*, vol. 13, pp. 164065–164083, 2025. [DOI](https://doi.org/10.1109/ACCESS.2025.3611486). [Open copy](https://publikationen.bibliothek.kit.edu/1000186143/168546968). Read in part.
 63. F. Busacca, C. Puligheddu, F. Raviglione, R. Rusca, C. Casetti, C. F. Chiasserini, and S. Palazzo, "Target Wake Time Scheduling for Time-Sensitive and Energy-Efficient Wi-Fi Networks," *IEEE Trans. Mobile Comput.*, vol. 25, no. 3, pp. 3469–3487, Mar. 2026. [DOI](https://doi.org/10.1109/TMC.2025.3617324). Open copy [arXiv:2509.26245](https://arxiv.org/abs/2509.26245). Abstract only.
 64. Z. Zhao and I. Kadota, "Toward Practical Age-of-Information Scheduling in 5G Cellular," 2026. Preprint [arXiv:2605.13012](https://arxiv.org/abs/2605.13012). Abstract and introduction read.
+65. F. Ferrari, M. Zimmerling, L. Mottola, and L. Thiele, "Low-Power Wireless Bus," in *Proc. 10th ACM Conf. Embedded Netw. Sensor Syst. (SenSys)*, 2012, pp. 1–14. [DOI](https://doi.org/10.1145/2426656.2426658). Sections 2 to 6 searched for the points used.
+66. LoRaMesher, "Protocol specification," section 5.8.2, release v1.0.0, 2026. [Text](https://github.com/LoRaMesher/LoRaMesher/blob/v1.0.0/PROTOCOL_SPEC.md). Software documentation, not reviewed. The section was read.
+67. H. Kurunathan, R. Severino, A. Koubaa, and E. Tovar, "DynaMO—Dynamic Multisuperframe Tuning for Adaptive IEEE 802.15.4e DSME Networks," *IEEE Access*, vol. 7, pp. 122522–122535, 2019. [DOI](https://doi.org/10.1109/ACCESS.2019.2937952). Abstract only.

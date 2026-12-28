@@ -177,14 +177,32 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "V9-constant-span",
+      "text": "Without tuning, the computed span gives the same mean age as the best constant span chosen for each cell.",
+      "scope": "Checked after the third run, no planned test. 14 lengths, chosen on seeds 1 to 10 and compared on seeds 9800 to 9839. Ratio 1.000 over the plane, 0.99 to 1.01 in its cells, and 0.93 to 1.08 in the other 56 cells.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-090-wire-v9-constant-span.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V9-client-airtime",
       "text": "A Client of the adaptive schedule transmits less than a Client of the tuned calendar.",
-      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.71. Receive time was not counted, so this says nothing about energy.",
+      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.71. Against the calendar with one repeat instead of two, at most 0.2 % older, 0.33 to 0.87 (checked after the run). Receive time was not counted, so this says nothing about energy.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
           "path": "logs/test/iteration-090-wire-v9-runs.csv.gz",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-090-wire-v9-one-repeat.csv",
           "evidence": "MODEL"
         }
       ],

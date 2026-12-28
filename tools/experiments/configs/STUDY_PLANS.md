@@ -512,3 +512,12 @@ Third run. Clean commit `e33ceca`, unused seeds 9800 to 9839, 40,040 runs. The r
 [Rows](../../../logs/test/iteration-090-wire-v9-runs.csv.gz) ·
 [Metadata](../../../logs/test/iteration-090-wire-v9-metadata.json) ·
 [Tuning](../../../logs/test/iteration-090-wire-v9-tuning.csv.gz)
+
+Checks after the third run, in no plan. Reviews asked for them.
+
+- The best constant span. 14 lengths from 2 to 32 frames, chosen for each cell on seeds 1 to 10, compared on seeds 9800 to 9839.
+  The computed span has the same age: ratio 1.000 over the plane. [Rows](../../../logs/test/iteration-090-wire-v9-constant-span.csv.gz)
+- The calendar with one blind repeat instead of two, seeds 9800 to 9839. It is at most 0.2 % older in the plane and transmits less.
+  [Rows](../../../logs/test/iteration-090-wire-v9-one-repeat.csv)
+- Calendar settings outside the search, seeds 1 to 12. More repeats and other weights make it at most 0.8 % younger in the plane, 1.9 % with
+  weak links and 4.8 % with drifting links. No verdict depends on this. [Log](../../../logs/test/iteration-090-wire-v9-calendar-edge.log)

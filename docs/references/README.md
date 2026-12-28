@@ -115,7 +115,6 @@ submission every work must be read in the published version.
 | Searched for the points used | 2, 3, 6, 8, 9, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38 |
 | In part | 1, 4, 10, 19, 26 |
 | Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33 |
-
 | From 39 on | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read

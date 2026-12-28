@@ -40,21 +40,24 @@ recorded runs and the research report.
 
 ## What is new
 
-1. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
+1. **Point-to-multipoint LoRa with one ordinary half-duplex radio** at the Gateway, up to 128 Clients and no concentrator.
+   One signed Beacon schedules many frames and acknowledges them, and a Client needs one packet for each reading. Firmware
+   and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
+2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
    only a small share of the time. Before each Beacon the Gateway looks for the shortest span that its
    limit pays for and that has a slot for every reading that it knows to be due. If that takes more than a minute,
-   it weighs the slots against the length of the span. If no span serves all, entries of the table can repeat. The due times come from one byte in each packet.
-   Every Client gets a slot within a proven number of Beacons.
-2. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
-   wait, and gives a lower bound on the age of the data that no schedule can beat. Without a limit or at 1 % the design is 5 to 10 %
-   above it (`MODEL`).
-3. **When feedback pays.** A map over limit and number of Clients shows where a schedule with acknowledgments has
+   it weighs the slots against the length of the span. If no span serves all, entries of the table can repeat. The due times come from one
+   byte in each packet. Every Client gets a slot within a proven number of Beacons.
+3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
+   wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame. At a limit of 1 % or
+   more the design is 5 to 10 % above it (`MODEL`, 7 to 15 % with lost Beacons, weak links or power cuts).
+4. **When feedback pays.** A map over limit and number of Clients shows where a schedule with acknowledgments has
    younger data than a calendar or ALOHA without them, and where it does not.
-4. **Point-to-multipoint TDMA with one ordinary half-duplex radio**, up to 128 Clients and no concentrator. Firmware
-   and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
-   The test with two boards and the industrial trial are still to be done.
 
-The parts are known one by one, for example TDMA with one LoRa radio
+The next step is the test with two boards, then an industrial trial. [Steps](docs/research/README.md#11-from-the-model-to-an-industrial-trial)
+
+The parts are known one by one, for example a schedule period computed for each round from reported demand
+([Low-Power Wireless Bus, 2012](https://doi.org/10.1145/2426656.2426658)), TDMA with one LoRa radio
 ([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), all slots of a node in one reply
 ([Haxhibeqiri et al., 2019](https://doi.org/10.1109/JIOT.2018.2878942)), grants that repeat
 ([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) and group
@@ -98,11 +101,12 @@ The other designs have their best setting for each cell, the adaptive schedule h
 reporting periods, which the adaptive schedule has to learn.
 
 - **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
-  Its Clients transmit 0.39 to 0.62 times as long as those of the calendar, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
+  Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
 - **It is even** with 16 Clients, within 2 % of the calendar.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
   mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons or weak links.
-- **The parts.** Without the announced times the data are 21 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
+- **The parts.** Without the announced times the data are 21 % older. The computed span is as good as the best constant span chosen for each cell, and
+  one constant for all cells is at least 3 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
 - **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.
 
