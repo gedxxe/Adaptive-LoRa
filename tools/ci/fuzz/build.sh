@@ -24,10 +24,10 @@ esac
 cd "$(dirname "$0")/../../.."
 FLAGS="-std=c++17 -g -O1 -Wall -Wextra -Werror -DADAPTIVE_LORA_NATIVE_TEST=1"
 FLAGS="$FLAGS -Isrc -Iinclude -Itest/support/platform"
-SOURCES="src/common/protocol/frame_codec.cpp src/common/protocol/multiclient_protocol.cpp
+SOURCES="src/common/protocol/frame_codec.cpp src/common/protocol/multiclient_protocol.cpp src/common/protocol/beacon_frame.cpp
 src/common/config/device_config.cpp src/common/config/rf_compliance.cpp src/app/provisioning_console.cpp
 src/common/protocol/secure_crypto.cpp src/app/secure_link.cpp"
-TARGETS="frame_codec role_record console envelope credentials"
+TARGETS="frame_codec role_record console envelope credentials span_beacon span_data"
 
 MBEDTLS=${ADAPTIVE_LORA_MBEDTLS_DIR:-}
 if [ -z "$MBEDTLS" ]; then

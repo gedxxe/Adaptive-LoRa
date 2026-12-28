@@ -116,6 +116,92 @@ struct Storage final : ConfigStorage {
     void end() override { sessionOpen = false; credential = false; }
 };
 
+void v9_span_envelope_and_open_data_authenticate() {
+    namespace v9 = adaptive_lora::beacon_frame::v9;
+    Storage gatewayStore(config(1)), clientStore(config(2));
+    SecureLink gateway, client;
+    TEST_ASSERT_NULL(gateway.load(gatewayStore, config(1), entropy));
+    TEST_ASSERT_NULL(client.load(clientStore, config(2), entropy));
+    const auto session = gateway.newBoot(0);
+    const auto boot = client.newBoot(0);
+    TEST_ASSERT_NOT_EQUAL(0, session);
+    TEST_ASSERT_NOT_EQUAL(0, boot);
+    v9::Beacon body;
+    body.frames = 3;
+    body.ceiling = 32;
+    uint8_t packet[kRadioPacketLimit]{}, epoch[epochBytes]{};
+    size_t length = 0;
+    TEST_ASSERT_FALSE(gateway.sealSpan({session, UINT32_MAX - 1}, body, packet, length));
+    TEST_ASSERT_TRUE(gateway.sealSpan({session, UINT32_MAX - 2}, body, packet, length));
+    BeaconIdentity received;
+    v9::Beacon decoded;
+    packet[2] = 8;
+    TEST_ASSERT_FALSE(client.inspectSpan(packet, length, received, decoded));
+    packet[2] = v9::kWireVersion;
+    TEST_ASSERT_TRUE(client.inspectSpan(packet, length, received, decoded));
+    TEST_ASSERT_TRUE(client.verifySpan(packet, length, epoch));
+    client.acceptEpoch(epoch);
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 2, received.frame);
+    const uint8_t sample[] = {0x27, 0xa3};
+    uint8_t plain[sizeof(sample)]{};
+    DataIdentity data{{session, UINT32_MAX}, boot, 2, 158, kControlSf, sizeof(sample), 0, true, true};
+    TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet, length));
+    DataIdentity inspected;
+    packet[2] = 8;
+    TEST_ASSERT_FALSE(gateway.inspectSpanData(packet, length, inspected));
+    packet[2] = v9::kWireVersion;
+    TEST_ASSERT_TRUE(gateway.inspectSpanData(packet, length, inspected));
+    TEST_ASSERT_TRUE(inspected.confirmed && inspected.backlog);
+    TEST_ASSERT_TRUE(gateway.openSpanData(packet, length, data, plain));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(sample, plain, sizeof(sample));
+    packet[27] = 1;
+    data.backlog = false;
+    TEST_ASSERT_FALSE(gateway.openSpanData(packet, length, data, plain));
+    TEST_ASSERT_FALSE(client.sealSpanData(data, sample, packet, length));
+}
+
+void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
+    namespace v9 = adaptive_lora::beacon_frame::v9;
+    SpanAttempts attempts;
+    DataIdentity data{{2, 10}, 1, 2, 0, 7, 6, 0, false, false};
+    const uint8_t none[8]{}, tag[8]{95};
+    TEST_ASSERT_TRUE(attempts.append(data, 40, 10, 3, none));
+    data.beacon.frame = 11, data.slot = 1;
+    TEST_ASSERT_FALSE(attempts.append(data, 40, 10, 3, tag));  // The record is on its way.
+    TEST_ASSERT_TRUE(attempts.append(data, 41, 10, 3, tag));
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, tag));  // One DATA for each frame.
+    data.beacon.frame = 12, data.slot = 2;
+    ++data.boot;
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, none));
+    --data.boot, ++data.beacon.session;
+    TEST_ASSERT_FALSE(attempts.append(data, 42, 10, 3, none));
+    --data.beacon.session;
+    TEST_ASSERT_TRUE(attempts.append(data, 42, 10, 3, none));
+    v9::Beacon feedback;
+    feedback.ackBack = 3;
+    feedback.m = 3;
+    feedback.bitmap.set(1);
+    feedback.e = 1;
+    feedback.echoes[0] = {1, {95}};
+    TEST_ASSERT_EQUAL(3, attempts.count);
+    for (unsigned i = 0; i < attempts.count; ++i)
+        TEST_ASSERT_EQUAL(i == 1, attempts.acknowledged(i, {2, 13}, feedback, 0));
+    attempts.clear();
+    data.slot = 159;
+    data.confirmed = true;
+    TEST_ASSERT_TRUE(attempts.append(data, 43, 0, 3, none));
+    feedback.o = 2;
+    feedback.open[0] = {0, 1};
+    feedback.open[1] = {0, 2};
+    TEST_ASSERT_EQUAL_INT(129, attempts.ackIndex(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_TRUE(attempts.acknowledged(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempts.acknowledged(0, {3, 13}, feedback, 0));
+    TEST_ASSERT_FALSE(attempts.acknowledged(0, {2, 13}, feedback, 1));
+    for (data.beacon.frame = 13; attempts.count < SpanAttempts::kCapacity; ++data.beacon.frame)
+        TEST_ASSERT_TRUE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
+    TEST_ASSERT_FALSE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
+}
+
 // ADR-071, ERR-105: a Gateway numbers its sessions in alora_ses before the
 // first Beacon. A reset continues the count. A failed or unreadable save,
 // or an exhausted counter, gives no session, so the radio stays silent. A
@@ -294,7 +380,7 @@ void failed_read_and_invalid_provisioning_keep_radio_off() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(runtime.submitPayload(&sample, 1)));
 }
 
-void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() {
+void serial_probe_requires_a_provisioned_client_and_queues_each_payload() {
     for (uint16_t id : {1, 2, 3}) {
         Serial.reset();
         host_clock::set(0);
@@ -309,11 +395,10 @@ void serial_probe_requires_a_provisioned_client_and_preserves_pending_payload() 
         for (unsigned i = 0; i < 100; ++i) runtime.loop();
         const auto& output = Serial.output;
         if (id == 2) {
-            TEST_ASSERT_TRUE(output.find("result=queued") != std::string::npos);
-            TEST_ASSERT_TRUE(output.find("result=busy") != std::string::npos);
+            TEST_ASSERT_TRUE(output.find("result=queued") != output.rfind("result=queued"));
             TEST_ASSERT_TRUE(output.find("payload_pending=1,auto_sample=0") != std::string::npos);
             const uint8_t sample = 1;
-            TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(runtime.submitPayload(&sample, 1)));
+            TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(runtime.submitPayload(&sample, 1)));
         } else {
             TEST_ASSERT_TRUE(output.find("result=inactive") != std::string::npos);
             TEST_ASSERT_TRUE(output.find("payload_pending=0,auto_sample=0") != std::string::npos);
@@ -361,7 +446,7 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
     const uint8_t sample[] = {'B','a','t','a'};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
     pair.runFrames(4);
-    TEST_ASSERT_TRUE(output.find("event=V8_DATA_RX") != std::string::npos);
+    TEST_ASSERT_TRUE(output.find("event=V9_DATA_RX") != std::string::npos);
     assertNoSecrets(output);
 }
 
@@ -414,12 +499,13 @@ void secure_beacon_preparation_overrun_does_not_issue_set_tx() {
         gateway.update(firstBeacon, {});
         TEST_ASSERT_EQUAL_UINT(slowCall == host_adapter::TX ? 1 : 0, calls.calls[host_adapter::TX]);
         TEST_ASSERT_EQUAL_UINT(0, calls.calls[host_adapter::SET_TX]);
-        TEST_ASSERT_TRUE(driver.receiving());
+        TEST_ASSERT_FALSE(driver.transmitting());
 
+        // Nothing went on air, so the next frame carries a new Beacon.
         calls.delayUs[slowCall] = 0;
-        host_clock::set(firstBeacon + kAdaptivePeriodUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
+        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs - beacon_frame::kPrepareUs - kRetuneLeadUs);
         gateway.update(host_clock::value(), {});
-        host_clock::set(firstBeacon + kAdaptivePeriodUs);
+        host_clock::set(firstBeacon + beacon_frame::v9::kFrameUs);
         gateway.update(host_clock::value(), {});
         TEST_ASSERT_EQUAL_UINT(1, calls.calls[host_adapter::SET_TX]);
         TEST_ASSERT_TRUE(driver.transmitting());
@@ -611,6 +697,8 @@ int main() {
     RUN_TEST(long_stationary_sweep_reaches_every_client);
     return UNITY_END();
 #endif
+    RUN_TEST(v9_span_envelope_and_open_data_authenticate);
+    RUN_TEST(v9_ack_matches_the_second_attempt_and_the_stale_frame);
     RUN_TEST(rfc3610_ccm_known_answer);
     RUN_TEST(rfc6979_p256_sha256_known_answer);
     RUN_TEST(rfc4231_hmac_sha256_known_answer);
@@ -619,7 +707,7 @@ int main() {
     RUN_TEST(client_session_floor_survives_a_reset);
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
-    RUN_TEST(serial_probe_requires_a_provisioned_client_and_preserves_pending_payload);
+    RUN_TEST(serial_probe_requires_a_provisioned_client_and_queues_each_payload);
     RUN_TEST(secure_logs_carry_no_payload_or_credential_bytes);
     RUN_TEST(radio_stages_secure_packet_and_propagates_bounded_launch_failure);
     RUN_TEST(secure_beacon_preparation_overrun_does_not_issue_set_tx);

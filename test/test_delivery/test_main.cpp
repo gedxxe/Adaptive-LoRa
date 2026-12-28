@@ -3,6 +3,8 @@
 // Gateway's duplicate filter. Production classes run over the host clock,
 // the PayloadPort seam and the LinkPair channel model.
 #include <Arduino.h>
+#include <algorithm>
+#include <iterator>
 #include <unity.h>
 #include <cstring>
 #include <chrono>
@@ -22,8 +24,24 @@ using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
 
 namespace {
-void finish(PayloadPort& port, PayloadResult result) { PayloadPortTestAccess::finish(port, result); }
-uint8_t portFirst(const PayloadPort& port, uint8_t offset = 0) { return PayloadPortTestAccess::bytes(port)[offset]; }
+auto candidate(PayloadPort& port) {
+    const auto record = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_TRUE(bool(record));
+    return record;
+}
+
+uint32_t start(PayloadPort& port) {
+    const auto token = candidate(port).token;
+    PayloadPortTestAccess::start(port, token);
+    return token;
+}
+
+void attempt(PayloadPort& port, PayloadResult result) {
+    const auto token = start(port);
+    PayloadPortTestAccess::end(port, token, result);
+}
+
+uint8_t portFirst(PayloadPort& port, uint8_t offset = 0) { return candidate(port).bytes[offset]; }
 
 QueueSettings settings(QueuePolicy policy, uint8_t capacity = 3, OverflowRule overflow = OverflowRule::REJECT_NEW,
                        uint8_t attempts = 8, bool header = false) {
@@ -188,20 +206,21 @@ void replayed_packet_counts_as_radio_but_not_authenticated() {
 
 // ---------------------------------------------------------------- queue
 
-void ordered_queue_keeps_order_and_refuses_when_full() {
+void ordered_queue_sends_newest_then_oldest_and_refuses_when_full() {
     PayloadQueue q;
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, 3), 32, 7));
     for (uint8_t i = 1; i <= 3; ++i) TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, i)));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 4)));
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().rejectedFull);
-    for (uint8_t i = 1; i <= 3; ++i) {
-        q.pump(port);
+    q.serviceSpan(port, 0, false);
+    uint32_t tokens[3]{};
+    for (const uint8_t i : {3, 1, 2}) {
         TEST_ASSERT_TRUE(port.pending());
         TEST_ASSERT_EQUAL_UINT8(i, portFirst(port));
-        finish(port, PayloadResult::ACCEPTED);
+        tokens[i - 1] = start(port);
     }
-    q.pump(port);
+    for (const auto token : tokens) PayloadPortTestAccess::end(port, token, PayloadResult::ACCEPTED);
     TEST_ASSERT_EQUAL_UINT8(0, q.depth());
     TEST_ASSERT_EQUAL_UINT32(3, q.counters().delivered);
     TEST_ASSERT_EQUAL_UINT8(3, q.counters().highWater);
@@ -213,105 +232,92 @@ void drop_oldest_evicts_a_sample_the_link_does_not_own() {
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, 3, OverflowRule::DROP_OLDEST), 32, 7));
     submitByte(q, 1);
-    q.pump(port);  // Sample 1 is in flight and owned by the link.
+    q.serviceSpan(port, 0, false);
+    const auto first = start(port);  // Sample 1 is on air.
     submitByte(q, 2);
     submitByte(q, 3);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, 4)));
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().evicted);
-    const uint8_t expected[] = {1, 3, 4};
-    for (uint8_t value : expected) {
-        q.pump(port);
+    for (const uint8_t value : {4, 3}) {
         TEST_ASSERT_EQUAL_UINT8(value, portFirst(port));
-        finish(port, PayloadResult::ACCEPTED);
+        attempt(port, PayloadResult::ACCEPTED);
     }
-    q.pump(port);
+    TEST_ASSERT_TRUE(q.inFlight());
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT32(3, q.counters().delivered);
     assertAccounting(q);
 }
 
 void latest_value_replaces_the_waiting_sample() {
     PayloadQueue q;
     PayloadPort port;
-    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 7));
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 2), 32, 7));
+    q.serviceSpan(port, 0, false);
     submitByte(q, 1);
-    q.pump(port);
+    const auto first = start(port);
     submitByte(q, 2);
-    submitByte(q, 3);  // Replaces 2.
+    submitByte(q, 3);
     TEST_ASSERT_EQUAL_UINT8(2, q.depth());
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().superseded);
-    finish(port, PayloadResult::MISSING);  // A newer value waits, so 1 is not resent.
-    q.pump(port);
+    PayloadPortTestAccess::end(port, first, PayloadResult::MISSING);
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
     TEST_ASSERT_EQUAL_UINT32(2, q.counters().superseded);
-    finish(port, PayloadResult::UNKNOWN);  // Nothing newer: resend the same value.
-    q.pump(port);
-    TEST_ASSERT_TRUE(port.pending());
+    const auto newest = candidate(port).token;
+    attempt(port, PayloadResult::UNKNOWN);
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT32(newest, candidate(port).token);
+    TEST_ASSERT_EQUAL_UINT32(2, q.counters().retried);
     assertAccounting(q);
 }
 
-// ERR-109: the value in the port is replaced by the newest waiting value
-// until a roster turn commits it, so a delivered sample is never one sampling
-// period older than the newest value the queue held when its turn began.
+// A selected value can be replaced before TX. A full one-record queue also
+// replaces an in-flight value, whose late ACK must never settle the new one.
 void latest_value_refreshes_the_uncommitted_sample() {
     PayloadQueue q;
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 7));
+    q.serviceSpan(port, 0, false);
     submitByte(q, 1);
-    q.pump(port);
-    const auto serial = port.finishedSerial();
+    const auto first = candidate(port).token;
     submitByte(q, 2);
-    q.pump(port);  // No turn yet: 2 replaces 1 in the port.
     TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
     TEST_ASSERT_EQUAL_UINT8(1, q.depth());
-    TEST_ASSERT_EQUAL_UINT8(1, q.headAttempts());
+    TEST_ASSERT_EQUAL_UINT8(0, q.headAttempts());
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().superseded);
-    TEST_ASSERT_EQUAL_UINT32(serial, port.finishedSerial());  // Same submission, same serial.
-    PayloadPortTestAccess::commit(port);  // A Beacon admitted 2 for this turn.
+    const auto second = start(port);
+    TEST_ASSERT_NOT_EQUAL(first, second);
+    TEST_ASSERT_EQUAL_UINT8(1, q.headAttempts());
     submitByte(q, 3);
-    q.pump(port);
-    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));  // Committed: no replacement.
-    TEST_ASSERT_EQUAL_UINT8(2, q.depth());
-    finish(port, PayloadResult::MISSING);  // The turn ends; 3 waits, so 2 is superseded.
-    TEST_ASSERT_FALSE(port.committed());
-    q.pump(port);
+    TEST_ASSERT_FALSE(q.inFlight());
+    TEST_ASSERT_EQUAL_UINT8(1, q.depth());
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
+    const auto third = start(port);
+    PayloadPortTestAccess::end(port, second, PayloadResult::ACCEPTED);
+    TEST_ASSERT_TRUE(q.inFlight());
+    TEST_ASSERT_EQUAL_UINT32(0, q.counters().delivered);
     TEST_ASSERT_EQUAL_UINT32(2, q.counters().superseded);
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port);
+    PayloadPortTestAccess::end(port, third, PayloadResult::ACCEPTED);
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered);
     assertAccounting(q);
-    // ORDERED never replaces the sample in the port.
-    PayloadQueue ordered;
-    PayloadPort other;
-    TEST_ASSERT_TRUE(ordered.begin(settings(QueuePolicy::ORDERED, 3), 32, 8));
-    submitByte(ordered, 1);
-    ordered.pump(other);
-    submitByte(ordered, 2);
-    ordered.pump(other);
-    TEST_ASSERT_EQUAL_UINT8(1, portFirst(other));
-    TEST_ASSERT_EQUAL_UINT8(2, ordered.depth());
 }
 
-// The queue replaces only the sample it handed over. A sample another
-// submitter put in the port, here a console probe after the queue's sample
-// finished, stays, and nothing counts as superseded for it.
-void latest_value_never_replaces_another_submitters_sample() {
+// The attached queue is the only producer for this port. A rejected direct
+// submission cannot change or supersede the in-flight queue record.
+void attached_queue_refuses_a_second_producer() {
     PayloadQueue q;
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::LATEST_VALUE, 1), 32, 7));
+    q.serviceSpan(port, 0, false);
     submitByte(q, 1);
-    q.pump(port);
-    finish(port, PayloadResult::ACCEPTED);
+    const auto first = start(port);
     const uint8_t probe = 5;
-    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(port.submit(&probe, 1)));
-    submitByte(q, 3);
-    q.pump(port);
-    TEST_ASSERT_EQUAL_UINT8(5, portFirst(port));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(port.submit(&probe, 1)));
+    TEST_ASSERT_TRUE(q.inFlight());
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port)));
     TEST_ASSERT_EQUAL_UINT32(0, q.counters().superseded);
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port);  // The queue cannot prove 1 was acknowledged; 3 is newer, so 1 is superseded.
-    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port));
-    TEST_ASSERT_EQUAL_UINT32(1, q.counters().superseded);
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(port.submit(&probe, 1)));
     assertAccounting(q);
 }
 
@@ -331,7 +337,7 @@ void latest_value_refreshes_after_a_turn_without_data() {
     const uint8_t held[8]{0x22};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(held, sizeof(held), net.now)));
     net.tick();
-    TEST_ASSERT_EQUAL_UINT8(0x22, portFirst(*net.client().port));
+    TEST_ASSERT_TRUE(net.client().port->pending());
     // The Client stalls for 1 s right after the next Beacon reaches it.
     bool stalled = false;
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t end) {
@@ -345,7 +351,7 @@ void latest_value_refreshes_after_a_turn_without_data() {
     net.runUntil(net.client().pausedUntil + 200000);
     TEST_ASSERT_EQUAL_INT(int(ClientScheduleIssue::NO_DATA_TX), int(net.client().link->telemetry().clientIssue));
     TEST_ASSERT_EQUAL_UINT(1, app.payloads.size());
-    TEST_ASSERT_FALSE(net.client().port->committed());
+    TEST_ASSERT_FALSE(queue.inFlight());
     const uint8_t newest[8]{0x23};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(newest, sizeof(newest), net.now)));
     net.runFrames(4);
@@ -369,15 +375,15 @@ void record_number_counts_given_up_and_replaced_samples() {
         uint8_t tooLarge[32]{};
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(queue.submit(tooLarge, sizeof(tooLarge))));
         queue.skipSample();
-        queue.pump(port);
+        queue.serviceSpan(port, 0, true);
         TEST_ASSERT_EQUAL_UINT16(policy == QueuePolicy::ORDERED ? 0 : 1,
-                                 get16(PayloadPortTestAccess::bytes(port) + 4));
-        finish(port, PayloadResult::ACCEPTED);
-        queue.pump(port);
+                                 get16(candidate(port).bytes + 4));
+        attempt(port, PayloadResult::ACCEPTED);
+        queue.serviceSpan(port, 0, true);
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 4)));
-        queue.pump(port);
-        TEST_ASSERT_EQUAL_UINT32(17, get32(PayloadPortTestAccess::bytes(port)));
-        TEST_ASSERT_EQUAL_UINT16(3, get16(PayloadPortTestAccess::bytes(port) + 4));
+        queue.serviceSpan(port, 0, true);
+        TEST_ASSERT_EQUAL_UINT32(17, get32(candidate(port).bytes));
+        TEST_ASSERT_EQUAL_UINT16(3, get16(candidate(port).bytes + 4));
         assertAccounting(queue);
     }
 }
@@ -395,9 +401,11 @@ void refused_retries_use_no_record_number() {
     // More refusals than there are numbers.
     for (uint32_t i = 0; i < 70000; ++i)
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, 3)));
-    queue.pump(port);
-    finish(port, PayloadResult::ACCEPTED);
-    queue.pump(port);
+    queue.serviceSpan(port, 0, true);
+    const auto newest = start(port);
+    attempt(port, PayloadResult::ACCEPTED);  // ACK the oldest while the newest waits.
+    PayloadPortTestAccess::end(port, newest, PayloadResult::UNKNOWN);
+    queue.serviceSpan(port, 0, true);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
     TEST_ASSERT_EQUAL_UINT16(1, store.records[0].sequence);
     TEST_ASSERT_EQUAL_UINT16(2, store.records[1].sequence);
@@ -430,12 +438,13 @@ void attempts_are_bounded_and_expiry_is_counted() {
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, 3, OverflowRule::REJECT_NEW, 2), 32, 7));
     submitByte(q, 1);
-    q.pump(port);
-    finish(port, PayloadResult::MISSING);
-    q.pump(port);
+    q.serviceSpan(port, 0, true);
+    TEST_ASSERT_EQUAL_UINT8(0, q.headAttempts());
+    attempt(port, PayloadResult::MISSING);
+    TEST_ASSERT_EQUAL_UINT8(1, q.headAttempts());
+    const auto retry = start(port);
     TEST_ASSERT_EQUAL_UINT8(2, q.headAttempts());
-    finish(port, PayloadResult::UNKNOWN);
-    q.pump(port);
+    PayloadPortTestAccess::end(port, retry, PayloadResult::UNKNOWN);
     TEST_ASSERT_EQUAL_UINT8(0, q.depth());
     TEST_ASSERT_FALSE(port.pending());
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().expired);
@@ -448,10 +457,10 @@ void not_admitted_sample_is_dropped_and_counted() {
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED), 32, 7));
     submitByte(q, 1);
+    q.serviceSpan(port, 0, false);
+    const auto first = start(port);
     submitByte(q, 2);
-    q.pump(port);
-    finish(port, PayloadResult::NOT_ADMITTED);
-    q.pump(port);
+    PayloadPortTestAccess::end(port, first, PayloadResult::NOT_ADMITTED);
     TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().notAdmitted);
     assertAccounting(q);
@@ -464,7 +473,7 @@ void submitted_bytes_are_copied_at_once() {
     uint8_t buffer[4] = {9, 9, 9, 9};
     q.submit(buffer, sizeof(buffer));
     std::memset(buffer, 0, sizeof(buffer));
-    q.pump(port);
+    q.serviceSpan(port, 0, true);
     TEST_ASSERT_EQUAL_UINT8(9, portFirst(port, 3));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::INVALID_BYTES), int(q.submit(nullptr, 3)));
     uint8_t large[40]{};
@@ -473,21 +482,22 @@ void submitted_bytes_are_copied_at_once() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::INACTIVE), int(idle.submit(buffer, 1)));
 }
 
-void another_submitter_cannot_hide_an_outcome() {
+void another_record_cannot_hide_an_outcome() {
     PayloadQueue q;
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED), 32, 7));
+    q.serviceSpan(port, 0, false);
     submitByte(q, 1);
-    q.pump(port);
-    finish(port, PayloadResult::ACCEPTED);
-    const uint8_t other = 5;
-    port.submit(&other, 1);  // Console probe used the port before the queue looked.
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port);
-    // The queue cannot prove its own sample was acknowledged: it resends it.
-    TEST_ASSERT_EQUAL_UINT32(0, q.counters().delivered);
+    const auto first = start(port);
+    submitByte(q, 2);
+    const auto second = start(port);
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, second, PayloadResult::MISSING);
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered);
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().retried);
-    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port));
+    TEST_ASSERT_EQUAL_UINT32(second, candidate(port).token);
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
+    assertAccounting(q);
 }
 
 void record_header_carries_stream_and_wrapping_sequence() {
@@ -496,15 +506,15 @@ void record_header_carries_stream_and_wrapping_sequence() {
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, 3, OverflowRule::REJECT_NEW, 8, true), 32, 0xA1B2C3D4));
     for (uint32_t i = 0; i < 65537; ++i) {
         submitByte(q, uint8_t(i));
-        q.pump(port);
-        const auto* b = PayloadPortTestAccess::bytes(port);
+        q.serviceSpan(port, 0, true);
+        const auto* b = candidate(port).bytes;
         TEST_ASSERT_EQUAL_UINT32(0xA1B2C3D4, get32(b));
         TEST_ASSERT_EQUAL_UINT16(uint16_t(i), get16(b + 4));
         TEST_ASSERT_EQUAL_UINT8(uint8_t(i), b[kRecordHeaderBytes]);
-        TEST_ASSERT_EQUAL_UINT8(4 + kRecordHeaderBytes, PayloadPortTestAccess::size(port));
-        finish(port, PayloadResult::ACCEPTED);
+        TEST_ASSERT_EQUAL_UINT8(4 + kRecordHeaderBytes, candidate(port).size);
+        attempt(port, PayloadResult::ACCEPTED);
     }
-    q.pump(port);
+    q.serviceSpan(port, 0, true);
     TEST_ASSERT_EQUAL_UINT32(65537, q.counters().delivered);
     uint8_t large[32]{};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOO_LARGE), int(q.submit(large, 32 - kRecordHeaderBytes + 1)));
@@ -514,12 +524,14 @@ void record_header_carries_stream_and_wrapping_sequence() {
 
 void store_and_forward_survives_power_loss() {
     MemoryRecordStore store;
-    PayloadPort port;
     {
         PayloadQueue q;
+        PayloadPort port;
         TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true), 32, 100, &store));
         for (uint8_t i = 1; i <= 3; ++i) submitByte(q, i);
-        q.pump(port);  // Sample 1 is on its way when the power fails.
+        q.serviceSpan(port, 0, false);
+        TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+        start(port);  // The newest record is on air when power fails.
         TEST_ASSERT_EQUAL_UINT(3, store.records.size());
     }
     PayloadPort freshPort;
@@ -528,14 +540,14 @@ void store_and_forward_survives_power_loss() {
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true), 32, 200, &store, 5));
     TEST_ASSERT_EQUAL_UINT32(3, q.counters().restored);
     submitByte(q, 4);
-    for (uint8_t i = 1; i <= 4; ++i) {
-        q.pump(freshPort);
-        const auto* b = PayloadPortTestAccess::bytes(freshPort);
+    for (const uint8_t i : {4, 3, 2, 1}) {
+        q.serviceSpan(freshPort, 0, true);
+        const auto* b = candidate(freshPort).bytes;
         TEST_ASSERT_EQUAL_UINT32(i < 4 ? 100 : 200, get32(b));  // Restored records keep their identity.
         TEST_ASSERT_EQUAL_UINT8(i, b[kRecordHeaderBytes]);
-        finish(freshPort, PayloadResult::ACCEPTED);
+        attempt(freshPort, PayloadResult::ACCEPTED);
     }
-    q.pump(freshPort);
+    q.serviceSpan(freshPort, 0, true);
     TEST_ASSERT_TRUE(store.records.empty());
     assertAccounting(q);
 }
@@ -550,54 +562,65 @@ void store_failures_are_reported_never_hidden() {
     TEST_ASSERT_EQUAL_UINT8(0, q.depth());
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeFailed);
     submitByte(q, 2);
-    q.pump(port);
+    q.serviceSpan(port, 0, true);
     store.failNextPop = true;
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port);
+    attempt(port, PayloadResult::ACCEPTED);
+    q.serviceSpan(port, 0, true);
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeErrors);
     TEST_ASSERT_EQUAL_UINT(1, store.records.size());  // Resent after a reset; RecordSink drops it.
     store.limit = 1;
+    store.failNextAppend = true;
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::STORE_FAILED), int(submitByte(q, 3)));
+    TEST_ASSERT_EQUAL_UINT8(2, store.records.front().bytes[0]);
+    TEST_ASSERT_EQUAL_UINT32(0, q.counters().delivered);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, 3)));
+    TEST_ASSERT_EQUAL_UINT(1, store.records.size());
+    TEST_ASSERT_EQUAL_UINT8(3, store.records.front().bytes[0]);
+    TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered);
+    assertAccounting(q);
 }
 
-void durable_head_cannot_advance_until_remove_is_committed() {
-    constexpr uint64_t now = UINT32_MAX - kAdaptivePeriodUs / 2;
+void durable_removal_retries_at_the_frame_boundary() {
+    constexpr auto frame = beacon_frame::v9::kFrameUs;
+    constexpr uint64_t now = UINT32_MAX - frame / 2;
     for (const auto outcome : {PayloadResult::ACCEPTED, PayloadResult::NOT_ADMITTED, PayloadResult::MISSING}) {
         MemoryRecordStore store;
         PayloadPort port;
         PayloadQueue q;
         TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 1),
                                  32, 100, &store));
+        q.serviceSpan(port, now, false);
         submitByte(q, 1);
+        const auto first = start(port);
         submitByte(q, 2);
-        q.pump(port, now);
-        finish(port, outcome);
+        PayloadPortTestAccess::end(port, first, outcome);
         store.failNextPop = true;
-        q.pump(port, now);
-        TEST_ASSERT_FALSE(port.pending());
+        q.serviceSpan(port, now, true);
         TEST_ASSERT_EQUAL_UINT8(2, q.depth());
         TEST_ASSERT_EQUAL_UINT(2, store.records.size());
         TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeErrors);
         TEST_ASSERT_EQUAL_UINT32(0, q.counters().delivered + q.counters().notAdmitted + q.counters().expired);
-        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 3)));
-        q.pump(port, now + kAdaptivePeriodUs - 1);
-        TEST_ASSERT_FALSE(port.pending());
+        store.failNextAppend = true;
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::STORE_FAILED), int(submitByte(q, 3)));
+        TEST_ASSERT_EQUAL_UINT8(1, store.records.front().bytes[0]);
+        const auto second = candidate(port).token;
+        TEST_ASSERT_NOT_EQUAL(first, second);
+        q.serviceSpan(port, now + frame - 1, true);
         TEST_ASSERT_EQUAL_UINT(0, store.pops);
         store.failNextPop = true;
-        q.pump(port, now + kAdaptivePeriodUs);
-        TEST_ASSERT_FALSE(port.pending());
+        q.serviceSpan(port, now + frame, true);
         TEST_ASSERT_EQUAL_UINT32(2, q.counters().storeErrors);
-        const auto recoveredAt = now + 2 * kAdaptivePeriodUs;
-        q.pump(port, recoveredAt - 1);
-        TEST_ASSERT_FALSE(port.pending());
-        q.pump(port, recoveredAt);
-        TEST_ASSERT_TRUE(port.pending());
-        TEST_ASSERT_EQUAL_UINT8(2, PayloadPortTestAccess::bytes(port)[0]);
+        const auto recoveredAt = now + 2 * frame;
+        q.serviceSpan(port, recoveredAt - 1, true);
+        TEST_ASSERT_EQUAL_UINT(0, store.pops);
+        q.serviceSpan(port, recoveredAt, true);
+        TEST_ASSERT_EQUAL_UINT32(second, candidate(port).token);
+        TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
         TEST_ASSERT_EQUAL_UINT(1, store.pops);
         TEST_ASSERT_EQUAL_UINT8(2, store.records.front().bytes[0]);
         TEST_ASSERT_EQUAL_UINT32(1, q.counters().delivered + q.counters().notAdmitted + q.counters().expired);
-        finish(port, PayloadResult::ACCEPTED);
-        q.pump(port, recoveredAt + 1);
+        attempt(port, PayloadResult::ACCEPTED);
+        q.serviceSpan(port, recoveredAt + 1, true);
         TEST_ASSERT_TRUE(store.records.empty());
         TEST_ASSERT_FALSE(port.pending());
         assertAccounting(q);
@@ -605,68 +628,87 @@ void durable_head_cannot_advance_until_remove_is_committed() {
 }
 
 void durable_ack_hands_off_inside_read_only_window() {
+    constexpr auto frame = beacon_frame::v9::kFrameUs;
     MemoryRecordStore store;
     store.limit = 3;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
     PayloadQueue q;
     PayloadPort port;
     TEST_ASSERT_TRUE(q.begin(config, 32, 100, &store));
+    q.serviceSpan(port, 0, false);
     submitByte(q, 1);
+    const auto first = start(port);
     submitByte(q, 2);
-    q.pump(port, 1, false);
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port, 2, false);
-    TEST_ASSERT_TRUE(port.pending());
-    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
-    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+    const auto second = start(port);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(q, 3)));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(q, 4)));
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);
+    q.serviceSpan(port, 2, false);
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
 
     store.failNextPop = true;
-    q.pump(port, 3);
+    q.serviceSpan(port, 3, true);
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().storeErrors);
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port, 4, false);
+    PayloadPortTestAccess::end(port, second, PayloadResult::ACCEPTED);
+    q.serviceSpan(port, 4, false);
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
     TEST_ASSERT_EQUAL_UINT(3, store.records.size());
 
-    // A reset before the pop restores exactly the acknowledged prefix and its identity.
+    // A reset before the commit restores both acknowledged identities.
     PayloadQueue restored;
     PayloadPort afterReset;
     TEST_ASSERT_TRUE(restored.begin(config, 32, 200, &store));
-    restored.pump(afterReset, 5, false);
-    TEST_ASSERT_EQUAL_UINT32(100, get32(PayloadPortTestAccess::bytes(afterReset)));
-    TEST_ASSERT_EQUAL_UINT16(0, get16(PayloadPortTestAccess::bytes(afterReset) + 4));
+    restored.serviceSpan(afterReset, 5, false);
+    for (const uint8_t index : {2, 0, 1}) {
+        const auto record = candidate(afterReset);
+        TEST_ASSERT_EQUAL_UINT32(100, get32(record.bytes));
+        TEST_ASSERT_EQUAL_UINT16(index, get16(record.bytes + 4));
+        start(afterReset);
+    }
 
-    q.pump(port, 3 + kAdaptivePeriodUs - 1);
+    q.serviceSpan(port, 3 + frame - 1, true);
     TEST_ASSERT_EQUAL_UINT(0, store.pops);
-    q.pump(port, 3 + kAdaptivePeriodUs);
-    q.pump(port, 4 + kAdaptivePeriodUs);
-    TEST_ASSERT_EQUAL_UINT(2, store.pops);
+    q.serviceSpan(port, 3 + frame, true);
+    TEST_ASSERT_EQUAL_UINT(1, store.pops);  // Both removes share one store update.
+    TEST_ASSERT_EQUAL_UINT32(2, q.counters().delivered);
     TEST_ASSERT_EQUAL_UINT8(3, store.records.front().bytes[kRecordHeaderBytes]);
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port, 5 + kAdaptivePeriodUs);
+    attempt(port, PayloadResult::ACCEPTED);
+    q.serviceSpan(port, 4 + frame, true);
     TEST_ASSERT_TRUE(store.records.empty());
     assertAccounting(q);
 }
 
-void durable_handoff_preserves_the_gateway_duplicate_window() {
+void durable_handoff_preserves_gateway_backfill_identity() {
     MemoryRecordStore store;
     PayloadQueue q;
     PayloadPort port;
+    RecordFilter filter;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true);
     TEST_ASSERT_TRUE(q.begin(config, 32, 100, &store));
+    q.serviceSpan(port, 1, false);
     submitByte(q, 1);
+    const auto first = start(port);
     for (unsigned i = 1; i < kRecordWindow; ++i) q.skipSample();
     submitByte(q, 2);
-    q.pump(port, 1, false);
-    finish(port, PayloadResult::ACCEPTED);
-    q.pump(port, 2, false);
-    TEST_ASSERT_FALSE(port.pending());
-    q.pump(port, 3);
-    TEST_ASSERT_TRUE(port.pending());
+    filter.accept(0, 100, 0);
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);
+    q.serviceSpan(port, 2, false);
     TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT16(kRecordWindow, get16(candidate(port).bytes + 4));
+    filter.accept(0, 100, kRecordWindow);
+    TEST_ASSERT_EQUAL_UINT(0, store.pops);
+
+    PayloadQueue restored;
+    PayloadPort afterReset;
+    TEST_ASSERT_TRUE(restored.begin(config, 32, 200, &store));
+    restored.serviceSpan(afterReset, 3, false);
+    start(afterReset);  // The newest restored record is offered first.
+    const auto old = candidate(afterReset);
+    TEST_ASSERT_EQUAL_UINT32(100, get32(old.bytes));
+    TEST_ASSERT_EQUAL_UINT16(0, get16(old.bytes + 4));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 100, 0)));
 }
 
 void shrinking_capacity_must_not_hide_durable_records() {
@@ -687,12 +729,12 @@ void shrinking_capacity_must_not_hide_durable_records() {
     config.capacity = 2;
     TEST_ASSERT_TRUE(q.begin(config, 32, 200, &store));
     PayloadPort port;
-    for (uint8_t i = 1; i <= 2; ++i) {
-        q.pump(port);
-        TEST_ASSERT_EQUAL_UINT8(i, PayloadPortTestAccess::bytes(port)[kRecordHeaderBytes]);
-        finish(port, PayloadResult::ACCEPTED);
+    for (const uint8_t i : {2, 1}) {
+        q.serviceSpan(port, 0, true);
+        TEST_ASSERT_EQUAL_UINT8(i, candidate(port).bytes[kRecordHeaderBytes]);
+        attempt(port, PayloadResult::ACCEPTED);
     }
-    q.pump(port);
+    q.serviceSpan(port, 0, true);
     TEST_ASSERT_TRUE(store.records.empty());
     assertAccounting(q);
 }
@@ -703,9 +745,16 @@ void unframed_queue_and_port_refuse_empty_records() {
     TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED), 32, 1));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::INVALID_BYTES), int(queue.submit(nullptr, 0)));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 42)));
-    queue.pump(port);
+    queue.serviceSpan(port, 0, true);
     TEST_ASSERT_TRUE(port.pending());
-    TEST_ASSERT_FALSE(port.replace(nullptr, 0));
+    PayloadPort direct;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::INVALID_BYTES), int(direct.submit(nullptr, 0)));
+    const uint8_t header[kRecordHeaderBytes]{1};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(direct.submit(header, sizeof(header))));
+    const auto token = start(direct);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::BUSY), int(direct.submit(header, sizeof(header))));
+    PayloadPortTestAccess::end(direct, token, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(direct.submit(header, sizeof(header))));
     TEST_ASSERT_EQUAL_UINT8(42, portFirst(port));
 }
 
@@ -772,8 +821,7 @@ struct RestoreStore final : RecordStore {
     bool reportsTotal;
 
     explicit RestoreStore(bool total) : reportsTotal(total) {}
-    bool append(const StoredRecord& record) override { return fifo.append(record); }
-    bool popFront() override { return fifo.popFront(); }
+    bool update(uint8_t drop, const StoredRecord* add) override { return fifo.update(drop, add); }
     size_t load(StoredRecord* out, size_t capacity) override {
         const size_t total = fifo.load(out, capacity);
         return reportsTotal ? total : std::min(total, capacity);
@@ -804,7 +852,7 @@ void checkRestoredBacklog(bool reportsTotal) {
             TEST_ASSERT_EQUAL(backlog <= capacity, restored);
             PayloadPort port;
             if (!restored) {
-                q.pump(port);
+                q.serviceSpan(port, 0, true);
                 TEST_ASSERT_FALSE(port.pending());
                 TEST_ASSERT_EQUAL_UINT(0, q.depth());
                 TEST_ASSERT_EQUAL_UINT(0, store.fifo.pops);
@@ -812,24 +860,25 @@ void checkRestoredBacklog(bool reportsTotal) {
             }
             TEST_ASSERT_EQUAL_UINT(backlog, q.depth());
             for (size_t i = 0; i < backlog; ++i) {
-                q.pump(port);
+                q.serviceSpan(port, 0, true);
                 TEST_ASSERT_TRUE(port.pending());
                 TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
                 const auto verifyHead = [&] {
-                    const auto& head = store.fifo.records.front();
-                    const auto* bytes = PayloadPortTestAccess::bytes(port);
+                    const auto& head = store.fifo.records.back();
+                    const auto original = backlog - i - 1;
+                    const auto* bytes = candidate(port).bytes;
                     TEST_ASSERT_EQUAL_UINT32(19, get32(bytes));
-                    TEST_ASSERT_EQUAL_UINT16(uint16_t(UINT16_MAX - 1 + i), get16(bytes + 4));
-                    TEST_ASSERT_EQUAL_UINT8(uint8_t(i), bytes[kRecordHeaderBytes]);
+                    TEST_ASSERT_EQUAL_UINT16(uint16_t(UINT16_MAX - 1 + original), get16(bytes + 4));
+                    TEST_ASSERT_EQUAL_UINT8(uint8_t(original), bytes[kRecordHeaderBytes]);
                     TEST_ASSERT_EQUAL_MEMORY(head.bytes, bytes, head.size);
                 };
                 verifyHead();
-                finish(port, PayloadResult::UNKNOWN);
-                q.pump(port);
+                attempt(port, PayloadResult::UNKNOWN);
+                q.serviceSpan(port, 0, true);
                 TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
                 verifyHead();
-                finish(port, PayloadResult::ACCEPTED);
-                q.pump(port);
+                attempt(port, PayloadResult::ACCEPTED);
+                q.serviceSpan(port, 0, true);
                 TEST_ASSERT_EQUAL_UINT(i + 1, store.fifo.pops);
                 TEST_ASSERT_EQUAL_UINT(backlog - i - 1, store.fifo.records.size());
             }
@@ -863,37 +912,51 @@ void invalid_queue_settings_are_refused() {
 // Model-based test: random operations on the production queue and on a
 // reference model written from the documented policy, compared after each step.
 struct ModelQueue {
-    struct Item { uint8_t id; uint8_t attempts; };
+    struct Item {
+        uint16_t id;
+        uint8_t attempts = 0;
+        uint32_t token = 0;  // Nonzero for a transmission awaiting its outcome.
+    };
     QueueSettings s;
     std::deque<Item> items;
-    bool inFlight = false;
-    uint32_t delivered = 0, expired = 0, superseded = 0, evicted = 0, rejected = 0, notAdmitted = 0;
+    uint32_t delivered = 0, expired = 0, superseded = 0, evicted = 0, rejected = 0, notAdmitted = 0, retried = 0;
 
-    SubmitResult submit(uint8_t id) {
-        if (s.policy == QueuePolicy::LATEST_VALUE && items.size() > (inFlight ? 1u : 0u)) {
-            items.back() = {id, 0};
+    auto next() {
+        if (!items.empty() && !items.back().token) return std::prev(items.end());
+        return std::find_if(items.begin(), items.end(), [](const Item& item) { return !item.token; });
+    }
+
+    SubmitResult submit(uint16_t id) {
+        if (s.policy == QueuePolicy::LATEST_VALUE &&
+            ((!items.empty() && !items.back().token) || items.size() == s.capacity)) {
+            if (!items.back().token) items.pop_back();
+            else items.pop_front();
             ++superseded;
-            return SubmitResult::QUEUED;
-        }
-        if (s.policy != QueuePolicy::LATEST_VALUE && items.size() >= s.capacity) {
-            const size_t victim = inFlight ? 1 : 0;
-            if (s.overflow == OverflowRule::REJECT_NEW || s.policy == QueuePolicy::STORE_AND_FORWARD ||
-                victim >= items.size()) {
+        } else if (items.size() == s.capacity) {
+            if (s.overflow == OverflowRule::REJECT_NEW) {
                 ++rejected;
                 return SubmitResult::QUEUE_FULL;
             }
-            items.erase(items.begin() + long(victim));
+            const auto victim = std::find_if(items.begin(), items.end(), [](const Item& item) { return !item.token; });
+            items.erase(victim == items.end() ? items.begin() : victim);
             ++evicted;
         }
-        items.push_back({id, 0});
+        items.push_back({id});
         return SubmitResult::QUEUED;
     }
-    void outcome(PayloadResult r) {
-        inFlight = false;
-        if (r == PayloadResult::ACCEPTED) { ++delivered; items.pop_front(); return; }
-        if (r == PayloadResult::NOT_ADMITTED) { ++notAdmitted; items.pop_front(); return; }
-        if (s.policy == QueuePolicy::LATEST_VALUE && items.size() > 1) { ++superseded; items.pop_front(); return; }
-        if (s.attemptLimit && items.front().attempts >= s.attemptLimit) { ++expired; items.pop_front(); }
+    void outcome(std::deque<Item>::iterator item, PayloadResult result) {
+        item->token = 0;
+        if (result == PayloadResult::ACCEPTED) {
+            ++delivered;
+        } else if (result == PayloadResult::NOT_ADMITTED) {
+            ++notAdmitted;
+        } else {
+            ++retried;
+            if (s.policy == QueuePolicy::LATEST_VALUE && std::next(item) != items.end()) ++superseded;
+            else if (s.attemptLimit && item->attempts >= s.attemptLimit) ++expired;
+            else return;
+        }
+        items.erase(item);
     }
 };
 
@@ -914,45 +977,42 @@ void queue_matches_its_reference_model() {
         PayloadQueue q;
         PayloadPort port;
         TEST_ASSERT_TRUE(q.begin(model.s, 32, seed, &store));
-        uint8_t next = 1;
+        q.serviceSpan(port, 0, false);
+        uint16_t id = 1;
+        const auto offset = model.s.recordHeader ? kRecordHeaderBytes : 0;
         for (unsigned step = 0; step < 5000; ++step) {
             const auto op = rng.below(10);
             if (op < 4) {
-                const auto expected = model.submit(next);
-                TEST_ASSERT_EQUAL_INT(int(expected), int(submitByte(q, next)));
-                ++next;
+                uint8_t bytes[2];
+                put16(bytes, id);
+                const auto expected = model.submit(id++);
+                TEST_ASSERT_EQUAL_INT(int(expected), int(q.submit(bytes, sizeof(bytes), step)));
             } else if (op < 7) {
-                const bool committed = port.committed();
-                q.pump(port);
-                // ERR-109: an uncommitted LATEST_VALUE sample takes the newest value.
-                if (model.inFlight && model.s.policy == QueuePolicy::LATEST_VALUE && model.items.size() > 1 &&
-                    !committed) {
-                    model.superseded += uint32_t(model.items.size() - 1);
-                    auto newest = model.items.back();
-                    newest.attempts = 1;
-                    model.items.assign(1, newest);
+                auto next = model.next();
+                if (next != model.items.end()) {
+                    next->token = start(port);
+                    ++next->attempts;
                 }
-                if (!model.inFlight && !model.items.empty()) {
-                    model.inFlight = true;
-                    ++model.items.front().attempts;
+            } else {
+                auto item = std::find_if(model.items.begin(), model.items.end(),
+                                         [](const ModelQueue::Item& item) { return item.token != 0; });
+                if (item != model.items.end()) {
+                    const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
+                                                     PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED};
+                    const auto result = results[rng.below(rng.perMille(30) ? 4 : 3)];
+                    PayloadPortTestAccess::end(port, item->token, result);
+                    model.outcome(item, result);
                 }
-            } else if (op == 7 && port.pending()) {
-                PayloadPortTestAccess::commit(port);  // A roster turn admitted the sample.
-            } else if (port.pending()) {
-                const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
-                                                 PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED};
-                const auto r = results[rng.below(rng.perMille(30) ? 4 : 3)];
-                finish(port, r);
-                q.pump(port);
-                model.outcome(r);
-                if (!model.items.empty()) { model.inFlight = true; ++model.items.front().attempts; }
+                q.serviceSpan(port, step, true);
             }
             TEST_ASSERT_EQUAL_UINT8(model.items.size(), q.depth());
-            TEST_ASSERT_EQUAL_INT(int(model.inFlight), int(q.inFlight()));
-            if (q.inFlight()) {
-                const uint8_t offset = model.s.recordHeader ? kRecordHeaderBytes : 0;
-                TEST_ASSERT_EQUAL_UINT8(model.items.front().id, portFirst(port, offset));
-            }
+            const auto outstanding = std::any_of(model.items.begin(), model.items.end(),
+                                                 [](const ModelQueue::Item& item) { return item.token != 0; });
+            TEST_ASSERT_EQUAL(outstanding, q.inFlight());
+            const auto next = model.next();
+            const auto record = PayloadPortTestAccess::candidate(port);
+            TEST_ASSERT_EQUAL(next != model.items.end(), bool(record));
+            if (record) TEST_ASSERT_EQUAL_UINT16(next->id, get16(record.bytes + offset));
             const auto& c = q.counters();
             TEST_ASSERT_EQUAL_UINT32(model.delivered, c.delivered);
             TEST_ASSERT_EQUAL_UINT32(model.expired, c.expired);
@@ -960,6 +1020,7 @@ void queue_matches_its_reference_model() {
             TEST_ASSERT_EQUAL_UINT32(model.evicted, c.evicted);
             TEST_ASSERT_EQUAL_UINT32(model.rejected, c.rejectedFull);
             TEST_ASSERT_EQUAL_UINT32(model.notAdmitted, c.notAdmitted);
+            TEST_ASSERT_EQUAL_UINT32(model.retried, c.retried);
             TEST_ASSERT_TRUE(q.depth() <= kPayloadQueueDepth);
             if (model.s.policy == QueuePolicy::STORE_AND_FORWARD)
                 TEST_ASSERT_EQUAL_UINT(q.depth(), store.records.size());
@@ -998,24 +1059,24 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
         constexpr uint32_t stream = 9;
         TEST_ASSERT_TRUE(queue.begin(settings(policy, 1, overflow, 8, true), 32, stream, durable ? &store : nullptr));
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
-        queue.pump(port);
-        TEST_ASSERT_EQUAL_UINT16(0, get16(PayloadPortTestAccess::bytes(port) + 4));
+        queue.serviceSpan(port, 0, true);
+        TEST_ASSERT_EQUAL_UINT16(0, get16(candidate(port).bytes + 4));
         filter.accept(0, stream, 0);
         if (!durable) {
-            finish(port, PayloadResult::ACCEPTED);
-            queue.pump(port);
+            attempt(port, PayloadResult::ACCEPTED);
+            queue.serviceSpan(port, 0, true);
         }
         for (uint32_t sequence = 1; sequence < 32768; ++sequence) {
             if (durable) queue.skipSample();
             else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 2)));
         }
         if (durable) {
-            finish(port, PayloadResult::ACCEPTED);
-            queue.pump(port);
+            attempt(port, PayloadResult::ACCEPTED);
+            queue.serviceSpan(port, 0, true);
         }
         TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
-        queue.pump(port);
-        const auto head = get16(PayloadPortTestAccess::bytes(port) + 4);
+        queue.serviceSpan(port, 0, true);
+        const auto head = get16(candidate(port).bytes + 4);
         TEST_ASSERT_EQUAL_UINT16(durable ? RecordNumbers::kMaxSkipped + 1 : 32768, head);
         TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, stream, head)));
         filter.accept(0, stream, head);
@@ -1023,23 +1084,97 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
     }
 }
 
-void record_filter_restarts_only_the_stream_that_jumps() {
+void record_filter_accepts_backfill_without_moving_the_window() {
     RecordFilter filter;
     filter.accept(0, 1, 100);
     filter.accept(0, 2, 999);
-    for (const uint16_t next : {uint16_t(68), uint16_t(32), uint16_t(64), uint16_t(32768)}) {
-        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, next)));
-        filter.accept(0, 1, next);
-        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, next)));
-    }
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 64)));
+    filter.accept(0, 1, 37);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 37)));
+    filter.accept(0, 1, 36);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 36)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, 35)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 100)));
+    filter.accept(0, 1, 32768);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 32768)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 2, 999)));
+}
 
-    // A full unseen wrap can alias a seen record, including offsets down to 31.
-    filter.accept(1, 1, 100);
-    filter.accept(1, 1, 131);
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65505))));
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(1, 1, uint16_t(131 + 65536))));
+// After an outage the newest record comes first and is far ahead of the records that waited.
+void records_of_an_outage_arrive_once() {
+    RecordFilter filter;
+    filter.accept(0, 1, 9);
+    filter.accept(0, 1, 10);
+    filter.accept(0, 1, 2000);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 10)));
+    for (uint16_t sequence = 11; sequence < 18; ++sequence) {
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, sequence)));
+        filter.accept(0, 1, sequence);
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, sequence)));
+    }
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, 2000)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 2, 11)));
+}
+
+// The Client can hold accepted records whose ACK was lost while it refuses 57 to 62 samples (ERR-234).
+void a_new_record_shifts_no_accepted_record_out() {
+    for (uint16_t gap = 1; gap < 80; ++gap) {
+        RecordFilter filter;
+        for (uint16_t sequence = 1; sequence < 9; ++sequence) filter.accept(0, 1, sequence);
+        filter.accept(0, 1, uint16_t(8 + gap));
+        for (uint16_t sequence = 1; sequence < 9; ++sequence)
+            TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, sequence)));
+        TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 1, uint16_t(8 + gap))));
+        for (uint16_t sequence = 9; sequence < 8 + gap; ++sequence)
+            TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(filter.check(0, 1, sequence)));
+    }
+}
+
+void span_queue_removes_every_acked_record_with_one_write() {
+    PayloadQueue queue;
+    MemoryRecordStore store;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 71, &store));
+    queue.serviceSpan(port, 0, false);
+    for (const auto value : {11, 22, 33})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, uint8_t(value))));
+    const auto newest = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_EQUAL_UINT8(33, newest.bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_TRUE(newest.backlog);
+    PayloadPortTestAccess::start(port, newest.token);
+    const auto oldest = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_EQUAL_UINT8(11, oldest.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, oldest.token);
+    const auto second = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_EQUAL_UINT8(22, second.bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_FALSE(second.backlog);
+    PayloadPortTestAccess::start(port, second.token);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 44)));
+    const auto later = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_EQUAL_UINT8(44, later.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, later.token);
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port)));
+    PayloadPortTestAccess::end(port, second.token, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, later.token, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 1, true);
+    // The oldest still waits for its ACK. The records behind it leave the store in one write.
+    TEST_ASSERT_EQUAL_UINT8(1, queue.depth());
+    TEST_ASSERT_EQUAL_UINT(1, store.pops);
+    TEST_ASSERT_EQUAL_UINT16(0, store.records.front().sequence);
+    for (const auto value : {55, 66, 77})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, uint8_t(value))));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, 88)));
+    PayloadPortTestAccess::end(port, oldest.token, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 2, false);
+    TEST_ASSERT_EQUAL_UINT8(4, queue.depth());
+    // The next record takes the place of the settled one, again with one write.
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 88)));
+    TEST_ASSERT_EQUAL_UINT8(4, queue.depth());
+    TEST_ASSERT_EQUAL_UINT(4, store.records.size());
+    TEST_ASSERT_EQUAL_UINT8(88, store.records.back().bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT32(4, queue.counters().delivered);
+    assertAccounting(queue);
 }
 
 void record_filter_keeps_the_previous_stream_after_a_client_restart() {
@@ -1049,8 +1184,13 @@ void record_filter_keeps_the_previous_stream_after_a_client_restart() {
     f.accept(0, 20, 0);  // The Client restarted with stream 20.
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 10, 2)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
-    f.accept(0, 30, 0);
-    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 10, 2)));  // Two streams back.
+    f.accept(0, 20, 500);  // A run of refused records lies between.
+    f.accept(0, 30, 0);    // A second restart. Record 2 of the first stream still waits for its ACK.
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 10, 2)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
+    f.accept(0, 40, 0);    // The run used longest ago goes.
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 10, 2)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 20, 0)));
     f.clear();  // A Gateway reset forgets everything; the durable sink must judge then.
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::NEW), int(f.check(0, 30, 0)));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::STALE), int(f.check(0, 0, 0)));
@@ -1239,8 +1379,8 @@ void store_and_forward_record_is_delivered_once_across_a_client_reset() {
 
 void flash_commit_faults_recover_only_complete_snapshots() {
     // Test cut body, cut marker and a fully written marker whose driver
-    // returned an error. Test append and the destructive pop path.
-    for (bool pop : {false, true}) {
+    // returned an error. Test append, the destructive pop path, and both in one write.
+    for (const bool swap : {false, true}) for (const bool pop : {false, true}) {
         for (unsigned cut : {0u, 1u, 2u, 3u}) {
             MemoryDeliveryFlash flash;
             FlashRecordStore store(flash);
@@ -1252,11 +1392,20 @@ void flash_commit_faults_recover_only_complete_snapshots() {
             if (pop) TEST_ASSERT_TRUE(store.append(b));
             flash.cutWrite = flash.writes + (cut == 0 ? 1 : 2);
             flash.writePrefix = cut == 0 ? 20 : cut == 3 ? 4 : cut;
-            const bool committed = pop ? store.popFront() : store.append(b);
+            StoredRecord c;
+            c.stream = 99;
+            c.sequence = 2;
+            const bool committed = swap ? store.update(1, &c) : pop ? store.popFront() : store.append(b);
             TEST_ASSERT_EQUAL(cut == 3, committed);
             FlashRecordStore rebooted(flash);
             TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
             StoredRecord records[2];
+            if (swap) {
+                TEST_ASSERT_EQUAL_UINT(pop ? 2 : 1, rebooted.load(records, 2));
+                TEST_ASSERT_EQUAL_UINT16(!committed ? 0 : pop ? 1 : 2, records[0].sequence);
+                if (pop) TEST_ASSERT_EQUAL_UINT16(committed ? 2 : 1, records[1].sequence);
+                continue;
+            }
             TEST_ASSERT_EQUAL_UINT(committed == pop ? 1 : 2, rebooted.load(records, 2));
             TEST_ASSERT_EQUAL_UINT16(pop && committed ? 1 : 0, records[0].sequence);
             if (committed != pop) TEST_ASSERT_EQUAL_UINT16(1, records[1].sequence);
@@ -1322,15 +1471,15 @@ void durable_head_survives_peer_refusal() {
     TEST_ASSERT_TRUE(queue.begin(config, 32, 19, &store));
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 10)));
     PayloadPort port;
-    queue.pump(port);
+    queue.serviceSpan(port, 0, true);
     for (unsigned i = 0; i <= UINT8_MAX; ++i) {
-        finish(port, PayloadResult::NOT_ADMITTED);
-        queue.pump(port);
+        attempt(port, PayloadResult::NOT_ADMITTED);
+        queue.serviceSpan(port, 0, true);
         TEST_ASSERT_EQUAL_UINT(1, store.depth());
     }
     TEST_ASSERT_EQUAL_UINT8(UINT8_MAX, queue.headAttempts());
-    finish(port, PayloadResult::ACCEPTED);
-    queue.pump(port);
+    attempt(port, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 0, true);
     TEST_ASSERT_EQUAL_UINT(0, store.depth());
 }
 
@@ -1354,7 +1503,7 @@ void resource_report_host_only() {
                 unsigned(sizeof(PayloadQueue)), unsigned(sizeof(RecordFilter)), unsigned(sizeof(RecordSink)),
                 unsigned(sizeof(RestartGuard)), unsigned(sizeof(RadioSupervisor)), unsigned(sizeof(MulticlientLink)),
                 unsigned(sizeof(MulticlientTelemetry)));
-    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 2u * kPopulationLimit * 12u);
+    TEST_ASSERT_TRUE(sizeof(RecordFilter) <= 4u * kPopulationLimit * 16u);
     TEST_ASSERT_TRUE(sizeof(PayloadQueue) <= 800u);
     constexpr unsigned kRounds = 200000;
     PayloadQueue q;
@@ -1362,10 +1511,11 @@ void resource_report_host_only() {
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED, kPayloadQueueDepth, OverflowRule::DROP_OLDEST, 8, true),
                              kMaxData, 9));
     uint8_t sample[kMaxData - kRecordHeaderBytes]{};
+    q.serviceSpan(port, 0, false);
     const auto t0 = std::chrono::steady_clock::now();
     for (unsigned i = 0; i < kRounds; ++i) {
         q.submit(sample, sizeof(sample));  // A full queue: each call evicts and shifts 7 slots.
-        if (i % 9 == 0) { q.pump(port); finish(port, PayloadResult::ACCEPTED); }
+        if (i % 9 == 0) attempt(port, PayloadResult::ACCEPTED);
     }
     const auto t1 = std::chrono::steady_clock::now();
     RecordFilter filter;
@@ -1398,11 +1548,11 @@ int main() {
     RUN_TEST(boolean_receiver_keeps_its_meaning);
     RUN_TEST(sink_duration_is_measured);
     RUN_TEST(replayed_packet_counts_as_radio_but_not_authenticated);
-    RUN_TEST(ordered_queue_keeps_order_and_refuses_when_full);
+    RUN_TEST(ordered_queue_sends_newest_then_oldest_and_refuses_when_full);
     RUN_TEST(drop_oldest_evicts_a_sample_the_link_does_not_own);
     RUN_TEST(latest_value_replaces_the_waiting_sample);
     RUN_TEST(latest_value_refreshes_the_uncommitted_sample);
-    RUN_TEST(latest_value_never_replaces_another_submitters_sample);
+    RUN_TEST(attached_queue_refuses_a_second_producer);
     RUN_TEST(latest_value_refreshes_after_a_turn_without_data);
     RUN_TEST(record_number_counts_given_up_and_replaced_samples);
     RUN_TEST(refused_retries_use_no_record_number);
@@ -1411,13 +1561,13 @@ int main() {
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
     RUN_TEST(submitted_bytes_are_copied_at_once);
-    RUN_TEST(another_submitter_cannot_hide_an_outcome);
+    RUN_TEST(another_record_cannot_hide_an_outcome);
     RUN_TEST(record_header_carries_stream_and_wrapping_sequence);
     RUN_TEST(store_and_forward_survives_power_loss);
     RUN_TEST(store_failures_are_reported_never_hidden);
-    RUN_TEST(durable_head_cannot_advance_until_remove_is_committed);
+    RUN_TEST(durable_removal_retries_at_the_frame_boundary);
     RUN_TEST(durable_ack_hands_off_inside_read_only_window);
-    RUN_TEST(durable_handoff_preserves_the_gateway_duplicate_window);
+    RUN_TEST(durable_handoff_preserves_gateway_backfill_identity);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
     RUN_TEST(unframed_queue_and_port_refuse_empty_records);
     RUN_TEST(empty_unframed_record_cannot_be_restored);
@@ -1431,7 +1581,10 @@ int main() {
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
-    RUN_TEST(record_filter_restarts_only_the_stream_that_jumps);
+    RUN_TEST(record_filter_accepts_backfill_without_moving_the_window);
+    RUN_TEST(records_of_an_outage_arrive_once);
+    RUN_TEST(a_new_record_shifts_no_accepted_record_out);
+    RUN_TEST(span_queue_removes_every_acked_record_with_one_write);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);

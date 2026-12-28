@@ -59,13 +59,14 @@ struct CheckedStore final : RecordStore {
     MemoryRecordStore inner;
     const DurableApp* app = nullptr;
     uint16_t client = 0;
-    bool append(const StoredRecord& r) override { return inner.append(r); }
-    bool popFront() override {
-        TEST_ASSERT_FALSE(inner.records.empty());
-        const auto& head = inner.records.front();
-        TEST_ASSERT_TRUE_MESSAGE(app->stored.count(DurableApp::Key{client, head.stream, head.sequence}),
-                                 "False ACK: a record left the Client store before the Gateway stored it");
-        return inner.popFront();
+    bool update(uint8_t drop, const StoredRecord* add) override {
+        for (size_t i = 0; i < inner.records.size(); ++i) {
+            const auto& r = inner.records[i];
+            if ((drop >> i) & 1u)
+                TEST_ASSERT_TRUE_MESSAGE(app->stored.count(DurableApp::Key{client, r.stream, r.sequence}),
+                                         "False ACK: a record left the Client store before the Gateway stored it");
+        }
+        return inner.update(drop, add);
     }
     size_t load(StoredRecord* out, size_t capacity) override { return inner.load(out, capacity); }
 };
@@ -167,7 +168,9 @@ void unreachable_client_is_reported_while_peers_deliver() {
     fleet.net.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.perClient[3]);
     fleet.net.power(2, false);
-    for (unsigned frame = 0; frame < 12; ++frame) {
+    // Rotation Mode has no announced samples. It learns from the report rate that the silence is not normal.
+    constexpr unsigned kPeriods = kScheduleMode == ScheduleMode::ADAPTIVE ? 12 : 48;
+    for (unsigned frame = 0; frame < kPeriods; ++frame) {
         fleet.submit(0);
         fleet.net.runFrames(1);
     }
@@ -281,7 +284,7 @@ void gateway_reset_before_the_ack_is_absorbed_by_the_record_id() {
     fleet.assertAllStored();
 }
 
-void lost_ack_and_two_restarts_drain_in_fifo_order() {
+void lost_ack_and_two_restarts_deliver_newest_first_and_drain_the_store() {
     Fleet fleet(1);
     bool cut = true;
     bool dropped = false;
@@ -298,22 +301,19 @@ void lost_ack_and_two_restarts_drain_in_fifo_order() {
     TEST_ASSERT_TRUE(dropped);
     const DurableApp::Key firstKey{2, first.stream, first.sequence};
     const DurableApp::Key secondKey{2, second.stream, second.sequence};
-    TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(firstKey));
-    TEST_ASSERT_EQUAL_UINT(0, fleet.app.stored.count(secondKey));
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(secondKey));  // The newest record goes first.
     TEST_ASSERT_EQUAL_UINT(0, fleet.stores[0].inner.pops);
+    const auto offered = fleet.app.duplicateOffers;
 
     fleet.restartGateway();
     fleet.restartClient(0);
     TEST_ASSERT_EQUAL_UINT(2, fleet.queues[0].depth());
     cut = false;
     const auto deadline = fleet.net.now + 12 * uint64_t(kAdaptivePeriodUs);
-    while (fleet.net.now < deadline && !fleet.stores[0].inner.pops) fleet.net.tick();
-    TEST_ASSERT_EQUAL_UINT(1, fleet.stores[0].inner.pops);
-    TEST_ASSERT_EQUAL_UINT(1, fleet.app.duplicateOffers);
-    TEST_ASSERT_EQUAL_UINT(0, fleet.app.stored.count(secondKey));
-    TEST_ASSERT_EQUAL_UINT16(second.sequence, fleet.stores[0].inner.records.front().sequence);
-    fleet.net.runFrames(8);
-    TEST_ASSERT_EQUAL_UINT(2, fleet.stores[0].inner.pops);
+    while (fleet.net.now < deadline && fleet.queues[0].depth()) fleet.net.tick();
+    TEST_ASSERT_EQUAL_UINT(0, fleet.stores[0].inner.records.size());
+    TEST_ASSERT_GREATER_THAN_UINT(offered, fleet.app.duplicateOffers);
+    TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(firstKey));
     TEST_ASSERT_EQUAL_UINT(1, fleet.app.stored.count(secondKey));
     fleet.assertAllStored();
 }
@@ -410,7 +410,7 @@ void long_randomized_stress_keeps_every_invariant() {
     fleet.assertAllStored();
     TEST_ASSERT_TRUE(gatewayResets + brownouts > 0 && clientResets > 0 && injected > 0);
     // A duplicate offer reaches the store only after a Gateway reset emptied RecordFilter.
-    TEST_ASSERT_TRUE(fleet.app.duplicateOffers <= (gatewayResets + brownouts) * kClients);
+    TEST_ASSERT_TRUE(fleet.app.duplicateOffers <= (gatewayResets + brownouts) * kClients * kPayloadQueueDepth);
     unsigned least = ~0u, most = 0;
     for (uint16_t id = 2; id < 2 + kClients; ++id) {
         least = std::min(least, fleet.app.perClient[id]);
@@ -598,6 +598,7 @@ void data_to_an_unconfirmed_session_backs_off() {
     const uint8_t sample[4] = {5, 6, 7, 8};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
     net.runFrames(2);
+    // Table slots and open slots back off apart, each after 1, 1, 2, 4, 8 and then 16 frames of 7.5 s.
     unsigned attempts = 0;
     for (size_t i = 0; i < 40; ++i) {
         net.runUntil((net.now / kAdaptivePeriodUs + 1) * kAdaptivePeriodUs + 5000000);
@@ -606,7 +607,7 @@ void data_to_an_unconfirmed_session_backs_off() {
         if (nextClientData(net, net.now + 3000000)) ++attempts;
     }
     std::printf("CANDIDATE_BACKOFF,replays=40,attempts=%u\n", attempts);
-    TEST_ASSERT_TRUE_MESSAGE(attempts >= 2 && attempts <= 6, "DATA to an unconfirmed session did not back off");
+    TEST_ASSERT_TRUE_MESSAGE(attempts >= 2 && attempts <= 12, "DATA to an unconfirmed session did not back off");
 }
 
 // A Client whose clock error exceeded the assumed drift would refuse every
@@ -662,14 +663,15 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
         for (; seen < net.history.size(); ++seen) {
             const auto& packet = net.history[seen];
             if (MessageType(packet.bytes[3]) != MessageType::BEACON) continue;
-            beacon_frame::Beacon roster;
-            TEST_ASSERT_TRUE(beacon_frame::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+            beacon_frame::v9::Beacon roster;
+            TEST_ASSERT_TRUE(beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
             TEST_ASSERT_TRUE(roster.n > 0);
             const int first = roster.entries[0].position;
             if (expected >= 0) TEST_ASSERT_EQUAL_INT_MESSAGE(expected, first, "A missed Beacon lost its group's turn");
             expected = (roster.entries[roster.n - 1].position + 1) % kClients;
             const auto frame = get32(packet.bytes + 16);
-            if (lastFrame && frame > lastFrame + 1) skipped += frame - lastFrame - 1;
+            const uint32_t span = beacon_frame::v9::kMinFrames;
+            if (lastFrame && frame > lastFrame + span) skipped += frame - lastFrame - span;
             lastFrame = frame;
             // The launch tick is the lattice point within one tick.
             const uint64_t lattice = net.now - net.tickUs + kAdaptivePeriodUs;
@@ -678,11 +680,13 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
                 stallAt = lattice - (seal ? kBeaconSealLeadUs + 4 * net.tickUs : net.tickUs / 2);
                 stallUntil = lattice + kBeaconLaunchUs + 2 * net.tickUs;
             } else if (beacons % 7 == 0) {
-                holdFrom = lattice - kBeaconSealLeadUs - kRetuneLeadUs - 2 * net.tickUs;
+                holdFrom = lattice - beacon_frame::kTailUs - beacon_frame::kPrepareUs - 2 * net.tickUs;
                 holdUntil = lattice + kBeaconLaunchUs;
             }
         }
     }
+    std::printf("ROTATION_STALLS,beacons=%u,stalls=%u,skipped=%u,deferrals=%lu\n", beacons, stalls, skipped,
+                static_cast<unsigned long>(net.gateway().link->telemetry().airtimeDeferrals));
     TEST_ASSERT_TRUE(stalls >= 8);
     TEST_ASSERT_TRUE(skipped >= 8);  // The stalls really cost lattice points.
     TEST_ASSERT_TRUE(beacons >= 30);
@@ -702,7 +706,7 @@ int main() {
     RUN_TEST(late_events_never_produce_a_false_ack);
     RUN_TEST(replayed_packets_are_never_delivered);
     RUN_TEST(gateway_reset_before_the_ack_is_absorbed_by_the_record_id);
-    RUN_TEST(lost_ack_and_two_restarts_drain_in_fifo_order);
+    RUN_TEST(lost_ack_and_two_restarts_deliver_newest_first_and_drain_the_store);
     RUN_TEST(repeated_brownouts_lose_nothing_durable);
     RUN_TEST(long_randomized_stress_keeps_every_invariant);
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);

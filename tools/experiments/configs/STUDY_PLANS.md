@@ -473,3 +473,62 @@ SF7 and SF8 with 10 s, and 0 to 3 SF steps: SF10 with 10 s, and 3 steps. The unt
 too. The seeds 101–108 had been used in exploratory runs before.
 [Rows](../../../logs/test/iteration-089-wire-v8-v5-drift.csv). In this check both tuned
 baselines are younger than Adaptive at 0.5 dB, while the fifth run is inconclusive.
+
+## Iteration 090 wire v9 when feedback pays
+
+The plan is the docstring of [v9_study.py](../../v9_study.py). The file also holds the cells, the arms, the settings of the baselines and the
+hypotheses. Development used seeds 1 to 100.
+
+First run. Clean commit `c68729b`, seeds 9600 to 9639, 40,040 runs, 919 s. The hypotheses were committed in `ebb47f8`, before the
+run, from an exploring map with seeds 1 to 20. All 77 comparisons passed.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-first-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-first-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-first-metadata.json)
+
+Fault. The figure of the first run showed ALOHA older at 0.7 % than at 0.5 %, which cannot be right, because every setting of the
+stricter limit is also allowed at the other one. The search had ranked the ALOHA settings with runs of 6 h, 4 seeds and one gap of 20 s
+between repeats. This dropped the best settings (SF9, 60 s) in several cells, and ALOHA was up to 32 % too old there (ERR-229; the plan says 23 %, a value found
+before all cells were compared). The fault
+favored the adaptive schedule.
+
+Change before the second run. Every setting of every baseline runs for 24 h, and all gaps are in the first stage. The adaptive rule and the
+engine did not change. The results of the first run were known when the hypotheses of the second were written. A family for links that
+drift was added, in which the calendar is expected to be younger.
+
+Second run. Clean commit `e486901`, unused seeds 9700 to 9739, 40,040 runs, 890 s. All 85 comparisons passed.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-second-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-second-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-second-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-second-metadata.json)
+
+Fault. With 128 Clients the adaptive schedule was older at 5 % than at 2 %. The code could take a short table that left known samples out, although
+the plan and the report said that a table with all of them is taken (ERR-232). The rule was corrected for spans of up to 8 frames, on development seeds.
+Settings of the baselines, cells, arms, tests and hypotheses did not change. The results of both runs were known.
+
+Third run. Clean commit `e33ceca`, unused seeds 9800 to 9839, 40,040 runs. The run took 846 s. All 85 comparisons passed. This is the run of the report.
+[Hypotheses](../../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
+[Map](../../../logs/test/iteration-090-wire-v9-map.csv) ·
+[Rows](../../../logs/test/iteration-090-wire-v9-runs.csv.gz) ·
+[Metadata](../../../logs/test/iteration-090-wire-v9-metadata.json) ·
+[Tuning](../../../logs/test/iteration-090-wire-v9-tuning.csv.gz)
+
+Checks after the third run, in no plan. Reviews asked for them.
+
+- The best constant span. 14 lengths from 2 to 32 frames, chosen for each cell on seeds 1 to 10, compared on seeds 9800 to 9839.
+  The computed span has the same age: ratio 1.000 over the plane. [Rows](../../../logs/test/iteration-090-wire-v9-constant-span.csv.gz)
+- The calendar with one blind repeat instead of two, seeds 9800 to 9839. It is at most 0.2 % older in the plane and transmits less.
+  [Rows](../../../logs/test/iteration-090-wire-v9-one-repeat.csv)
+- Calendar settings outside the search, seeds 1 to 12. More repeats and other weights make it at most 0.8 % younger in the plane, 1.9 % with
+  weak links and 4.8 % with drifting links. No verdict depends on this. [Log](../../../logs/test/iteration-090-wire-v9-calendar-edge.log)
+- The calendar with 15 repeats and otherwise its frozen setting, 77 cells, seeds 9800 to 9839, `simulate(engine, cell, "calendar", seed, setting)`
+  of `v9_study.py` with the first number of the setting at 15. Its age is the same in the plane, 1.4 to 2.3 % lower with lost Beacons, 0.4 to
+  3.0 % lower with drifting links and up to 0.8 % higher with random samples. All comparisons of H1, H2, H4 and H7 also pass against it.
+  [Rows](../../../logs/test/iteration-090-wire-v9-calendar-15-repeats.csv)
+- A calendar that also knows each sampling time before the run, engine option `fixed_phase=1` with `fixed_weight=0` in the 21 cells of the plane. Commit `f5d35a2` corrects repeat placement for this arm. The retuning used 2, 3, 7 or 15 repeats and 0 or 1 SF steps.
+  The best of the eight settings was chosen for each cell on seeds 1 to 10
+  (`pick`), judged on seeds 9800 to 9839 (`test`). With 64 and 128 Clients at 1 % or more the adaptive schedule is 3 to 8 % older than this
+  calendar. It fills the slots by a greedy rule, so a better calendar with the same knowledge can exist.
+  [Rows](../../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv)
+
+`python -m tools.v9_tables` recomputes the ratios of the last two checks.

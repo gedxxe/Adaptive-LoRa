@@ -4,47 +4,44 @@
     python -m tools.figures.draw           writes the SVG files
     python -m tools.figures.draw --check   stops when a file differs from its drawing
 
-Times come from tools/model_multiclient.py and tools/lora_airtime.py. The memory sizes
+Times come from tools/model_span_frame.py and tools/lora_airtime.py. The memory sizes
 come from the linker output of the default build, named at MEMORY below.
 """
 import csv
 import math
-import statistics
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lora_airtime  # noqa: E402
 import model_beacon_frame as beacon  # noqa: E402
-import model_multiclient as model  # noqa: E402
+import model_span_frame as span  # noqa: E402
 
-from tools import v8_tables  # noqa: E402
+from tools import v9_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
-# Default image heltec_wifi_lora_32_V3_secure at commit 66c787d, firmware 0.4.0-alpha.1.
+# Default image heltec_wifi_lora_32_V3_secure at commit a861e11, firmware 0.4.0-alpha.1.
 # Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
 # xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
-# Flash use: logs/build/iteration-089-check3-build.log.
+# Flash use: build of f5d35a2, logs/build/iteration-090-build.log.
 MEMORY = {
     "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
-    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 37184,
-    "runtime": 30584,
-    "members": (("Radio link: slots, state of 128 Clients", 9456), ("Serial log queue, 16 lines", 10296),
-                ("Gateway record filter", 3112), ("Security records", 2428), ("Airtime accountant, radio driver", 2376),
-                ("Client queue and flash store", 752 + 604), ("Radio and display drivers", 552 + 400)),
+    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 46512,
+    "runtime": 39912,
+    "members": (("Radio link: slots, state of 128 Clients", 13552), ("Serial log queue, 16 lines", 10296),
+                ("Gateway record filter", 8240), ("Security records", 2428), ("Airtime accountant, radio driver", 2440),
+                ("Client queue and flash store", 792 + 604), ("Radio and display drivers", 552 + 400)),
 }
-FRAME_GROUP = (7, 7, 8)                                  # Wire v7.
-V8_GROUP = (7,) * 11 + (8,) * 9 + (9,) * 5 + (10,) * 3  # Wire v8, the SF shares of the study.
 
 
 def architecture():
     f = Figure("adaptive-architecture", 1200, 430, "One Gateway radio serves up to 128 Clients on one LoRa channel",
-               "Structure of the network. One Gateway with one half-duplex radio schedules up to 128 registered Clients, at most "
-               "32 in one 15 s frame. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
+               "Structure of the network. One Gateway with one half-duplex radio serves up to 128 registered Clients. One Beacon gives up to 128 slots "
+               "in the 2 to 32 frames before the next one. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
     left = (("Slot schedule", "Adaptive or Rotation Mode"), ("Data rate rule", "SF7 to SF10 for each Client"),
-            ("Airtime account", "spaces the Beacons"), ("Record sink", "accepts and stores records"))
+            ("Airtime account", "limits the span"), ("Record sink", "accepts and stores records"))
     for n, (name, what) in enumerate(left):
         f.box(44, 52 + n * 88, 236, 68, [name, what], "control" if n < 3 else "green", bold=True)
     f.box(322, 52, 114, 332, ["Secure link", "sign,", "verify,", "decrypt"], "sand", bold=True)
@@ -58,154 +55,167 @@ def architecture():
         f.box(960, y, 196, 88, ["Record queue", "in RAM or flash"], "green", bold=True)
         f.arrow([(960, y + 44), (912, y + 44)])
     f.text(848, 288, "· · ·", 20, SOFT, anchor="middle")
-    f.arrow([(436, 160), (760, 160)], "Beacon: slots, SF, ACK bits", at=(598, 130))
+    f.arrow([(436, 160), (760, 160)], "Beacon: slots of a span, SF, ACKs", at=(598, 130))
     f.text(598, 150, "signed with ECDSA P-256, SF9", 14, SOFT, anchor="middle")
     f.arrow([(760, 240), (436, 240)], "DATA: record, time of the next one", at=(598, 210))
     f.text(598, 230, "AES-128-CCM, SF7 to SF10", 14, SOFT, anchor="middle")
-    f.text(598, 300, "One packet is on air at a time.", 16, anchor="middle")
+    f.text(598, 300, "One packet at a time, except in open slots.", 16, anchor="middle")
     f.save()
 
 
 def slots():
-    """Four frames of a small example: who gets a slot, from the rules of demand_schedule.h."""
-    f = Figure("adaptive-slots", 1200, 424, "Who gets a slot in the two modes",
-               "Example with eight Clients and four slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
-               "Filled slots carry DATA, white slots stay empty. Clients 1 and 5 report in every second frame, the others seldom. Client 7 "
-               "has no power. (a) Rotation Mode follows the registry. (b) Adaptive Mode gives the first slots to "
-               "announced samples and the free slots to the Clients that have waited longest.")
-    x0, wide = 176, 200
-    ready = {0: (1, 5), 1: (3,), 2: (1, 5, 8), 3: (2,), 4: (1, 5)}
+    """One span of a small example: who gets a slot, from the rules of span_schedule.h."""
+    f = Figure("adaptive-slots", 1200, 474, "Who gets a slot in the two modes",
+               "Example of one span with eight Clients and room for three table slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
+               "Client 8 cannot announce its samples, Client 7 has no power, and Clients 4 and 6 have announced samples after the span. (a) Rotation Mode lists each Client once in registry order, and a listed Client uses no open slot. The later samples of 1, 2, 3 and 5 wait for the next span.  "
+               "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot.")
+    x0, wide, frames = 176, 252, 4
+    ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 5)}
     f.text(20, 58, "New sample", 17)
-    for n in range(5):
-        f.text(x0 + n * wide + 90, 26, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
+    for n in range(frames):
+        f.text(x0 + n * wide + 118, 26, "Frame *k*" + (f" + {n}" if n else ""), 17, anchor="middle")
         for m, client in enumerate(ready[n]):
-            cx = x0 + n * wide + 40 + m * 48
+            cx = x0 + n * wide + 60 + m * 60
             f.parts.append(f'<circle cx="{cx}" cy="52" r="5" fill="{INK}"/>')
             f.text(cx + 9, 58, str(client), 17)
 
-    def row(y, name, frames):
+    def row(y, name, table, open_part, late):
         f.text(20, y + 50, name, 17, bold=True)
         waiting = set()
-        for n, members in enumerate(frames):
+        for n in range(frames):
             waiting |= set(ready[n])
             x = x0 + n * wide
-            f.rect(x, y, 184, 84, "none", RULE, 1.0, "3 3")
-            for m, client in enumerate(members):
-                used = client in waiting
-                f.box(x + 8 + m * 43, y + 12, 39, 60, [str(client)], "data" if used else "free", 19)
+            f.rect(x, y, 236, 84, "none", RULE, 1.0, "3 3")
+            for m, client in enumerate(table[n]):
+                f.box(x + 8 + m * 43, y + 12, 39, 60, [str(client)], "data" if client in waiting else "free", 19)
                 waiting.discard(client)
-        return waiting
+            for m in range(2):
+                client = open_part.get(n) if m == 1 else None
+                left = x + 146 + m * 43
+                if client:
+                    assert client in waiting and all(client not in later for later in table[n:])
+                    f.box(left, y + 12, 39, 60, [str(client)], "green", 19)
+                    waiting.discard(client)
+                else:
+                    f.rect(left, y + 12, 39, 60, PAPER, GROUPS["green"][1], 1.0, "4 3")
+        assert waiting == late
+        return sum(map(len, table))
 
-    row(84, "(a) Rotation", ((1, 2, 3, 4), (5, 6, 7, 8), (1, 2, 3, 4), (5, 6, 7, 8), (1, 2, 3, 4)))
-    left = row(190, "(b) Adaptive", ((1, 5, 2, 4), (3, 6, 7, 8), (1, 5, 8, 4), (2, 3, 6, 7), (1, 5, 4, 8)))
-    assert not left
-    f.line([(x0, 306), (x0 + 5 * wide - 16, 306)], INK, 1.2, arrow=True)
-    f.text(x0, 332, "Time, 15 s for each frame", 17)
-    for n, (group, name) in enumerate((("data", "slot with DATA"), ("free", "empty slot"))):
-        fill, edge = GROUPS[group]
-        f.rect(x0 + n * 200, 352, 26, 26, fill, edge, 1.1)
-        f.text(x0 + 34 + n * 200, 371, name, 17)
+    # Client 1 reports every two frames. Its two slots can be one entry of the table.
+    counts = (row(84, "(a) Rotation", ((1, 2, 3), (4, 5, 6), (7, 8), ()), {}, {1, 2, 3, 5}),
+              row(190, "(b) Adaptive", ((1, 5, 8), (3, 7), (1,), (2, 5)), {2: 8}, set()))
+    assert counts == (8, 8)
+    middle = lambda n, m: x0 + n * wide + 8 + m * 43 + 19.5
+    f.parts.append(f'<path d="M{middle(0, 0)} 262 v18 H{middle(2, 0)} v-18" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="5 3"/>')
+    f.text((middle(0, 0) + middle(2, 0)) / 2, 298, "one entry if it repeats every 2 frames", 16, anchor="middle")
+    f.line([(x0, 310), (x0 + frames * wide - 16, 310)], INK, 1.2, arrow=True)
+    f.text(x0, 334, "Time, 7.5 s for each frame. The Beacon before frame *k* has 8 entries in (a), and 8 or 7 in (b).", 17)
+    for n, (group, name) in enumerate((("data", "table slot with DATA"), ("free", "table slot, empty"), ("green", "open slot with DATA"), ("", "open slot, empty"))):
+        fill, edge = GROUPS[group] if group else (PAPER, GROUPS["green"][1])
+        x = x0 + n * 240
+        f.rect(x, 352, 26, 26, fill, edge, 1.1, "" if group else "4 3")
+        f.text(x + 34, 371, name, 17)
+    f.text(x0, 416, "Slots are drawn with one length. In a frame their length follows the SF.", 17, SOFT)
+    f.text(x0, 440, "The next Beacon acknowledges the DATA of the whole span.", 17, SOFT)
     f.save()
 
 
 def frame():
-    """The calendars of wire v7 and v8 on one time axis, from the terms of the equations and to scale."""
-    x0, scale = 142, 1040 / 16.2
-    X = lambda v: x0 + v * scale
-    air = lambda size, sf: model.airtime_us(size, model.Phy(sf=sf)) / 1e6
-    n = len(FRAME_GROUP)
-    old, t = [], 0.0
+    """The span without a limit and at 1 % on their time axes, from the terms of the equations and to scale."""
+    second = 1e6
+    guard = (beacon.SLOT_GUARD_US + span.CLOCK_GUARD_US) / second
+    part = lambda sf: span.data_us(32, sf) / second
 
-    def put(lane, group, name, length, hatch=False, gap=0.0):
-        nonlocal t
-        old.append((lane, group, name, t, length, hatch))
-        t += length + gap
+    def calendar(tables, air):
+        """(kind, SF, start, length) of each packet and open slot of a span."""
+        out = []
+        for n, sfs in enumerate(tables):
+            start = n * span.FRAME_US / second
+            t = start + beacon.VERIFY_US / second
+            if n == 0:
+                out.append(("control", 9, start, air))
+                t += air
+            for sf in sfs:
+                out.append(("data", sf, t + span.CLOCK_GUARD_US / 2 / second, part(sf)))
+                t += part(sf) + guard
+            end = start + span.OPEN_END_US / second
+            reserved, regular = span.reserved_us(32) / second, span.slot_us(32, 9) / second
+            count = 2 + int((end - 2 * reserved - t) / regular)
+            assert count >= 2
+            for m in range(count):
+                length = reserved if m < 2 else regular
+                end -= length
+                out.append(("open", 9, end, length))
+        return out
 
-    put(0, "control", "Beacon", air(113 + 3 * n, 9), gap=0.34)
-    for i in range(n):
-        put(1, "green", "", air(69, 9), gap=0.16)
-    t += 0.16
-    put(0, "control", "Grant", air(93 + 18 * n, 9), gap=0.34)
-    for a in range(4):
-        for sf in FRAME_GROUP:
-            put(1, "data", "", air(48 + 32, sf), a > 0, 0.16)
-        t += 0.16
-        put(0, "control", "ACK", air(95 + 4 * n, 9), gap=0.58)
-    t += 2 * 0.24 + model.TAIL_US / 1e6
-    budget = model.secure_budget(list(FRAME_GROUP))
-    assert abs(t - budget["reserved_us"] / 1e6) < 0.0015, (t, budget["reserved_us"])
+    first = ([7] * 4 + [8] * 2, [7] * 3 + [8] * 2 + [10])
+    n = sum(map(len, first))
+    a = calendar(first, span.beacon_us(n, 2, n) / second)
+    # At 1 %: 64 Clients with the SF shares of the study, spread over the shortest span that the limit allows.
+    group = sorted([7] * 21 + [8] * 16 + [9] * 11 + [10] * 5, key=lambda sf: (sf * 7) % 5)
+    frames = next(v for v in range(span.MIN_FRAMES, span.MAX_FRAMES + 1) if span.largest_table(v, 0.01, 4) >= len(group))
+    many = [[] for _ in range(frames)]
+    for index in range(len(group)):
+        many[index % frames].append(group[(index * 11) % len(group)])
+    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second)
 
-    sfs = sorted(V8_GROUP)
-    v8, m = [], len(sfs)
-    t = beacon.LAUNCH_US / 1e6
-    head = beacon.beacon_us(m, m) / 1e6
-    v8.append((0, "control", "Beacon *k*", t, head, False))
-    t += head + beacon.VERIFY_US / 1e6
-    first = {}
-    for sf in sfs:
-        first.setdefault(sf, t)
-        length = beacon.data_us(32, sf) / 1e6
-        v8.append((1, "data", "", t, length, False))
-        t += length + beacon.SLOT_GUARD_US / 1e6
-        last = t
-    t += (beacon.TAIL_US + beacon.PREPARE_US) / 1e6
-    assert abs(t - beacon.calendar_us(32, sfs) / 1e6) < 1e-6 and t <= 15
-    v8.append((0, "control", "", 15 + beacon.LAUNCH_US / 1e6, head, False))
+    f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without a transmit-time limit and at 1 %, to scale",
+               f"Example of the time between two Beacons, 32 B payload, to scale. (a) Without a limit: 2 frames, {n} table slots. Blue is the Beacon, orange is DATA in table slots, and a "
+               f"dashed box is an open slot at SF9. The last two in each frame are longer. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
+               "The next Beacon acknowledges the span.")
+    x0 = 142
 
-    count = {sf: sfs.count(sf) for sf in first}
-    f = Figure("adaptive-frame", 1200, 520, "Calendar of one 15 s frame in wire v7 and wire v8, to scale",
-               f"Calendar of one frame with 32 B payload, to scale. (a) The earlier wire v7 with three Clients at SF7, SF7 and SF8. Each frame has a Request, "
-               f"a Grant and four ACK packets, and hatched slots are used only for lost DATA. (b) Wire v8 with {m} Clients. The Beacon names the slots and the "
-               f"SF, and carries one ACK bit for each slot of the frame before. A lost record gets a slot in a later frame.")
-
-    def lanes(y, letter, title, events):
+    def lanes(y, letter, title, events, total, tick, closing):
+        scale = 1040 / total
+        X = lambda v: x0 + v * scale
         f.text(20, y + 4, letter, 18, bold=True)
         f.text(52, y + 4, title, 18, bold=True)
-        for dy, name in ((78, "Gateway TX"), (142, "Client TX")):
+        for dy, name in ((72, "Gateway TX"), (132, "Client TX")):
             f.text(20, y + dy - 12, name, 17)
-            f.line([(x0, y + dy), (X(16.2), y + dy)], RULE, 0.8)
-        for lane, group, name, start, length, hatch in events:
-            fill, edge = GROUPS[group]
-            top = y + (38, 102)[lane]
-            f.rect(X(start), top, length * scale, 40, "#ffffff" if hatch else fill, edge, 1.0, hatch="used1" if hatch else None)
-            if name:
-                f.text(X(start + length / 2), top - 7, name, 16, anchor="middle")
+            f.line([(x0, y + dy), (X(total), y + dy)], RULE, 0.8)
+        for kind, sf, start, length in events + [("control", 9, closing, events[0][3])]:
+            top = y + (32 if kind == "control" else 92)
+            if start + length > total:
+                length = total - start
+            if kind == "open":
+                f.rect(X(start), top, length * scale, 40, PAPER, GROUPS["green"][1], 0.8, "3 2")
+            else:
+                fill, edge = GROUPS[kind]
+                f.rect(X(start), top, length * scale, 40, fill, edge, 1.0)
+        for v in range(int(closing / 7.5) + 1):
+            f.line([(X(v * 7.5), y + 20), (X(v * 7.5), y + 146)], RULE, 0.8, "4 3")
+        f.line([(x0, y + 146), (X(total), y + 146)], INK, 1.0)
+        for v in range(0, int(total) + 1, tick):
+            f.line([(X(v), y + 146), (X(v), y + 152)], INK, 1.0)
+            f.text(X(v), y + 170, f"{v}", 16, anchor="middle")
+        return X
 
-    lanes(26, "(a)", "Wire v7: 3 Clients in a frame", old)
-    client = [e for e in old if e[0] == 1]
-    for i, name in enumerate(("Requests", "DATA", "Retry 1", "Retry 2", "Retry 3")):
-        part = client[i * n:(i + 1) * n]
-        f.text(X((part[0][3] + part[-1][3] + part[-1][4]) / 2), 188, name, 16, anchor="middle")
-    lanes(232, "(b)", f"Wire v8: {m} Clients in a frame", v8)
-    f.text(X(15.4), 263, "Beacon *k* + 1", 16, anchor="middle")
-    ends = list(first.values())[1:] + [last]
-    for (sf, a), b in zip(first.items(), ends):
-        b -= beacon.SLOT_GUARD_US / 1e6
-        f.line([(X(a), 382), (X(a), 390), (X(b), 390), (X(b), 382)], SOFT, 0.9)
-        f.text(X((a + b) / 2), 408, f"{count[sf]} × SF{sf}", 16, anchor="middle")
-    f.arrow([(X(ends[-1]) + 4, 354), (X(15.5), 354), (X(15.5), 314)])
-    f.text(X(15.5) + 6, 344, "ACK", 16)
-    f.line([(X(0), 436), (X(16.2), 436)], INK, 1.0)
-    for v in range(0, 17):
-        f.line([(X(v), 436), (X(v), 442 if v % 5 else 446)], INK, 1.0)
-        if not v % 5:
-            f.text(X(v), 464, f"{v}", 16, anchor="middle")
-    f.text(X(12.5), 464, "Time (s)", 16, anchor="middle")
-    f.line([(X(15), 270), (X(15), 436)], RULE, 0.9, "4 3")
+    X = lanes(26, "(a)", "No limit: one Beacon every 15 s", a, 16.5, 5, 15.0)
+    f.text(X(0), 52, "Beacon", 15)
+    f.text(X(12.6), 196, "Time (s)", 16, anchor="middle")
+    for index in range(2):
+        for kind, name in (("data", "table slots"), ("open", "open slots")):
+            inside = [e for e in a if e[0] == kind and index * 7.5 <= e[2] < (index + 1) * 7.5]
+            left, right = min(e[2] for e in inside), max(e[2] + e[3] for e in inside)
+            f.text(X((left + right) / 2), 112, name, 15, anchor="middle")
+    for e in a:
+        if e[0] == "data":
+            f.text(X(e[2] + e[3] / 2), 143, str(e[1]), 13, anchor="middle")
+    lanes(262, "(b)", f"Limit of 1 %: one Beacon every {frames * 7.5:g} s", b, frames * 7.5 + 7.5, 15, frames * 7.5)
+    f.text(20, 488, "Numbers in (a) are the SF of the slot. Vertical lines mark the frames of 7.5 s.", 16, SOFT)
     f.save()
 
 
 def packets():
-    """Fields of the two packets of wire v8, widths not to scale."""
-    n = len(V8_GROUP)
-    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v8",
-               f"The two packets of wire v8, field widths not to scale. *n* slots of this frame, *m* slots of the acknowledged frame, *e* echoes for Clients "
-               f"after a boot, *L* payload bytes. With *n* = *m* = {n} and *e* = 0 the Beacon has {beacon.beacon_bytes(n, n)} B, and DATA with *L* = 32 has "
+    """Fields of the two packets of wire v9, widths not to scale."""
+    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v9",
+               "The two packets of wire v9, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
+               f"after a boot, *L* payload bytes. The field for repeats is there only if *R* > 0. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
-    rows = (("Beacon, SF9", 62, (("Header", "28 B", 110, "grey"), ("Session", "16 B", 100, "grey"), ("Period, *n*, *m*", "and ACK frame, 7 B", 170, "control"),
-                                 ("Slot table", "2*n* B: Client, SF, limit", 230, "control"), ("ACK bits", "⌈*m*/8⌉ B", 110, "control"),
-                                 ("Tag echoes", "9*e* B", 120, "green"), ("Signature", "64 B, ECDSA P-256", 180, "sand"))),
-            ("DATA, SF7 to SF10", 202, (("Header", "28 B, with confirmation bit", 260, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 74, "grey"),  ("Counts, limit", "43 bits", 116, "control"),
+                                 ("Table", "9*n* bits: Client, SF", 204, "control"), ("Repeats", "*n* + 5*R* bits", 116, "data"), ("Frames", "*n* + *F* bits", 106, "control"), ("ACK bits", "*m* bits", 80, "control"),
+                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Epoch", "16 B", 80, "grey"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
+            ("DATA, SF7 to SF10", 202, (("Header", "28 B, with two flag bits", 230, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
                                         ("Record", "*L* B, encrypted", 250, "data"), ("Tag", "16 B, AES-CCM", 180, "sand"))))
     for name, y, fields in rows:
         f.text(20, y - 16, name, 18, bold=True)
@@ -219,7 +229,7 @@ def packets():
 def airtime():
     f = Figure("airtime", 700, 430, "Time on air against packet length",
                "Time on air of the scheduled PHY: 125 kHz, CR 4/5, 8 preamble symbols, explicit header, CRC. Marks are DATA "
-               "with 32 B payload at each SF. The signed Beacon with 28 slots has 175 B at SF9 and takes 0.902 s.")
+               "with 32 B payload at each SF. The longest Beacon has 237 B at SF9 and takes 1.168 s.")
     x0, y0, w, h, top = 76, 372, 560, 340, 1.4
     X, Y = lambda b: x0 + b * w / 128, lambda s: y0 - s * h / top
     for v in range(0, 129, 16):
@@ -248,66 +258,64 @@ def airtime():
 
 
 def results():
-    """Mean age of four designs in the planned study, from the archived runs."""
-    rows = v8_tables.load()
-    seeds = sorted({seed for _, _, seed in rows})
+    """Age ratio of the adaptive schedule to four designs over the limit, from the archived run."""
+    f = Figure("adaptive-results", 1200, 470, "Where the adaptive schedule has the younger data",
+               "Age with the adaptive schedule divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
+               "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
+               "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
+    top, bottom, low, high, wide, gap = 74, 372, 0.5, 1.2, 340, 34
+    y = lambda ratio: bottom - (bottom - top) * (ratio - low) / (high - low)
+    styles = {"calendar": ("Calendar", "#1f64b5", None), "even-calendar": ("Calendar, equal slots", "#1f64b5", "6 4"),
+              "aloha": ("ALOHA", "#12784f", None), "slotted": ("Slotted ALOHA", "#b9501c", "2 4")}
 
-    def mean(cell, arm):
-        if arm == "younger-v7":
-            arm = v8_tables.younger_v7(rows, cell, seeds)
-        return statistics.fmean(rows[cell, arm, seed]["age/T"] for seed in seeds)
-
-    f = Figure("adaptive-results", 1200, 500, "Mean age of the data in the planned study",
-               "Mean normalized age in 15 of the 26 scenarios (MODEL, 40 seeds, logarithmic scale, lower is better). The dashed line is the floor "
-               "of 0.5 for periodic reports. Fixed TDMA and ALOHA have their best setting for each scenario and send without acknowledgment.")
-    left, top, bottom, low, high = 96, 56, 420, 0.4, 100.0
-    y = lambda age: bottom - (bottom - top) * math.log(age / low) / math.log(high / low)
-    group, step = 220, 60
-    f.line([(left, y(0.5)), (1190, y(0.5))], SOFT, 1.0, "5 4")
-    for tick in (0.5, 1, 2, 5, 10, 20, 50, 100):
-        f.line([(left - 6, y(tick)), (left, y(tick))])
-        if tick != 0.5:
-            f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="1190" y2="{y(tick):.1f}" stroke="#e2e2e2" stroke-width="0.8"/>')
-        f.text(left - 10, y(tick) + 5, f"{tick:g}", 16, anchor="end")
-    f.text(24, (top + bottom) / 2, "Mean age (reporting periods)", 17, anchor="middle", rotate=-90)
-    f.line([(left, top), (left, bottom), (1190, bottom)])
-
-    def mark(kind, cx, cy):
-        fill, edge = {"adaptive": ("#1f64b5", "#1f64b5"), "fixed-tdma": (PAPER, INK), "aloha": ("#cdeedd", "#12784f"),
-                      "younger-v7": ("#fcdfd0", "#b9501c")}[kind]
-        style = f'fill="{fill}" stroke="{edge}" stroke-width="1.4"'
-        if kind == "adaptive":
-            f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="7" {style}/>')
+    def mark(arm, cx, cy):
+        edge = styles[arm][1]
+        fill = edge if arm == "calendar" else PAPER
+        if arm.endswith("calendar"):
+            f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
             return
-        corners = {"fixed-tdma": ((0, -8), (8, 0), (0, 8), (-8, 0)), "aloha": ((0, -8), (8, 6), (-8, 6)),
-                   "younger-v7": ((-6.5, -6.5), (6.5, -6.5), (6.5, 6.5), (-6.5, 6.5))}[kind]
+        corners = ((0, -6), (6, 5), (-6, 5)) if arm == "aloha" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
         points = " ".join(f"{cx + dx:.1f},{cy + dy:.1f}" for dx, dy in corners)
-        f.parts.append(f'<polygon points="{points}" {style}/>')
+        f.parts.append(f'<polygon points="{points}" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
 
-    kinds = (("on", "All Clients on"), ("half", "On and off"), ("weak", "Weak links"), ("duty-on", "1 %, all on"), ("duty", "1 %, on and off"))
-    for g, (kind, name) in enumerate(kinds):
-        middle = left + group * (g + 0.5)
-        f.text(middle, bottom + 56, name, 17, bold=True, anchor="middle")
-        if g:
-            f.line([(left + group * g, top), (left + group * g, bottom)], RULE, 0.8, "2 4")
-        for n, clients in enumerate((16, 64, 128)):
-            cx = middle + (n - 1) * step
-            f.text(cx, bottom + 26, f"{clients}", 16, anchor="middle")
-            for arm in ("younger-v7", "aloha", "fixed-tdma", "adaptive"):
-                mark(arm, cx + {"fixed-tdma": -9, "adaptive": 9}.get(arm, 0), y(mean(f"{clients}-{kind}", arm)))
-    f.text(left - 10, bottom + 26, "Clients", 16, anchor="end")
-    x = left + 20
-    for arm, name in (("adaptive", "Adaptive Mode, wire v8"), ("fixed-tdma", "Fixed TDMA"), ("aloha", "ALOHA"), ("younger-v7", "younger wire v7 mode")):
-        mark(arm, x, 24)
-        f.text(x + 16, 30, name, 17)
-        x += 60 + width(name, 17)
+    for n, clients in enumerate(v9_tables.CLIENTS):
+        left = 92 + n * (wide + gap)
+        x = lambda i: left + 28 + i * (wide - 56) / (len(v9_tables.LIMITS) - 1)
+        f.text(left + wide / 2, top - 14, f"({'abc'[n]}) {clients} Clients", 17, bold=True, anchor="middle")
+        for tick in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2):
+            f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="{left + wide}" y2="{y(tick):.1f}" stroke="{INK if tick == 1.0 else "#e2e2e2"}" '
+                           f'stroke-width="{1.4 if tick == 1.0 else 0.8}"/>')
+            if not n:
+                f.text(left - 10, y(tick) + 5, f"{tick:.1f}", 15, anchor="end")
+        f.line([(left, top), (left, bottom), (left + wide, bottom)])
+        for i, name in enumerate(v9_tables.LIMITS.values()):
+            f.line([(x(i), bottom), (x(i), bottom + 6)])
+            f.text(x(i), bottom + 23, name.replace("No limit", "none").replace(" %", ""), 15, anchor="middle")
+        for arm in ("slotted", "aloha", "even-calendar", "calendar"):
+            values = [v9_tables.pooled([f"{clients}-{limit}"], arm) for limit in v9_tables.LIMITS]
+            colour, dash = styles[arm][1:]
+            f.line([(x(i), y(v[0])) for i, v in enumerate(values)], colour, 1.8, dash)
+            for i, (mean, lower, upper) in enumerate(values):
+                if arm == "calendar":
+                    f.line([(x(i), y(lower)), (x(i), y(upper))], colour, 1.4)
+                mark(arm, x(i), y(mean))
+    f.text(92 + 1.5 * wide + gap, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
+    f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
+    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
+    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
+    at = 110
+    for arm, (name, colour, dash) in styles.items():
+        f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
+        mark(arm, at + 20, 24)
+        f.text(at + 50, 29, name, 16)
+        at += 90 + width(name, 16)
     f.save()
 
 
 def memory():
     m = MEMORY
     heap = m["sram"] - m["icache"] - m["dcache"] - m["iram"] - m["data"] - m["bss"]
-    assert heap == 359176 and sum(size for _, size in m["members"]) < m["runtime"]
+    assert heap == 349848 and sum(size for _, size in m["members"]) < m["runtime"]
     with (ROOT / "partitions.csv").open(encoding="utf-8") as file:
         table = [[c.strip() for c in row] for row in csv.reader(line for line in file if not line.startswith("#"))]
     parts = {row[0]: (int(row[3], 16), int(row[4], 16)) for row in table}
@@ -315,7 +323,7 @@ def memory():
 
     f = Figure("firmware-memory", 1200, 640, "Memory of the firmware image",
                "Memory of the default image, firmware 0.4.0-alpha.1. (a) Internal SRAM, 512 KiB, to scale. (b) Static data, to scale. Parts 1 to 8 are "
-               "the runtime object of 30\u2009584 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
+               "the runtime object of 39\u2009912 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
                "How much of the heap region is used at run time is NOT MEASURED.")
     f.text(20, 26, "(a) Internal SRAM", 18, bold=True)
     x0, w = 20, 1160
@@ -361,7 +369,7 @@ def memory():
     # (c) flash
     f.text(20, 402, "(c) Flash", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 460 780 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", "firmware, 473 224 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0

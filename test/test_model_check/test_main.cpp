@@ -1,20 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Bounded exhaustive exploration of the production PayloadQueue in front of
-// the production PayloadPort (iteration 060, docs/en/CI.md). Every sequence
-// of up to kDepth operations from the alphabet below runs from a fresh state
-// for each queue policy, and invariants are checked after every step. An
-// operation that changes nothing in a state ends that branch. The oracles
-// are properties of the documented contract, not a second queue model:
-// - every accepted sample leaves through exactly one counter;
-// - depth stays within the policy bound, and a durable queue's store holds
-//   exactly the queued records;
-// - a DATA-committed sample in the port never changes (ERR-109);
-// - another submitter's sample in the port is never replaced;
-// - LATEST_VALUE: after a pump an uncommitted queue sample in the port is the
-//   newest accepted value (ERR-109);
-// - no sample is delivered twice, deliveries keep submission order, and a
-//   delivery is counted only for the queue's own sample.
-// ADAPTIVE_LORA_MODEL_DEPTH raises the bound in the nightly run.
+// Explore bounded sequences through the production span queue and port.
+// Check candidate identity, independent attempt outcomes, accounting and
+// durability after each step. ADAPTIVE_LORA_MODEL_DEPTH raises the bound.
 #include <Arduino.h>
 #include <unity.h>
 #include <cstdio>
@@ -31,27 +18,24 @@ using namespace adaptive_lora;
 
 namespace {
 constexpr unsigned kDepth = ADAPTIVE_LORA_MODEL_DEPTH;
-constexpr uint8_t kForeign = 200;  // Sample IDs from another submitter start here.
-
 enum Op : uint8_t {
-    SUBMIT, PUMP, COMMIT, UNCOMMIT, ACCEPT, MISSING, UNKNOWN, NOT_ADMITTED, FOREIGN, OP_COUNT
+    SUBMIT, SERVICE, READ_ONLY, START, ACCEPT, MISSING, UNKNOWN, NOT_ADMITTED, ACCEPT_NEWEST, FOREIGN, OP_COUNT
 };
-const char* const kOpNames[] = {"submit", "pump", "commit", "uncommit", "accept", "missing", "unknown",
-                                "not_admitted", "foreign"};
+const char* const kOpNames[] = {"submit", "service", "read_only", "start", "accept", "missing", "unknown",
+                                "not_admitted", "accept_newest", "foreign"};
 
 struct MemoryStore final : RecordStore {
     StoredRecord items[kPayloadQueueDepth]{};
     size_t count = 0;
     size_t capacity = 2;
-    bool append(const StoredRecord& record) override {
-        if (count >= capacity) return false;
-        items[count++] = record;
-        return true;
-    }
-    bool popFront() override {
-        if (!count) return false;
-        for (size_t i = 1; i < count; ++i) items[i - 1] = items[i];
-        --count;
+    bool update(uint8_t drop, const StoredRecord* add) override {
+        size_t kept = 0;
+        for (size_t i = 0; i < count; ++i) kept += !((drop >> i) & 1u);
+        if ((drop >> count) || (!drop && !add) || (add && kept >= capacity)) return false;
+        kept = 0;
+        for (size_t i = 0; i < count; ++i) if (!((drop >> i) & 1u)) items[kept++] = items[i];
+        count = kept;
+        if (add) items[count++] = *add;
         return true;
     }
     size_t load(StoredRecord*, size_t) override { return 0; }
@@ -63,143 +47,147 @@ struct Config {
     size_t storeCapacity;
 };
 
-// One run of a sequence with the facts the oracles need.
+// An attempt is identified by the sample we observed at START and the
+// token given to the link. Check outcomes against that observation.
 struct Run {
     const Config& config;
     MemoryStore store;
     PayloadPort port;
     PayloadQueue queue;
-    uint8_t nextId = 1, nextForeign = kForeign;
-    uint8_t newestQueued = 0;   // Newest sample ID that submit() accepted.
-    uint8_t lastDelivered = 0;  // Newest ID counted as delivered.
-    bool delivered[256]{};
-    bool committed = false;
-    uint8_t committedId = 0;
-    uint8_t acceptedId = 0;  // Port sample finished ACCEPTED, not yet settled by a pump.
-    bool acceptedForeign = false;
+    uint8_t nextId = 1;
+    uint8_t newestQueued = 0;
+    uint32_t tokens[kDepth + 1]{};
+    bool accepted[kDepth + 1]{}, notAdmitted[kDepth + 1]{};
+    unsigned onAir = 0, acknowledgements = 0;
     char trace[256]{};
 
     explicit Run(const Config& c) : config(c) {
         store.capacity = c.storeCapacity;
-        const bool durable = c.settings.policy == QueuePolicy::STORE_AND_FORWARD;
-        TEST_ASSERT_TRUE(queue.begin(c.settings, 32, 0x51, durable ? &store : nullptr));
+        TEST_ASSERT_TRUE(queue.begin(c.settings, 32, 0x51, durable() ? &store : nullptr));
+        queue.serviceSpan(port, 0, false);
     }
-    uint8_t portId() const { return PayloadPortTestAccess::bytes(port)[kRecordHeaderBytes]; }
 
-    void fail(const char* what) {
+    bool durable() const { return config.settings.policy == QueuePolicy::STORE_AND_FORWARD; }
+
+    void check(bool condition, const char* what) {
+        if (condition) return;
         char message[400];
         std::snprintf(message, sizeof(message), "%s: %s after [%s]", config.name, what, trace);
         TEST_FAIL_MESSAGE(message);
     }
-    void check(bool condition, const char* what) {
-        if (!condition) fail(what);
+
+    uint8_t flight(bool newest = false) const {
+        uint8_t selected = 0;
+        for (uint8_t id = 1; id < nextId; ++id)
+            if (tokens[id] && (!selected || newest)) selected = id;
+        return selected;
     }
 
-    // Applies one operation. Returns false when it changes nothing.
     bool apply(Op op) {
         std::snprintf(trace + std::strlen(trace), sizeof(trace) - std::strlen(trace), "%s%s",
                       trace[0] ? " " : "", kOpNames[op]);
-        const bool pendingBefore = port.pending();
-        const uint8_t idBefore = pendingBefore ? portId() : 0;
-        const QueueCounters before = queue.counters();
+        const auto before = queue.counters();
+        const auto oldDepth = queue.depth();
         bool changed = true;
         switch (op) {
             case SUBMIT: {
                 const uint8_t id = nextId++;
-                const SubmitResult result = queue.submit(&id, 1);
-                const QueueCounters& after = queue.counters();
-                check((result == SubmitResult::QUEUED) == (after.submitted == before.submitted + 1),
+                const auto result = queue.submit(&id, 1);
+                const auto& c = queue.counters();
+                check((result == SubmitResult::QUEUED) == (c.submitted == before.submitted + 1),
                       "submitted counts exactly the QUEUED samples");
-                check((result == SubmitResult::QUEUE_FULL) == (after.rejectedFull == before.rejectedFull + 1),
+                check((result == SubmitResult::QUEUE_FULL) == (c.rejectedFull == before.rejectedFull + 1),
                       "rejectedFull counts exactly the QUEUE_FULL samples");
-                check((result == SubmitResult::STORE_FAILED) == (after.storeFailed == before.storeFailed + 1),
+                check((result == SubmitResult::STORE_FAILED) == (c.storeFailed == before.storeFailed + 1),
                       "storeFailed counts exactly the STORE_FAILED samples");
-                if (result == SubmitResult::QUEUED) newestQueued = id;
-                break;
-            }
-            case PUMP: {
-                queue.pump(port);
-                const QueueCounters& after = queue.counters();
-                check(after.delivered <= before.delivered + 1, "one pump settles one sample at most");
-                if (after.delivered == before.delivered + 1) {
-                    check(acceptedId != 0, "a delivery is counted only after an ACCEPTED finish");
-                    check(!acceptedForeign, "another submitter's sample is not counted as the queue's delivery");
-                    check(!delivered[acceptedId], "no sample is delivered twice");
-                    check(acceptedId > lastDelivered, "deliveries keep submission order");
-                    delivered[acceptedId] = true;
-                    lastDelivered = acceptedId;
+                if (result == SubmitResult::QUEUED) {
+                    newestQueued = id;
+                    if (oldDepth && oldDepth == onAir &&
+                        (c.evicted > before.evicted || c.superseded > before.superseded)) {
+                        const auto evicted = flight();
+                        const auto stale = tokens[evicted];
+                        tokens[evicted] = 0;
+                        --onAir;
+                        const auto delivered = c.delivered;
+                        PayloadPortTestAccess::end(port, stale, PayloadResult::ACCEPTED);
+                        check(c.delivered == delivered, "an ACK for an evicted record changes no delivery counter");
+                    }
                 }
-                if (after.delivered != before.delivered || !queue.inFlight()) acceptedId = 0;
                 break;
             }
-            case COMMIT:
-                if (!port.pending() || port.committed()) return false;
-                PayloadPortTestAccess::commit(port);
-                committed = true;
-                committedId = portId();
+            case SERVICE:
+            case READ_ONLY: {
+                const auto beforeCount = store.count;
+                queue.serviceSpan(port, 0, op == SERVICE);
+                if (op == READ_ONLY) check(store.count == beforeCount, "read-only service never removes records");
+                changed = store.count != beforeCount;
                 break;
-            case UNCOMMIT:
-                if (!port.committed()) return false;
-                PayloadPortTestAccess::uncommit(port);
-                committed = false;
+            }
+            case START: {
+                const auto record = PayloadPortTestAccess::candidate(port);
+                if (!record) return false;
+                const auto id = record.bytes[kRecordHeaderBytes];
+                check(id < nextId && !tokens[id] && !accepted[id], "candidate is available before TX");
+                tokens[id] = record.token;
+                ++onAir;
+                PayloadPortTestAccess::start(port, record.token);
                 break;
+            }
             case ACCEPT:
             case MISSING:
             case UNKNOWN:
-            case NOT_ADMITTED: {
-                if (!port.pending()) return false;
-                static const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
-                                                        PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED};
-                const PayloadResult result = results[op - ACCEPT];
+            case NOT_ADMITTED:
+            case ACCEPT_NEWEST: {
+                const auto id = flight(op == ACCEPT_NEWEST);
+                if (!id || (op == ACCEPT_NEWEST && onAir == 1)) return false;
+                const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
+                    PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED, PayloadResult::ACCEPTED};
+                const auto result = results[op - ACCEPT];
                 if (result == PayloadResult::ACCEPTED) {
-                    acceptedId = portId();
-                    acceptedForeign = acceptedId >= kForeign;
+                    check(!accepted[id], "no sample is delivered twice");
+                    accepted[id] = true;
+                    ++acknowledgements;
+                } else if (result == PayloadResult::NOT_ADMITTED) {
+                    notAdmitted[id] = true;
                 }
-                if (result == PayloadResult::MISSING || result == PayloadResult::UNKNOWN)
-                    PayloadPortTestAccess::attemptEnded(port, result);
-                else PayloadPortTestAccess::finish(port, result);
-                committed = false;
+                PayloadPortTestAccess::end(port, tokens[id], result);
+                tokens[id] = 0;
+                --onAir;
                 break;
             }
             case FOREIGN: {
-                if (port.pending()) return false;
-                const uint8_t id = nextForeign++;
-                uint8_t sample[kRecordHeaderBytes + 1]{};
-                put32(sample, 0x55);
-                sample[kRecordHeaderBytes] = id;
-                check(port.submit(sample, sizeof(sample)) == SubmitResult::QUEUED, "a free port takes a foreign sample");
+                const uint8_t foreign = 200;
+                check(port.submit(&foreign, 1) == SubmitResult::BUSY, "attached port refuses a foreign producer");
+                changed = false;
                 break;
             }
             default:
                 changed = false;
         }
-        invariants(op, pendingBefore, idBefore);
+        invariants();
         return changed;
     }
 
-    void invariants(Op op, bool pendingBefore, uint8_t idBefore) {
-        const QueueCounters& c = queue.counters();
+    void invariants() {
+        const auto& c = queue.counters();
         const uint32_t out = c.delivered + c.superseded + c.evicted + c.expired + c.notAdmitted + queue.depth();
         check(c.submitted + c.restored == out, "every accepted sample leaves through exactly one counter");
-        const uint8_t bound = config.settings.policy == QueuePolicy::LATEST_VALUE ? 2 : config.settings.capacity;
-        check(queue.depth() <= bound, "depth stays within the policy bound");
+        check(queue.depth() <= config.settings.capacity, "depth stays within the configured bound");
         check(c.highWater >= queue.depth(), "highWater covers the depth");
-        if (config.settings.policy == QueuePolicy::STORE_AND_FORWARD) {
+        check(queue.inFlight() == (onAir != 0), "attempts stay in flight until settlement or eviction");
+        unsigned pendingAcks = 0;
+        if (durable()) {
             check(store.count == queue.depth(), "the durable store holds exactly the queued records");
+            for (size_t i = 0; i < store.count; ++i) pendingAcks += accepted[store.items[i].bytes[kRecordHeaderBytes]];
         }
-        if (committed) {
-            check(port.pending() && port.committed(), "a committed sample stays pending until it finishes");
-            check(portId() == committedId, "a committed sample never changes (ERR-109)");
-        }
-        const bool finishOp = op >= ACCEPT && op <= NOT_ADMITTED;
-        if (pendingBefore && idBefore >= kForeign && !finishOp) {
-            check(port.pending() && portId() == idBefore, "another submitter's sample is never replaced");
-        }
-        if (port.pending() && portId() < kForeign) {
-            check(!delivered[portId()], "a delivered sample never returns to the port");
-            if (config.settings.policy == QueuePolicy::LATEST_VALUE && op == PUMP && !port.committed()) {
-                check(portId() == newestQueued, "LATEST_VALUE puts the newest value in an uncommitted port");
-            }
+        check(c.delivered + pendingAcks == acknowledgements, "deliveries correspond exactly to acknowledged samples");
+        const auto record = PayloadPortTestAccess::candidate(port);
+        if (record) {
+            const auto id = record.bytes[kRecordHeaderBytes];
+            check(id < nextId && !tokens[id] && !accepted[id] && !notAdmitted[id],
+                  "a pending or terminal attempt never returns as a candidate");
+            if (config.settings.policy == QueuePolicy::LATEST_VALUE && config.settings.capacity == 1)
+                check(id == newestQueued, "LATEST_VALUE selects the newest waiting record");
         }
     }
 };
@@ -236,7 +224,10 @@ QueueSettings settings(QueuePolicy policy, OverflowRule overflow, uint8_t attemp
 }
 
 void latest_value_invariants_hold_for_every_bounded_sequence() {
-    exploreConfig({"latest_value", settings(QueuePolicy::LATEST_VALUE, OverflowRule::REJECT_NEW, 2), 0});
+    auto config = settings(QueuePolicy::LATEST_VALUE, OverflowRule::REJECT_NEW, 2);
+    exploreConfig({"latest_value", config, 0});
+    config.capacity = 1;
+    exploreConfig({"latest_value_single", config, 0});
 }
 void ordered_reject_new_invariants_hold_for_every_bounded_sequence() {
     exploreConfig({"ordered_reject_new", settings(QueuePolicy::ORDERED, OverflowRule::REJECT_NEW, 2), 0});

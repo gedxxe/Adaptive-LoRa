@@ -15,7 +15,7 @@ struct BeaconIdentity {
 };
 
 struct DataIdentity {
-    BeaconIdentity beacon;
+    BeaconIdentity beacon;  // Session and actual DATA frame.
     uint32_t boot = 0;
     uint16_t source = 0;
     uint8_t slot = 0;
@@ -23,19 +23,37 @@ struct DataIdentity {
     uint8_t size = 0;
     uint8_t next = 0;
     bool confirmed = false;
+    bool backlog = false;
 };
 
-// The link clears this at any loss of anchor, and attaches it only to a
-// locally launched packet. Its record token identifies the port submission.
-struct DataAttempt {
-    DataIdentity data;
+// One DATA for each frame, up to 480 s after the last Beacon that the Client heard. A port token
+// identifies the immutable record while its attempt is outstanding. All attempts of a list have the
+// same session and boot, so an entry keeps only what its acknowledgment needs.
+struct SpanAttempt {
+    static constexpr uint8_t kStale = UINT8_MAX;  // Sent without the current Beacon.
     uint32_t record = 0;
+    uint32_t frame = 0;
+    uint8_t offset = 0;  // Frame in the span, or kStale.
+    uint8_t slot = 0;
     uint8_t slots = 0;
+    uint8_t sf : 7;
+    uint8_t confirmed : 1;
     uint8_t tag[beacon_frame::kTagEchoBytes]{};
-    uint8_t epoch[secure::epochBytes]{};
+    SpanAttempt() : sf(0), confirmed(0) {}
+};
 
-    bool acknowledged(BeaconIdentity beacon, const beacon_frame::Beacon& feedback,
-                      uint32_t boot, uint32_t pendingRecord, const uint8_t* verifiedEpoch) const;
+struct SpanAttempts {
+    // spanFrame is the frame of the current Beacon, or zero for an attempt without it.
+    bool append(const DataIdentity& data, uint32_t record, uint32_t spanFrame, uint8_t slots,
+                const uint8_t (&tag)[beacon_frame::kTagEchoBytes]);
+    int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v9::Beacon& feedback, uint8_t position) const;
+    void clear() { count = 0; }
+    static constexpr uint8_t kCapacity = 2 * beacon_frame::v9::kMaxFrames;
+    SpanAttempt entries[kCapacity]{};
+    uint32_t session = 0;
+    uint32_t boot = 0;
+    uint8_t count = 0;
 };
 
 class SecureLink {
@@ -51,17 +69,18 @@ public:
     bool profileBound() const { return profileBound_; }
     bool floorPersisted() const { return floorPersisted_; }
     bool sameEpoch(const uint8_t* epoch) const;
+    bool randomBelow(uint8_t bound, uint8_t& result);
     const uint8_t* epoch() const { return epoch_; }
     void acceptEpoch(const uint8_t* epoch);
     void confirmSession(uint32_t session);
 
-    bool inspectBeacon(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
-                       beacon_frame::Beacon& body) const;
-    bool verifyBeacon(const uint8_t* bytes, size_t length, uint8_t* epoch);
-    bool sealBeacon(BeaconIdentity identity, const beacon_frame::Beacon& body, uint8_t* bytes, size_t& length);
-    bool inspectData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
-    bool openData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
-    bool sealData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
+    bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
+                     beacon_frame::v9::Beacon& body) const;
+    bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
+    bool sealSpan(BeaconIdentity identity, const beacon_frame::v9::Beacon& body, uint8_t* bytes, size_t& length);
+    bool inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
+    bool openSpanData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
+    bool sealSpanData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
 
 private:
     const uint8_t* peerKey(uint16_t id) const;

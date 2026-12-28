@@ -114,7 +114,7 @@ void link_produces_application_stream_across_loss_and_resets() {
     TEST_ASSERT_TRUE(second.submit(nextSample, sizeof(nextSample)) == SubmitResult::QUEUED);
     link.runFrames(4);
     TEST_ASSERT_EQUAL_UINT(5, capture.frames);
-    TEST_ASSERT_NOT_NULL(std::strstr(gatewayLog.c_str(), "event=V8_DATA_RX"));
+    TEST_ASSERT_NOT_NULL(std::strstr(gatewayLog.c_str(), "event=V9_DATA_RX"));
     TEST_ASSERT_NULL(std::strstr(gatewayLog.c_str(), "ALORA1,"));
     TEST_ASSERT_NULL(std::strstr(gatewayLog.c_str(), "000aff"));
     TEST_ASSERT_NULL(std::strstr(gatewayLog.c_str(), "2c0d"));

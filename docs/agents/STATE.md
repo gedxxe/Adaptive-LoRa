@@ -11,45 +11,47 @@ the records. Keep the row names.
 |---|---|
 | Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `8` |
-| Schedule revision | `5` |
-| Last iteration | 089 |
-| Last error entry | ERR-215 |
-| Last decision | ADR-113 |
-| Next numbers | Iteration 090, ERR-216, ADR-114 |
+| Wire version | `9` |
+| Schedule revision | `6` |
+| Last iteration | 090 |
+| Last error entry | ERR-240 |
+| Last decision | ADR-118 |
+| Next numbers | Iteration 091, ERR-241, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
-Iteration 089 replaces the frame. Wire v8 has one signed Beacon and one DATA
-packet for each slot (ADR-111), Adaptive Mode is the default (ADR-112), and the
-SF follows the SNR of DATA with thresholds corrected by losses (ADR-113). In the
-fifth MODEL study the baselines are tuned for each scenario. Adaptive was younger than
-both wire-v7 modes in all 26 scenarios, and than fixed TDMA and ALOHA in 19 of 20 without
-a transmit-time limit. At 1 % fixed TDMA gave younger readings in all six scenarios and
-ALOHA in four. Three of the six hypotheses are refuted.
+Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
+revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
+table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
+than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
+every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
+comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
+one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
 Everything on air is NOT MEASURED.
-[Fifth study](../research/README.md#8-results)
-[Build record](../en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode)
+[Results](../research/README.md#9-results) ·
+[Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
 
 ## In flight
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/089-wire-v8` | Wire v8, study, report and pages | Open for the owner's review |
+| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and audit done. The pull request is open for the owner. |
 
 ## Next
 
-1. Flash both boards with the wire-v8 image and test one pair with the profile
+Work on boards starts when the owner asks for it.
+
+1. Flash both boards with the wire-v9 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 do not
-   understand this image.
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 or v8 do not
+   understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
    time budgets of the calendar hold.
-3. Conformance of the schedule and the share of slots of one live Client among 64
-   registered ones, in both modes (B14).
+3. Slots of one live Client among 128
+   registered ones, in both modes, and conformance of the schedule (B14).
    [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
@@ -75,7 +77,7 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v9 logs), TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -86,9 +88,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three Gateway `APP_PAYLOAD` lines with Client
-  `result=accepted`. Restart the Gateway and check the next delivery, about
-  61 min later with `ID_920_923`. Record the time from reset to the first
+  boards. Match three accepted Gateway `V9_DATA_RX` lines with Client
+  `V9_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
@@ -96,12 +97,12 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
-  encryption of DATA in it, 20 ms for the application, 220 ms to sign a Beacon.
+  encryption of DATA in it, 48 ms clock guard, 20 ms for the application, 220 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
-  stays fixed. Then one, four and eight Clients over at least two sweeps with
+  stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
   on the same route. [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
 - **B6. Fault cases**, with the antenna or a 50-ohm load on the connector:
@@ -136,8 +137,10 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   comparison needs at least eight live Clients and six pairs of runs. With three
   pairs the smallest two-sided p of the signed-rank test is 0.25.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
-- **B14. Conformance of the schedule with two boards.** The board chooses the slots
-  and SFs that the host code chooses from the same poll results. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+- **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
+  whether the board chooses the slots
+  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
+  second one uses the wire-v9 replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 
@@ -164,8 +167,8 @@ belong to the owner.
   tests of `v0.2.0-alpha.7`. Add tests for the refusal in `setup()`, the Client
   display windows and the stop after a display step over 10 ms.
 - **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
-  by measured values with a margin. A slot that is 30 ms shorter gives one
-  more Client in an SF9 frame (`ANALYTICAL`), so this is worth it only if much can
+  by measured values with a margin. With slots that are 39 ms shorter the first frame of a span holds one
+  more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
   be saved.
 
 ### Limits of a 128-Client claim

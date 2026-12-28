@@ -122,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [frame_codec, role_record, console, envelope, credentials]
+        target: [frame_codec, role_record, console, envelope, credentials, span_beacon, span_data]
     env:
       FUZZ_TARGET: ${{ matrix.target }}
     steps:

@@ -6,13 +6,16 @@
 #include <unity.h>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <memory>
 #include <utility>
 #include <vector>
 #include "app/multiclient_link.h"
 #include "app/payload_queue.h"
+#include "common/radio/radio_hardware.h"
 #include "fake_radio_transport.h"
 #include "rf_test_site.h"
 #include "secure_credentials.h"
@@ -20,6 +23,7 @@
 namespace adaptive_lora::test::soak {
 using namespace adaptive_lora::multiclient;
 namespace bf = beacon_frame;
+namespace v9 = beacon_frame::v9;
 
 // Deterministic xorshift generator, independent of library distributions.
 struct Rng {
@@ -80,12 +84,22 @@ struct Node {
     unsigned healthyFramesSinceAccept = 0, worstHealthyGap = 0;
 };
 
-struct FrameRecord {
-    bf::Beacon roster;
-    uint64_t beaconEnd = 0;
-    uint32_t sent = 0;
-    uint32_t accepted = 0;
+// One Beacon and the DATA of its span.
+struct SpanRecord {
+    v9::Beacon roster;
+    uint64_t start = 0, beaconEnd = 0;
+    v9::SlotMap sent, accepted;
+    std::set<uint8_t> openAccepted;   // Registry positions.
+};
 
+struct Transmission {
+    size_t sender;
+    uint64_t end;
+    uint8_t sf;
+    bool open;
+    Frame frame;
+    std::vector<bool> listening;  // Receivers armed at the sender's SF when TX began.
+    bool collided = false;
 };
 
 class Network {
@@ -154,10 +168,10 @@ public:
             if (nodes_[i]->worstHealthyGap > worst) worst = nodes_[i]->worstHealthyGap;
         }
         std::printf("SOAK,%s,seed=%lu,frames=%u,clients=%u,tx=%u,data_tx=%u,gateway_accepted=%u,"
-                    "client_accepted=%u,missing=%u,unknown=%u,refused=%u,gateway_reboots=%u,"
+                    "client_accepted=%u,missing=%u,unknown=%u,refused=%u,open_collisions=%u,gateway_reboots=%u,"
                     "worst_healthy_gap_frames=%u\n",
                     label, static_cast<unsigned long>(s_.seed), s_.frames, unsigned(s_.clients), transmissions_,
-                    dataTx_, deliveries(), accepted, missing, unknown, refusals_, nodes_[0]->reboots, worst);
+                    dataTx_, deliveries(), accepted, missing, unknown, refusals_, openCollisions_, nodes_[0]->reboots, worst);
     }
 
 private:
@@ -200,7 +214,10 @@ private:
         const auto key = std::make_pair(source, counter);
         const bool duplicate = net.accepted_.count(key) != 0;
         if (!duplicate && net.rng_.perMille(net.s_.refusePerMille)) { ++net.refusals_; return SinkResult::REFUSED; }
-        net.record(d.gatewayBoot, d.frame).accepted |= bf::slotBit(d.sequence);
+        auto* span = net.spanOf(d.gatewayBoot, d.frame);
+        TEST_ASSERT_NOT_NULL_MESSAGE(span, "Gateway delivered DATA of an unknown Beacon");
+        if (v9::openSlot(uint8_t(d.sequence))) span->openAccepted.insert(uint8_t(registryPosition(d.source, 1)));
+        else span->accepted.set(d.sequence);
         net.accepted_.insert(std::make_pair(key, d.frame));
         net.firstDelivery_.emplace(source, uint32_t(net.now_ / kAdaptivePeriodUs));
         return duplicate ? SinkResult::DUPLICATE : SinkResult::ACCEPTED;
@@ -266,23 +283,33 @@ private:
     }
 
     void finishAir() {
-        if (!air_ || now_ < airEnd_) return;
-        air_ = false;
-        Node& tx = *nodes_[airSender_];
+        for (size_t k = 0; k < air_.size();) {
+            if (now_ < air_[k].end) { ++k; continue; }
+            const Transmission done = air_[k];
+            air_.erase(air_.begin() + long(k));
+            finish(done);
+        }
+    }
+
+    void finish(const Transmission& packet) {
+        Node& tx = *nodes_[packet.sender];
         RadioEvent done = tx.radio.completeTx();
         done.hasCompletionTime = true;
-        done.completionUs = airEnd_;
+        done.completionUs = packet.end;
         queue(tx, done);
-        if (airFrame_.type == MessageType::BEACON) record(airBoot_, airFrame_.frameId).beaconEnd = airEnd_;
+        if (packet.frame.type == MessageType::BEACON)
+            spans_[{packet.frame.bootId, packet.frame.frameId}].beaconEnd = packet.end;
         for (size_t i = 0; i < nodes_.size(); ++i) {
-            if (i == size_t(airSender_) || !airListening_[i]) continue;
+            if (i == packet.sender || !packet.listening[i]) continue;
             Node& rx = *nodes_[i];
-            if (!rx.radio.receiving() || rx.radio.sf != airSf_) continue;
-            if (lost(size_t(airSender_), i, airFrame_.type, airSf_)) continue;
-            RadioEvent event = rx.radio.deliver(tx.radio.lastTx);
+            if (!rx.radio.receiving() || rx.radio.sf != packet.sf || rx.hasPending) continue;
+            if (lost(packet.sender, i, packet.frame.type, packet.sf)) continue;
+            RadioEvent event;
+            if (packet.collided) event = rx.radio.error(RadioEventType::CRC_ERROR, radio_status::crcMismatch);
+            else event = rx.radio.deliver(tx.radio.lastTx);
             event.hasCompletionTime = true;
-            event.completionUs = airEnd_;
-            if (i == 0 && airSender_ > 0) {
+            event.completionUs = packet.end;
+            if (i == 0) {
                 event.metrics = true;
                 event.rssi = -100.0f;
                 event.snr = snr(tx);
@@ -298,7 +325,18 @@ private:
         n.hasPending = true;
     }
 
-    FrameRecord& record(uint32_t gatewayBoot, uint32_t frame) { return frames_[std::make_pair(gatewayBoot, frame)]; }
+    // The last Beacon of this session at or before this frame, or nullptr.
+    SpanRecord* beaconBefore(uint32_t gatewayBoot, uint32_t frame, uint32_t* first = nullptr) {
+        auto it = spans_.upper_bound({gatewayBoot, frame});
+        if (it == spans_.begin() || (--it)->first.first != gatewayBoot) return nullptr;
+        if (first) *first = it->first.second;
+        return &it->second;
+    }
+    SpanRecord* spanOf(uint32_t gatewayBoot, uint32_t frame) {
+        uint32_t first = 0;
+        auto* span = beaconBefore(gatewayBoot, frame, &first);
+        return span && frame - first < span->roster.frames ? span : nullptr;
+    }
 
     void fail(const char* what, const Frame& f, size_t sender) {
         char text[200];
@@ -313,17 +351,25 @@ private:
     void checkSchedule(size_t sender, const Frame& f, uint8_t sf, const CapturedPacket& packet) {
         if (f.type == MessageType::BEACON) {
             if (sender) fail("Client sent a Beacon", f, sender);
-            auto& r = record(f.bootId, f.frameId);
-            if (!bf::decode(packet.bytes + kHeaderSize, packet.bytes[26], r.roster) || !bf::validCalendar(r.roster))
-                fail("Beacon roster or calendar is invalid", f, sender);
-            if (r.roster.m) {
-                const auto it = frames_.find({f.bootId, f.frameId - r.roster.ackBack});
-                if (it == frames_.end() || it->second.roster.n != r.roster.m || it->second.accepted != r.roster.bitmap)
+            const auto* before = beaconBefore(f.bootId, f.frameId);
+            auto& r = spans_[{f.bootId, f.frameId}];
+            if (!v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], r.roster) ||
+                !v9::validSpan(f.frameId, r.roster.frames)) fail("Beacon roster or span is invalid", f, sender);
+            r.start = now_;
+            if (r.roster.ackBack) {
+                const auto it = spans_.find({f.bootId, f.frameId - r.roster.ackBack});
+                if (it == spans_.end() || &it->second != before || v9::slotCount(it->second.roster) != r.roster.m ||
+                    std::memcmp(&it->second.accepted, &r.roster.bitmap, sizeof(v9::SlotMap)))
                     fail("Beacon feedback differs from the final sink decisions", f, sender);
+                for (uint8_t i = 0; i < r.roster.o; ++i)
+                    if (!it->second.openAccepted.count(r.roster.open[i].position))
+                        fail("Beacon confirms an open slot that the sink did not store", f, sender);
             }
             if (lastBeaconBoot_ == f.bootId) {
                 if (f.frameId <= lastBeaconFrame_) fail("Beacon frame ID did not advance", f, sender);
-                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * kAdaptivePeriodUs;
+                if (before && f.frameId - lastBeaconFrame_ < before->roster.frames)
+                    fail("Beacon inside the previous span", f, sender);
+                const uint64_t expected = lastBeaconStart_ + uint64_t(f.frameId - lastBeaconFrame_) * v9::kFrameUs;
                 const uint64_t deviation = now_ > expected ? now_ - expected : expected - now_;
                 if (deviation >= kBeaconLaunchUs + s_.tickUs) fail("Beacon off the session lattice", f, sender);
             }
@@ -333,21 +379,47 @@ private:
             beacons_.push_back({f.bootId, now_});
             return;
         }
-        const auto it = frames_.find({f.bootId, f.frameId});
-        if (f.type != MessageType::DATA || !sender || it == frames_.end() || !it->second.beaconEnd)
-            fail("Unexpected DATA or no completed Beacon for its frame", f, sender);
-        auto& r = it->second;
-        const auto slot = f.sequence;
-        if (slot >= r.roster.n) fail("DATA slot is outside the roster", f, sender);
-        const auto& entry = r.roster.entries[slot];
+        if (f.type != MessageType::DATA || !sender) fail("Unexpected packet type", f, sender);
+        uint32_t first = 0;
+        const auto slot = uint8_t(f.sequence);
+        const bool open = v9::openSlot(slot);
+        const auto fits = [&](uint64_t at, uint32_t guard) {
+            // The Client measures from its reception of the Beacon, so its start can lie one tick earlier.
+            return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + kLaunchUs + kBeaconLaunchUs + s_.tickUs;
+        };
+        if (slot >= v9::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
+            const auto* base = beaconBefore(f.bootId, f.frameId, &first);
+            if (!base || sf != kControlSf ||
+                !fits(base->start + uint64_t(f.frameId - first) * v9::kFrameUs + v9::reservedStartUs(slot, kDefaultPayloadCeiling),
+                      v9::kReservedGuardUs))
+                fail("DATA outside the reserved open slots", f, sender);
+            ++dataTx_;
+            return;
+        }
+        auto* span = spanOf(f.bootId, f.frameId);
+        if (!span || !span->beaconEnd) fail("DATA without a completed Beacon for its frame", f, sender);
+        beaconBefore(f.bootId, f.frameId, &first);
+        const auto offset = uint8_t(f.frameId - first);
+        const auto slots = v9::frameSlots(span->roster, offset);
+        const auto frameAt = span->start + uint64_t(offset) * v9::kFrameUs;
+        if (open) {
+            const auto index = uint8_t(slot - v9::kOpenBase);
+            if (sf != kControlSf || index + v9::kReservedOpen >= slots.open ||
+                !fits(frameAt + v9::openStartUs(slots, index, span->roster.ceiling), v9::kClockGuardUs))
+                fail("DATA outside the open slots", f, sender);
+            ++dataTx_;
+            return;
+        }
+        if (slot < slots.first || slot >= slots.first + slots.count) fail("DATA slot is outside its frame", f, sender);
+        const auto& entry = span->roster.entries[slots.entries[slot - slots.first]];
         if (registeredId(entry.position, 1) != f.sourceId || sf != entry.sf ||
             f.payloadLength > entry.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
             fail("DATA identity, size or SF differs from the order", f, sender);
-        auto start = r.beaconEnd + bf::kVerifyGapUs;
-        for (uint8_t i = 0; i < slot; ++i) start += bf::slotUs(r.roster.entries[i]);
-        if (now_ < start || now_ >= start + kLaunchUs || (r.sent & bf::slotBit(slot)))
+        auto start = frameAt + slots.firstUs;
+        for (unsigned i = 0; i + slots.first < slot; ++i) start += v9::spanSlotUs(span->roster.entries[slots.entries[i]]);
+        if (!fits(start, v9::kClockGuardUs) || span->sent.has(slot))
             fail("DATA outside its launch window or duplicate slot", f, sender);
-        r.sent |= bf::slotBit(slot);
+        span->sent.set(slot);
         ++dataTx_;
     }
 
@@ -355,7 +427,7 @@ private:
         for (size_t i = 0; i < nodes_.size(); ++i) {
             Node& n = *nodes_[i];
             TEST_ASSERT_EQUAL_UINT_MESSAGE(0, n.radio.contractViolations, "Radio contract violation");
-            if (!n.radio.transmitting() || (air_ && airSender_ == int(i))) continue;
+            if (!n.radio.transmitting() || onAir(i)) continue;
             Frame f;
             const auto& bytes = n.radio.lastTx;
             const auto* header = bytes.bytes;
@@ -365,22 +437,22 @@ private:
             f.frameId = get32(header + 16);
             f.sequence = header[20];
             f.payloadLength = header[26];
-            if (bytes.length < kHeaderSize || header[2] != bf::kWireVersion ||
-                get16(header + 24) != bf::kScheduleVersion) fail("Unexpected wire header", f, i);
-            if (air_) fail("Two transmissions overlap on the shared channel", f, i);
+            if (bytes.length < kHeaderSize || header[2] != v9::kWireVersion ||
+                get16(header + 24) != v9::kScheduleVersion) fail("Unexpected wire header", f, i);
+            const bool open = f.type == MessageType::DATA && v9::openSlot(uint8_t(f.sequence));
+            Transmission next{i, now_ + airAtSf(bytes.length, n.radio.sf), n.radio.sf, open, f, {}};
+            for (auto& other : air_) {
+                if (!open || !other.open) fail("Two transmissions overlap outside the open slots", f, i);
+                next.collided = other.collided = true;
+                ++openCollisions_;
+            }
             if (f.type == MessageType::BEACON && n.radio.sf != kControlSf)
                 fail("Beacon off the control SF", f, i);
             checkSchedule(i, f, n.radio.sf, bytes);
             ++transmissions_;
-            air_ = true;
-            airSender_ = int(i);
-            airSf_ = n.radio.sf;
-            airFrame_ = f;
-            airBoot_ = f.bootId;
-            airEnd_ = now_ + airAtSf(bytes.length, airSf_);
-            airListening_.assign(nodes_.size(), false);
             for (size_t j = 0; j < nodes_.size(); ++j)
-                airListening_[j] = j != i && nodes_[j]->radio.receiving() && nodes_[j]->radio.sf == airSf_;
+                next.listening.push_back(j != i && nodes_[j]->radio.receiving() && nodes_[j]->radio.sf == next.sf);
+            air_.push_back(next);
         }
     }
 
@@ -416,7 +488,7 @@ private:
             if (end == std::string::npos) end = out.size();
             const std::string line = out.substr(start, end - start);
             start = end + 1;
-            if (line.find("event=V8_") == std::string::npos) continue;
+            if (line.find("event=V9_") == std::string::npos) continue;
             if (s_.traceNode) {
                 char key1[32], key2[32];
                 std::snprintf(key1, sizeof(key1), "source_id=%u,", unsigned(s_.traceNode));
@@ -430,7 +502,7 @@ private:
     void reboot(size_t index) {
         Node& n = *nodes_[index];
         // A reset during TX is modeled once the packet has left the radio.
-        if (n.radio.transmitting() || (air_ && airSender_ == int(index))) return;
+        if (n.radio.transmitting() || onAir(index)) return;
         n.rebootAt = 0;
         ++n.reboots;
         start(index);  // A pending sample is lost with RAM. The application submits a new one.
@@ -494,20 +566,17 @@ private:
     std::vector<std::unique_ptr<Node>> nodes_;
     std::map<std::pair<uint16_t, uint32_t>, uint32_t> accepted_;
     std::map<uint16_t, uint32_t> firstDelivery_;
-    std::map<std::pair<uint32_t, uint32_t>, FrameRecord> frames_;
+    std::map<std::pair<uint32_t, uint32_t>, SpanRecord> spans_;  // By session and frame.
     std::vector<std::pair<uint32_t, uint64_t>> beacons_;
     uint64_t now_ = 0;
-    bool air_ = false;
-    int airSender_ = -1;
-    uint8_t airSf_ = 0;
-    Frame airFrame_;
-    uint32_t airBoot_ = 0;
-    uint64_t airEnd_ = 0;
-    std::vector<bool> airListening_;  // Receivers armed at the sender's SF when TX began.
+    std::vector<Transmission> air_;
+    bool onAir(size_t node) const {
+        return std::any_of(air_.begin(), air_.end(), [node](const auto& item) { return item.sender == node; });
+    }
     uint32_t lastBeaconBoot_ = 0;
     uint64_t lastBeaconStart_ = 0;
     uint32_t lastBeaconFrame_ = 0;
-    unsigned transmissions_ = 0, dataTx_ = 0, refusals_ = 0, brownouts_ = 0;
+    unsigned openCollisions_ = 0, transmissions_ = 0, dataTx_ = 0, refusals_ = 0, brownouts_ = 0;
     uint64_t jamUntil_ = 0;
 };
 }  // namespace adaptive_lora::test::soak

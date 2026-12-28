@@ -35,30 +35,32 @@ struct StoredRecord {
     uint8_t bytes[multiclient::kMaxData]{};
 };
 
-// Durable FIFO for STORE_AND_FORWARD, supplied by the application (FRAM, an
+// Durable list for STORE_AND_FORWARD, supplied by the application (FRAM, an
 // SD card, a host link). The queue never writes NVS: the firmware rules
 // forbid per-sample NVS writes. Contract:
-// - append and popFront are atomic across power loss: after a reset the
-//   store holds the state before or after the call, never a mix.
-// - Both return true only once the change is durable.
-// - A false return leaves the FIFO unchanged. Resolve an uncertain outcome
-//   before returning; a retry must still address the same record.
+// - update removes record i for each bit i of drop, then appends add. The
+//   whole change is atomic across power loss: after a reset the store holds
+//   the state before or after the call, never a mix.
+// - It returns true only once the change is durable.
+// - A false return leaves the list unchanged. Resolve an uncertain outcome
+//   before returning; a retry must still address the same records.
 // - load copies min(backlog, capacity) records in append order. It may
 //   return the copied count or the total backlog. Never write beyond the
 //   supplied buffer. Startup asks for one extra record to detect overflow.
 // - The store bounds itself and refuses an append when it is full.
+static_assert(kPayloadQueueDepth <= 8, "RecordStore::update names the records in one byte");
 class RecordStore {
 public:
     virtual ~RecordStore() = default;
-    virtual bool append(const StoredRecord& record) = 0;
-    virtual bool popFront() = 0;
+    virtual bool update(uint8_t drop, const StoredRecord* add) = 0;
+    bool append(const StoredRecord& record) { return update(0, &record); }
+    bool popFront() { return update(1, nullptr); }
     virtual size_t load(StoredRecord* records, size_t capacity) = 0;
 };
 
-// LATEST_VALUE keeps only the newest waiting sample (telemetry where an old
-// value is worthless). ORDERED sends samples in submission order (history).
-// STORE_AND_FORWARD is ORDERED with every record in a RecordStore, retained
-// until acknowledgment or a terminal queue policy outcome.
+// LATEST_VALUE replaces the newest unsent sample. With a full queue it
+// discards the oldest, even while that sample waits for an ACK. ORDERED and
+// STORE_AND_FORWARD offer the newest sample first, then the oldest available.
 enum class QueuePolicy : uint8_t { LATEST_VALUE, ORDERED, STORE_AND_FORWARD };
 // What a full ORDERED queue does with a new sample. STORE_AND_FORWARD
 // accepts only REJECT_NEW: the queue never drops a durable record to make room.
@@ -111,30 +113,32 @@ public:
     // Call once for each sample that is given up after a refusal. It leaves a
     // gap in the numbers, from which the Gateway learns the report rate.
     void skipSample() { if (active_) numbers_.skip(); }
-    // Moves the head into the port when the port is free and accounts for
-    // the outcome of the sample the queue handed over before. Pass monotonic
-    // microseconds to retry a failed durable removal after one frame period.
-    // Pass false outside a write window to hand off RAM records only.
-    void pump(PayloadPort& port, uint64_t now = 0, bool allowStoreWrite = true);
+    // Attach for direct slot-time reads, and remove every settled record from
+    // the store in one write. submit() does the same with the write of its record.
+    void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
 
     uint8_t depth() const { return count_; }
-    bool inFlight() const { return inFlight_; }
+    bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
+    bool usesStore() const { return durable(); }
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
     uint64_t oldestAgeUs(uint64_t now) const;
-    uint8_t headAttempts() const { return count_ > acknowledged_ ? attempts_[acknowledged_] : 0; }
+    uint8_t headAttempts() const { return count_ ? attempts_[0] : 0; }
 
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
+    friend class PayloadPort;
+    PayloadPort::Candidate candidate() const;
+    void startAttempt(uint32_t token);
+    void endAttempt(uint32_t token, PayloadResult result);
+    void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
     void removeAt(uint8_t index);
-    void settlePort(PayloadPort& port);
-    void removeSettled(uint64_t now, bool allowStoreWrite);
-    bool canHandOff() const;
-    Removal settle(PayloadResult result);
+    uint8_t settledRecords() const;
+    void forget(uint8_t settled);
     bool queued(uint16_t sequence) const;
     void reset();
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
@@ -144,15 +148,15 @@ private:
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
+    bool sentInSpan_[kPayloadQueueDepth]{};
+    Removal settled_[kPayloadQueueDepth]{};
+    uint32_t token_[kPayloadQueueDepth]{};
+    uint32_t nextToken_ = 0;
+    uint8_t spanInFlight_ = 0;
     uint8_t count_ = 0;
-    uint8_t acknowledged_ = 0;  // Prefix still present in the durable FIFO.
     uint8_t ceiling_ = 0;
     bool active_ = false;
-    bool inFlight_ = false;
-    Removal removal_ = Removal::NONE;
     uint64_t retryRemovalAt_ = 0;
-    uint32_t handedSerial_ = 0;
-    uint32_t seenFailedAttempts_ = 0;
     uint32_t stream_ = 0;
     RecordNumbers numbers_;
     QueueCounters counters_{};

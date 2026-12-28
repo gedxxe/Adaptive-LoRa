@@ -17,8 +17,8 @@
 | 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
-| 协商 | 在每个已发帧的签名 Beacon 中 | 空口 v8 | 帧周期、登记表中每个位置的字节上限、DATA SF |
-| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号](../en/THREAT_MODEL.md#cryptographic-design) |
+| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v9 | 跨度长度，每个表内时隙的客户端、字节上限和 SF |
+| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
 | 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
 | 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
 
@@ -80,6 +80,7 @@
 | `client_boot_counter_unavailable` | 客户端无法读取或保存启动号。闪存故障，或计数器损坏或耗尽。 | 按 RESET。若仍有错误，安装新镜像以启用新计数器。若问题仍然存在，更换板卡。 |
 | `delivery_store_unavailable` | 有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
 | `delivery_restore_failed` | 存储可读，但已存样本不符合要求：样本大于载荷上限，或两个样本的记录序号相同 | 先不要擦除。若载荷上限曾被调低，恢复原来的 `payload-bytes` 并等待队列排空。否则按[第 2 步](OPERATIONS.md#if-the-sample-store-does-not-open)复制存储，保留板卡待查。 |
+| `volatile_queue_unavailable` | 使用 `delivery off` 时，RAM 队列未能启动 | 按 RESET。若仍有错误，保留板卡待查。 |
 | `delivery_queue_conflict`、`record_queue_required` | 仅限自定义固件。在记录交付之外还挂接了队列，或队列缺少记录头。 | 修正[应用接入](SCHEDULED_LINK.md#integration) |
 
 控制台拒绝下列命令时，已存记录保持不变：
@@ -137,13 +138,14 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 ## 可调度性与内存
 
-所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的客户端越少。
+所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的时隙越少。
 [容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-默认镜像使用 51,960 B 静态 RAM 和 460,780 B 闪存。[构建日志](../../logs/build/iteration-089-check3-build.log)
-应用的热路径不使用堆。一个 30,584 B 的静态对象容纳其缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
+自适应模式和轮换模式镜像均使用 61,288 B 静态 RAM 和 473,224 B 闪存。
+[构建日志](../../logs/build/iteration-090-build.log) 距离 CI 的 RAM 上限只剩 152 B。
+应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 61,440 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
@@ -157,12 +159,13 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
 event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
 event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
 ```
 
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=8` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=5`、凭据代次、会话和会话下界。
-网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=15000000`、`max_group=32`、`registered_count`、`scheduler` 和最长报文的空口时间。
+`STATUS` 报告版本、`protocol=9` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=6`、凭据代次、会话和会话下界。
+网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
+其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
 
 处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
@@ -247,9 +250,9 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 模式 | 客户端 | 网关 |
 |---|---|---|
 | 记录交付（`on`，空白分区时的默认值） | `alora_fifo` 闪存分区保存八条记录。记录保留到获得 ACK 为止。 | 去掉 6 B 记录头并过滤重复记录 |
-| 单样本交付（`off`） | RAM 中一个待发载荷 | 同上 |
+| 不使用闪存的交付（`off`） | RAM 中保留一条记录。新样本会替换它，即使旧记录正在等待 ACK。八次尝试失败后丢弃，复位也会丢失。 | 同上 |
 
-`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。
+`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。上限为 6 B 时，端口直接保存仅含记录头的记录。记录未结束时，再提交返回 `BUSY`。
 模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。存储缺失、不可读或不一致时，链路保持关闭。
 重试前请检查分区表和所存身份。
 
@@ -267,7 +270,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 ## 编译选项
 
-两块板可以使用同一镜像。选择算法在网关执行。
+两块板可以使用同一镜像。表内时隙由网关选择。轮换模式镜像的客户端不声明采样时间，只有在整个跨度内没有表内时隙时才使用开放时隙。主机测试在两侧使用同一镜像。
 
 | 环境 | 模式 |
 |---|---|
@@ -333,10 +336,11 @@ pio run -e heltec_wifi_lora_32_V3_secure
 | `ADAPTIVE_LORA_NATIVE_TEST` | 由 `env:native` 设置的宏 | 用主机替身构建正式模块。固件构建不得设置。 |
 | `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 个静止客户端的全覆盖测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | 环境变量 | `test_schedule_replay` 重放的网关日志 |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | 环境变量 | 使 `test_virtual_bench` 只运行一个场景，而不运行其测试：登记客户端数、工作客户端数、秒数、预热秒数、上报间隔秒数、丢包比例、1 % 限额（`1` 或 `0`）、种子 |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | 环境变量 | 主机测试使用的 Mbed TLS 3.6.6 源码目录，用于源码不在 PlatformIO 包目录时。[CI 设置（英文）](../en/CI.md#set-up-the-tools) |
 
 主机测试通过 `PLATFORMIO_BUILD_FLAGS` 传入宏，例如
-`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v8_pair`。
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`。
 [验证矩阵（英文）](../agents/VERIFY.md#verification-matrix)
 
 <a name="module-boundaries"></a>
@@ -370,13 +374,17 @@ flowchart TD
 |---|---|---|
 | 调制 | BW125、CR 4/5、前导码 8、显式报头、CRC、同步字 0x12 | `include/radio_config.h` |
 | 扩频因子 | Beacon SF9，DATA SF7 至 SF10 | `include/radio_config.h` |
-| 帧 | 15 秒，最多 32 个时隙，帧尾 400 ms | `beacon_frame.h`、`multiclient_protocol.h` |
-| 射频保护与 SF 切换提前量 | 80 ms 和 20 ms | `multiclient_protocol.h` |
+| 帧 | 7.5 秒，最多 32 个表内时隙和 32 个开放时隙，帧尾 400 ms | `beacon_frame.h` |
+| 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
+| 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
+| 每个跨度的最大表内时隙数 | 128 | `kMaxSlots` |
+| 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
+| 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms 和 48 ms | `multiclient_protocol.h`、`span_schedule.h` |
 | 加密时间 | DATA 40 ms，签名 200 ms，验签 300 ms | `secure_wire.h` |
 | 交付应用 | 20 ms | `beacon_frame.h` |
 | 长度 | 报头 28 B，报文 237 B，载荷 64 B | `project_config.h`、`secure_wire.h` |
 | 登记 | 最多 128 个客户端 | `multiclient_protocol.h` |
-| 时隙选择与 SF 规则 | [协议](SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h` |
+| 时隙选择与 SF 规则 | [协议](SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`、`demand_schedule.h` |
 | 区域配置 | 表版本 1，四个配置 | `include/regional_profiles.h` |
 
 [时序预算](RF_PROFILES.md#timing-budget)

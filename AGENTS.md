@@ -8,7 +8,7 @@ LoRa channel. The study compares Adaptive Mode with Rotation Mode. The repositor
 
 | Item | Current state |
 |---|---|
-| Design | Firmware `0.4.0-alpha.1`, wire v8, schedule revision 5, role record schema 3 |
+| Design | Firmware `0.4.0-alpha.1`, wire v9, schedule revision 6, role record schema 3 |
 | Boards | V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, dipole antennas of unmeasured gain |
 | Default build | `heltec_wifi_lora_32_V3_secure`, Adaptive Mode |
 | Rotation Mode | `heltec_rotation` |

@@ -18,7 +18,7 @@ provisioning.
 | Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Each sent frame, in the signed Beacon | Wire v8 | Frame period, byte limit of each roster position, DATA SF |
+| Negotiated | Each span, in the signed Beacon | Wire v9 | Length of the span, Client, byte limit and SF of each table slot |
 | Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
 | Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
@@ -80,6 +80,7 @@ Rules across fields:
 | `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
 | `delivery_store_unavailable` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
 | `delivery_restore_failed` | The storage is readable, but a stored sample does not fit: it is larger than the payload limit, or two samples have the same record number | Do not erase first. If the payload limit was lowered, set the former `payload-bytes` and let the queue empty. Else copy the storage as in [step 2](OPERATIONS.md#if-the-sample-store-does-not-open) and keep the board for investigation. |
+| `volatile_queue_unavailable` | With `delivery off`: the queue in RAM did not start | Press RESET. If it returns, keep the board for investigation. |
 | `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
 
 The console refuses a command without a change to the stored record:
@@ -139,15 +140,15 @@ with `profile_binding=legacy,warning=legacy_unbound_profile`.
 ## Schedulability and memory
 
 Every buffer holds the 64 B DATA limit, so the payload ceiling changes no memory
-bound. A larger ceiling puts fewer Clients in a frame. The
+bound. A larger ceiling puts fewer slots in a frame. The
 [capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
 [Admission at start](RF_PROFILES.md#schedule-feasibility)
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The default image uses 51,960 B of static RAM and 460,780 B of flash.
-[Build](../../logs/build/iteration-089-check3-build.log) The application allocates nothing on
-the heap in its hot paths. One static object of 30,584 B holds its buffers. The heap
+The Adaptive and the Rotation image both use 61,288 B of static RAM and 473,224 B of flash.
+[Build](../../logs/build/iteration-090-build.log) Only 152 B are left below the CI limit for RAM.
+The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
 this release. The CI build fails when static RAM passes 61,440 B or the program passes
@@ -161,16 +162,17 @@ At boot and on `status` the firmware reports the values it runs with:
 event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
 event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
 event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=36000000,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
 ```
 
 `sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
 `inactive` while an error keeps the radio off. `STATUS` reports the release,
-`protocol=8` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=5`, the
+`protocol=9` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=6`, the
 generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
-`period_us=15000000`, `max_group=32`, `registered_count`, `scheduler` and the longest
-packet airtimes. [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains
-`AIRTIME`.
+`period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
+packet airtimes. The period is one frame, and the group is the largest table of one
+Beacon. Right after boot `available_us` is 0 and grows with time.
+[Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
 
 A board in provisioning reports `scope=needs_rf_profile` for a record without a
 profile. For every other error it reports `scope=inactive_defaults` with the reason in
@@ -263,10 +265,11 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Mode | Client | Gateway |
 |---|---|---|
 | Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
-| Single-sample delivery (`off`) | One pending payload in RAM | The same |
+| Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. The mode
+in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
+The mode
 changes only the Client: a Gateway stores the setting, but it accepts Clients of
 either mode. Missing, unreadable or inconsistent storage keeps the link off.
 Check the partition table and the stored identity before trying again.
@@ -288,7 +291,8 @@ MEASURED.
 
 ## Build options
 
-Both boards can use the same image. Selection runs on the Gateway.
+Both boards can use the same image. The Gateway chooses the table slots. A Client with the Rotation image announces no
+sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
 
 | Environment | Mode |
 |---|---|
@@ -352,10 +356,11 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
 | `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost packets, limit of 1 % (`1` or `0`), seed |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
-`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v8_pair`.
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`.
 [Verification matrix](../agents/VERIFY.md#verification-matrix)
 
 ## Module boundaries
@@ -387,13 +392,17 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 |---|---|---|
 | Modulation | BW125, CR 4/5, preamble 8, explicit header, CRC, sync word 0x12 | `include/radio_config.h` |
 | Spreading factors | Beacon SF9, DATA SF7 to SF10 | `include/radio_config.h` |
-| Frame | 15 s, at most 32 slots, a 400 ms tail | `beacon_frame.h`, `multiclient_protocol.h` |
-| Radio guard and retune lead | 80 ms and 20 ms | `multiclient_protocol.h` |
+| Frame | 7.5 s, at most 32 table slots and 32 open slots, a 400 ms tail | `beacon_frame.h` |
+| Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
+| Maximum entries per Beacon | 64 | `kMaxEntries` |
+| Maximum table slots per span | 128 | `kMaxSlots` |
+| DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
+| Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 48 ms | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
 | Hand-over to the application | 20 ms | `beacon_frame.h` |
 | Sizes | 28 B header, 237 B packet, 64 B payload | `project_config.h`, `secure_wire.h` |
 | Registry | Up to 128 Clients | `multiclient_protocol.h` |
-| Selection and SF rule | [Protocol](SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h` |
+| Selection and SF rule | [Protocol](SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`, `demand_schedule.h` |
 | Regional profiles | Table version 1, four profiles | `include/regional_profiles.h` |
 
 [Timing budget](RF_PROFILES.md#timing-budget)

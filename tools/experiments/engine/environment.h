@@ -20,6 +20,7 @@ enum Purpose : uint64_t {
     BEACON_JITTER = 64, REQUEST_JITTER, GRANT_JITTER, DATA_JITTER = 68, BITMAP_JITTER = 72,
     LEASE_DELAY = 80, ABSENT_MEMBER, MACHINE_MEMBER, MACHINE_POWER, MACHINE_BOOT,
     GHOST_MEMBER, RATE_MEMBER, RATE_PHASE, SEQUENCE_JUMP, BOOT_DELAY,
+    OPEN_FRAME = 96, OPEN_SLOT,
 };
 
 struct Stream {
@@ -87,6 +88,7 @@ struct Sample {
     double generatedAt = 0;
     uint8_t bytes = 0;
     uint32_t stream = 0;  // Boot in which it was taken.
+    uint8_t sends = 0;    // Sends so far of an arm without acknowledgment.
 };
 
 class Source {

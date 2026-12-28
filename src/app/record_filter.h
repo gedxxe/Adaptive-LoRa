@@ -6,11 +6,11 @@ namespace adaptive_lora {
 // Gateway-side idempotency for payloads that carry the PayloadQueue record
 // header. The key is the authenticated Client ID (the link only delivers
 // DATA that opened under that Client's key) plus the record stream and
-// sequence. Each registry position keeps the current and the previous
-// stream, each with a window of kRecordWindow sequence numbers. The Client
-// sends one queue head at a time. A gap outside the window starts a new one.
-// After a gap of 65,505 to 65,536 unseen sequence numbers, a new record can
-// wrap into a seen position and be mistaken for a duplicate.
+// sequence. Each registry position has kWindows windows of kRecordWindow
+// numbers, the last used one first. The Client sends its newest record first.
+// After an outage that number is far ahead of the records that waited, and
+// after a reset it has another stream. Such records keep their own window, so
+// the filter knows them until kWindows other runs of numbers have come.
 //
 // The table lives in RAM. After a Gateway reset a retransmitted record is
 // new to it; a durable application store must then use the record ID that
@@ -27,13 +27,12 @@ private:
     struct Window {
         uint32_t stream = 0;   // 0 never names a stream.
         uint16_t highest = 0;
-        uint32_t seen = 0;     // Bit i: highest - i was accepted.
+        uint64_t seen = 0;     // Bit i: highest - i was accepted.
     };
-    static Verdict judge(const Window& window, uint16_t sequence);
-    Window current_[multiclient::kPopulationLimit]{};
-    Window previous_[multiclient::kPopulationLimit]{};
+    static constexpr uint8_t kWindows = 4;
+    Window windows_[multiclient::kPopulationLimit][kWindows]{};
 };
-static_assert(kRecordWindow == 32, "RecordFilter keeps one 32-bit window per stream");
+static_assert(kRecordWindow == 64, "RecordFilter keeps one 64-bit window per stream");
 
 struct RecordSinkCounters {
     uint32_t delivered = 0;   // Handed to the application, which accepted or persisted it.

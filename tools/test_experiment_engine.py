@@ -178,6 +178,53 @@ class ExperimentEngine(unittest.TestCase):
         self.assertEqual((normal / "frames.csv").read_bytes(), (zero / "frames.csv").read_bytes())
         self.assertGreater(float(high["client_tx_s_per_h_mean"]), float(low["client_tx_s_per_h_mean"]))
 
+    def test_v9_can_pause_under_half_percent_limit(self):
+        scenario = {"frame_format": "v9", "clients": 16, "hours": 2, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 5000, "paced_duty": 1,
+                    "tx_watchdog_reserve": 1, "rf": "homogeneous:15"}
+        for extra in ({}, {"v9_frames_min": 16, "v9_frames_max": 16}):
+            with self.subTest(extra=extra):
+                row, _, output = self.run_model(scenario | extra, access="ADAPTIVE", sf="OUTER_LOOP")
+                self.assertEqual(row["feasible"], "1")
+                self.assertGreater(int(row["delivered_distinct"]), 0)
+                with (output / "frames.csv").open(newline="", encoding="ascii") as stream:
+                    beacons = [int(frame["frame"]) for frame in csv.DictReader(stream) if frame["beacon_tx"] == "1"]
+                self.assertGreater(len(beacons), 2)
+                self.assertTrue(all(b - a > 16 for a, b in zip(beacons, beacons[1:])))
+
+    def test_v9_study_options_change_the_model(self):
+        scenario = {"frame_format": "v9", "clients": 128, "hours": 3, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "paced_duty": 1,
+                    "tx_watchdog_reserve": 1, "period_mix": "two_class:60:900:0.2",
+                    "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+        options = {"access": "ADAPTIVE", "sf": "OUTER_LOOP"}
+        base, _, base_output = self.run_model(scenario, **options)
+        labels = (
+            ("order", {"v9_order": "request"}),
+            ("open access", {"v9_open": 0}),
+            ("minimum span", {"v9_frames_min": 16}),
+            ("maximum span", {"v9_frames_max": 2}),
+            ("announcements", {"v8_next_hint": 0}),
+            ("outer loop", {"v8_outer_loop": 0}),
+        )
+        for label, change in labels:
+            with self.subTest(option=label):
+                row, _, out = self.run_model(scenario | change, **options)
+                self.assertNotEqual(row["aoi_norm_mean"], base["aoi_norm_mean"])
+                self.assertNotEqual((out / "frames.csv").read_bytes(), (base_output / "frames.csv").read_bytes())
+
+    def test_v9_pacing_changes_startup_at_half_percent(self):
+        scenario = {"frame_format": "v9", "clients": 16, "hours": 2, "trace": 1,
+                    "profile": "MODEL_DUTY", "model_duty_ppm": 5000,
+                    "tx_watchdog_reserve": 1}
+        first_beacons = []
+        for paced in (0, 1):
+            _, _, output = self.run_model(scenario | {"paced_duty": paced}, access="ADAPTIVE", sf="OUTER_LOOP")
+            with (output / "frames.csv").open(newline="", encoding="ascii") as stream:
+                first_beacons.append(next(float(frame["time_s"]) for frame in csv.DictReader(stream)
+                                          if frame["beacon_tx"] == "1"))
+        self.assertLess(first_beacons[1], first_beacons[0])
+
     def test_v8_payload_must_hold_a_record_header(self):
         for payload in ("fixed:5", "uniform:5:32"):
             with self.subTest(payload=payload):
@@ -241,8 +288,10 @@ class ExperimentEngine(unittest.TestCase):
             if float(new["time_s"]) > 4000 and old["beacon_tx"] == "1" and old["data_tx"] == "0":
                 missed.append(i)
         self.assertTrue(missed)
-        for i in missed:
-            self.assertTrue(all(row["data_tx"] == "0" for row in limited_loss[i:i + 5]))
+        # A Client that misses a sync keeps its calendar from an older one.
+        self.assertTrue(any(row["data_tx"] == "1" for i in missed for row in limited_loss[i:i + 5]))
+        sends = [float(r["time_s"]) for r in limited_loss if int(r["data_tx"])]
+        self.assertTrue(all(sum(t <= at < t + 3600 for at in sends) * 0.143616 <= 36 for t in sends))
 
     def handshake_pairs(self):
         for sf, access in itertools.product(self.sf_policies, self.access_policies):
@@ -393,6 +442,109 @@ class ExperimentEngine(unittest.TestCase):
         rejected, _ = self.invoke(dict(scenario, aloha_delay_max_s=-1), **options)
         self.assertEqual(rejected.returncode, 2)
         self.assertIn("aloha_delay_max_s", rejected.stderr)
+
+    def test_aloha_repeats_a_sample_until_a_newer_one_replaces_it(self):
+        scenario = {"clients": 1, "hours": 2, "warmup_fraction": 0, "rf": "homogeneous:20", "aloha_delay_max_s": 0,
+                    "duty_metrics": 1}
+        options = {"sf": "FIXED_SF7", "access": "ALOHA"}
+        for period, sends, expected in ((300, 1, 1), (300, 3, 3), (100, 3, 2)):
+            with self.subTest(period=period, sends=sends):
+                row, _, output = self.run_model(
+                    dict(scenario, period_mix=f"fixed:{period}", aloha_sends=sends, aloha_gap_s=60), **options)
+                samples = int(row["generated"])
+                # The end of the run can cut the repeats of the last sample.
+                self.assertAlmostEqual(int(row["data_tx"]), expected * samples, delta=expected - 1)
+                self.assertEqual(int(row["delivered_distinct"]), samples)
+                with (output / "duty.csv").open(encoding="ascii", newline="") as stream:
+                    duplicates = int(next(csv.DictReader(stream))["duplicates"])
+                self.assertEqual(duplicates, int(row["data_rx_ok"]) - samples)
+        loaded = dict(scenario, clients=64, hours=12, period_mix="fixed:900", rf="homogeneous:0", aloha_delay_max_s=20)
+        once, repeated = (self.run_model(dict(loaded, aloha_sends=n), **options)[0] for n in (1, 3))
+        self.assertLess(float(repeated["aoi_norm_mean"]), 0.9 * float(once["aoi_norm_mean"]))
+
+    def test_slotted_aloha_follows_a_sync_beacon(self):
+        scenario = {"clients": 128, "hours": 6, "period_mix": "fixed:60", "rf": "homogeneous:20", "aloha_delay_max_s": 10}
+        options = {"sf": "FIXED_SF9", "access": "ALOHA"}
+        plain, slotted, lost = (self.run_model(dict(scenario, **extra), **options)[0] for extra in (
+            {}, {"aloha_slotted": 1}, {"aloha_slotted": 1, "control_loss": 0.9}))
+        self.assertEqual(float(plain["gw_tx_s_per_h"]), 0)
+        self.assertGreater(float(slotted["gw_tx_s_per_h"]), 0)
+        self.assertGreater(float(slotted["pdr"]), 1.1 * float(plain["pdr"]))
+        # A Client keeps the slots after one Beacon, so even a high loss of Beacons costs little.
+        self.assertGreater(float(lost["pdr"]), 1.1 * float(plain["pdr"]))
+
+    def test_fixed_tdma_repeats_in_its_own_slots_if_the_airtime_allows_it(self):
+        base = {"frame_format": "v8", "clients": 1, "hours": 4, "rf": "homogeneous:20"}
+        duty = {"profile": "ID_920_923", "tx_watchdog_reserve": 1}
+
+        def sends(sf, period, **settings):
+            row, _, _ = self.run_model(dict(base, period_mix=f"fixed:{period}", **settings), access="FIXED_TDMA", sf=sf)
+            return int(row["data_tx"]), int(row["delivered_distinct"])
+
+        once, delivered = sends("FIXED_SF7", 300)
+        repeated, same = sends("FIXED_SF7", 300, fixed_repeats=2)
+        self.assertEqual(once, delivered)
+        self.assertEqual(same, delivered)
+        self.assertAlmostEqual(repeated, 3 * once, delta=2)
+        # A newer sample every 30 s leaves room for one repeat only.
+        self.assertAlmostEqual(sends("FIXED_SF7", 30, fixed_repeats=5)[0], 2 * sends("FIXED_SF7", 30)[0], delta=2)
+        # At SF10 and 1 % a packet costs the airtime of seven frames. A repeat would take that of a sample each 120 s.
+        self.assertEqual(sends("FIXED_SF10", 120, **duty, fixed_repeats=3), sends("FIXED_SF10", 120, **duty))
+        self.assertGreater(sends("FIXED_SF10", 600, **duty, fixed_repeats=3)[0], 3 * sends("FIXED_SF10", 600, **duty)[0])
+        _, _, output = self.run_model(dict(base, period_mix="fixed:600", trace=1, fixed_repeats=3, **duty),
+                                      access="FIXED_TDMA", sf="FIXED_SF10")
+        with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+            times = [float(r["time_s"]) for r in csv.DictReader(stream) if r["data_tx"] == "1"]
+        self.assertEqual(min(b - a for a, b in itertools.pairwise(times)), 7 * 15)
+
+    def test_newest_first_serves_the_queue_of_arms_without_ack(self):
+        # One slot each 15 s and one sample each 5 s keep the queue full.
+        fixed = {"frame_format": "v8", "clients": 1, "hours": 2, "period_mix": "fixed:5", "rf": "homogeneous:20",
+                 "queue_depth": 8, "count_refused": 1}
+        options = {"access": "FIXED_TDMA", "sf": "FIXED_SF7"}
+        fifo, newest = (self.run_model(dict(fixed, newest_first=n), **options)[0] for n in (0, 1))
+        self.assertLess(float(newest["aoi_mean_s"]), 0.5 * float(fifo["aoi_mean_s"]))
+        self.assertEqual(newest["data_tx"], fifo["data_tx"])
+        # Older records count as delivered.
+        self.assertAlmostEqual(int(newest["delivered_distinct"]), int(newest["data_rx_ok"]), delta=8)
+
+        # The airtime account starts full, so ALOHA cannot send in the first hour. The queue keeps those samples.
+        aloha = {"clients": 1, "hours": 2, "warmup_fraction": 0, "period_mix": "fixed:600", "rf": "homogeneous:20",
+                 "aloha_delay_max_s": 5, "queue_depth": 8, "profile": "ID_920_923", "tx_watchdog_reserve": 1}
+        options = {"access": "ALOHA", "sf": "FIXED_SF7"}
+        without, queued = (self.run_model(dict(aloha, newest_first=n), **options)[0] for n in (0, 1))
+        self.assertEqual(without["generated"], "12")
+        self.assertEqual(without["delivered_distinct"], "6")
+        self.assertGreaterEqual(int(queued["delivered_distinct"]), 11)
+        repeated, _, _ = self.run_model(dict(aloha, newest_first=1, aloha_sends=3), **options)
+        self.assertGreater(int(repeated["data_tx"]), 2 * int(queued["data_tx"]))
+        self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
+
+    def test_calendar_with_known_sampling_times_waits_less(self):
+        base = {"frame_format": "v8", "clients": 64, "hours": 4, "period_mix": "fixed:600", "rf": "homogeneous:20"}
+        age = {phase: float(self.run_model(dict(base, fixed_phase=phase), sf="FIXED_LINK", access="FIXED_TDMA")[0]["aoi_norm_mean"])
+               for phase in (0, 1)}
+        self.assertLess(age[1], age[0])
+
+    def test_baseline_options_name_the_arm_that_they_need(self):
+        v8 = {"frame_format": "v8"}
+        for key, scenario, options in (
+            ("fixed_repeats", dict(v8, fixed_repeats=1), {"access": "ROTATION"}),
+            ("fixed_repeats", dict(v8, fixed_repeats=16), {"access": "FIXED_TDMA"}),
+            ("fixed_phase", dict(v8, fixed_phase=1), {"access": "ROTATION"}),
+            ("fixed_phase", dict(v8, fixed_phase=1, traffic="poisson"), {"access": "FIXED_TDMA"}),
+            ("fixed_phase", dict(v8, fixed_phase=1, v8_fixed_gated=1), {"access": "FIXED_TDMA"}),
+            ("aloha_sends", dict(v8, aloha_sends=2), {"access": "FIXED_TDMA"}),
+            ("aloha_sends", {"aloha_sends": 0}, {"access": "ALOHA"}),
+            ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),
+            ("aloha_gap_s", {"aloha_gap_s": 0}, {"access": "ALOHA"}),
+            ("newest_first", {"newest_first": 1}, {"access": "ALOHA"}),
+            ("newest_first", dict(v8, newest_first=1, queue_depth=8), {"access": "ROTATION"}),
+        ):
+            with self.subTest(scenario=scenario, options=options):
+                result, _ = self.invoke(scenario, **options)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.startswith(key + ":"), result.stderr)
 
     def test_aloha_power_loss_stops_airtime_and_interference(self):
         # Seed 25092 launches the departing Client at 3241.0875 s and its

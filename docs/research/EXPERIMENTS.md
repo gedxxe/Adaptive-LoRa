@@ -4,14 +4,59 @@ This page gives the command behind each table and figure of the [report](README.
 
 [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
-## Wire v8
+## Wire v9
+
+| Result | Command | Time | Expected output |
+|---|---|---|---|
+| Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
+| Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 20, 26 and 35 sent Beacons for the listed limits |
+| Numerical estimate of the age relaxation | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
+| Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
+| Confirming run, 77 cells, 40 seeds | The commands below | 14 min, 4 jobs | 40,040 rows and the test of each hypothesis |
+| Settings of the baselines | The same with `--tune` instead of `--confirm` | About 1 h, 4 jobs | The table `FROZEN_SETTINGS` of the plan |
+| Firmware against model | The commands below | Hours for the large scenarios | `iteration-090-bench-model.csv` |
+
+```sh
+mkdir -p .pio/engine
+g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/span \
+    tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
+    src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
+    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
+python -m tools.v9_study .pio/engine/span --confirm --out .pio/v9-confirm --jobs 4
+```
+
+The [metadata](../../logs/test/iteration-090-wire-v9-metadata.json) name the commit, the seeds 9800 to 9839, the compiler and the
+hashes of the engine, the settings and the hypotheses. The [rows](../../logs/test/iteration-090-wire-v9-runs.csv.gz) hold each run, the
+[map](../../logs/test/iteration-090-wire-v9-map.csv) all ratios with intervals, and the
+[tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The
+[exploration](../../logs/test/iteration-090-wire-v9-explore-map.csv) with seeds 1 to 20 is the map from which the hypotheses were written. The
+[first confirming run](../../logs/test/iteration-090-wire-v9-first-metadata.json) used seeds 9600 to 9639 at `c68729b` and baselines that were not tuned
+well enough ([ERR-229](../en/ERROR_LOG.md)). The [second](../../logs/test/iteration-090-wire-v9-second-metadata.json) used seeds 9700 to 9739 at `e486901` and a
+fault in the choice of the span ([ERR-232](../en/ERROR_LOG.md)). [Plan](../../tools/experiments/configs/STUDY_PLANS.md)
+
+In the rows `age` is the mean normalized age of equation (4), `typical_age` the geometric mean over the Clients, `p95_client_age` the 95th percentile of the mean
+ages of the Clients, `delivery` the share of samples that arrived, and `client_tx_s_h` and `gateway_tx_s_h` the transmit time in seconds per hour.
+
+The complete firmware of a Gateway and its Clients runs on virtual boards, and the comparison starts the model with the same scenario:
+
+```sh
+PLATFORMIO_BUILD_DIR=.pio/n-adaptive pio test -e native -f test_virtual_bench --without-testing
+python tools/compare_bench_model.py .pio/n-adaptive/native/program .pio/engine/span --jobs 2 --seeds 4
+```
+
+`--only` runs one scenario. The build keeps only one test program, so copy it before you build another suite.
+
+## Wire v8, the format before
+
+Sections and tables of these commands are those of the [report at commit `cc3be32`](https://github.com/gedxxe/Adaptive-LoRa/blob/cc3be32/docs/research/README.md).
+The study repeats only at that commit, because the engine now also holds wire v9.
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
 | Table 1, capacity and airtime | `python tools/model_beacon_frame.py` | 1 s | The numbers of the report. `--payload` and `--sfs` give other frames. |
-| Tables 3 to 6 | `python -m tools.v8_tables` | 1 s | The four tables, row for row |
-| Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 1 s | No output, exit code 0 |
-| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
+| Tables 3 to 6 | `python -m tools.v8_tables` | 1 s | The four tables of that report |
 | Planned study, 26 scenarios, 40 seeds | The commands below | 4 jobs | 13,760 MODEL rows in `iteration-089-wire-v8-v5-runs.csv.gz` and the verdicts in `iteration-089-wire-v8-v5-report.txt` |
 
 ```sh

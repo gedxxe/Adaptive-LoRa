@@ -4,6 +4,7 @@
 #include "app/adr_policy.h"
 #include "app/payload_queue.h"
 #include "common/protocol/multiclient_protocol.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/radio_transport.h"
 
 #include <algorithm>
@@ -99,16 +100,19 @@ struct Scenario {
     std::string id;
     // Every field starts at zero; parseScenario() assigns each from its key.
     uint16_t clients{};
-    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{};
+    uint8_t ceiling{}, payloadMin{}, payloadMax{}, alohaSf{}, fixedLinkStep{}, alohaSends = 1, fixedRepeats{};
     double hours{}, warmup{}, deadlineFactor{}, deadlineF1{}, deadlineF2{}, deadlineShare{};
     bool deadlineMix{}, trace{}, requestBoostMetrics{}, dutyMetrics{}, liveMetrics{}, silenceMetrics{};
     bool v8{};
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
+    bool wireV9 = false, v9Open = true;
+    span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
     uint32_t txReserveUs{};
+    bool pacedDuty = false;
     uint16_t machineGroups{};  // Groups of Clients that lose power with their machine.
     double machineShare{}, machineUpS{}, machineDownS{}, bootSpreadS{};
     PowerPattern powerPattern{};
@@ -119,6 +123,8 @@ struct Scenario {
     bool powerDetail{};
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
+    bool newestFirst{};                                 // Arms without ACK send the newest record first.
+    bool alohaSlotted{}, fixedPhase{};
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -136,7 +142,7 @@ struct Scenario {
     double walkSigma{}, gilbertEnter{}, gilbertExit{}, gilbertDepth{};
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
-    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever;
+    double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -361,6 +367,8 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     s.powerDetail = integer(file.take("power_detail", "0"), "power_detail", 0, 1) != 0;
     s.keepSample = integer(file.take("keep_sample", "0"), "keep_sample", 0, 1) != 0;
     s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
+    s.newestFirst = integer(file.take("newest_first", "0"), "newest_first", 0, 1) != 0;
+    if (s.newestFirst && !s.queueDepth) invalid("newest_first", "needs a queue_depth above 0");
     s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");
@@ -449,13 +457,21 @@ Scenario parseScenario(const std::string& path) {
     s.captureDb = real(file.take("capture_db", "6"), "capture_db", 0, kMaxDb);
     const auto alohaDelay = file.take("aloha_delay_max_s", "period");
     if (alohaDelay != "period") s.alohaDelayMaxS = real(alohaDelay, "aloha_delay_max_s");
+    s.alohaSends = uint8_t(integer(file.take("aloha_sends", "1"), "aloha_sends", 1, 16));
+    s.alohaGapS = real(file.take("aloha_gap_s", "60"), "aloha_gap_s", 1, 86400);
+    s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
+    s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
+    s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
+    s.fixedPhase = integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 1) != 0;
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
+    s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
-    if (format != "handshake" && format != "v8") invalid("frame_format");
-    s.v8 = format == "v8";
+    if (format != "handshake" && format != "v8" && format != "v9") invalid("frame_format");
+    s.wireV9 = format == "v9";
+    s.v8 = format == "v8" || s.wireV9;
     if (s.v8) {
         if (s.payloadMin < kRecordHeaderBytes) invalid("payload", "wire v8 records need at least 6 bytes");
         s.v8Hint = integer(file.take("v8_next_hint", "1"), "v8_next_hint", 0, 1) != 0;
@@ -463,6 +479,16 @@ Scenario parseScenario(const std::string& path) {
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
+    }
+    if (s.wireV9) {
+        const auto order = file.take("v9_order", "index");
+        if (order != "index" && order != "request") invalid("v9_order");
+        s.v9Rules.order = order == "index" ? span_schedule::Order::INDEX : span_schedule::Order::REQUEST;
+        s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
+        s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
+        s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
+        s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
+        if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;

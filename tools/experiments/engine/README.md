@@ -52,16 +52,27 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
 | `machine_power` | `none` or `<groups>:<share>:<mean h on>:<mean h off>:<boot spread s>`. Clients of a group lose power together, each length is 0.5 to 1.5 times its mean, and a returned Client boots again. Writes `power.csv`. | `none` |
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
-| `aloha_delay_max_s` | Upper bound on uniform wait from sample generation to first and only ALOHA attempt, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
+| `aloha_delay_max_s` | Upper bound on uniform wait before each ALOHA attempt, from sample generation for the first one, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
+| `aloha_sends`, `aloha_gap_s` | Sends of each sample, 1 to 16, and the seconds from one send to the next, 1 to 86400. Each send has its own random wait. A newer sample replaces the ones that are left. `ALOHA` only. | `1`, `60` |
+| `aloha_slotted` | `1` adds the paced sync Beacon of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
+| `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
+| `fixed_weight` | 0 to 1. A Client gets slots in proportion to its report period to the power of minus this value, 0.5 for the square root. 0 gives all Clients the same number. `FIXED_TDMA` only. | `0` |
+| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
-| `frame_format` | `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
+| `v9_frames_min`, `v9_frames_max` | Set the wire-v9 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
+| `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
+| `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
+| `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
+| `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint`, `v8_pacing` | `0` or `1`. Enable the next-sample hint and Beacon pacing under a Gateway duty limit, respectively. Wire v8 only. | `1`, `1` |
 | `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 only. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 only. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
+| `newest_first` | `1` sends the newest record of the queue first and then the older ones. Repeats come after all records that were never sent, and a record that waits only for a repeat makes room when the queue is full. With `0`, `ALOHA` has no queue. `ALOHA`, `FIXED_TDMA` and wire v9, needs `queue_depth`. | `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 
@@ -101,7 +112,7 @@ Access policies:
 | `MAX_AGE` | adapted | Longest time since the last accepted DATA |
 | `EDF_DEADLINE` | adapted | Smallest provisioned deadline minus that time |
 | `MAX_NORM_AGE` | adapted | That time divided by the provisioned period |
-| `ALOHA` | adapted | No schedule. One attempt for each sample with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
+| `ALOHA` | adapted | No schedule. `aloha_sends` attempts for each sample, one by default, with uniform random delay bounded by `aloha_delay_max_s`, on one SF, without scheduled control or acknowledgment. Fixed SF only. |
 | `DUTY_WINDOW` | inspired | Fixed SF with a duty-limited window |
 | `DUTY_CALENDAR` | inspired | Fixed SF with a duty-limited calendar |
 | `DUTY_ADR_CALENDAR` | inspired | Adaptive SF with a duty-limited calendar |
@@ -110,11 +121,11 @@ Access policies:
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Earlier-format baseline with a silent-Client cutoff of 3 unanswered polls and 2,700 s |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
-| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA. Requires a fixed SF policy. |
+| `FIXED_TDMA` | inspired | Wire v8 free-running calendar with paced sync Beacons and unacknowledged DATA, sent once or with `fixed_repeats`. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
-Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP to model the
-default mode. Use ROTATION with the same format and SF policy for Rotation Mode.
+Use `frame_format=v8`, ADAPTIVE and the SF policy OUTER_LOOP for the wire-v8
+Adaptive reference. Use ROTATION with the same format and SF policy for the wire-v8 Rotation reference.
 Other access policies are model comparisons. The earlier-format baseline
 still runs when `frame_format=handshake` is selected by a plan or by default.
 The `production` labels are engine metadata and also mark policies taken
@@ -125,10 +136,21 @@ The Beacon carries the previous ACK and echoes tags for unconfirmed DATA.
 The frame grid is 15 s. The engine compiles the calendar and the selection
 rule from the firmware headers, and it knows a record's age only from its
 reception, as the Gateway does.
-[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 Rotation with fixed link SF serves as the fixed schedule with ACKs.
 
-The held-out plan and report command are in [v8_study.py](../../v8_study.py).
+Use `frame_format=v9`, ADAPTIVE and OUTER_LOOP for the current Adaptive rule.
+The engine accepts only the adaptive access rule in v9. The firmware's v9 Rotation Mode is exercised on the host.
+[Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
+
+Wire v9 uses a 7.5 s grid. A Beacon may cover
+multiple frames, followed by idle frames if the Gateway needs more airtime
+credit. Two open slots at the end of a scheduled frame have additional room
+for Clients using an older Beacon timestamp. The v9 age study compares the
+index policy, due-time and revisit order, no open access, a fixed 16-frame
+table, no next-sample announcements, and no OUTER_LOOP bias updates. It uses a separate tuning set from the confirming
+run and records the tuned settings by cell. [Study 6](../../v9_study.py)
+
+The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study.py).
 [Study plans](../configs/STUDY_PLANS.md)
 
 ## Model assumptions
@@ -149,10 +171,12 @@ The held-out plan and report command are in [v8_study.py](../../v8_study.py).
   scheduled DATA slot.
 - **Launch.** A packet is lost when its jitter and drift leave the
   production launch window.
-- **Airtime.** Each packet is checked at its own launch time and charged when
-  it ends. Without
+- **Airtime.** Each packet is checked at its own launch time. With paced
+  duty, an initially empty integer token bucket accounts for packet airtime
+  and conservatively adjusts for a fast clock. The earlier account charges
+  completed packets by their end time. Without
   `tx_watchdog_reserve` a limited role sends more than the firmware would.
-  The archived plans before iteration 088 ran without it. The accountant starts with a full budget charged,
+  The archived plans before iteration 088 ran without it. The earlier accountant starts with a full budget charged,
   also after a restart.
 - **Restarts.** A Gateway restart clears histories, cursor and SF state. A
   Client restart clears its sample and its timing.

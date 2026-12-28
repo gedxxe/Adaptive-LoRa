@@ -1,0 +1,41 @@
+MODEL. Calendar settings outside the search of v9_study.py, seeds 1 to 12, 24 h, engine of commit e33ceca.
+Geometric mean of the normalized age. Setting: blind repeats, SF steps, newest first, weight of the periods.
+"inside": the frozen setting. "outside": best of 3 and 4 repeats, and of the weights 0.25 and 0.75, with the same SF steps.
+
+16-05 inside (2, 0, 0, 0.5) 0.5923 outside (2, 0, 0, 0.25) 0.5923 +0.0 %
+16-07 inside (2, 0, 0, 0.5) 0.5600 outside (2, 0, 0, 0.25) 0.5600 +0.0 %
+16-1 inside (2, 0, 0, 0.5) 0.5445 outside (2, 0, 0, 0.25) 0.5445 +0.0 %
+16-2 inside (2, 1, 0, 0.5) 0.5308 outside (2, 1, 0, 0.25) 0.5308 +0.0 %
+16-5 inside (2, 1, 0, 0.5) 0.5306 outside (2, 1, 0, 0.25) 0.5306 +0.0 %
+16-10 inside (2, 1, 0, 0.5) 0.5305 outside (2, 1, 0, 0.25) 0.5305 +0.0 %
+16-none inside (2, 1, 0, 0.5) 0.5305 outside (2, 1, 0, 0.25) 0.5305 +0.0 %
+64-05 inside (2, 0, 0, 1) 0.6160 outside (3, 0, 0, 0.25) 0.6107 -0.8 %
+64-07 inside (2, 0, 0, 1) 0.5812 outside (4, 0, 0, 0.75) 0.5812 -0.0 %
+64-1 inside (2, 0, 0, 1) 0.5644 outside (3, 0, 0, 0.75) 0.5644 -0.0 %
+64-2 inside (2, 0, 0, 1) 0.5512 outside (3, 0, 0, 0.75) 0.5512 -0.0 %
+64-5 inside (2, 0, 0, 1) 0.5507 outside (3, 0, 0, 0.75) 0.5507 -0.0 %
+64-10 inside (2, 0, 0, 1) 0.5505 outside (3, 0, 0, 0.75) 0.5505 -0.0 %
+64-none inside (2, 0, 0, 1) 0.5505 outside (3, 0, 0, 0.75) 0.5505 -0.0 %
+128-05 inside (2, 0, 0, 0.5) 0.6511 outside (3, 0, 0, 0.5) 0.6510 -0.0 %
+128-07 inside (2, 0, 0, 0.5) 0.6225 outside (4, 0, 0, 0.5) 0.6225 -0.0 %
+128-1 inside (2, 0, 0, 0.5) 0.6041 outside (3, 0, 0, 0.5) 0.6041 -0.0 %
+128-2 inside (2, 0, 0, 0.5) 0.5935 outside (3, 0, 0, 0.5) 0.5935 -0.0 %
+128-5 inside (2, 0, 0, 0.5) 0.5930 outside (3, 0, 0, 0.5) 0.5930 -0.0 %
+128-10 inside (2, 0, 0, 0.5) 0.5929 outside (3, 0, 0, 0.5) 0.5928 -0.0 %
+128-none inside (2, 0, 0, 0.5) 0.5929 outside (3, 0, 0, 0.5) 0.5928 -0.0 %
+16-07-drift inside (2, 2, 0, 0.5) 0.9477 outside (4, 2, 0, 0.25) 0.9361 -1.2 %
+16-07-weak inside (2, 0, 0, 0.5) 0.6478 outside (2, 0, 0, 0.25) 0.6478 +0.0 %
+16-2-drift inside (2, 3, 0, 0.5) 0.7513 outside (4, 3, 0, 0.25) 0.7380 -1.8 %
+16-2-weak inside (2, 1, 0, 0.5) 0.5334 outside (3, 1, 0, 0.25) 0.5333 -0.0 %
+64-05-drift inside (2, 2, 0, 0.5) 1.7830 outside (4, 2, 0, 0.25) 1.7608 -1.2 %
+64-05-weak inside (2, 0, 0, 0.5) 0.7648 outside (3, 0, 0, 0.5) 0.7648 +0.0 %
+64-1-drift inside (2, 2, 0, 0.5) 1.3710 outside (4, 2, 0, 0.25) 1.3338 -2.7 %
+64-1-weak inside (2, 0, 0, 0.5) 0.6362 outside (3, 0, 0, 0.5) 0.6362 +0.0 %
+64-2-drift inside (2, 2, 0, 0.5) 1.0563 outside (4, 2, 0, 0.5) 1.0388 -1.7 %
+64-2-weak inside (2, 1, 0, 0.5) 0.5908 outside (3, 1, 0, 0.5) 0.5908 -0.0 %
+128-07-drift inside (2, 3, 0, 0) 1.7130 outside (4, 3, 0, 0) 1.7017 -0.7 %
+128-07-weak inside (2, 0, 0, 0.5) 0.7698 outside (3, 0, 0, 0.5) 0.7698 -0.0 %
+128-2-drift inside (2, 3, 0, 0.5) 1.3079 outside (3, 3, 0, 0.5) 1.3035 -0.3 %
+128-2-weak inside (2, 0, 0, 0.5) 0.6840 outside (3, 0, 0, 0.25) 0.6712 -1.9 %
+128-none-drift inside (2, 2, 0, 0.5) 1.2160 outside (3, 2, 0, 0.75) 1.1579 -4.8 %
+128-none-weak inside (2, 0, 0, 0.5) 0.6539 outside (3, 0, 0, 0.5) 0.6539 -0.0 %

@@ -491,3 +491,106 @@ in the amendment above, is no longer the only case where ALOHA is younger. With 
 correction costs up to 10.3 % in age.
 
 [Plan](../../tools/v8_study.py) · [MODEL report](../../logs/test/iteration-089-wire-v8-v5-report.txt).
+
+## ADR-114 — Wire v9: one Beacon gives the slots of a span of frames
+
+At a limit of 1 % wire v8 sent a Beacon every five to seven frames, and the frames between them
+stayed empty. The fifth study showed the price: a fixed calendar had the younger data in all six scenarios.
+
+A frame now has 7.5 s, and one Beacon holds the slots of a span of frames. The Gateway
+chooses the length for each Beacon, the shortest that its limit pays for and that has a slot for each known
+sample. The table has up to 64 entries. The first design had spans of up to 16 frames and one slot for each entry. [ADR-118](#adr-118--an-entry-of-the-table-can-repeat)
+changed both before a release and has the present rule for the length. The Beacon acknowledges the whole span before. The end of each frame is
+open to Clients without a slot. Its last two slots are reserved, so a Client that missed
+the Beacon can use them without knowing the table. The schedule revision is 6. Boards of wire v8 and v9 do not
+understand each other.
+
+The slots of a frame are placed with a guard of 48 ms for the clocks, because a Client can count from a
+Beacon that is 240 s old. The drift of real boards is NOT MEASURED. If it is larger than 100 ppm, the guard has to grow.
+
+Tried on development seeds and dropped: a second, blind copy of DATA in free places (0.1 to 0.4 % younger), a
+part of the airtime of a Client kept for new records (no gain), open slots at SF7 or SF8, or before a later slot of the
+same Client, or for the newest record only, reserved slots at SF10 (8 % younger with drifting links, up to 8 % older with
+random reports), a frame of 5 s (older with 128 Clients and a queue), a Beacon in every frame without a limit (no gain),
+and a wait of 5 or 8 Beacons instead of 16 before a Client comes first (older by up to 0.8 %).
+
+The model keeps wire v8 as a reference. [Protocol](SCHEDULED_LINK.md) · [Rule](../research/README.md#5-adaptive-schedule) ·
+[Analysis](../research/README.md#6-analysis)
+
+## ADR-115 — The airtime account is a token bucket that starts empty
+
+The rolling account charged the full limit at each start, so a board stayed silent for one hour after each reset. It
+also needed 65 counters. For windows longer than one minute the account now earns airtime at a constant rate and holds
+at most the longest packet plus the watchdog reserve. The limit holds in every window for any number of resets
+([proof](../research/README.md#airtime-account)). After a reset a Client can send after 233 to 311 s at 1 %. The price is a
+long-run share of 0.91 to 0.92 % instead of up to 1 %.
+
+The method is known, and the report claims nothing for it. Short dwell windows keep the rolling account, because
+the packet reserve can be larger than their limit. Older firmware left no record of its transmissions, so an
+updated board needs one silent window once ([steps](RF_PROFILES.md#airtime-accounting)).
+
+## ADR-116 — A Client sends its newest record first
+
+Wire v8 sent the oldest record first. After an outage or in an overloaded network
+the Gateway then got old data while new data waited. The Client now sends the newest record, then the oldest
+that is not on its way. Each attempt has its own acknowledgment. The duplicate filter of the Gateway covers 64 record numbers
+and accepts an older record without moving its window. An application that needs the order has to sort by the
+record number or by its own measurement ID.
+
+## ADR-117 — Repairs after the firmware ran against the model
+
+The [virtual bench](../../test/test_virtual_bench/test_main.cpp) runs the complete firmware of a Gateway and
+several Clients, each with its own clock. [`compare_bench_model.py`](../../tools/compare_bench_model.py) runs the same
+scenario in the engine of the study. At first the firmware was up to 2.6 times older with lost Beacons and the
+flash queue. After these changes the ages agree within 0.6 % in eight
+of eleven scenarios with 8 to 128 Clients. The other three have lost Beacons and differ by 2 to 3 %. [Ages](../../logs/test/iteration-090-bench-model.csv)
+
+- **Queue.** A record leaves flash as soon as it is acknowledged, together with all others and in one write. Before, only the
+  oldest could leave, and delivered records behind it kept their places until new samples were refused. The filter of the Gateway
+  has four windows of 64 numbers for each Client, because after an outage the newest number is far ahead of the records that
+  waited. A new boot, a jump of 64 or more, or a number that would push an accepted one out (ERR-234) takes the window that was used
+  longest ago. Without the flash queue a Client keeps one record, and a new sample replaces it.
+- **Radio restart.** After three missing Beacons a Client restarts its radio once. The clock runs on, so the time
+  reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session, newer than the last one that
+  it accepted, which is the sign of a wrong reference. A replayed Beacon is not newer, so it cannot end the session.
+- **First contact.** A Beacon carries up to six echoes in both programs. Table slots and open slots have separate waiting
+  times, because one shared time kept 1 of 128 Clients without a session on a channel without loss.
+- **Beacon.** One that never went on air comes again in the next frame, not after a whole span.
+- **SF rule.** Answers lower the thresholds by at most 1 dB, before 4 dB. In a span longer than two frames a loss counts 0.45 dB.
+  In MODEL on development seeds this gives 5 % younger data on average and 13 to 17 % with 128 Clients at 0.5 to 0.7 %. It
+  also holds with thresholds that are wrong by 3 dB in either direction.
+
+Tried on development seeds and dropped: no count of a loss without an announced sample (20 % older in one
+scenario with a threshold error of −3 dB), a lower bound of 0 dB (older with an error of +3 dB), smaller and equal steps for loss and answer, and a
+faster step only when the table is not full.
+
+## ADR-118 — An entry of the table can repeat
+
+At a limit of 0.5 to 0.7 % one Beacon paid for too few slots. With 128 Clients the data were 1.2 to 1.55 times as old as
+with a fixed calendar that knows all links and periods. The entry of a Client costs 9 bits of the Beacon each time, although the Gateway
+knows when its next samples come.
+
+- **Repeat.** An entry can now give a slot in every k-th frame until the span ends. The Gateway takes k from the learned period.
+  One bit in the Beacon says whether the table has such entries, so a table without them is as short as before.
+- **Span.** It has up to 32 frames and 128 table slots. More than 16 frames help only below 1 %.
+- **Choice.** The Gateway first builds tables without repeats. The search ends at the first span that serves every known sample. Up to 8 frames, one minute, this table is
+  taken (ERR-232). If no span serves all, the Gateway also builds tables with repeats, and one of at most 8 frames that serves all is
+  taken. In all other cases it takes the table with the most slots for known samples per squared time G to the next Beacon. The wait for a slot
+  grows with G/S, and what goes wrong costs time in proportion to G.
+- **Attempts.** A Client sends each record at most once between two Beacons that it hears. Two older caps are gone: one attempt
+  after a missed Beacon, and one open slot for each span with announced samples. They made the data up to 6 % older.
+- **Fairness.** A Client that waited more than 16 Beacons gets one slot without a repeat. So the bound on the wait still has a proof.
+
+*Limit of the choice.* When all links are near the edge of the Beacon at SF9, the rule for up to 8 frames gives older data than the plain
+comparison: 7 to 11 % with a mean SNR of −10.5 dB and 17 to 28 % with −11.5 dB, for 30 or 32 Clients, one sample each minute and no limit
+(`MODEL`, 3 h, seeds 1 to 10, with and without a queue). At −7.5 dB the two are equal within 0.1 %. The likely cause is that a lost Beacon costs more in a longer span. The rule stays, because it helps with mixed links
+(ERR-232), and no cell of the study has only weak links.
+
+In MODEL on development seeds, repeats give 6 to 13 % younger data at 0.5 % with 64 and 128 Clients and at 0.7 % with 128, and no change elsewhere.
+
+Tried on development seeds and dropped: repeats without a known period, repeats for older records, a common step for all repeats, repeats in every
+long span (a loss then costs up to 240 s), a bonus for complete tables, other powers than the square, room in the choice for Clients that
+announce nothing, a second copy of a record after a missed Beacon (up to 9 % older), no wait for a second Beacon after a start (at most 0.5 %
+younger), and the reserved slots after a span of two frames (3 % older with weak links).
+
+The baseline of the study is stronger now as well, after a review. The calendar gives slots by the report period and keeps sending after a missed sync.

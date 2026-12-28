@@ -30,6 +30,28 @@ def beacon(node, session, frame):
 
 
 class CaptureJoinTests(unittest.TestCase):
+    def test_v9_pairs_attempts_by_session_frame_slot_node_and_boot(self):
+        def tx(node, boot, frame, index):
+            return event("V9_DATA_TX", node, boot, frame, index, "started", 9)
+
+        gateway = ["LOG 0 9 event=V9_DATA_RX,result=accepted,session=11,beacon_frame=5,frame_id=6,slot=159,"
+                   "source_id=2,client_boot=21,sf=9,rssi_dbm=-90.0,snr_db=6.00,fresh=1,next=3",
+                   "event=V9_OPEN,session=11,beacon_frame=5,frame_id=6,slots=4,authenticated=1",
+                   "event=V9_SLOT,result=unanswered,session=11,beacon_frame=5,frame_id=7,slot=0,source_id=2,sf=9,spare=0",
+                   "event=V9_SLOT,result=not_heard,session=11,beacon_frame=5,frame_id=8,slot=1,source_id=2,sf=9,spare=1"]
+        client = [event("V9_BEACON_RX", 2, 11, 5, 0, "anchor_only", 9), tx(2, 21, 6, 159), tx(2, 21, 7, 0),
+                  tx(2, 21, 8, 1), tx(2, 21, 9, 159), event("V9_ACK", 2, 21, 6, 159, "accepted", 9),
+                  event("V9_BEACON_RX", 2, 12, 5, 0, "anchor_only", 9), tx(2, 21, 6, 159)]
+        contender = [event("V9_BEACON_RX", 3, 11, 5, 0, "anchor_only", 9), tx(3, 31, 6, 159)]
+        rows = join("v9", gateway, [client, contender])
+        self.assertEqual(["received", "unanswered", "not_heard", "unknown", "unknown", "lost_open"],
+                         [row["outcome"] for row in rows])
+        self.assertEqual(("-90.0", "6.00", "accepted"),
+                         tuple(rows[0][key] for key in ("rssi_dbm", "snr_db", "client_ack")))
+        self.assertEqual("12", rows[4]["session"])
+        incomplete = join("v9", gateway[1:], [contender])
+        self.assertEqual("unknown", incomplete[0]["outcome"])
+
     def test_accepted_slot_joins_both_logs(self):
         client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),
                   beacon(2, 11, 6), event("V8_ACK", 2, 21, 5, 0, "accepted")]

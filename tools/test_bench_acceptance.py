@@ -13,14 +13,49 @@ import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              revisit_check, slot_checks)
-from capture_join import main as join_main
+                              revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
+from capture_join import fields, main as join_main
+import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bench"
 
 
 class AcceptanceTests(unittest.TestCase):
+    def test_wire9_span_timing_checks_repeats_open_counts_and_spacing(self):
+        body = span.SpanBeacon(32, (((0, 9, 1),), ()))
+        air = span.beacon_us(1, 2, repeats=1)
+        lines = [f"event=V9_BEACON_TX,result=sent,session=1,frame_id=4,entries=1,slots=2,frames=2,"
+                 f"ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us={air}"]
+        for offset, (_, _, count) in enumerate(span.span_calendar(body)):
+            lines += [f"event=V9_SLOT,result=unanswered,session=1,beacon_frame=4,frame_id={4 + offset},"
+                      f"slot={offset},source_id=2,sf=9,spare=0",
+                      f"event=V9_OPEN,session=1,beacon_frame=4,frame_id={4 + offset},slots={count},authenticated=0"]
+        self.assertGreater(span_spacing(air, (3_600_000_000, 36_000_000)), 2)
+        lines += [lines[0].replace("frame_id=4", "frame_id=6")]
+
+        def score(raw, rules=(None, None)):
+            logs = {"gateway": [fields(line) for line in raw], "client": []}
+            return span_schedule_check(logs, tx_events(logs, wire=9), [2], rules)
+
+        self.assertEqual("PASS", score(lines).status)
+        self.assertIn("Beacon spacing", score(lines, ((3_600_000_000, 36_000_000), None)).detail)
+        wrong_air = [lines[0].replace(f"airtime_us={air}", "airtime_us=1"), *lines[1:]]
+        self.assertIn("Beacon dimensions or airtime", score(wrong_air).detail)
+        wrong_open = [*lines[:2], lines[2].replace("slots=", "slots=1"), *lines[3:]]
+        self.assertIn("open slot timing or identity", score(wrong_open).detail)
+
+        logs = {"gateway": [fields(line) for line in lines], "client": []}
+        transmissions = tx_events(logs, wire=9)
+        windows = {}
+        span_schedule_check(logs, transmissions, [2], (None, None), windows)
+        first = 10_000_000
+        starts = [(row, first + i * 2 * span.FRAME_US) for i, row in enumerate(transmissions["gateway"])]
+        data = {"event": "V9_DATA_TX", "session": "1", "frame_id": "5", "sequence": "1"}
+        edge = first + span.FRAME_US + span.frame.VERIFY_US + span.CLOCK_GUARD_US // 2
+        self.assertEqual("PASS", span_launch_windows([*starts, (data, edge)], windows).status)
+        self.assertEqual("FAIL", span_launch_windows([*starts, (data, edge - 40_000)], windows).status)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -336,6 +371,25 @@ class AcceptanceTests(unittest.TestCase):
                             + (f"A4,beacon_spacing_ms,{spacing}\n" if spacing else ""), encoding="utf-8")
             results = {result.name: result.status for result in reliability_checks(path)}
             self.assertEqual(expected, results["operations_A4"], (spacing, outage, lost))
+
+    def test_a4_span_limit_uses_profile_pace_and_last_span(self):
+        path = Path(self.temp.name) / "reliability.csv"
+        for profile, spacing, frames, outage, lost, invalid, expected in (
+                ("US_FCC_15_249", 15_000, 2, 70_000, 60_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 10, 232_500, 225_000, 0, "PASS"),
+                ("ID_920_923", 300_000, 16, 412_500, 405_000, 0, "PASS"),
+                ("ID_920_923", 0, 16, 412_500, 405_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 727_500, 720_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 600_000, 405_000, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 727_500, 727_501, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 727_500, 720_000, 1, "FAIL")):
+            with self.subTest(profile=profile, spacing=spacing, frames=frames, lost=lost, invalid=invalid):
+                path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
+                                f"A4,beacon_spacing_ms,{spacing}\nA4,last_span_frames,{frames}\n"
+                                "A4,clients_without_link_lost,0\nA4,clients_without_recovery,0\n"
+                                f"A4,invalid_reserved_attempts,{invalid}\n", encoding="utf-8")
+                results = {result.name: result.status for result in reliability_checks(path, wire=9, profile=profile)}
+                self.assertEqual(expected, results["operations_A4"])
 
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):
         path = Path(self.temp.name) / "deliveries.csv"

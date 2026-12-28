@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include "regional_profiles.h"
 
@@ -8,22 +9,22 @@ namespace adaptive_lora {
 // profile (docs/en/RF_PROFILES.md#airtime-accounting). RadioDriver asks it
 // before every SET_TX, so no transmission path can bypass it.
 //
-// Each rule allows at most limitUs of transmission within any window. The
-// accountant keeps 64 buckets per window and charges each transmission to
-// the bucket that holds its end time. It sums 65 buckets, so the sum covers
-// every window that ends now and overcounts by at most one bucket: the
-// accountant can refuse early, never late.
-//
-// A reset loses the history. configure() therefore charges the full limit
-// at boot, as if the node had used its whole budget just before the reset:
-// a rule with a limit allows no transmission for at least one window and
-// up to one additional bucket after boot. Actual and reserved calendar time are
-// counted apart.
+// Long-window rules refill an empty token bucket at boot. The burst plus
+// one window of refill stays within the rule, even across resets. Short
+// windows and rules too small for the burst retain the v8 rolling account
+// with its conservative full charge at boot.
 class AirtimeAccountant {
 public:
     static constexpr unsigned kBucketsPerWindow = regulatory::kAirtimeBucketsPerWindow;
 
-    void configure(const regulatory::AccessRules& rules, uint64_t bootUs);
+    static constexpr uint64_t refillWindow(regulatory::AccessRule rule, uint32_t burstUs) {
+        if (!rule.active() || rule.windowUs <= 60000000 || !burstUs || burstUs >= rule.limitUs) return 0;
+        const auto margin = 1 + (rule.windowUs - 1) / 10000;
+        if (margin > UINT64_MAX - rule.windowUs || rule.windowUs + margin > UINT64_MAX / burstUs) return 0;
+        return rule.windowUs + margin;
+    }
+
+    void configure(const regulatory::AccessRules& rules, uint64_t bootUs, uint32_t burstUs = 0);
     bool limited() const { return rules_[0].active || rules_[1].active; }
     // Transmit time every rule still allows for a transmission that ends at
     // or after now. UINT64_MAX without an active rule.
@@ -53,6 +54,10 @@ public:
     uint64_t usedUs(unsigned rule, uint64_t nowUs) const;
     uint64_t limitUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs : 0; }
     uint64_t windowUs(unsigned rule) const { return rule < 2 ? rules_[rule].windowUs : 0; }
+    uint64_t paceUs(unsigned rule) const { return rule < 2 ? rules_[rule].limitUs - rules_[rule].burstUs : 0; }
+    uint64_t paceWindowUs(unsigned rule) const {
+        return rule < 2 ? (rules_[rule].refillWindowUs ? rules_[rule].refillWindowUs : rules_[rule].windowUs) : 0;
+    }
 
 private:
     void complete(uint64_t endUs);
@@ -62,6 +67,10 @@ private:
         uint64_t windowUs = 0;
         uint64_t limitUs = 0;
         uint64_t bucketUs = 1;
+        // Credit is expressed in units of 1 / refillWindowUs microseconds.
+        uint64_t burstUs = 0, refillWindowUs = 0, credit = 0, creditAtUs = 0;
+        uint64_t creditAt(uint64_t nowUs) const;
+        void giveBack(uint32_t airUs);
         uint64_t index[kSlots]{};
         uint64_t used[kSlots]{};
         bool valid[kSlots]{};

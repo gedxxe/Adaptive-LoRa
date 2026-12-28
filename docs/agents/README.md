@@ -18,17 +18,17 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 
 | Task | Read | Change and check |
 |---|---|---|
-| Question about the results | [Results](../research/README.md#8-results), [threats to validity](../research/README.md#11-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). On air every answer is NOT MEASURED. |
+| Question about the results | [Results](../research/README.md#9-results), [threats to validity](../research/README.md#12-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). On air every answer is NOT MEASURED. |
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
-| DATA or ACK | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing) | `beacon_frame.h`, `MulticlientLink::receiveData()`, `acceptFeedback()` and `DataAttempt::acknowledged()`. Check `test_wire_v8_pair` and `test_wire_v8_security`. |
+| DATA or ACK | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing) | `beacon_frame.h`, `MulticlientLink::receiveData()`, `acceptFeedback()` and `SpanAttempt::acknowledged()`. Check `test_wire_v9_pair`, `test_wire_v9_span` and `test_wire_v9_security`. |
 | Frame timing constant | [Slot times](../en/SCHEDULED_LINK.md#schedule-timing), [their origin](../en/RF_PROFILES.md#timing-budget), [rules](FIRMWARE.md#timing) | [Route](#change-a-frame-timing-constant) |
-| Serial log line | [Code rules](FIRMWARE.md#code) | `git grep NAME` with the event name finds the formatter in `src/`, the pages and the readers: `tools/capture_join.py`, `bench_acceptance.py`, `adr_shadow.py`, with their tests and `tools/fixtures/`. Widest case: `test_recovery`, `test_serial_logger`. |
+| Serial log line | [Code rules](FIRMWARE.md#code) | `git grep NAME` with the event name finds the formatter in `src/`, the pages and the readers: `tools/capture_join.py`, `bench_acceptance.py`, `adr_shadow.py`, with their tests and `tools/fixtures/`, and the one-line commands in the [procedures](../en/EXPERIMENT_PROCEDURES.md). Widest case: `test_recovery`, `test_serial_logger`. |
 | Payload size, report interval or another setting | [Route](#change-a-setting-or-its-default) | |
 | Build option | [Rules](FIRMWARE.md#add-or-change-a-build-option), [options](../en/CONFIGURATION.md#build-options) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
-| Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_beacon_frame` and `test_wire_v8_pair`. |
+| Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`, `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_wire_v9_pair` and `test_virtual_bench`. The engine uses the same files, so the model results change too. |
 | Slot selection in the model only | [Route](#add-a-selection-rule-to-the-model) | |
-| SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `test_beacon_frame` |
-| Security, provisioning | [Wire v8](../en/SCHEDULED_LINK.md#secure-wire-v8), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
+| SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `kLink` in `span_schedule.h`, `test_beacon_frame` |
+| Security, provisioning | [Wire v9](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |
@@ -64,12 +64,13 @@ the payload:
 Every board of a network must agree, so this needs an ADR and a new
 `kScheduleVersion`.
 
-1. The constant in `src/common/protocol/beacon_frame.h` or its PHY and crypto inputs. Most others derive from it.
-   The slot guard is `kDataSlotGuardUs`: change one of its parts. `kSlotGuardUs` is
-   the guard of wire v7. It still sets the hold after a restart and, by half, the
+1. The constant in the namespace `v9` of `src/common/protocol/beacon_frame.h`, its copy in `span_schedule.h`, or its PHY and
+   crypto inputs. Most others derive from it, and assertions compare the two files.
+   The guard of a slot is `kDataSlotGuardUs` plus `kClockGuardUs`: change one of their parts. `kSlotGuardUs` is
+   the guard of wire v7. It still sets the shortest hold after a restart and, by half, the
    80 ms receive window of `receiveWindow()`, not the slot length. An input in
-   `multiclient_protocol.h` or `secure_wire.h` also changes the wire-v7 baseline of the model.
-2. Checker pins, `tools/model_beacon_frame.py` with its test and the scorer launch
+   `multiclient_protocol.h` or `secure_wire.h` also changes the baselines of the model.
+2. Checker pins, `tools/model_span_frame.py` with its test and the scorer launch
    limits. Then correct what the checker names until it passes.
 3. By hand, because the checker does not read each part of a sum: the timing text of
    `SCHEDULED_LINK.md`, `CONFIGURATION.md` and `RF_PROFILES.md` in both languages, equation 2 and the
@@ -80,26 +81,26 @@ Every board of a network must agree, so this needs an ADR and a new
 
 ### Add a selection rule to the model
 
-The wire-v8 study is `tools/v8_study.py`. The JSON plans in `tools/experiments/configs/`
-and their runner know only the rules of wire v7. Keep the rule local to the model.
+The wire-v9 study is `tools/v9_study.py`. The JSON plans in `tools/experiments/configs/`
+and their runner know only the rules of wire v7. The engine takes the rule of wire v9 from
+`src/common/protocol/span_schedule.h`, which the firmware uses too. A new rule needs a switch whose
+default leaves the firmware unchanged, such as `Order` in `Rules`.
 
-1. `tools/experiments/engine/scenario.h`: a value in `Access` and a row in
-   `kAccessPolicies` with its class.
-2. `lora_experiment.cpp`: allow the rule for `frame_format=v8`. Its order of the Clients
-   goes to `v8_schedule.inc`.
-3. A row in the [engine reference](../../tools/experiments/engine/README.md#policies)
+1. `src/common/protocol/span_schedule.h`: the switch, with the present rule as its default.
+2. `tools/experiments/engine/scenario.h`: the option that sets it, such as `v9_order`.
+3. A row in the [engine reference](../../tools/experiments/engine/README.md)
    and a test in `tools/test_experiment_engine.py`.
-4. `tools/v8_study.py`: a row in `ARMS` with access rule, SF policy and `V8`. The
-   scenarios are in `CELLS`. For a held-out run write hypothesis, margin and rejection
-   criterion into its docstring, set unused numbers in `SEEDS`, and commit both before the
-   first run. Update `tools/test_v8_study.py`.
+4. `tools/v9_study.py`: a row in `ARMS` with access rule, SF policy and options. The
+   scenarios are in `CELLS`. For a held-out run write the hypothesis and its margin
+   into `HYPOTHESES`, set unused numbers in `HELD_OUT_SEEDS`, and commit both before the
+   first run. Update `tools/test_v9_study.py`.
 5. Build the engine as in its [reference](../../tools/experiments/engine/README.md#command-line).
-   Run the test seeds, then without `--test-seeds` the study, and compare the arms in `report.txt`:
+   Run the exploring seeds first. `--confirm` runs the held-out seeds, once and only by decision of the supervisor:
 
    ```sh
-   python -m tools.v8_study .pio/engine/lora_experiment --out .pio/exp/v8-test --jobs 2 --test-seeds
+   python -m tools.v9_study .pio/engine/lora_experiment --out .pio/exp/v9-explore --jobs 2 --explore
    python -m unittest discover -s tools -p "test_experiment_engine.py"
-   python -m unittest discover -s tools -p "test_v8_study.py"
+   python -m unittest discover -s tools -p "test_v9_study.py"
    ```
 
 ### Correct a number in the report
@@ -121,9 +122,9 @@ and their runner know only the rules of wire v7. Keep the rule local to the mode
 
 ### Prepare a test with two boards
 
-First the pair test (B1): does a sample arrive? Then the conformance test (B14):
-does the board choose the slots that the host code chooses, and how many of them go
-to the one live Client in each mode?
+First the pair test (B1): does a sample arrive? Then the two-board test of the schedule (B14):
+how many slots go to the one live Client in each mode, and does the board choose the slots
+that the host code chooses? The replay of wire v9 logs checks the Adaptive Mode table.
 
 1. The owner confirms RF setup and profile (B8) and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md) from "Before powering a board"
@@ -161,10 +162,11 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 One Gateway polls up to 128 registered Clients over one LoRa channel. All
 boards run the same image. A credential record selects the role.
 
-The Gateway sends a signed Beacon at SF9 with up to 32 DATA slots
-and the ACK for the last sent frame. Each Client with a record sends
-encrypted DATA at the SF listed for its slot. The Gateway paces Beacons
-under the airtime rules. The Client accepts an ACK only for the matching
+Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames (at most 16 in Rotation Mode), with a
+table of up to 64 entries and 128 table slots and the ACKs for the span before. Each Client with a record sends
+encrypted DATA at the SF listed for its slot, the newest record first. The free time of each frame holds open
+slots at SF9 for Clients without a slot. Up to 8 frames the Gateway chooses the shortest span that
+the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the squared length. The Client accepts an ACK only for the matching
 attempt and requires an echo while its boot is unconfirmed.
 
 ### The two modes
@@ -184,13 +186,16 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 
 | Term | Meaning |
 |---|---|
-| Frame | A 15 s calendar period. `superframe` in some code names. |
-| Sent frame | A frame whose Beacon was completed in time |
-| Frame grid | The start times first Beacon + n × 15 s of one Gateway session. `lattice` in code and logs. |
+| Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
+| Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots. Rotation Mode uses at most 16 frames |
+| Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
+| Open slot, reserved slot | A slot at SF9 in the free time of a frame that any Client without a slot may use; the last two of each frame, which a Client that missed the Beacon may use too |
+| Sent Beacon | A Beacon that was completed in time. A turn in the code. |
+| Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |
 | Registry, position | The Client IDs that a Gateway serves, at most 128; the index of a Client in that list |
-| Roster | Unique registry positions assigned slots in one Beacon, at most 32. |
-| Poll | One sent Beacon that names a given Client. The SF policy counts polls, not seconds. |
-| Poll gap, delivery gap | Sent frames between two polls of a Client; time between two of its accepted DATA |
+| Roster | The table of one Beacon. A Client can be in it several times, once for each frame. |
+| Poll | One table slot of a given Client that the Gateway listened to. The SF policy counts polls, not seconds. |
+| Poll gap, delivery gap | Frames between two polls of a Client; time between two of its accepted DATA |
 | Sweep | One pass of Rotation Mode over the whole registry |
 | Session, floor | One Gateway start to the next, with an increasing saved number; the highest number that a Client has confirmed |
 | Tag echo | Previous DATA slot and part of its tag in the Beacon, needed for an ACK of an unconfirmed boot. |

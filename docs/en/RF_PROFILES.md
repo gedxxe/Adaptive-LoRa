@@ -134,10 +134,14 @@ and the radio is not touched.
 
 - **Limits.** A profile gives each role up to two limits: transmit time per
   duty-cycle window and channel dwell per dwell window.
-- **Sliding window.** The account divides a window into 64 buckets and
-  charges a packet to the bucket in which it ends. It sums 65 buckets, so it
-  covers every window that ends now and counts at most one bucket too much,
-  56.25 s for a 1 h window. It can refuse early.
+- **Token bucket.** For a window longer than one minute the account earns airtime at the constant
+  rate $`(D-b)/H`$, with the limit $`D`$ in the window $`H`$. It holds at most
+  $`b`$, the airtime of the longest packet of this role plus the 2 s TX watchdog. Each packet is charged in full
+  before it starts. The rate has a margin of 100 ppm for a fast clock. The airtime in any window is then at
+  most $`D`$, for any number of resets. [Proof](../research/README.md#airtime-account)
+- **Rolling account.** A dwell rule with a shorter window, or a limit that is too small for $`b`$, uses
+  64 buckets. A packet counts in the bucket in which it ends, and the sum covers 65 buckets,
+  so the account can refuse early.
 - **Reserved time.** Before a packet the driver reserves its nominal airtime
   plus the 2 s TX watchdog. If the packet certainly did not start, the
   reservation is returned.
@@ -150,9 +154,11 @@ and the radio is not touched.
   Each adds the 2 s TX watchdog reserve. With insufficient airtime the
   Gateway skips the grid point and the Client keeps the record. The account
   also checks each packet when it transmits.
-- **Reset.** A reset loses the history, so the account starts with the full
-  limit charged. This charge counts until 65 buckets have passed. With a 1 h
-  window the board transmits nothing before an `uptime_us` of 3,656.25 s.
+- **Reset.** A reset loses the history. The token bucket starts empty, so the first packet waits until its airtime and the
+  2 s reserve are earned. At 1 % this takes 347 s for a full Beacon, and 233 to 311 s for DATA of 32 B at SF7 to
+  SF10. The rolling account starts with the full limit charged.
+- **First start after an update.** Images of wire v8 and older did not count this way. Wire v8 shows the same release, `0.4.0-alpha.1`, so check `protocol` in `STATUS`. After such a board has
+  sent, keep its radio silent for one window before the new firmware may transmit.
 
 The `AIRTIME` line reports charged time (`tx_us`), the worst case of the
 started frames (`reserved_tx_us`), their schedule time (`calendar_us`),
@@ -172,34 +178,27 @@ or `schedule_client_frame_exceeds_access_rule`.
 
 ## Beacon pacing
 
-For a window $`H`$, transmit limit $`D`$, watchdog reserve $`R`$ and Beacon airtime
-$`T_B`$, the wait after sending is at least
-$`\lceil T_B H/((D-R)T_{\mathrm{f}})\rceil`$ grid intervals of 15 s.
-The rolling account can defer it further.
+A Beacon with airtime $`T_B`$ is allowed once in
+$`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ frames of 7.5 s, and not more often than once in 2 frames. The Gateway chooses among the
+spans for which this holds. [Choice of the span](SCHEDULED_LINK.md#slot-selection)
 
-**ANALYTICAL.** At 1 % over 1 h the limit is 36 s. A 32-slot Beacon with
-32 previous ACK bits and no echoes is 183 B and takes 922.624 ms
-([`model_beacon_frame.py`](../../tools/model_beacon_frame.py)). With the
-2 s reserve it needs 7 grid intervals, or 105 s. This is equivalent to
-34.3 Beacons and 1097 slots per hour. Actual charges and the hold after a reset
-reduce the available slots. On-air durations are NOT MEASURED.
+**ANALYTICAL.** At 1 % over 1 h, as many acknowledged slots as table slots, no open receptions
+and no echoes ([`model_span_frame.py`](../../tools/model_span_frame.py)):
 
-The table gives one sweep of the registry, in which each Client gets one slot
-(`ANALYTICAL`, 32 B, no echo, $`m=n`$, equal shares of the SFs in mixed rows).
+| Entries | Table slots | Beacon | Airtime | Shortest span, frames | Time | Slots in 1 h |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 116 B | 615.4 ms | 9 | 67.5 s | 53 |
+| 8 | 8 | 126 B | 676.9 ms | 10 | 75.0 s | 384 |
+| 16 | 16 | 137 B | 717.8 ms | 11 | 82.5 s | 688 |
+| 32 | 32 | 159 B | 820.2 ms | 12 | 90.0 s | 1,280 |
+| 48 | 48 | 182 B | 922.6 ms | 14 | 105.0 s | 1,632 |
+| 64 | 64 | 204 B | 1025.0 ms | 15 | 112.5 s | 2,048 |
+| 16 | 64 | 155 B | 799.7 ms | 12 | 90.0 s | 2,560 |
+| 32 | 128 | 196 B | 984.1 ms | 15 | 112.5 s | 4,096 |
 
-| Registered Clients | DATA SF | Frames per sweep | Gateway TX per sweep | Sweep without a limit | Sweep with `ID_920_923` |
-|---:|---|---:|---:|---:|---:|
-| 1 | SF7 | 1 | 0.636 s | 15 s | 75 s |
-| 8 | SF7 to SF10 | 1 | 0.697 s | 15 s | 75 s |
-| 32 | SF7 | 1 | 0.923 s | 15 s | 105 s |
-| 64 | SF7 to SF10 | 3 | 2.481 s | 45 s | 270 s |
-| 128 | SF7 | 4 | 3.690 s | 60 s | 420 s |
-| 128 | SF7 to SF10 | 6 | 4.983 s | 90 s | 540 s |
-| 128 | SF10 | 10 | 7.383 s | 150 s | 900 s |
-
-Adaptive Mode does not sweep. It gives the slots of the same frames to the Clients
-with the most to gain. A Client is limited by its own airtime too: with the 2 s
-reserve, 39 DATA packets of 32 B or 30 of 64 B at SF10 fit in one hour at 1 %.
+The last two rows have entries that repeat, with four slots each. A Beacon of 237 B needs 18 frames at 1 % and
+38 frames at 0.5 %, so below about 0.6 % a pause can follow the longest span of 32 frames. A Client is limited by its own
+airtime too: at 1 % it can send 38 DATA packets of 32 B or 29 of 64 B at SF10 in an hour. On-air durations are NOT MEASURED.
 
 ## Control and DATA coverage
 
@@ -213,8 +212,8 @@ and equal receivers.
 | Beacon at SF9 | Gateway to Client | −2.5 dB | +3.5 dB (26 against 20 dBm) |
 
 SF10 DATA extends the coverage only if the Gateway has at least 2.5 dB more EIRP than
-the Clients. With equal EIRP the Beacon limits the coverage. A 28-slot Beacon at SF10
-would take 1.640 s instead of 0.902 s, a factor of 1.82. The thresholds are NOT
+the Clients. With equal EIRP the Beacon limits the coverage. A Beacon at SF10 would take
+about 1.8 times as long. The thresholds are NOT
 MEASURED on this board.
 [Attenuation procedure](EXPERIMENT_PROCEDURES.md#p6-isolate-control-and-data-loss-with-attenuation)
 
@@ -233,7 +232,9 @@ replace with a measurement.
 | Radio guard | 80 ms | Turnaround, IRQ latency and drift | Provisional |
 | Retune lead | 20 ms | Radio guard / 4 | Provisional |
 | Launch window of Beacon and DATA | 60 ms | 20 ms retune + 40 ms encryption | From provisional terms |
-| Added to the airtime of each slot | 140 ms | 60 ms launch + 40 ms decryption + 20 ms hand-over + 20 ms retune | From provisional terms |
+| Clock guard of each slot | 48 ms | 2 × 100 ppm of 240 s | Provisional |
+| Added to the airtime of each slot | 188 ms | 60 ms launch + 40 ms decryption + 20 ms hand-over + 20 ms retune + 48 ms clocks | From provisional terms |
+| Added to a reserved open slot | 168 ms | 2 × 60 ms launch window of the Beacons + 48 ms clocks | From provisional terms |
 | Gap after the Beacon | 340 ms | 300 ms verification + 40 ms | From provisional terms |
 | Preparation of the next Beacon | 220 ms | 200 ms signature + 20 ms retune | From provisional terms |
 | Tail after the last slot | 400 ms | Assumed | Provisional |
@@ -241,9 +242,8 @@ replace with a measurement.
 | Beacon bound on the frame grid | 80 ms + 100 ppm of the gap | 60 ms launch window + 20 ms timestamp error; assumed clock error | Provisional |
 | Hardware TX timeout | 2 s | Longest packet, a Beacon of 1.168 s | Checked at build time for DATA |
 
-A Client uses a slot only after it accepted the Beacon of that frame, so slot timing
-drifts over at most one 15 s frame. An assumed relative error of 20 ppm gives 0.3 ms
-against the 80 ms receive half-window. The prediction of the next Beacon drifts over
+A table slot is at most 240 s after its Beacon, and a reserved open slot at most 480 s after the last Beacon that
+the Client heard. The clock guard covers 100 ppm over 240 s in both directions, and a reserved slot has it twice. The prediction of the next Beacon drifts over
 every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
 example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
 until the reference expires after one hour.

@@ -22,7 +22,7 @@ LAYOUT = {
     "docs/agents": ("README", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY"),
     "docs/en": ("ASSURANCE", "BENCH_RUNBOOK", "BUILD_MEMORY", "CI", "CONFIGURATION", "DECISIONS", "ERROR_LOG",
                 "EXPERIMENT_PROCEDURES", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
-    "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK"),
+    "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
     "docs/research": ("README", "EXPERIMENTS", "CLAIMS"),
     "docs/references": ("README",),
 }
@@ -69,11 +69,15 @@ APPROVED_SETTINGS = {
                                                   "kRetrySlots": "4", "kAdaptivePeriodUs": str(FRAME_US),
                                                   "kAdaptiveTailUs": "300000", "kRadioGuardUs": "80000",
                                                   "kPopulationLimit": "128"},
-    "src/common/protocol/beacon_frame.h": {"kWireVersion": "8", "kScheduleVersion": "5", "kMaxSlots": "32",
-                                          "kMaxEchoes": "6", "kTailUs": "400000", "kSinkBudgetUs": "20000"},
+    "src/common/protocol/beacon_frame.h": {"kTailUs": "400000", "kSinkBudgetUs": "20000", "kMaxEchoes": "6"},
     "src/common/protocol/secure_wire.h": {"cryptoTxBudgetUs": "40000",
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
+WIRE_HEADER = "src/common/protocol/beacon_frame.h"
+WIRE_NAMESPACE = "namespace adaptive_lora::beacon_frame::v9 {"
+WIRE_SETTINGS = {"kWireVersion": "9", "kScheduleVersion": "6", "kFrameUs": "7500000",
+                 "kMinFrames": "2", "kMaxFrames": "32", "kMaxEntries": "64", "kMaxSlots": "128",
+                 "kMaxFrameSlots": "32", "kClockGuardUs": "48000"}
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
@@ -257,7 +261,7 @@ def check_records(root, numbers):
         if name == AGENT_STATE:  # "Open work" names the retired numbers.
             text = re.sub(r"^## Open work\n.*?(?=^### )", "", text, flags=re.M | re.S)
         for kind, defined in items.items():
-            if kind == "B" and name == THREAT_MODEL:
+            if kind == "B" and name in (THREAT_MODEL, "docs/zh-CN/THREAT_MODEL.md"):
                 continue  # B1 to B6 are trust boundaries there.
             for number in sorted(set(re.findall(rf"(?<![\w-]){kind}(\d+)\b", prose(text))) - defined, key=int):
                 home = STATUS if kind == "TD" else AGENT_STATE
@@ -528,25 +532,35 @@ def check_stated_limits(root):
         for key, value in re.findall(r"^constexpr uint32_t (\w+Us) = ([\w\s:+*/]+);", source, re.M):
             times[key] = eval(value.replace("secure::", "").replace("/", "//"), {}, times)  # Trusted source.
     launch = times["kLaunchUs"]
-    guard = times["kDataSlotGuardUs"]
     frame = runpy.run_path(str(root / "tools/model_beacon_frame.py"))
+    span = runpy.run_path(str(root / "tools/model_span_frame.py"))
+    guard = times["kDataSlotGuardUs"] + times["kClockGuardUs"]
     scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))["LAUNCH_US"]
     copies = [(f"tools/model_beacon_frame.py: {name}", frame[name], value) for name, value in (
         ("LAUNCH_US", launch), ("VERIFY_US", times["kVerifyGapUs"]), ("RX_WORK_US", times["kRxWorkUs"]),
         ("RETUNE_US", times["kRetuneLeadUs"]), ("TAIL_US", times["kTailUs"]), ("PREPARE_US", times["kPrepareUs"]),
         ("FRAME_US", FRAME_US))]
     copies += [(f"tools/bench_acceptance.py: LAUNCH_US {event}", value, launch) for event, value in scorer.items()]
+    for model_key, wire_key, builder_key in (
+        ("FRAME_US", "kFrameUs", "kFrameUs"), ("MIN_FRAMES", "kMinFrames", "kMinFrames"),
+        ("MAX_FRAMES", "kMaxFrames", "kMaxFrames"), ("MAX_ENTRIES", "kMaxEntries", "kEntries"),
+        ("MAX_SLOTS", "kMaxSlots", "kSlots"), ("MAX_FRAME_SLOTS", "kMaxFrameSlots", "kFrameSlots"),
+    ):
+        approved = int(WIRE_SETTINGS[wire_key])
+        copies.append((f"tools/model_span_frame.py: {model_key}", span[model_key], approved))
+        found = header_number(root, "src/common/protocol/span_schedule.h", builder_key)
+        copies.append((f"span_schedule.h: {builder_key}", found, approved))
+    copies.extend((("tools/model_span_frame.py: CLOCK_GUARD_US", span["CLOCK_GUARD_US"], times["kClockGuardUs"]),
+                   ("tools/model_span_frame.py: MAX_ECHOES", span["MAX_ECHOES"], int(
+                       APPROVED_SETTINGS[WIRE_HEADER]["kMaxEchoes"]))))
     errors += [f"{name} must be {value}, as in the firmware" for name, found, value in copies if found != value]
     fixed = times["kBeaconLaunchUs"] + times["kVerifyGapUs"] + times["kTailUs"] + times["kPrepareUs"]
     payload = int(APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"])
-    # The frame that the pages take as their example: 11, 9, 5 and 3 slots at SF7 to SF10.
-    example = frame["calendar_us"](payload, [7] * 11 + [8] * 9 + [9] * 5 + [10] * 3) / 1e6
     for page in PROTOCOLS + RF_PAGES + (REPORT,):
         text = (root / page).read_text(encoding="utf-8")
         if f"{guard // 1000} ms" not in text or (page == REPORT and rf"+{guard // 1000}\ \mathrm{{ms}}" not in text):
             errors.append(f"{page}: the slot guard is {guard // 1000} ms")
-        if page not in RF_PAGES and not re.search(rf"\b({example:.6f}|{example:.3f}) s", text):
-            errors.append(f"{page}: the frame with 28 slots takes {example:.6f} s")
+    longest = span["airtime_us"](span["PACKET_LIMIT"], span["Phy"](sf=span["BEACON_SF"]))
     for page in PROTOCOLS:
         text = (root / page).read_text(encoding="utf-8")
         for what, value in (("slot guard", guard), ("fixed frame time", fixed)):
@@ -556,8 +570,8 @@ def check_stated_limits(root):
             if f"{times[name] // 1000} ms" not in text:
                 errors.append(f"{page}: {name} is {times[name] // 1000} ms")
         for sf in range(7, 11):
-            row = f"| {sf} | {frame['data_us'](payload, sf) / 1000:.3f} | {frame['slot_us'](payload, sf) / 1000:.3f} | " \
-                  f"{frame['capacity'](payload, sf)} |"
+            row = f"| {sf} | {span['data_us'](payload, sf) / 1000:.3f} | {span['slot_us'](payload, sf) / 1000:.3f} | " \
+                  f"{span['slots_in_frame'](payload, sf, longest)} | {span['slots_in_frame'](payload, sf)} |"
             if row not in text:
                 errors.append(f"{page}: the capacity row of SF{sf} must be {row}")
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
@@ -577,6 +591,9 @@ def check_stated_limits(root):
               "payload-bytes": "PAYLOAD_BYTES"}
     for page in CONFIGURATIONS:
         text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
+        for key in ("kMaxFrames", "kMaxEntries", "kMaxSlots"):
+            if not re.search(rf"^\|[^|]+\| {WIRE_SETTINGS[key]} \| `{key}` \|$", text, re.M):
+                errors.append(f"{page}: {key} must be {WIRE_SETTINGS[key]} in the compile-time table")
         for key, limit in ranges.items():
             low, high = tool.get(f"MIN_{limit}", 1), tool[f"MAX_{limit}"]
             if not re.search(rf"^\|[^|]*\| `{key}` \|[^|]*\| {low}(?:–| to | 至 ){high} \|", text, re.M):
@@ -826,11 +843,12 @@ def check(root):
     firmware = (root / "VERSION").read_text(encoding="utf-8").strip()
     build_errors, environments = check_build(root, config)
     errors.extend(build_errors)
-    frame = APPROVED_SETTINGS["src/common/protocol/beacon_frame.h"]
-    wire, schedule, group = frame["kWireVersion"], frame["kScheduleVersion"], frame["kMaxSlots"]
-    period = APPROVED_SETTINGS["src/common/protocol/multiclient_protocol.h"]["kAdaptivePeriodUs"]
-    for name, settings in APPROVED_SETTINGS.items():
+    wire, schedule = WIRE_SETTINGS["kWireVersion"], WIRE_SETTINGS["kScheduleVersion"]
+    period, group = WIRE_SETTINGS["kFrameUs"], WIRE_SETTINGS["kMaxEntries"]
+    for name, settings in (*APPROVED_SETTINGS.items(), (WIRE_HEADER, WIRE_SETTINGS)):
         contents = (root / name).read_text(encoding="utf-8")
+        if settings is WIRE_SETTINGS:
+            contents = contents.partition(WIRE_NAMESPACE)[2].partition("}  // namespace adaptive_lora::beacon_frame::v9")[0]
         for key, value in settings.items():
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")

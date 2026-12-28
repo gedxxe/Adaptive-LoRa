@@ -8,31 +8,31 @@
 namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
-constexpr float kPriorRate = 0.05f;  // About one report per five minutes.
+constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
 constexpr uint8_t kNoHint = 0;
 constexpr uint8_t kFarHint = 255;
 
 struct Client {
-    uint32_t lastPoll = 0, lastAnswer = 0, lastSample = 0, nextDue = 0;
+    uint32_t lastPoll = 0, lastAnswer = 0, lastSample = 0, nextDue = 0, lastDue = 0;
     float rate = kPriorRate, missed = 0;
     uint16_t record = 0, lastTurn = 0;
     uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
 
-    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4;
+    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8;
     bool answered() const { return flags & kAnswer; }
     bool delivered() const { return flags & kSample; }
     bool knownDue() const { return flags & kKnownDue; }
     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
     bool silent() const { return unanswered >= 2 && missed >= 2.0f; }
 };
-static_assert(sizeof(Client) == 32, "Selector state per Client");
+static_assert(sizeof(Client) == 36, "Selector state per Client");
 
 // Frames until the next sample is ready before the Beacon, counted from the start of this
 // frame's Beacon. Counting from the slot would make a sample that is just late look lost.
-inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs) {
+inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs, uint32_t periodUs = kAdaptivePeriodUs) {
     if (nextUs <= beaconUs) return 1;
     const auto gap = nextUs - beaconUs;
-    return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / kAdaptivePeriodUs));
+    return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / periodUs));
 }
 
 inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
@@ -64,12 +64,21 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
     client.lastTurn = turn;
 }
 
-inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream) {
+// announced: the Client told the frame of its next sample. These times do not carry the delay of the slot, so
+// their distance gives the period.
+inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false) {
     if (client.delivered() && !later(generated, client.lastSample) && generated != client.lastSample) return;
-    const uint32_t elapsed = generated - client.lastSample;
     const uint16_t count = uint16_t(record - client.record);
-    if (client.delivered() && sameStream && elapsed && count && count < 0x8000)
-        client.rate = 0.75f * client.rate + 0.25f * std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
+    const bool next = client.delivered() && sameStream && count && count < 0x8000;
+    announced = announced && client.knownDue();
+    const uint32_t elapsed = announced && client.lastDue ? client.nextDue - client.lastDue : generated - client.lastSample;
+    if (next && elapsed && elapsed < 0x80000000u) {
+        const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
+        const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
+        client.rate = first ? seen : 0.75f * client.rate + 0.25f * seen;
+        if (first) client.flags |= Client::kPeriod;
+    }
+    client.lastDue = announced ? client.nextDue : 0;
     client.lastSample = generated;
     client.record = record;
     client.flags |= Client::kSample;
@@ -136,6 +145,13 @@ inline Priority priority(const Client& client, uint32_t frame, uint16_t turn, ui
     return {waited, uint8_t(index > 0), index};
 }
 
+inline bool before(const Priority& x, const Priority& y, uint8_t a, uint8_t b) {
+    if (x.tier != y.tier) return x.tier > y.tier;
+    if (x.index != y.index) return x.index > y.index;
+    if (x.waited != y.waited) return x.waited > y.waited;
+    return a < b;
+}
+
 inline void order(const Client* clients, uint16_t count, uint32_t frame, uint16_t turn, uint16_t sweep,
                   bool useHint, uint8_t* positions) {
     if (!count) return;
@@ -145,29 +161,26 @@ inline void order(const Client* clients, uint16_t count, uint32_t frame, uint16_
         scores[i] = priority(clients[i], frame, turn, sweep, useHint);
     }
     std::sort(positions, positions + count, [&](uint8_t a, uint8_t b) {
-        const auto& x = scores[a];
-        const auto& y = scores[b];
-        if (x.tier != y.tier) return x.tier > y.tier;
-        if (x.index != y.index) return x.index > y.index;
-        if (x.waited != y.waited) return x.waited > y.waited;
-        return a < b;
+        return before(scores[a], scores[b], a, b);
     });
 }
 
 class Pacer {
 public:
     bool ready(uint64_t frame) const { return frame >= next_; }
-    static constexpr uint64_t spacingFrames(uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve) {
+    static constexpr uint64_t spacingFrames(uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve,
+                                            uint32_t periodUs = kAdaptivePeriodUs) {
         if (!air || !window || limit <= reserve) return 1;
         const auto cost = uint64_t(air) * window;
-        const auto budget = (limit - reserve) * kAdaptivePeriodUs;
+        const auto budget = (limit - reserve) * periodUs;
         return 1 + (cost - 1) / budget;
     }
-    void sent(uint64_t frame, uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve) {
+    void sent(uint64_t frame, uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve,
+              uint32_t periodUs = kAdaptivePeriodUs) {
         if (!air || !window || limit <= reserve) return;
         // Round to the lattice after each transmission. One Beacon can be
         // ready after an idle interval. The rolling accountant also admits it.
-        next_ = frame + spacingFrames(air, window, limit, reserve);
+        next_ = frame + spacingFrames(air, window, limit, reserve, periodUs);
     }
 
 private:
