@@ -3,7 +3,8 @@
 
     python -m tools.experiments.bounds.wait_bound
 
-The enumeration covers all feedback sizes while the overdue group is nonempty.
+The enumeration covers all feedback sizes while the overdue group is nonempty, also after a span with a list. It holds
+for the Builder that refuses a table of turns that leaves out an overdue Client, and for spans that are not taken back.
 See Proposition 3 in docs/research/README.md for the proof and assumptions.
 """
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ WINDOW_US = 3_600_000_000
 # Fixed header fields, table ACKs, optional open slots and at most one echo.
 FEEDBACK_BITS = sorted({
     43 + m + (8 * o + span.MAX_FRAMES if o else 0) + 72 * echoes
-    for m in range(span.MAX_SLOTS + 1)
+    for m in range(span.GROUP_SLOTS + 1)
     for o in range(span.MAX_OPEN_ACKS + 1)
     for echoes in (0, 1)
     if echoes <= m + o
@@ -48,7 +49,7 @@ def affordable_bytes(frames, ppm):
 
 @cache
 def time_capacity(frames, sf, beacon_air):
-    return span.slots_in_frame(PAYLOAD, sf, beacon_air) + (frames - 1) * span.slots_in_frame(PAYLOAD, sf)
+    return sum(span.slots_in_frame(PAYLOAD, sf, 0 if f else beacon_air, f) for f in range(frames))
 
 
 @cache
@@ -98,8 +99,9 @@ def guaranteed_service(options, waiting):
     served = waiting
     for option in options:
         if option.minimum == option.entries and score(option.entries, option.full_gap) < best_required_score:
-            # If it omitted a member, only single-slot group entries would fit.
-            # The known pass would therefore lose to a required candidate.
+            # If it omitted a Client, it is full of single slots of the group. With fewer than 64 entries less than 10 bits
+            # are left, and a Beacon with a list has at most 62 entries. So there is no repeat and no list that could
+            # raise the score, and the table loses to a required candidate.
             continue
         served = min(served, option.minimum)
     return served
