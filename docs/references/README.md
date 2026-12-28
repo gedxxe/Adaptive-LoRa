@@ -36,7 +36,7 @@ pp. 12284–12293, Oct. 2024.
 | R1 | §§3.1–3.3, Figs. 1–3: superframe per SF and payload range, slot with two guard intervals, beacon fields | Slots counted from the Beacon, with time for payload and guard | Slots have the length of their SF and payload ceiling. One SX1262 serves them in series, without parallel SF planes or channel hopping. |
 | R2 | §§3–4, Figs. 3–6: the device picks its SF from the beacon RSSI and a random slot | DATA SF chosen for each Client | The Gateway picks SF7 to SF10 from the SNR of DATA and from unanswered due polls that DATA of the same boot follows, and names it in the Beacon. No RSSI table. |
 | R3 | §§3 and 5, Figs. 1–3: half-duplex limits, uplink phase, multicast ACK bit vector, retries in the same superframe | Acknowledgment bitmap | The bitmap is in the next Beacon, and a lost record gets a slot in a later frame. R3 uses a concentrator and contention for retries. |
-| R4 | §III, Figs. 1–4 and 6: SF and slot from the position of the node, frame size from demand and airtime | Comparison for the frame budget only | No positions, SF zones or autonomous slot choice |
+| R4 | §III, Figs. 1–4 and 6: SF and slot from the position of the node, frame size from node density and the end nodes’ transmit-time constraint | Comparison for the frame budget only | No positions, SF zones or autonomous slot choice |
 
 [Frame and slot equations](../en/SCHEDULED_LINK.md#airtime-and-slot-budget) ·
 [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
@@ -88,7 +88,13 @@ For wire v9, on 27 and 28 December, with the same tools and with DataCite, HAL a
 - "LoRa TDMA single-channel gateway adaptive superframe length duty cycle beacon schedule age of information", "LoRa gateway duty cycle limited beacon multiple frames schedule validity", "node announces next sample time, persistent against dynamic grants, cost of control". These found nothing that was not known.
 - Patents through the general search: beacon with a slot table for several frames, scheduled and random slots with a group acknowledgment, slot assignment for later frames with the next transmission time, transmit budget after a power loss. No patent database with a search of claims was used.
 
-A combination that these strings did not find can still exist.
+The follow-up search included “LoRa single-radio gateway TDMA duty cycle adaptive
+superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot
+allocation” and “LoRa next packet duty cycle TDMA”. The closest sources checked
+were Low-Power Wireless Bus, Low Overhead Scheduling of LoRa Transmissions,
+ATS-LoRa, RT-LoRa and the LoRaMesher protocol specification. Their relevant
+assumptions are compared in the report. The search did not establish absence of
+a design that combines the three features.
 
 The search strings for single-radio LoRa gateways and industrial trials were not
 all recorded. The works that they found are in the report.

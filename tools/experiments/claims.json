@@ -20,26 +20,30 @@
     },
     {
       "id": "V9-wait-bound",
-      "text": "In a Gateway session every Client gets a table slot, or is received in an open slot, within a bounded number of sent Beacons.",
-      "scope": "Proof for a fixed registry of 128 Clients: a slot or an open reception within X = 16 + ceil(128 / C) sent Beacons, where C is the fewest waiting Clients that one Beacon serves. X is 38 at 0.5 and 1 %, 48 at 0.7 %, 59 at 2 % and 35 without a limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
+      "text": "In Adaptive Mode each registered Client gets a table slot or an authenticated open-slot reception within a bounded number of sent Beacons.",
+      "scope": "Proposition 3 assumes a fixed registry, a 32 B ceiling, Client spacing of at most 33 frames and completed calendars in one Gateway session. With 128 Clients the conservative bound is 144 sent Beacons. The tighter capacity estimates require a proof for the firmware search.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
         {
-          "path": "tools/experiments/bounds/wait_bound.py",
+          "path": "docs/research/README.md",
           "evidence": "ANALYTICAL"
         },
         {
-          "path": "tools/experiments/bounds/wait_search.cpp",
-          "evidence": "MODEL"
+          "path": "src/common/protocol/span_schedule.h",
+          "evidence": "ANALYTICAL"
+        },
+        {
+          "path": "src/app/multiclient_link.cpp",
+          "evidence": "ANALYTICAL"
         }
       ],
       "status": "SUPPORTED"
     },
     {
       "id": "V9-airtime-account",
-      "text": "The airtime of a board stays within its limit in every window, for any number of resets.",
-      "scope": "Proof for the token bucket that starts empty. Packets that older firmware sent before the update are not in the account.",
+      "text": "A single transmitter with the ideal empty-start token bucket stays within the window limit across resets.",
+      "scope": "Proposition 1 assumes non-overlapping transmissions fully charged at their start and a refill rate bounded in elapsed time. The firmware has a clock margin and charges before requesting RF transmission. RF launch timing and airtime are NOT MEASURED.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -52,7 +56,7 @@
     },
     {
       "id": "V9-H1-calendar",
-      "text": "With 64 or 128 Clients, periodic samples and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has a lower mean age than a tuned calendar that knows links and periods but not the sampling times. At 0.5 % the calendar has the lower age.",
+      "text": "In the tested stable periodic cells the adaptive schedule gives younger data than the tuned calendar with 64 or 128 Clients at 1 % or more or without a limit, and with 128 at 0.7 %. The calendar is younger with 64 and 128 Clients at 0.5 %.",
       "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.01 to 1.06 at 1 % or more (checked after the run, no planned test).",
       "evidence": "MODEL",
       "physical": false,
@@ -182,7 +186,7 @@
     },
     {
       "id": "V9-constant-span",
-      "text": "Without tuning, the computed span gives, averaged over the cells, the same mean age as the best constant span chosen for each cell.",
+      "text": "Across cells, the computed span gives nearly the same pooled age as a constant span tuned per cell.",
       "scope": "Checked after the third run, no planned test. 14 lengths, chosen on seeds 1 to 10 and compared on seeds 9800 to 9839. Ratio 1.000 over the plane, 0.99 to 1.01 in its cells, and 0.93 to 1.08 in the other 56 cells.",
       "evidence": "MODEL",
       "physical": false,
@@ -196,8 +200,8 @@
     },
     {
       "id": "V9-client-airtime",
-      "text": "A Client of the adaptive schedule transmits less than a Client of the tuned calendar.",
-      "scope": "The same run, all 21 cells of the plane, a ratio of the means and no planned test: 0.22 to 0.72. Against the calendar with one repeat instead of two, at most 0.2 % older, 0.33 to 0.87 (checked after the run). Receive time was not counted, so this says nothing about energy.",
+      "text": "In all 21 stable periodic cells a Client of the adaptive schedule transmits less than a Client of the tuned calendar.",
+      "scope": "The ratio of mean transmit times is 0.22 to 0.72. In a follow-up against the calendar with one repeat the ratio is 0.33 to 0.87. The one-repeat calendar was at most 0.2 % older. Receive time was outside the comparison.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -214,8 +218,8 @@
     },
     {
       "id": "V9-lower-bound",
-      "text": "At a limit of 1 % or more the adaptive schedule is 5 to 10 % above a lower bound on the age that holds for every schedule.",
-      "scope": "Seeds 1 to 5, 13 cells, periodic samples of 32 B. Ratio of the mean age to the bound 1.05 to 1.10 at 1 % or more in the plane, 1.44 with 128 Clients at 0.5 %. The bound leaves out the limit of the Gateway, so the gap can also come from the bound. Proof in Section 6 of the report.",
+      "text": "In the evaluated periodic plane cells at 1 % or more or without a limit, the adaptive age is 5 to 10 % above the numerical estimate of the relaxation in Proposition 4.",
+      "scope": "Seeds 1 to 5, 13 cells, periodic samples of 32 B. The ratio is 1.44 with 128 Clients at 0.5 %. The relaxation drops the Gateway and assumes at most one attempt per Client per frame. The numerical implementation uses a finite history and quadrature with no certified error bound.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -232,8 +236,8 @@
     },
     {
       "id": "V9-firmware-model",
-      "text": "The complete firmware on virtual boards gives the ages of the model.",
-      "scope": "With four seeds of 3 h each, the mean ages agree within 0.5 % in eight scenarios, among them all four with 64 to 128 Clients. With 10 % Beacon loss, one record and 24 Clients the firmware is 2 % younger, and with 20 % Beacon loss it is 2 % younger with one record and 3 % older with the flash queue. Both use the same channel model.",
+      "text": "The archived virtual-board and study-engine mean ages are within 3.3 % to the precision of the recorded ratios.",
+      "scope": "Before the final repairs, 11 scenarios, four 3 h seeds each. Eight scenarios are within 0.5 % to the displayed precision, including all four with 64 to 128 Clients. With 10 % Beacon loss and one record at 24 Clients the firmware age is 1.6 % lower. At 20 % loss with eight Clients it is 2.0 % lower with one record and 3.3 % higher with the flash queue.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [
