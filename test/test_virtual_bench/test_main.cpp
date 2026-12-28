@@ -431,11 +431,13 @@ void a_long_span_is_not_a_lost_link() {
     s.registered = s.live = 30;
     s.duty = false;
     s.durable = true;
-    s.snr = -11;  // SF10
-    s.seconds = 2400;
+    s.snr = -14;  // SF10
+    s.seconds = 1800;
     Bench bench(s);
     bench.run();
     bench.report("long_span");
+    // Else the spans are short and the test shows nothing.
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_THAN_UINT(60, bench.beacons);
     TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
     TEST_ASSERT_TRUE(bench.delivery() > share(0.97));
 }
@@ -444,8 +446,8 @@ void a_long_span_is_not_a_lost_link() {
 void scenario_from_the_environment(const char* text) {
     Settings s;
     unsigned registered = 0, live = 0, seconds = 0, warmup = 0, period = 0, duty = 0, seed = 0, durable = 0;
-    TEST_ASSERT_EQUAL_INT(10, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u,%u,%f", &registered, &live, &seconds, &warmup, &period,
-                                          &s.beaconLoss, &duty, &seed, &durable, &s.snr));
+    TEST_ASSERT_EQUAL_INT(9, std::sscanf(text, "%u,%u,%u,%u,%u,%lf,%u,%u,%u", &registered, &live, &seconds, &warmup, &period,
+                                         &s.beaconLoss, &duty, &seed, &durable));
     s.registered = uint16_t(registered);
     s.live = uint16_t(live);
     s.seconds = seconds;
