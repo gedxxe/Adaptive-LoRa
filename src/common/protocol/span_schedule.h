@@ -85,7 +85,6 @@ struct Table {
     uint8_t n = 0, repeats = 0, frames = 0, slots = 0;  // Entries, those with repeats, frames of the span, all slots.
     uint8_t freeN = 0, freeRepeats = 0;  // Model oracle only: entries that cost nothing on the wire.
     unsigned bits() const { return tableBits(n - freeN, repeats - freeRepeats); }
-    uint32_t holeUs = 0;    // Time of the leased places in each frame.
     bool complete = false;  // Each Client that is known to need a slot got one in time.
 };
 constexpr bool hasSlot(uint8_t offset, uint8_t every, uint8_t frame) {
@@ -102,12 +101,9 @@ enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known
 // Leases that hold in the next span (prototype of the model, no firmware sends it).
 struct Standing {
     static constexpr int16_t kNone = 1000;
-    // The leased places of a frame start at startUs. The longest part of the span, from the largest of usedUs, stays free of
-    // other slots in all its frames. A slot that does not end before it starts after it.
-    uint32_t startUs = 0, usedUs[kMaxFrames]{};
-    static constexpr uint32_t clear(uint32_t at, uint32_t length, uint32_t from, uint32_t hole) {
-        return hole && at + bf::kBeaconLaunchUs + length > from && at < from + hole ? from + hole : at;
-    }
+    // In a span with leases the leased places of a frame come first and the slots of the table end before the reserved open
+    // slots. roomUs is the time for both, usedUs what the leased places take in each frame.
+    uint32_t roomUs = 0, usedUs[kMaxFrames]{};
     uint32_t uses[multiclient::kPopulationLimit]{};  // Bit f: a leased place of this Client in frame f.
     bool active[multiclient::kPopulationLimit]{};
     int16_t need[multiclient::kPopulationLimit]{};   // One more slot is wanted from this frame on, kNone if not,
@@ -193,7 +189,7 @@ private:
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
         if (rules_.standing) {
-            table.holeUs = *std::max_element(rules_.standing->usedUs, rules_.standing->usedUs + frames);
+            std::copy(std::begin(rules_.standing->usedUs), std::end(rules_.standing->usedUs), std::begin(used_));
             std::copy(std::begin(rules_.standing->uses), std::end(rules_.standing->uses), std::begin(has_));
         }
         return true;
@@ -208,13 +204,6 @@ private:
         return uint32_t(frame + 1u >= rest ? bits << (frame + 1u - rest) : bits >> (rest - frame - 1u));
     }
 
-    // Start of the next slot in a frame, counted from the end of the check of the Beacon.
-    uint32_t startOf(const Table& table, uint8_t g, uint32_t length) const {
-        if (!table.holeUs) return used_[g];
-        const auto open = (g ? 0 : beacon_) + bf::kVerifyGapUs;
-        return Standing::clear(open + used_[g], length, rules_.standing->startUs, table.holeUs) - open;
-    }
-
     // One entry: a slot in the frame offset, and with every > 0 in each every-th frame after it.
     bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false) {
         const bool free = rules_.freeKnown && announced(p);
@@ -226,10 +215,11 @@ private:
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
             if (number_[g] == kFrameSlots || table.slots + slots == kSlots) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (bf::calendarUs(g ? 0 : beacon_, startOf(table, g, length) + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
+            if (rules_.standing ? used_[g] + length > rules_.standing->roomUs
+                                : bf::calendarUs(g ? 0 : beacon_, used_[g] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {
-            used_[g] = startOf(table, g, length) + length;
+            used_[g] += length;
             ++number_[g];
             has_[p] |= uint32_t{1} << g;
         }

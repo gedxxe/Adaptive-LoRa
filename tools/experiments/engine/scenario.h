@@ -108,7 +108,7 @@ struct Scenario {
     bool wireV9 = false, v9Open = true;
     // Lease prototype: a grant holds for this age of the last Beacon heard (0: off), at most v9LeaseTermS long.
     double v9LeaseS = 0, v9LeaseTermS = 14400;
-    uint8_t v9LeaseGrants = 8, v9LeaseMinGap = 0, v9LeaseCopies = 0;
+    uint8_t v9LeaseGrants = 8, v9LeasePrice = 1;
     double v9OracleS = 0;  // Announced slots cost no Beacon bits and hold this long without a Beacon. No design.
     span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
@@ -496,8 +496,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9LeaseS = real(file.take("v9_lease_s", "0"), "v9_lease_s", 0, 3600);
         s.v9LeaseTermS = real(file.take("v9_lease_term_s", "14400"), "v9_lease_term_s", 240, 86400);
         s.v9LeaseGrants = uint8_t(integer(file.take("v9_lease_grants", "8"), "v9_lease_grants", 0, 15));
-        s.v9LeaseMinGap = uint8_t(integer(file.take("v9_lease_min_gap", "0"), "v9_lease_min_gap", 0, 32));
-        s.v9LeaseCopies = uint8_t(integer(file.take("v9_lease_copies", "0"), "v9_lease_copies", 0, 3));
+        s.v9LeasePrice = uint8_t(integer(file.take("v9_lease_price", "1"), "v9_lease_price", 0, 2));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }

@@ -123,7 +123,8 @@ private:
         uint32_t frame = 0, air = 0;
         uint8_t frames = 0, echoes = 0;
         bool complete = false;  // Every announced sample and every due turn has a slot.
-        double start = 0, hole = 0;  // hole: time that leases take before the reserved open slots.
+        double start = 0, hole = 0;  // hole: longest leased part of a frame, which the Beacon tells.
+        bool leased = false;         // Leased places first, then open slots, then the table, then the reserved slots.
     };
     struct Group {
         std::array<bf::Entry, bf::kMaxSlots> slots{};
@@ -594,6 +595,15 @@ private:
         return paceFrames(paceOf(e_.gateway, e_.s), air, periodUs_);
     }
 
+    void buildTable(ss::Table& table, uint32_t frame, const ss::Feedback& back, const ss::Rules& rules) const {
+        const auto sf = [&](uint8_t p) { return dataSf(p); };
+        const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
+        const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
+        const auto gap = [&](uint32_t air) { return spacing(air); };
+        ss::Builder(demand_.data(), sent_.data(), e_.s.clients, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, rules)
+            .build(table, frame, uint16_t(turn_), back);
+    }
+
     void spanBeacon(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         const auto count = e_.s.clients;
         const auto prior = frame - feedback_.frame <= UINT8_MAX ? feedback_.count : uint8_t(0);
@@ -613,20 +623,16 @@ private:
         auto rules = e_.s.v9Rules;
         if (leasing()) {
             planLeases(plan, frame, back);
-            rules.standing = &plan.standing;
+            if (plan.used) rules.standing = &plan.standing;
         }
         {
-            const auto sf = [&](uint8_t p) { return dataSf(p); };
-            const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
-            const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
-            const auto gap = [&](uint32_t air) { return spacing(air); };
             ss::Table table;
-            ss::Builder(demand_.data(), sent_.data(), count, e_.s.ceiling, e_.s.v8Hint, sf, rest, backlog, gap, rules)
-                .build(table, frame, uint16_t(turn_), back);
+            buildTable(table, frame, back, rules);
             next.frame = frame;
             next.frames = table.frames;
             next.echoes = back.echoes;
-            next.hole = seconds(table.holeUs);
+            next.leased = plan.used;
+            if (plan.used) next.hole = seconds(*std::max_element(plan.standing.usedUs, plan.standing.usedUs + table.frames));
             next.complete = table.complete;
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
                 next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
@@ -703,11 +709,16 @@ private:
         }
         const double begin = span_.start + f * frameS_ + (f ? 0 : seconds(span_.air));
         double start = begin + seconds(bf::kVerifyGapUs), radioFree = begin + seconds(kRetuneLeadUs);
+        const double early = start;
+        if (span_.leased) {
+            start = span_.start + f * frameS_ + seconds(leaseEndUs());
+            for (const auto& slot : span_.slots) if (slot.offset == f) start -= seconds(ss::spanSlotUs(slot.entry));
+        }
+        const double tableStart = start;
         for (unsigned i = 0; i < span_.slots.size(); ++i) {
             const auto& slot = span_.slots[i];
             if (slot.offset != f) continue;
             const auto p = slot.entry.position;
-            if (span_.hole > 0) start = afterLeases(start, seconds(ss::spanSlotUs(slot.entry)), t);
             feedback_.positions[i] = p;
             ++fs.roster;
             ++peers_[p].opportunity;
@@ -731,8 +742,9 @@ private:
             node.stats.lastPoll = t;
             start += seconds(ss::spanSlotUs(slot.entry));
         }
+        if (span_.leased) radioFree = 0, start = early;  // These open slots come before the table.
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
-                 radioFree, bf::kMaxSlots, fs);
+                 radioFree, bf::kMaxSlots, fs, tableStart);
     }
 
     // Oracle: a Client with a known period knows its slot without the Beacon.
@@ -746,22 +758,26 @@ private:
     // The rest of a frame has slots at the SF of the Beacon that a Client with a sample and without a slot
     // of its own may use. Two Clients in one slot are both lost.
     void openPart(uint32_t lattice, uint32_t frame, uint32_t f, double start, double stop, double& radioFree,
-                  unsigned limit, FrameStats& fs) {
+                  unsigned limit, FrameStats& fs, double tableStart = 0) {
         const bf::Entry shape{0, kControlSf, e_.s.ceiling};
         const double length = seconds(ss::spanSlotUs(shape));
         // The last two slots are longer. The table always leaves room for them.
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
-        const double from = start, grid = stop - seconds(ss::kFrameUs - bf::kTailUs - bf::kPrepareUs - kBeaconLaunchUs);
-        const double hole = span_.frames ? span_.hole : 0;
-        if (hole > 0) start = std::max(start, grid + seconds(leaseStartUs()) + hole);
-        const double room = stop - ss::kReserved * lastLength - start;
+        const double from = start;
+        double last = stop - ss::kReserved * lastLength, early = 0;
+        if (span_.frames && span_.leased) {
+            const double places = last - seconds(leaseEndUs() - leaseStartUs());
+            early = places - seconds(kBeaconLaunchUs) - from;
+            start = places + span_.hole;
+            last = tableStart;
+        }
+        const double room = last - start;
         auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
         // Open slots before the leased places.
-        const double early = grid + seconds(leaseStartUs() - kBeaconLaunchUs) - from;
-        const auto before = hole > 0 && early > 0 ? std::min<unsigned>(limit - ss::kReserved - first, unsigned(early / length)) : 0u;
+        const auto before = early > 0 ? std::min<unsigned>(limit - ss::kReserved - first, unsigned(early / length)) : 0u;
+        const double resume = last - first * length;
         first += before;
         const auto slots = first + ss::kReserved;
-        const double resume = stop - ss::kReserved * lastLength - (first - before) * length;
         start = before ? from : resume;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
@@ -793,6 +809,7 @@ private:
         }
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
             if (before && i == before) start = resume;
+            if (i == first && span_.leased) start = stop - ss::kReserved * lastLength;
             collision_ = !span_.frames || choice[i].size() > 1;
             for (const auto p : choice[i]) {
                 const bool answered = feedback_.open < ss::kOpenAcks;
