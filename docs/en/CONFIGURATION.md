@@ -291,7 +291,8 @@ MEASURED.
 
 ## Build options
 
-Both boards can use the same image. Selection runs on the Gateway.
+Both boards can use the same image. The Gateway chooses the table slots. A Client with the Rotation image announces no
+sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
 
 | Environment | Mode |
 |---|---|

@@ -10,11 +10,11 @@ This page gives the command behind each table and figure of the [report](README.
 |---|---|---|---|
 | Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
 | Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
-| Bound on the wait | `python -m tools.experiments.bounds.wait_bound` | 1 s | `C` and `X` for each limit |
+| Bound on the wait | `python -m tools.experiments.bounds.wait_bound` | Some minutes | `C` and `X` for each limit |
 | Lower bound on the age | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
 | Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
-| Confirming run, 77 cells, 40 seeds | The commands below | 16 min, 4 jobs | 40,040 rows and the test of each hypothesis |
+| Confirming run, 77 cells, 40 seeds | The commands below | 14 min, 4 jobs | 40,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm` | About 1 h, 4 jobs | The table `FROZEN_SETTINGS` of the plan |
 | Firmware against model | The commands below | Hours for the large scenarios | `iteration-090-bench-model.csv` |
 

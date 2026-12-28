@@ -166,7 +166,7 @@ belong to the owner.
   tests of `v0.2.0-alpha.7`. Add tests for the refusal in `setup()`, the Client
   display windows and the stop after a display step over 10 ms.
 - **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
-  by measured values with a margin. With slots that are 30 ms shorter the first frame of a span holds one
+  by measured values with a margin. With slots that are 39 ms shorter the first frame of a span holds one
   more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
   be saved.
 

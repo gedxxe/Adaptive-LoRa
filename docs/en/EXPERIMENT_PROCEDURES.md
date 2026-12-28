@@ -8,7 +8,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
 | [P1](#p1-compare-the-group-selection-rules) Adaptive Mode against Rotation Mode, age of the data | Eight Clients, a test application | No |
-| [P1, two boards](#two-board-conformance-test) Slots of a live Client among absent ones, and slot tables of the board against the host code | None | Slots: yes. Slot tables: the replay test must be migrated to wire v9 first. |
+| [P1, two boards](#two-board-conformance-test) Slots of a live Client among absent ones, and slot tables of the board against the host code | None | Slots: yes. Slot tables: yes, with `test_schedule_replay` on the host. |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
 | [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
 | [P4](#p4-measure-relative-clock-drift) Clock drift | None for an estimate, a common clock for a calibrated value | Yes, as an estimate |
@@ -92,10 +92,9 @@ that the host code chooses? The second one uses the wire-v9 Adaptive Mode replay
    `"interval_ms": 10000`, as in the runbook.
 2. Flash the Gateway with the image of the run. The Client keeps the default
    image. Check `scheduler` and `registered_count=128` in `SCHEDULE_CONFIG`.
-3. Press RESET on the Client and on the Gateway, then start the capture within 3 min. The
-   Gateway sends nothing for 5 to 6 min after its reset, so the log holds one session from its first
-   Beacon. A profile without a duty-cycle limit sends after about
-   15 s. There hold RESET on the Gateway, start the capture, and release it after 5 s.
+3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
+   hold `V9_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
+   1 %, or after about 15 s without a duty-cycle limit.
 
    ```sh
    python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 16800 --out "$HOME/alora-private/pair1-adaptive"
@@ -305,7 +304,7 @@ detector.
 |---|---|---|
 | Beacon | `V9_BEACON_RX` on the Client with the same session and frame | `V9_BEACON_TX` with `result=sent` without it |
 | DATA | `V9_DATA_RX` with the same session, frame, slot and Client | `V9_DATA_TX` with `result=started` on the Client without it |
-| ACK, which is part of the next Beacon | `V9_ACK` with `accepted` or `missing` | `V9_ACK` with `unknown` |
+| ACK, which is part of the next Beacon | `V9_ACK` with `accepted` or `missing`, table slots only | `V9_ACK` with `unknown`, table slots only |
 
 A lost Beacon costs the Client its table slots of that span and the news about its last DATA. It may still
 send once in a reserved open slot. After the next Beacon the
@@ -389,7 +388,8 @@ Keep the original traces: the tool cannot check calibration.
 
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
-log. The last two columns are the edges of the detected RF signal. They
+log, and `sequence` is 0 for a Beacon. `slot_us` is the start of the launch window: the grid point for a Beacon, the slot start plus
+24 ms for DATA, or plus 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
 are optional, and required for the measured duty cycle.
 
 ```text

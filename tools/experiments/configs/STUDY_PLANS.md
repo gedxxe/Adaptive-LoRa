@@ -488,7 +488,8 @@ run, from an exploring map with seeds 1 to 20. All 77 comparisons passed.
 
 Fault. The figure of the first run showed ALOHA older at 0.7 % than at 0.5 %, which cannot be right, because every setting of the
 stricter limit is also allowed at the other one. The search had ranked the ALOHA settings with runs of 6 h, 4 seeds and one gap of 20 s
-between repeats. This dropped the best settings (SF9, 60 s) in several cells, and ALOHA was up to 23 % too old there (ERR-229). The fault
+between repeats. This dropped the best settings (SF9, 60 s) in several cells, and ALOHA was up to 32 % too old there (ERR-229; the plan says 23 %, a value found
+before all cells were compared). The fault
 favored the adaptive schedule.
 
 Change before the second run. Every setting of every baseline runs for 24 h, and all gaps are in the first stage. The adaptive rule and the

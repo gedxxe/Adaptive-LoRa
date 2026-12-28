@@ -21,7 +21,7 @@
     {
       "id": "V9-wait-bound",
       "text": "In a Gateway session every Client gets a table slot within a bounded number of sent Beacons.",
-      "scope": "Proof for a fixed registry of 128 Clients: at most C Beacons between two slots after the first X, with C and X from the program for each limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
+      "scope": "Proof for a fixed registry of 128 Clients: a slot within X = 16 + ceil(128 / C) sent Beacons, where C is the fewest waiting Clients that one Beacon serves. X is 38 at 0.5 and 1 %, 48 at 0.7 % and 35 without a limit. A search with hostile announcements stayed below the bound. Seconds depend on the spacing of the Beacons.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [
@@ -124,7 +124,7 @@
     },
     {
       "id": "V9-H5-ALOHA",
-      "text": "With 64 or 128 Clients the adaptive schedule has a lower mean age than pure and slotted ALOHA with blind repeats at every limit.",
+      "text": "With 64 or 128 Clients, periodic samples and stable links the adaptive schedule has a lower mean age than pure and slotted ALOHA with blind repeats at every limit.",
       "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 28 of 28 passed. Ratio 0.63 to 0.82 to the better form. The ALOHA settings are tuned for each cell.",
       "evidence": "MODEL",
       "physical": false,
@@ -192,7 +192,7 @@
     },
     {
       "id": "V9-lower-bound",
-      "text": "The adaptive schedule is close to a lower bound on the age that holds for every schedule.",
+      "text": "At a limit of 1 % or more the adaptive schedule is 5 to 10 % above a lower bound on the age that holds for every schedule.",
       "scope": "Seeds 1 to 5, 13 cells, periodic samples of 32 B. Ratio of the mean age to the bound 1.05 to 1.10 at 1 % or more in the plane, 1.44 with 128 Clients at 0.5 %. The bound leaves out the limit of the Gateway, so the gap can also come from the bound. Proof in Section 6 of the report.",
       "evidence": "MODEL",
       "physical": false,
@@ -211,7 +211,7 @@
     {
       "id": "V9-firmware-model",
       "text": "The complete firmware on virtual boards gives the ages of the model.",
-      "scope": "With four seeds of 3 h each, the mean ages agree within 0.4 % in six scenarios, among them 64 and 128 Clients. With 10 % Beacon loss and one record the firmware is 2 % younger, and with 20 % Beacon loss it is 2 % younger with one record and 3 % older with the flash queue. Both use the same channel model.",
+      "scope": "With four seeds of 3 h each, the mean ages agree within 0.5 % in eight scenarios, among them all four with 64 to 128 Clients. With 10 % Beacon loss, one record and 24 Clients the firmware is 2 % younger, and with 20 % Beacon loss it is 2 % younger with one record and 3 % older with the flash queue. Both use the same channel model.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [

@@ -28,7 +28,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
   limit still holds in every window (ADR-115).
 - Several records can wait for one Beacon. The flash queue removes all acknowledged ones in one write.
 - The Gateway keeps four windows of record numbers for each Client to recognize repeats after an outage.
-- The serial events are now `V9_SPAN`, `V9_SLOT`, `V9_DATA_TX`, `V9_ACK` and others.
+- The serial events are now `V9_BEACON_TX`, `V9_SLOT`, `V9_DATA_TX`, `V9_ACK` and others.
   `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` read them.
 - New tests run the complete firmware of several boards on a host and compare it with the model.
 - In the model the data are younger than with wire v8 in every cell of the main plane. With random samples, 128 Clients and no limit they are 4 % older.
@@ -65,8 +65,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
   regional RF profile with antenna gain and feeder loss. Without a valid
   profile the radio stays off and the board reports why. `ID_920_923` and
   `US_FCC_15_249` can be used on this board (ADR-063, ADR-065).
-- Every transmission passes one airtime account. After a reset under a
-  duty-cycle limit a board waits one window. An uncertain or failed
+- Every transmission passes one airtime account. After a reset under a duty-cycle limit a board waits until its airtime is earned (ADR-115). An uncertain or failed
   transmission keeps its maximum charge (ADR-066, ADR-094).
 - The Gateway refuses to start a network that its profile cannot carry
   (ADR-099).
@@ -75,7 +74,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Sessions and time
 
-- Beacons start on a fixed 15 s grid. A Client refuses a Beacon of its session
+- Beacons start on a fixed grid of 7.5 s. A Client refuses a Beacon of its session
   outside it, so a replay moves its calendar by at most 80 ms plus 100 ppm of
   the gap (ADR-069).
 - Gateway sessions are numbered and saved in `alora_ses`. Clients refuse

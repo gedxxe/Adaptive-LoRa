@@ -42,8 +42,7 @@ the current calendar.
 | Figures or claims | `python -m tools.figures.draw --check`, `python -m tools.experiments.claims --check` |
 
 - Report the case count of each suite and every skipped case.
-- `test_secure_link` runs the 128-Client long-run test and takes about nine
-  minutes. A failure names seed, time and node. `settings.trace` and
+- `test_secure_link` runs the 128-Client long-run test and takes minutes, with sanitizers the most. A failure names seed, time and node. `settings.trace` and
   `settings.traceNode` print its frames.
 - Keep seeds fixed. Keep protocol logic out of `soak_network.h`.
 - Two runs in one build folder corrupt each other (ERR-099). End every process

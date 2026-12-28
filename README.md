@@ -25,7 +25,7 @@ has one radio, which either sends or receives, on one channel.
 
 The Gateway sends one signed Beacon and with it the slots of a *span* of 2 to 32 frames of
 7.5 s. The Beacon says which Clients may send, when, and at which spreading factor (SF), and it
-acknowledges every reading of the span before. Each Client answers with one encrypted packet
+acknowledges the readings of the span before, at most 31 of them from open slots. Each Client answers with one encrypted packet
 that holds a reading and says when the next one will be ready. The end of each frame is open to
 Clients without a slot. There are no other packets.
 
@@ -76,11 +76,13 @@ With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calc
 Age is the time since the newest received reading was taken, divided by the
 reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
 periodic readings. The [plan](tools/v9_study.py) of the study was committed before the run:
-77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`).
+77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`). This is the third confirming run. Faults that were
+found in the first two led to new runs with unused seeds.
 
 ![Age ratio of the adaptive schedule to four designs against the limit](docs/research/figures/adaptive-results.svg)
 
-The table gives the age with the adaptive schedule divided by the age with the other design, for each transmit-time limit. Below 1 the adaptive
+The calendar gives each Client fixed slots. In ALOHA the Clients send without slots, or in its slotted form at common slot
+times. Both have no acknowledgments and send blind repeats. The table gives the age with the adaptive schedule divided by the age with the other design, for each transmit-time limit. Below 1 the adaptive
 schedule has the younger data. Bold values show where the other design is better.
 
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
@@ -95,12 +97,12 @@ schedule has the younger data. Bold values show where the other design is better
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
 reporting periods, which the adaptive schedule has to learn.
 
-- **It wins** with 64 or 128 Clients and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
-  Its Clients transmit 0.22 to 0.71 times as long as those of the calendar, and each record is confirmed.
+- **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
+  Its Clients transmit 0.39 to 0.62 times as long as those of the calendar, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
 - **It is even** with 16 Clients, within 2 % of the calendar.
-- **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 15 % with 128, with readings at random times (1 to 24 %), and in the
-  mean with links that drift out of range (ratio 1.27 to 1.85).
-- **The parts.** Without the announced times the data are 21 % older. Repeats give 14 to 12 % with 128 Clients at 0.7 and 0.5 % and nothing at 1 % or more.
+- **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
+  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons or weak links.
+- **The parts.** Without the announced times the data are 21 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
 - **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.
 
@@ -117,7 +119,7 @@ differs.
 
 | | Adaptive Mode (default) | Rotation Mode |
 |---|---|---|
-| Next Clients | Those that waited for more than 16 Beacons, then those with a known sample by expected gain, then probes and the longest wait | The next ones in the list |
+| Next Clients | Those that waited for more than 16 Beacons, then due probes of silent Clients, then known samples by expected gain, then the longest wait | The next ones in the list |
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
 | A slot does not fit in the frame | Try a later frame, then the next Client | Use the next frame |

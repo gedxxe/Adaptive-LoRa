@@ -1043,7 +1043,7 @@ Check: Against the old calendar the data were 0.82 to 0.92 times as old with 64 
 
 Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 090, wire v9 study.
 
-The search ranked runs of 6 h with four seeds and a gap of 20 s between sends, and kept two pairs of SF and delay. With a gap of 60 s SF9 is better than SF8, but it was out by then. In the first confirming run ALOHA was up to 23 % older than with its best setting, for example with 64 Clients at 0.7 %. The error showed in the results figure as a step at 0.7 %.
+The search ranked runs of 6 h with four seeds and a gap of 20 s between sends, and kept two pairs of SF and delay. With a gap of 60 s SF9 is better than SF8, but it was out by then. In the first confirming run ALOHA was up to 32 % older than with its best setting in the cells of the plane, the most in the slotted form with 16 Clients at 0.7 %. The error showed in the results figure as a step at 0.7 %.
 
 Fix: All settings now run 24 h in each step of the search. The study ran again with new settings and unused seeds. The first run stays in the archive. The settings of the calendar were near their best: more repeats and finer weights change its age by at most 0.5 %.
 

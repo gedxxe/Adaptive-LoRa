@@ -18,7 +18,7 @@
 | 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
 | 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
 | 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v9 | 跨度长度，每个表内时隙的客户端、字节上限和 SF |
-| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号](../en/THREAT_MODEL.md#cryptographic-design) |
+| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
 | 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
 | 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
 
@@ -270,7 +270,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 ## 编译选项
 
-两块板可以使用同一镜像。选择算法在网关执行。
+两块板可以使用同一镜像。表内时隙由网关选择。轮换模式镜像的客户端不声明采样时间，只有在整个跨度内没有表内时隙时才使用开放时隙。主机测试在两侧使用同一镜像。
 
 | 环境 | 模式 |
 |---|---|

@@ -355,7 +355,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `APP OK 5` | Samples accepted by the Gateway application since the reset: on the Gateway all of them, on a Client its confirmed ones |
 | `NO TX` | The Client had a slot and a sample but did not send |
 | `SESS HOLD` | The Client restarted and no Beacon has confirmed it yet. It pauses longer after each attempt. |
-| `APP MISSING` / `APP UNKNOWN` | The next Beacon has no acknowledgment for the DATA / no Beacon told the result |
+| `APP MISSING` / `APP UNKNOWN` | The next Beacon has no acknowledgment for the DATA in a table slot / DATA in an open slot was not acknowledged, or no Beacon told the result |
 | `APP NOT ADMITTED` | The sample is larger than the slot allows |
 | `ACK FRAME`, `SLOTS`, `ACKED`, `ECHOES` on page 3 | First frame of the acknowledged span, table slots, acknowledged table slots and tag echoes |
 | `AIR WAIT` | The airtime limit holds the next transmission. On a Client it means that slots stay empty although the link can be good. |
@@ -585,7 +585,7 @@ original logs and the CSV. The v9 replay compares the Adaptive Mode table with t
 | `V9_SLOT` | Gateway | One for each table slot without valid DATA: `result=unanswered`, or `not_heard` if the Gateway did not listen in time |
 | `V9_OPEN` | Gateway | One for each frame: number of open slots, and the DATA in them that was authenticated, accepted and can be acknowledged |
 | `V9_DATA_TX`, `result=started` | Client | One for each sent DATA, with the slot as `sequence` |
-| `V9_ACK` | Client | One for each sent DATA after the next Beacon: `accepted`, `missing`, or `unknown` if no Beacon told the result |
+| `V9_ACK` | Client | One for each sent DATA after the next Beacon: `accepted`, `missing` if the next Beacon does not acknowledge a table slot, or `unknown` for an open slot without acknowledgment, a new boot without its echo, or no Beacon |
 
 The table slots of a Client are its `V9_DATA_RX` lines with a slot below 128 plus its `V9_SLOT` lines.
 DATA that is lost in an open slot leaves no matching receive line on the Gateway. Check the Client start and the Gateway open summary.
@@ -622,7 +622,8 @@ Read the lines with care:
   not take the sample. In the default firmware the log queue was full.
   Check `log_dropped` before you count a loss.
 - `frame_id` starts again with each Gateway session. Match lines by
-  `session`, `frame_id`, slot, Client ID and Client boot.
+  `session`, `frame_id`, slot, Client ID and Client boot. The lines `V9_DATA_TX` and `V9_ACK` of a Client have no `session`: it is
+  `boot_id` of its last `V9_BEACON_RX`.
 - A missing line alone does not tell what happened. Exclude incomplete
   spans at both ends of the capture.
 

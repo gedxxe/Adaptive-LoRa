@@ -157,7 +157,7 @@ and the radio is not touched.
 - **Reset.** A reset loses the history. The token bucket starts empty, so the first packet waits until its airtime and the
   2 s reserve are earned. At 1 % this takes 347 s for a full Beacon, and 233 to 311 s for DATA of 32 B at SF7 to
   SF10. The rolling account starts with the full limit charged.
-- **First start after an update.** Firmware `0.4.0-alpha.1` and older did not count this way. After such a board has
+- **First start after an update.** Images of wire v8 and older did not count this way. Wire v8 shows the same release, `0.4.0-alpha.1`, so check `protocol` in `STATUS`. After such a board has
   sent, keep its radio silent for one window before the new firmware may transmit.
 
 The `AIRTIME` line reports charged time (`tx_us`), the worst case of the
@@ -179,8 +179,8 @@ or `schedule_client_frame_exceeds_access_rule`.
 ## Beacon pacing
 
 A Beacon with airtime $`T_B`$ is allowed once in
-$`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ frames of 7.5 s, and not more often than once in 2 frames. The Gateway takes the
-shortest span for which this holds. [Choice of the span](SCHEDULED_LINK.md#slot-selection)
+$`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ frames of 7.5 s, and not more often than once in 2 frames. The Gateway chooses among the
+spans for which this holds. [Choice of the span](SCHEDULED_LINK.md#slot-selection)
 
 **ANALYTICAL.** At 1 % over 1 h, as many acknowledged slots as table slots, no open receptions
 and no echoes ([`model_span_frame.py`](../../tools/model_span_frame.py)):
@@ -189,9 +189,9 @@ and no echoes ([`model_span_frame.py`](../../tools/model_span_frame.py)):
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 116 B | 615.4 ms | 9 | 67.5 s | 53 |
 | 8 | 8 | 126 B | 676.9 ms | 10 | 75.0 s | 384 |
-| 16 | 16 | 137 B | 717.8 ms | 11 | 82.5 s | 698 |
+| 16 | 16 | 137 B | 717.8 ms | 11 | 82.5 s | 688 |
 | 32 | 32 | 159 B | 820.2 ms | 12 | 90.0 s | 1,280 |
-| 48 | 48 | 182 B | 922.6 ms | 14 | 105.0 s | 1,646 |
+| 48 | 48 | 182 B | 922.6 ms | 14 | 105.0 s | 1,632 |
 | 64 | 64 | 204 B | 1025.0 ms | 15 | 112.5 s | 2,048 |
 | 16 | 64 | 155 B | 799.7 ms | 12 | 90.0 s | 2,560 |
 | 32 | 128 | 196 B | 984.1 ms | 15 | 112.5 s | 4,096 |

@@ -1,6 +1,6 @@
 # 运行
 
-[首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [威胁模型（英文）](../en/THREAT_MODEL.md) · [English](../en/OPERATIONS.md)
+[首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [威胁模型](THREAT_MODEL.md) · [English](../en/OPERATIONS.md)
 
 本页说明如何运行使用固件 `0.4.0-alpha.1`、空口 v9、调度版本 6 的网络。英文页为准。所述行为由主机测试检查：
 固件代码在 PC 上编译，射频为模拟。[验收检查](#acceptance-criteria)完成前，板卡上的行为、闪存时间和栈用量均为 NOT MEASURED。

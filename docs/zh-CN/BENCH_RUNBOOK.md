@@ -304,7 +304,7 @@ pio device monitor --port COMx --baud 115200
 | `APP OK 5` | 复位以来网关应用接收的样本数：网关显示全部，客户端显示自己已获确认的数量 |
 | `NO TX` | 客户端有时隙和样本，但没有发送 |
 | `SESS HOLD` | 客户端已重启，尚无 Beacon 确认。每次尝试后停顿更久。 |
-| `APP MISSING` / `APP UNKNOWN` | 下一个 Beacon 没有该 DATA 的确认 / 没有 Beacon 告知结果 |
+| `APP MISSING` / `APP UNKNOWN` | 下一个 Beacon 没有表内时隙中该 DATA 的确认 / 开放时隙中的 DATA 未获确认，或没有 Beacon 告知结果 |
 | `APP NOT ADMITTED` | 样本大于时隙允许的长度 |
 | 第 3 页的 `ACK FRAME`、`SLOTS`、`ACKED`、`ECHOES` | 被确认跨度的第一帧、表内时隙数、已确认的表内时隙数和标签回显数 |
 | `AIR WAIT` | 空口时间限制推迟了下一次发射。客户端即使链路正常，也可能留空时隙。 |
@@ -497,7 +497,7 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 | `V9_SLOT` | 网关 | 每个没有有效 DATA 的表内时隙一行：`result=unanswered`；网关未及时监听时为 `not_heard` |
 | `V9_OPEN` | 网关 | 每帧一行：开放时隙数，以及其中已认证、已接收和可以确认的 DATA 数 |
 | `V9_DATA_TX`，`result=started` | 客户端 | 每个已发送的 DATA 一行，`sequence` 为时隙号 |
-| `V9_ACK` | 客户端 | 每个已发送的 DATA 在下一个 Beacon 之后一行：`accepted`、`missing`，没有 Beacon 告知结果时为 `unknown` |
+| `V9_ACK` | 客户端 | 每个已发送的 DATA 在下一个 Beacon 之后一行：`accepted`；下一个 Beacon 未确认表内时隙时为 `missing`；开放时隙未获确认、新启动号没有回显或没有 Beacon 时为 `unknown` |
 
 客户端的表内时隙数等于其时隙号小于 128 的 `V9_DATA_RX` 行数加其 `V9_SLOT` 行数。
 开放时隙中丢失的 DATA 在网关上没有对应的接收行。检查客户端的发送行和网关的开放区汇总。
