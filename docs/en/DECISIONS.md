@@ -614,3 +614,6 @@ With random samples and with drifting links the calendar stays younger with each
 The two leads that are left for a new study: a Beacon that weak Clients can hear without a cost for the others, and a loss correction of the SF rule that stops when
 the measured SNR has margin ([Section 9](../research/README.md#where-the-result-ends)). Tables: [drift and random samples](../../logs/test/iteration-092-drift-and-random-samples.md),
 [slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md).
+
+Correction, 2026-12-29: the estimate of at most about 1 % changed two things, not one. The slots for announced samples cost no table bits, and they also stayed
+valid for 960 s without a Beacon.

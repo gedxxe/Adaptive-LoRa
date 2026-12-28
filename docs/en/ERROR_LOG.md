@@ -1193,6 +1193,8 @@ does not fit into the RAM margin.
 
 Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
 
+Correction, 2026-12-29: the count is of repeat offers, not of records that were offered exactly twice. There were 14 repeat offers among 10,671 distinct records.
+
 ## ERR-243 — A cut sector erase could keep a Client off
 
 Severity LOW. Flash queue of the Client. Status FIXED — UNVERIFIED. Iteration 092, found by reading and a host model. Fixed in iteration 093.

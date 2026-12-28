@@ -378,7 +378,7 @@ out of its window, takes the window that was used longest ago. Old records never
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.
-On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost this happened to 14 of 10,671 records in 24 h, and to none of 7,256 with a sample every 15 s (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
+On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost the application got 14 repeat offers among 10,671 distinct records in 24 h, and none among 7,256 with a sample every 15 s in 16 h (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
 So the application needs the key below also without a Gateway reset.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
 After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number

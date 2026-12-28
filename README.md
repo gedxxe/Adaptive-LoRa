@@ -33,7 +33,7 @@ The end of each frame is open to Clients without a slot. There are no other pack
 
 **Result so far, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
 keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
-This holds with 64 or 128 Clients, of which one fifth report every 60 s and the others every 900 s, links with 3 dB of margin, no interference, permanent power, a queue of one reading and a transmit-time limit of 1 % or more.
+This holds with 64 or 128 Clients, each with a 20 % chance of reporting every 60 s and else every 900 s, links with 3 dB of margin, no interference, permanent power, a queue of one reading and a transmit-time limit of 1 % or more.
 The calendar is better at a limit of 0.5 %, with readings at random times, in the mean with links that drift out of range, and when it knows all sampling
 times in advance. [Main result](#main-result)
 
@@ -109,14 +109,14 @@ reporting periods, which the adaptive schedule has to learn. It does not know th
 announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
 ([check after the run](docs/research/README.md#rq2-comparison-with-the-calendar-and-aloha)).
 
-- **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, one fifth of the Clients report every 60 s and the others every 900 s, links are stable with 3 dB of margin and no interference, the Clients have permanent power and
+- **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, each Client reports every 60 s with a chance of 20 % and else every 900 s, links are stable with 3 dB of margin and no interference, the Clients have permanent power and
   each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
   Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
   With 64 Clients at 1 %, lost Beacons and blockage (ratio 1.01), weak links (1.00) or a queue of eight readings as in the default firmware (1.01) take away the gain over the calendar.
 - **The gain has limits.** Tests after the study show that at 1 % the calendar has the younger data
   if all Clients report every 60 s (ratio 1.47 with 64 Clients, 2.69 with 128), if another transmitter uses the channel 5 % of the time (1.25 and 1.29), or with 64 Clients if the links have 1.5 dB less margin
   (1.04, and 1.02 with 128, where the interval includes 1) ([table](docs/research/README.md#where-the-result-ends)). ALOHA has no carrier sense here.
-- **It is even** with 16 Clients under the same conditions, within 2 % of the calendar. A better calendar, made after the study, is 2 to 3 % younger.
+- **It is even** with 16 Clients under the same conditions, within 2 % of the calendar. A better calendar, made after the study, is 2 to 3 % younger at 1 %, at 2 % and without a limit, the three limits that were tested.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
   mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or
   a queue of eight (1.01 to 1.09), with weak links and 16 Clients at 2 % (1.05), and with periods from 60 to 2,860 s in one network (1.06 with 64 Clients at 0.5 %, 1.04 with 128 at 0.7 %).
