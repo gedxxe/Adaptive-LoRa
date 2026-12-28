@@ -335,7 +335,7 @@ no order across Clients.
 
 | Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
 |---|---|---|
-| `LATEST_VALUE` | Only the newest value matters | The new value replaces the old one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
+| `LATEST_VALUE` | Only the newest value matters | The new value replaces the one that was not sent yet, and in a full queue the oldest one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
 | `ORDERED` | Samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
 
@@ -367,8 +367,10 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 16-bit sequence that wraps after 65,536 records. It travels inside the
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps four windows of 64 sequence numbers per Client in RAM, each for one stream. The Client
-can deliver newer records first. A new stream, or a jump of 64 numbers or more as after an outage, takes the window that was used longest
-ago. Old records never move the newest number of a window back.
+can deliver newer records first. A new stream, a jump of 64 numbers or more as after an outage, or a number that would push an accepted one
+out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
+The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
+after a Client restart. Only a record whose ACK was lost and that waited in the queue for so long would be passed on again.
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record. After a Gateway reset
 only the application can detect a repeat. Use the network, Client ID and
 measurement ID as its key.

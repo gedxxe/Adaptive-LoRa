@@ -548,8 +548,8 @@ of eleven scenarios with 8 to 128 Clients. The other three have lost Beacons and
 - **Queue.** A record leaves flash as soon as it is acknowledged, together with all others and in one write. Before, only the
   oldest could leave, and delivered records behind it kept their places until new samples were refused. The filter of the Gateway
   has four windows of 64 numbers for each Client, because after an outage the newest number is far ahead of the records that
-  waited. A new boot or a jump of 64 or more takes the window that was used longest ago. Without the flash queue a
-  Client keeps one record, and a new sample replaces it.
+  waited. A new boot, a jump of 64 or more, or a number that would push an accepted one out (ERR-234) takes the window that was used
+  longest ago. Without the flash queue a Client keeps one record, and a new sample replaces it.
 - **Radio restart.** After three missing Beacons a Client restarts its radio once. The clock runs on, so the time
   reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session, newer than the last one that
   it accepted, which is the sign of a wrong reference. A replayed Beacon is not newer, so it cannot end the session.
