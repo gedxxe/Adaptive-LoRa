@@ -95,6 +95,38 @@ void rejects_bad_fields_and_preserves_output() {
     TEST_ASSERT_FALSE(v9::validSpan(UINT32_MAX, 2));
 }
 
+// The longest frame of a role and the 2 s of a transmission that does not end must fit into each limit (R33).
+void network_whose_frames_break_a_limit_is_refused() {
+    namespace rg = adaptive_lora::regulatory;
+    namespace phy = adaptive_lora::phy;
+    using adaptive_lora::kTxTimeoutUs;
+    constexpr uint8_t ceiling = 32;
+    const uint64_t beacon = v9::beaconAir(1, 0, v9::kMinFrames, 1, 0, 1) + kTxTimeoutUs;
+    const uint64_t data = bf::dataAir(ceiling, phy::maxDataSf) + kTxTimeoutUs;
+    const auto check = [&](const rg::AccessRules& gateway, const rg::AccessRules& client) {
+        return v9::admissionError(gateway, client, ceiling, phy::maxDataSf);
+    };
+    TEST_ASSERT_NULL(check({}, {}));
+    for (const bool dwell : {false, true}) {
+        const auto rules = [&](uint64_t limit) {
+            rg::AccessRules r;
+            (dwell ? r.dwell : r.duty) = {3600000000ull, limit};
+            return r;
+        };
+        TEST_ASSERT_NULL(check(rules(beacon), rules(data)));
+        TEST_ASSERT_EQUAL_STRING("schedule_gateway_frame_exceeds_access_rule", check(rules(beacon - 1), rules(data)));
+        TEST_ASSERT_EQUAL_STRING("schedule_client_frame_exceeds_access_rule", check(rules(beacon), rules(data - 1)));
+    }
+    for (const uint8_t bad : {0, 65})
+        TEST_ASSERT_EQUAL_STRING("schedule_invalid_network", v9::admissionError({}, {}, bad, phy::maxDataSf));
+    // Of the present profiles only the hopping one is refused here, and the check of the record refuses it first.
+    // So no valid record reaches this refusal in setup().
+    for (const auto& profile : rg::kProfiles)
+        for (unsigned bytes = 1; bytes <= 64; ++bytes)
+            TEST_ASSERT_EQUAL(profile.minChannels > 1, v9::admissionError(rg::accessRules(profile, true),
+                rg::accessRules(profile, false), uint8_t(bytes), phy::maxDataSf) != nullptr);
+}
+
 void random_valid_tables_round_trip() {
     std::mt19937 random(9041);
     for (unsigned trial = 0; trial < 1000; ++trial) {
@@ -144,6 +176,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(decodes_and_encodes_python_vector);
     RUN_TEST(rejects_bad_fields_and_preserves_output);
+    RUN_TEST(network_whose_frames_break_a_limit_is_refused);
     RUN_TEST(random_valid_tables_round_trip);
     return UNITY_END();
 }

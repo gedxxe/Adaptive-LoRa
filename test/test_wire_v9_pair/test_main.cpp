@@ -542,6 +542,14 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
             gateway.link->update(at, at == seen ? crc : RadioEvent{});
         }
         TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+        // The log tells the two apart, so a late loop is not taken for a loss (R18, ERR-063).
+        while (!gateway.log.empty()) gateway.log.drain();
+        const auto logged = [](const char* result) {
+            return Serial.output.find(std::string("event=V9_SLOT,result=") + result + ",") != std::string::npos;
+        };
+        TEST_ASSERT_EQUAL(late, logged("not_heard"));
+        TEST_ASSERT_EQUAL(!late, logged("unanswered"));
+        Serial.output.clear();
     }
 }
 
