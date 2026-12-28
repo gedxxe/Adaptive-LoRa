@@ -19,6 +19,8 @@ from tools.v8_study import ratio_interval
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "logs/test/iteration-090-wire-v9-runs.csv.gz"
 BOUND = ROOT / "logs/test/iteration-090-wire-v9-bound.csv"
+REPEATS = ROOT / "logs/test/iteration-090-wire-v9-calendar-15-repeats.csv"
+KNOWN_TIMES = ROOT / "logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv"
 CLIENTS = (16, 64, 128)
 LIMITS = {"05": "0.5 %", "07": "0.7 %", "1": "1 %", "2": "2 %", "5": "5 %", "10": "10 %", "none": "No limit"}
 ANCHORS = ("16-07", "16-2", "64-05", "64-1", "64-2", "128-07", "128-2", "128-none")
@@ -45,6 +47,27 @@ def pooled(cells, arm, field="age"):
     seeds = sorted(data[cells[0], arm])
     logs = [statistics.fmean(math.log(data[c, "v9"][s][field] / data[c, arm][s][field]) for c in cells) for s in seeds]
     return ratio_interval(logs)
+
+
+def read_ages(path, stage=None):
+    """Ages of a check after the run, by cell and seed."""
+    data = collections.defaultdict(dict)
+    with path.open(encoding="ascii", newline="") as file:
+        for row in csv.DictReader(file):
+            if stage is None or row["stage"] == stage:
+                data[row["cell"]][int(row["seed"])] = float(row["age"])
+    return data
+
+
+def ages(cell, arm):
+    return {seed: row["age"] for seed, row in runs()[cell, arm].items()}
+
+
+def paired(top, bottom):
+    """Ratio of the ages in one cell and its 95 % interval over the seeds."""
+    if top.keys() != bottom.keys():
+        raise ValueError("the two designs need the same seeds")
+    return ratio_interval([math.log(top[seed] / bottom[seed]) for seed in sorted(top)])
 
 
 def plane(clients=CLIENTS, limits=LIMITS):
@@ -79,6 +102,16 @@ def calendar_table():
     for clients in CLIENTS:
         rows.append([str(clients), *("{:.3f} [{:.3f}, {:.3f}]".format(*pooled([f"{clients}-{limit}"], "calendar")) for limit in LIMITS)])
     return markdown(["Clients", *LIMITS.values()], rows)
+
+
+def knowledge_table():
+    """What the sampling times are worth: a calendar that has them, and the adaptive schedule without them."""
+    known = read_ages(KNOWN_TIMES, "test")
+    pairs = (("Against known sampling times", lambda cell: (ages(cell, "v9"), known[cell])),
+             ("Without announced samples", lambda cell: (ages(cell, "no-hint"), ages(cell, "calendar"))))
+    rows = [[f"{name}, {clients}", *("{:.3f} [{:.3f}, {:.3f}]".format(*paired(*pair(f"{clients}-{limit}"))) for limit in LIMITS)]
+            for name, pair in pairs for clients in CLIENTS]
+    return markdown(["Ratio, Clients", *LIMITS.values()], rows)
 
 
 def change_table():
@@ -131,7 +164,7 @@ def bound_table():
     return markdown(["Clients, limit", "Every packet received", "**Bound**", "Greedy, no Gateway", "Adaptive", "Calendar", "Better ALOHA"], text)
 
 
-TABLES = {"map": map_table, "calendar": calendar_table, "changes": change_table, "service": service_table, "parts": part_table, "bound": bound_table}
+TABLES = {"map": map_table, "calendar": calendar_table, "knowledge": knowledge_table, "changes": change_table, "service": service_table, "parts": part_table, "bound": bound_table}
 
 
 def main():
@@ -140,7 +173,14 @@ def main():
     drift = [f"{anchor}-drift" for anchor in ANCHORS]
     typical = [pooled([cell], "calendar", "typical_age")[0] for cell in drift]
     print(f"Drifting links, typical Client against the calendar: {min(typical):.2f} to {max(typical):.2f}")
-    share = [statistics.fmean(runs()[c, "v9"][s]["client_tx_s_h"] / runs()[c, "calendar"][s]["client_tx_s_h"] for s in runs()[c, "v9"]) for c in plane()]
+    repeats = read_ages(REPEATS)
+    for change in ("loss", "drift", "poisson"):
+        cells = [f"{anchor}-{change}" for anchor in ANCHORS]
+        print(f"Calendar with 15 repeats, {CHANGES[change].lower()}, in the order of the rows. Its age to that of the calendar:",
+              *(f"{paired(repeats[cell], ages(cell, 'calendar'))[0]:.3f}" for cell in cells), "Adaptive to it:",
+              *("{:.3f} [{:.3f}, {:.3f}]".format(*paired(ages(cell, "v9"), repeats[cell])) for cell in cells))
+    transmit = lambda cell, arm: statistics.fmean(row["client_tx_s_h"] for row in runs()[cell, arm].values())
+    share = [transmit(cell, "v9") / transmit(cell, "calendar") for cell in plane()]
     print(f"Client transmit time against the calendar: {min(share):.2f} to {max(share):.2f}")
     print("all:", {f"{c}": round(x, 2) for c, x in zip(plane(), share)})
 

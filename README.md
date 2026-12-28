@@ -98,14 +98,16 @@ schedule has the younger data. Bold values show where the other design is better
 | Better form of ALOHA, 128 | 0.78 | 0.67 | 0.66 | 0.64 | 0.63 | 0.63 | 0.63 |
 
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
-reporting periods, which the adaptive schedule has to learn.
+reporting periods, which the adaptive schedule has to learn. It does not know the sampling times, which the Clients of the adaptive schedule
+announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 1 to 6 % older
+([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
 
 - **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
   Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
 - **It is even** with 16 Clients, within 2 % of the calendar.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
   mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons or weak links.
-- **The parts.** Without the announced times the data are 21 % older. The computed span is as good as the best constant span chosen for each cell, and
+- **The parts.** Without the announced times the data are 21 % older, and with 64 or 128 Clients at 1 % or more 9 to 34 % older than those of the calendar. The computed span is in the mean as good as the best constant span chosen for each cell, and
   one constant for all cells is at least 3 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
 - **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.

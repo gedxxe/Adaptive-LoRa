@@ -521,3 +521,14 @@ Checks after the third run, in no plan. Reviews asked for them.
   [Rows](../../../logs/test/iteration-090-wire-v9-one-repeat.csv)
 - Calendar settings outside the search, seeds 1 to 12. More repeats and other weights make it at most 0.8 % younger in the plane, 1.9 % with
   weak links and 4.8 % with drifting links. No verdict depends on this. [Log](../../../logs/test/iteration-090-wire-v9-calendar-edge.log)
+- The calendar with 15 repeats and otherwise its frozen setting, 77 cells, seeds 9800 to 9839, `simulate(engine, cell, "calendar", seed, setting)`
+  of `v9_study.py` with the first number of the setting at 15. Its age is the same in the plane, 1.4 to 2.3 % lower with lost Beacons, 0.4 to
+  3.0 % lower with drifting links and up to 0.8 % higher with random samples. All comparisons of H1, H2, H4 and H7 also pass against it.
+  [Rows](../../../logs/test/iteration-090-wire-v9-calendar-15-repeats.csv)
+- A calendar that also knows each sampling time before the run, which no installation has. Engine option `fixed_phase=1` of commit `53e6ba9` with
+  `fixed_weight=0`, the 21 cells of the plane. 0 to 2 repeats and 0 or 1 SF steps, the best of the six chosen for each cell on seeds 1 to 10
+  (`pick`), judged on seeds 9800 to 9839 (`test`). With 64 and 128 Clients at 1 % or more the adaptive schedule is 1 to 6 % older than this
+  calendar. It fills the slots by a greedy rule, so a better calendar with the same knowledge can exist.
+  [Rows](../../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv)
+
+`python -m tools.v9_tables` recomputes the ratios of the last two checks.
