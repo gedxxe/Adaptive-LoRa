@@ -109,6 +109,8 @@ struct Scenario {
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
+    float v9Certain = 1;
+    bool v9Interval = false;
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -492,6 +494,12 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.group = uint8_t(integer(file.take("v9_group", "0"), "v9_group", 0, 7));
         s.v9Rules.turnMax = uint8_t(integer(file.take("v9_turn_max", "16"), "v9_turn_max", 0, 250));
         s.v9Rules.turnMin = uint8_t(integer(file.take("v9_turn_min", "4"), "v9_turn_min", 1, 32));
+        s.v9Rules.ahead = uint8_t(integer(file.take("v9_turn_ahead", "0"), "v9_turn_ahead", 0, 128));
+        s.v9Rules.quiet = uint8_t(integer(file.take("v9_turn_quiet", "0"), "v9_turn_quiet", 0, 200));
+        s.v9Rules.load = float(real(file.take("v9_turn_load", "0"), "v9_turn_load"));
+        s.v9Certain = float(real(file.take("v9_certain", "1"), "v9_certain"));
+        s.v9Interval = integer(file.take("v9_interval", "0"), "v9_interval", 0, 1) != 0;
+        s.v9Rules.tight = integer(file.take("v9_tight", "0"), "v9_tight", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }

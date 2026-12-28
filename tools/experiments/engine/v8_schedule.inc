@@ -610,7 +610,7 @@ private:
         // The Gateway knows when it received a record, not when the application made it.
         const bool sameStream = hasRecord && peer.rateStream == sample.stream;
         if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000)
-            ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9);
+            ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9, e_.s.v9Interval);
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -753,8 +753,8 @@ private:
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
-            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= 1;
-            if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
+            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= e_.s.v9Certain;
+            if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.v9Certain);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
                 ++e_.stats.polled;
@@ -768,7 +768,7 @@ private:
             if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
             if (answered || (!slot.extra && due)) sent_[p] = frame;
             node.stats.lastPoll = t;
-            start += seconds(ss::spanSlotUs(slot.entry));
+            start += seconds(ss::spanSlotUs(slot.entry, uint8_t(f), e_.s.v9Rules.tight));
         }
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);

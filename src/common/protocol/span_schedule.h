@@ -32,6 +32,9 @@ constexpr uint16_t kWaitBeacons = 16;  // A Client that waited longer comes befo
 constexpr uint64_t kAnchorUs = uint64_t(kMaxFrames) * kFrameUs;
 constexpr uint32_t kClockGuardUs = uint32_t(2 * kAnchorUs * multiclient::kClockDriftPpm / 1000000);
 constexpr uint32_t spanSlotUs(const bf::Entry& entry) { return bf::slotUs(entry) + kClockGuardUs; }
+constexpr uint32_t spanSlotUs(const bf::Entry& entry, uint8_t frame, bool tight) {
+    return spanSlotUs(entry) - (tight ? kClockGuardUs / kMaxFrames * (kMaxFrames - 1u - frame) : 0);
+}
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclient::kControlSf, ceiling}); }
 // A Client that missed the Beacon counts from an older one, which it heard up to 480 s ago. Each of the two started up
 // to one launch window after its grid time. The reserved slots have that room in both directions.
@@ -116,6 +119,10 @@ struct Rules {
     // The compact list. 1: members with a common period, 2: members that take turns, 3: both. 4 more: always turns.
     uint8_t group = 0;
     uint8_t turnMax = 16, turnMin = 4;      // Longest period of a member that takes turns, least frames between its turns.
+    uint8_t ahead = 0;                      // Members that may pass one without room in this frame.
+    uint8_t quiet = 0;                      // A Client without announcements takes turns until it missed so many samples.
+    float load = 0;                         // Members take turns if the best other table serves a smaller share of the samples.
+    bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
 };
 
@@ -147,6 +154,7 @@ public:
             uint8_t frames = 0;
             bool repeat = false, pause = false;
             float value = 0;
+            uint8_t slots = 0;
         } best;
         uint8_t bestCycle = 0;
         bool bestTurns = false;
@@ -154,10 +162,10 @@ public:
         turns_ = false;
         const auto attempt = [&](uint8_t frames, bool repeat, bool pause) {
             repeat_ = repeat;
-            if (!known(table, frames, back, pause)) return;
+            if (!this->known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
             const float value = (turns_ ? gain_ : float(table.slots)) / (gap * gap);
-            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value}, bestCycle = cycle_, bestTurns = turns_;
+            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value, table.slots}, bestCycle = cycle_, bestTurns = turns_;
         };
         for (const bool repeat : {false, true}) {
             if (repeat && (table.complete || !rules_.repeat)) break;
@@ -167,7 +175,16 @@ public:
             // Under a strict limit a larger table with a pause after the longest span can be better.
             if (!table.complete) attempt(rules_.maxFrames, repeat, true);
         }
-        if (rules_.group && !(table.complete && best.frames <= kShortSpan)) {
+        // Without announcements a table is complete although it serves nobody, so turns are always tried then.
+        float need = 0;
+        unsigned known = 0, all = 0;
+        if (rules_.group) for (uint16_t p = 0; p < count_; ++p) {
+            if (clients_[p].silent() && (clients_[p].knownDue() || clients_[p].missed >= rules_.quiet)) continue;
+            all += clients_[p].delivered();
+            if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
+        }
+        const bool random = 2 * known < all;
+        if (rules_.group && (random || !(table.complete && best.frames <= kShortSpan))) {
             const auto search = [&](bool same) {
                 table.complete = false;
                 for (uint8_t frames = rules_.minFrames; frames <= rules_.maxFrames && !table.complete;
@@ -182,15 +199,21 @@ public:
                 cycle_ = 0;
             }
             if (rules_.group & 6) {
-                if (rules_.group & 4) best = {};
-                turns_ = true;
-                search(false);
+                const bool crowded = float(best.slots) < rules_.load * need * float(best.frames);
+                if (crowded || random) {
+                    const auto old = best;
+                    const auto oldCycle = bestCycle;
+                    if (rules_.group & 4) best = {};
+                    turns_ = true;
+                    search(false);
+                    if (!best.frames) best = old, bestCycle = oldCycle, bestTurns = false;
+                }
             }
         }
         repeat_ = best.repeat;
         cycle_ = bestCycle;
         turns_ = bestTurns;
-        known(table, best.frames, back, best.pause);
+        this->known(table, best.frames, back, best.pause);
         if (!turns_) {
             others(table);
             older(table);
@@ -242,6 +265,8 @@ private:
         return best;
     }
 
+    uint32_t slotUs(uint8_t p, uint8_t f) const { return spanSlotUs({0, dataSf_[p], ceiling_}, f, rules_.tight); }
+
     // The frames less than rest frames away from this one.
     static uint32_t near(uint8_t frame, uint32_t rest) {
         if (rest > kMaxFrames) return UINT32_MAX;
@@ -254,17 +279,17 @@ private:
         const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
         if (group ? tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
         const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
-        const auto length = length_[dataSf_[p] - phy::dataSf], rest = spacing_[dataSf_[p] - phy::dataSf];
+        const auto rest = spacing_[dataSf_[p] - phy::dataSf];
         if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
             if (number_[g] == kFrameSlots || table.slots + slots == cap) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
+            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + slotUs(p, g) + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {
-            used_[g] += length;
+            used_[g] += slotUs(p, g);
             ++number_[g];
             has_[p] |= uint32_t{1} << g;
         }
@@ -346,7 +371,7 @@ private:
         unsigned n = 0, slower = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             const auto& c = clients_[p];
-            if (c.silent() || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
+            if ((c.silent() && (c.knownDue() || c.missed >= rules_.quiet)) || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
             in_[p / 64] |= uint64_t{1} << (p % 64);
             most = std::max(most, c.rate);
             ++n;
@@ -367,26 +392,36 @@ private:
         uint8_t at = rules_.turnStart, round = rules_.turnRound;
         gain_ = table.slots;
         if (at >= count_) at = 0;
-        for (uint8_t f = 0; f < table.frames; ++f)
-            for (uint16_t k = 0; k < count_; ++k) {
+        for (uint8_t f = 0; f < table.frames; ++f) {
+            // A member without room keeps its turn for the next frame, and up to kAhead later ones may use the rest.
+            unsigned ahead = 0;
+            uint8_t heldAt = 0, heldRound = 0;
+            for (uint16_t k = 0; k < count_ * rounds_; ++k) {
                 const auto p = at;
                 const auto i = dataSf_[p] - phy::dataSf;
                 const bool turn = member(p) && !((slow_[p / 64] >> (p % 64) & 1) && (round + p) % rounds_);
                 if (turn && !(has_[p] & near(f, std::max<uint32_t>(rules_.turnMin, spacing_[i])))) {
-                    if (number_[f] == kFrameSlots || table.slots == kGroupSlots ||
-                        bf::calendarUs(f ? 0 : beacon_, used_[f] + length_[i] + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) break;
-                    const auto& c = clients_[p];
-                    const uint32_t before = has_[p] ? 31u - uint32_t(__builtin_clz(has_[p])) : 0;
-                    const float gap = has_[p] ? float(f - before) : std::min(float(kNever), float(frame_ + f - c.lastPoll));
-                    gain_ += announced(p) ? std::min(1.0f, c.rate * gap) : -std::expm1(-c.rate * gap);
-                    used_[f] += length_[i];
-                    ++number_[f];
-                    ++table.slots;
-                    has_[p] |= uint32_t{1} << f;
-                    table.walk[table.walked++] = {p, dataSf_[p], f};
+                    const auto length = slotUs(p, f);
+                    if (number_[f] == kFrameSlots || table.slots >= unsigned(kGroupSlots) * (f + 1u) / table.frames) break;
+                    if (bf::calendarUs(f ? 0 : beacon_, used_[f] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) {
+                        if (!ahead) heldAt = at, heldRound = round;
+                        if (++ahead > rules_.ahead) break;
+                    } else {
+                        const auto& c = clients_[p];
+                        const uint32_t before = has_[p] ? 31u - uint32_t(__builtin_clz(has_[p])) : 0;
+                        const float gap = has_[p] ? float(f - before) : std::min(float(kNever), float(frame_ + f - c.lastPoll));
+                        gain_ += announced(p) ? std::min(1.0f, c.rate * gap) : -std::expm1(-c.rate * gap);
+                        used_[f] += length;
+                        ++number_[f];
+                        ++table.slots;
+                        has_[p] |= uint32_t{1} << f;
+                        table.walk[table.walked++] = {p, dataSf_[p], f};
+                    }
                 }
                 if (++at == count_) at = 0, round = uint8_t((round + 1) % 8);
             }
+            if (ahead) at = heldAt, round = heldRound;
+        }
         table.nextStart = at;
         table.nextRound = round;
         table.complete = false;
