@@ -674,9 +674,10 @@ $`C`$ is found by calculation. If the table is full before the frames are ($`c\l
 | 0.5 % | 6 | 38 | 18, 81 min |
 | 0.7 % | 4 | 48 | 18, 55 min |
 | 1 % | 6 | 38 | 18, 38 min |
+| 2 % | 3 | 59 | 19, 17 min |
 | No limit | 7 | 35 | 26, 8 min |
 
-The last column is a search. The table code of the firmware built 72,000 tables from hostile states at six limits, with up to 127 idle or silent Clients while others always looked more valuable. No wait was longer than the bound. *Limits:* the bound covers slots, not deliveries, and a Client that is received in open slots again and again can stay without a slot for longer. It counts Beacons. Two Beacons are at most 32 frames apart at 1 % and 38 at 0.5 %.
+The last column is a search. The table code of the firmware built 72,000 tables from hostile states at six limits, with up to 127 idle or silent Clients while others always looked more valuable. No wait was longer than the bound. At 0.5 to 1 % the search left a member of group 1 out in at most 2 of 4,000 Beacons, so it says little about how tight $`X`$ is. *Limits:* the bound covers slots, not deliveries, and a Client that is received in open slots again and again can stay without a slot for longer. It counts Beacons. Two Beacons are at most 32 frames apart at 1 % and 38 at 0.5 %.
 
 ### Lower bound on the age
 
