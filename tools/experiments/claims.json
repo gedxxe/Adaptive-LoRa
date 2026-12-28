@@ -182,7 +182,7 @@
     },
     {
       "id": "V9-constant-span",
-      "text": "Without tuning, the computed span gives the same mean age as the best constant span chosen for each cell.",
+      "text": "Without tuning, the computed span gives, averaged over the cells, the same mean age as the best constant span chosen for each cell.",
       "scope": "Checked after the third run, no planned test. 14 lengths, chosen on seeds 1 to 10 and compared on seeds 9800 to 9839. Ratio 1.000 over the plane, 0.99 to 1.01 in its cells, and 0.93 to 1.08 in the other 56 cells.",
       "evidence": "MODEL",
       "physical": false,

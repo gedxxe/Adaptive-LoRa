@@ -17,9 +17,9 @@ knows all links and reporting periods but not the sampling times. Both send blin
 1 % or more, the scheme gives 2 to 10 % younger data than this calendar, with 0.57 to 0.72 times the transmit time of a Client if the
 calendar sends one repeat, which makes it at most 0.2 % older. A calendar that also knows each sampling time beforehand, checked after the
 planned run, has the younger data there: those of the scheme are 1 to 6 % older. With periodic samples and stable links ALOHA is older with 64 or 128 Clients at every
-limit. At 0.5 % the calendar is 2 to 13 % younger. It is also younger with samples at random times and with links that drift out of range.
-Without tuning, the computed span is as good as the best constant span of each cell.
-The announced sample time gives most of the gain, and the order of the slots hardly matters. All results come from
+limit. At 0.5 % the calendar is 2 to 13 % younger. It is also younger with samples at random times and, in the mean over the Clients, with links that drift out of range.
+Without tuning, the computed span is in the mean as good as the best constant span of each cell.
+Of all parts the announced sample time helps most, and the order of the slots hardly matters. All results come from
 calculation, simulation and tests on a host. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
@@ -94,13 +94,13 @@ No result here has the last two classes.
 2. **What the limit costs.** For a given transmit share we calculate how many slots a Beacon can pay
    for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age for
    every schedule that sends at most one packet of a Client in a frame, under the channel model. At 1 % or more the design is 5 to 10 % above it with periodic
-   samples and permanent power, and 7 to 15 % with the three changes tested. The bound leaves out the limit of the Gateway.
+   samples and permanent power, and 7 to 15 % in the three cells with lost Beacons, power cuts or weak links. The bound leaves out the limit of the Gateway.
 3. **When feedback pays.** We compare the schedule with a fixed calendar and with ALOHA, both without
    feedback, with blind repeats and tuned for each scenario. The study varies the limit, the number of Clients, the loss
    and the regularity of the samples. The result is a map of the region in which each design has
    the younger data. Earlier work treats one source [47] or nodes that contend and pay for
    the feedback themselves [53]. Here the Gateway pays, one packet serves all Clients, and the
-   opponent is a coordinated calendar.
+   opponent is a coordinated calendar. A second calendar, with known sampling times, shows how much of the result the announced times decide.
 
 The firmware for a board of about 20 US dollars and the model compile the same code for
 packet sizes, slot tables, SF and airtime account. [Section 11](#11-from-the-model-to-an-industrial-trial)
@@ -928,8 +928,9 @@ with the setting chosen on seeds 1 to 10. The second divides the age of the adap
 | Without announced samples, 128 | 1.584 [1.546, 1.623] | 1.370 [1.340, 1.400] | 1.301 [1.275, 1.327] | 1.337 [1.312, 1.363] | 1.202 [1.185, 1.218] | 1.194 [1.179, 1.210] | 1.192 [1.177, 1.207] |
 
 With 64 or 128 Clients and a limit of 1 % or more, the adaptive data are 1 to 6 % older than with the first calendar, and without the announced samples 9 to 34 %
-older than with the calendar of the study. So the feedback pays only together with the announced sampling times. The first calendar
-is a reference: no installation knows these times beforehand. It fills its slots by a greedy rule and is not the best possible one.
+older than with the calendar of the study. So against a calendar the feedback pays only together with the announced sampling times. The first calendar
+is a reference: no installation knows these times beforehand. It fills its slots by a greedy rule and is not the best possible one:
+with 16 Clients at 0.7 % the calendar of the study is 1 % younger.
 
 **Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is
 0.93 to 0.98, with 64
@@ -1043,6 +1044,7 @@ it: 9 bits for each Client in each Beacon stay.
 
 - *Limit of 1 % or more, or none, 64 or more Clients:* the adaptive schedule.
 - *Up to 16 Clients:* the ages do not decide. The adaptive schedule confirms records, lets Clients join and needs less transmit time of them.
+- *All sampling times known beforehand and constant, 64 or more Clients:* a calendar built on them.
 - *Limit of 0.5 %, or samples at random times:* a calendar, if links, periods and the set of Clients are known and an unconfirmed loss is acceptable.
 - *Links that drift out of the range of SF9:* none of the designs is good. A calendar or ALOHA at SF10 keeps more of these Clients.
 - *No knowledge of links and no synchronization:* ALOHA with repeats, if few Clients share the channel.
@@ -1054,7 +1056,7 @@ the periods, the sampling times and the presence of each Client while it runs.
 **Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
 Badia [47] found that feedback at the cost of a transmission can almost double the age of one source at a duty cycle of 1 %. Hegde et al. [53] found a fixed
 schedule better at light load. Our map agrees at its strict end and shows the other side: once one packet carries the feedback of a whole network and
-covers many frames, the price for each record is small enough from about 0.7 to 1 % on.
+covers many frames, and the Clients announce their samples, the price for each record is small enough from about 0.7 to 1 % on.
 
 **What announcing the next sample means.** The Gateway does not have to guess demand from silence. One byte in a DATA packet costs at most one LoRa
 symbol block, and Clients that cannot announce are found through the open slots and the learned rate. A device that samples on a timer knows this byte.
@@ -1116,13 +1118,14 @@ The transmit profile must be permitted at the site.
 
 A Gateway with one half-duplex radio can schedule up to 128 LoRa Clients with one packet type in each direction, if one Beacon covers as many
 frames as its transmit-time limit demands. The Gateway computes this span for each Beacon from the airtime that is left and from the sample times that the Clients
-announce, lets entries repeat when the airtime is short, and gives every Client a slot within a proven number of Beacons.
+announce, lets entries repeat when the airtime is short, and serves every Client, in a slot or by a
+reception in an open slot, within a proven number of Beacons.
 
 In the model this schedule has younger data than a tuned calendar that knows all links and periods but not the sampling times, once 64 or more Clients share a limit of 1 % or more:
 by 2 to 10 %, with 0.57 to 0.72 times the transmit time of a Client of the calendar with one repeat, and with acknowledgments. A calendar that also knows
 each sampling time is better there: against it the adaptive data are 1 to 6 % older. With periodic samples and stable links ALOHA is older with 64 and 128 Clients at every limit. The calendar
 stays better at 0.5 %, with random samples, and in the mean age with links that drift out of range. So the answer to RQ2 is a map and not a winner.
-The announced sample time gives most of the gain, the computed length of the span is as good as the best constant one of each cell without a choice by hand, and the order of the slots hardly matters.
+Of all parts the announced sample time helps most, the computed length of the span is in the mean as good as the best constant one of each cell without a choice by hand, and the order of the slots hardly matters.
 
 The next step is the measurement on boards. Performance on air is NOT MEASURED.
 
