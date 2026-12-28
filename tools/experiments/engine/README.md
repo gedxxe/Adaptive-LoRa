@@ -82,6 +82,13 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
+| `v9_group` | Compact member lists. `1` uses a shared period, `2` uses turns, and `3` tries both. | `0` |
+| `v9_turn_max`, `v9_turn_min` | Longest period of an announced member eligible for turns and minimum gap between turns, in frames. Unannounced traffic uses half the minimum gap. | `32`, `4` |
+| `v9_turn_ahead`, `v9_turn_quiet` | Members that can pass a member without room and missed expected samples before a silent unannounced Client leaves the list. | `16`, `6` |
+| `v9_turn_load`, `v9_turn_margin` | Try turns for an incomplete table below this share of demand. Require this value ratio for turns under announced traffic. | `0.8`, `1.2` |
+| `v9_tight` | `1` sizes the slot guard for the elapsed time since the Beacon. | `0` |
+| `v9_certain` | Expected samples before an unannounced empty poll counts as loss evidence. | `1` |
+| `v9_interval` | `1` enables interval smoothing for samples without a period announcement. | `0` |
 | `v9_dead_span_undo` | `1` takes back the polls of a span in which three announced samples and nobody else in the table answered. | `0` |
 | `v9_dead_span_resend` | `1` sends the next Beacon early after such a span, when the airtime account allows it. | `0` |
 | `v9_miss_once_per_beacon` | `1` counts the unanswered polls of one Client under one Beacon as one. Only announced samples. | `0` |
@@ -89,6 +96,8 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8 and v9. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |
+| `link_width` | Transition width in dB for the margin-weighted SF correction. `0` keeps the existing correction. | `0` |
+| `link_step`, `link_floor`, `link_need` | Correction step (dB), unrelated loss probability, and spare-time margin (dB) when the margin-weighted correction is active. | `0.5`, `0.2`, `2` |
 | `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 and v9. | `1` |
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 and v9. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |

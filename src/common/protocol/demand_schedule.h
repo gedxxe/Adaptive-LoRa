@@ -35,10 +35,12 @@ inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs, uint32_t periodUs = kAda
     return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / periodUs));
 }
 
-inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
+// certain: an empty poll of a Client that announces nothing counts as a loss after so many expected samples.
+inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next,
+                 float certain = 1) {
     const auto gap = frame - client.lastPoll;
     const float expected = client.rate * float(gap);
-    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
+    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= certain;
     if (answered) {
         client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
         if (useHint && next && next != kFarHint) {
@@ -66,7 +68,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
 
 // announced: the Client told the frame of its next sample. These times do not carry the delay of the slot, so
 // their distance gives the period.
-inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false) {
+inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false,
+                   bool interval = false) {
     if (client.delivered() && !later(generated, client.lastSample) && generated != client.lastSample) return;
     const uint16_t count = uint16_t(record - client.record);
     const bool next = client.delivered() && sameStream && count && count < 0x8000;
@@ -75,7 +78,8 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
     if (next && elapsed && elapsed < 0x80000000u) {
         const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
         const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
-        client.rate = first ? seen : 0.75f * client.rate + 0.25f * seen;
+        // interval: random samples are smoothed as intervals. The mean of their rates is too high.
+        client.rate = first ? seen : interval && !announced ? 1 / (0.75f / client.rate + 0.25f / seen) : 0.75f * client.rate + 0.25f * seen;
         if (first) client.flags |= Client::kPeriod;
     }
     client.lastDue = announced ? client.nextDue : 0;

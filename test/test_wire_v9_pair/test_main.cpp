@@ -408,6 +408,64 @@ void a_span_of_one_minute_serves_every_known_sample() {
     TEST_ASSERT_EQUAL_UINT8(2, frames(32));  // Nine frames would be too long.
 }
 
+// Clients with a period of 8 frames at a Gateway limit of 1 %. A list costs less than an entry for each Client.
+void a_list_serves_a_demand_that_entries_cannot() {
+    const auto build = [](uint16_t clients, uint8_t group) {
+        demand_schedule::Client input[128];
+        uint32_t last[128]{};
+        for (uint16_t p = 0; p < clients; ++p) {
+            input[p].flags = demand_schedule::Client::kKnownDue | demand_schedule::Client::kPeriod;
+            input[p].nextDue = 100 + p % 8;
+            input[p].rate = 1.0f / 8;
+            input[p].lastPoll = 95;
+        }
+        span_schedule::Rules rules;
+        rules.group = group;
+        rules.tight = group != 0;
+        rules.margin = 1;  // This test is about the slots. In this state the turns are worth only 1.07 times the other list.
+        const auto gap = [](uint32_t air) { return 1 + air / 75000; };
+        span_schedule::Builder builder(input, last, clients, kDefaultPayloadCeiling, true, [](uint8_t p) { return uint8_t(7 + p % 3); },
+                                       [](uint8_t) { return 1; }, [](uint8_t) { return false; }, gap, rules);
+        span_schedule::Table table;
+        builder.build(table, 100, 1, {100, 0, 0});
+        TEST_ASSERT_LESS_OR_EQUAL(kRadioPacketLimit, span_schedule::beaconBytes(table.bits(), table.frames, {100, 0, 0}));
+        uint32_t used[span_schedule::kMaxFrames]{};
+        unsigned slots = 0;
+        span_schedule::forEachSlot(table, [&](const span_schedule::Slot& slot, uint8_t f) {
+            used[f] += span_schedule::spanSlotUs({slot.position, slot.sf, kDefaultPayloadCeiling}, f, rules.tight);
+            ++slots;
+        });
+        TEST_ASSERT_EQUAL(table.slots, slots);
+        for (uint8_t f = 0; f < table.frames; ++f) {
+            const auto beacon = f ? 0 : span_schedule::beaconAir(table.bits(), table.frames, {100, 0, 0});
+            TEST_ASSERT_LESS_OR_EQUAL(span_schedule::kFrameUs, bf::calendarUs(beacon, used[f] +
+                span_schedule::kReserved * span_schedule::reservedSlotUs(kDefaultPayloadCeiling)));
+        }
+        return table;
+    };
+    const auto entries = build(64, 0), listed = build(64, 3), turns = build(128, 3);
+    TEST_ASSERT_EQUAL_UINT8(0, entries.members);
+    TEST_ASSERT_FALSE(listed.turns);
+    TEST_ASSERT_GREATER_THAN_UINT8(entries.n, listed.members);  // The value may prefer a shorter span to the last few.
+    TEST_ASSERT_TRUE(listed.slots * unsigned(entries.frames) > entries.slots * unsigned(listed.frames));
+    // Demand of 16 slots in a frame: the members take turns, and no two of them differ by more than one turn at the same SF.
+    TEST_ASSERT_TRUE(turns.turns);
+    TEST_ASSERT_EQUAL_UINT8(128, turns.members);
+    unsigned number[128]{};
+    for (uint8_t i = 0; i < turns.walked; ++i) ++number[turns.walk[i].position];
+    for (uint8_t p = 3; p < 128; ++p) TEST_ASSERT_UINT_WITHIN(1, number[p % 3], number[p]);
+    // A Client that has only the entries, the list and the airtime of the Beacon finds the same slots.
+    uint32_t rest[4] = {1, 1, 1, 1};
+    unsigned i = 0;
+    span_schedule::takeTurns(turns, span_schedule::beaconAir(turns.bits(), turns.frames, {100, 0, 0}), kDefaultPayloadCeiling, rest,
+                             span_schedule::Rules{}.ahead, true, [&](uint8_t p, uint8_t f) {
+        TEST_ASSERT_EQUAL_UINT8(turns.walk[i].position, p);
+        TEST_ASSERT_EQUAL_UINT8(turns.walk[i].offset, f);
+        ++i;
+    });
+    TEST_ASSERT_EQUAL(turns.walked, i);
+}
+
 void rotation_checks_priority_past_the_first_omitted_client() {
     constexpr uint16_t population = 32;
     for (const bool due : {false, true}) {
@@ -890,6 +948,7 @@ int main() {
     RUN_TEST(empty_payload_is_refused_and_a_backlog_is_announced);
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
+    RUN_TEST(a_list_serves_a_demand_that_entries_cannot);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     return UNITY_END();
