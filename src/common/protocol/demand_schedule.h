@@ -108,17 +108,22 @@ inline float linkOk(const Link& link, uint8_t sf, const LinkParams& p) {
     return 1 / (1 + std::exp((p.required[sf - phy::dataSf] + link.bias - link.snr) / p.width));
 }
 
-inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
+inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink,
+                       float* learned = nullptr) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
     link.heard = true;
     // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
     // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
     const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
     if (p.width > 0) {
+        const float floor = learned ? *learned : p.floor;
+        float other = 0;  // Losses that the SF did not cause.
         for (unsigned i = 0; i < unsigned(counted); ++i) {
-            const float ok = linkOk(link, link.sf, p);
-            link.bias += p.step * (1 - p.floor) * ok * (1 - ok) / (1 - (1 - p.floor) * ok);
+            const float ok = linkOk(link, link.sf, p), lost = 1 - (1 - floor) * ok;
+            link.bias += p.step * (1 - floor) * ok * (1 - ok) / lost;
+            other += floor * ok / lost;
         }
+        if (learned) *learned = std::clamp(floor + 0.01f * (other - floor * (1 + counted)), 0.02f, 0.4f);
         link.bias = std::clamp(link.bias - p.step * (1 - linkOk(link, sf, p)), p.minBias, p.maxBias);
     } else {
         link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);

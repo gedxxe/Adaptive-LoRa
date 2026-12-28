@@ -590,7 +590,7 @@ private:
                            micros(node.source.next()), periodUs_);
         }
         if (e_.sf.outerLoop)
-            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
+            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_, e_.s.linkLearn ? &linkFloor_ : nullptr);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -934,6 +934,7 @@ private:
     Span span_;
     bool collision_ = false;
     ds::LinkParams linkParams_ = ds::kLink;
+    float linkFloor_ = 0.1f;
     uint64_t tag_ = 0;
     uint32_t firstTick_ = 0, fixedStride_ = 1;
     uint16_t cursor_ = 0;

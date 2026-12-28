@@ -111,7 +111,7 @@ struct Scenario {
     span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
     float linkWidth = 0, linkStep = 0.5f, linkFloor = 0.1f, linkNeed = 0, linkSpareNeed = 0, linkLower = 1.5f, linkMinBias = -1;
-    bool lossPerBeacon = false;
+    bool lossPerBeacon = false, linkLearn = false;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
@@ -485,6 +485,7 @@ Scenario parseScenario(const std::string& path) {
         const auto db = [&](const char* key, float& value) { value = float(real(file.take(key, std::to_string(value).c_str()), key, -20, 20)); };
         db("link_width", s.linkWidth); db("link_step", s.linkStep); db("link_floor", s.linkFloor); db("link_need", s.linkNeed);
         db("link_spare_need", s.linkSpareNeed); db("link_lower", s.linkLower); db("link_min_bias", s.linkMinBias);
+        s.linkLearn = integer(file.take("link_learn", "0"), "link_learn", 0, 1) != 0;
         s.lossPerBeacon = integer(file.take("loss_per_beacon", "0"), "loss_per_beacon", 0, 1) != 0;
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
