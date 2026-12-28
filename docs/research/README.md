@@ -787,7 +787,7 @@ committed before a run with 40 unused seeds. Two faults that showed in the resul
 
 | Run | Commit, seeds | What was found afterwards |
 |---|---|---|
-| [1](../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) | `c68729b`, 9600 to 9639 | ALOHA was older at 0.7 % than at 0.5 %. The search for its settings had dropped the best ones, and it was up to 32 % too old in the plane ([ERR-229](../en/ERROR_LOG.md)). All baselines were tuned again. |
+| [1](../../logs/test/iteration-090-wire-v9-first-hypotheses.csv) | `c68729b`, 9600 to 9639 | ALOHA was older at 0.7 % than at 0.5 %. The search for its settings had dropped the best ones. On the same seeds its age was up to 1.43 [0.98, 2.07] times that with the corrected ones (slotted, 16 Clients, 0.7 %), with a median of 1.00: four of 40 seeds decide it. Next is 1.22 [1.17, 1.28], slotted with 64 Clients at 0.7 % ([rows](../../logs/test/iteration-092-wire-v9-first-run-aloha.csv), [ERR-229](../en/ERROR_LOG.md)). All baselines were tuned again. |
 | [2](../../logs/test/iteration-090-wire-v9-second-hypotheses.csv) | `e486901`, 9700 to 9739 | The adaptive schedule was older at 5 % than at 2 % with 128 Clients. The code could take a short table that left samples out, against the rule of [Section 5](#length-of-the-span) ([ERR-232](../en/ERROR_LOG.md)). |
 | [3](../../logs/test/iteration-090-wire-v9-hypotheses.csv) | `e33ceca`, 9800 to 9839 | This report. |
 

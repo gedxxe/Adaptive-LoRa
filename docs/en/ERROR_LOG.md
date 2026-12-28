@@ -1048,6 +1048,8 @@ Fix: All settings now run 24 h in each step of the search. The study ran again w
 
 Check: The age of ALOHA no longer rises when the limit is relaxed, apart from 2 % for the slotted form with 64 Clients. At nine cells no setting outside the search was more than 0.1 % younger. [Log](../../logs/test/iteration-090-wire-v9-tuning-edge.log)
 
+Correction, 2026-12-28. The 32 % above has no source in the archive. The corrected settings ran on the seeds of the first run, 9600 to 9639, for all 14 pairs of a plane cell and a form of ALOHA whose setting changed. The value is the geometric mean of the age in the first run divided by the age with the corrected setting, with a paired 95 % interval (`MODEL`). The largest is 1.43 [0.98, 2.07], slotted with 16 Clients at 0.7 %. Its median is 1.00: four of the 40 seeds, with ages of 4.0, 7.5, 63 and 105, decide it. With 64 Clients at 0.7 % it is 1.22 [1.17, 1.28] slotted and 1.18 [1.12, 1.24] pure, with 128 Clients 1.14 [1.10, 1.18] slotted at 0.7 % and 1.08 [1.04, 1.13] pure at 1 % and above. The fault and its repair stay as described. [Rows](../../logs/test/iteration-092-wire-v9-first-run-aloha.csv)
+
 ## ERR-230 — The list of open attempts is too short, then too large
 
 Severity LOW. Client link. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
