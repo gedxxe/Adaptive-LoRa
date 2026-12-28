@@ -120,14 +120,14 @@ announce. A calendar that knows these too, before the start, is better: with 64 
 
 ## Two modes
 
-Packets, security and SF rule are the same. Only the choice of the Clients
-differs.
+Both modes use the same packet format and security. They differ in how they choose table slots and use
+open slots, next-sample hints and the correction for missed polls.
 
 ![Example of slot tables in Rotation and Adaptive Mode with eight Clients](docs/research/figures/adaptive-slots.svg)
 
 | | Adaptive Mode (default) | Rotation Mode |
 |---|---|---|
-| Next Clients | Those that waited for more than 16 Beacons, then due probes of silent Clients, then known samples by expected gain, then the longest wait | The next ones in the list |
+| Next Clients | Those that waited for more than 16 Beacons, then due probes and due samples, then Clients without a known sample, older records and other probes | The next ones in the registry |
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
 | A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
