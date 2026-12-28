@@ -7,7 +7,7 @@
 
 Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
 
-In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat both forms of ALOHA in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. In the mean over the periodic cells, announced sampling times gave the largest gain of the tested parts. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
+In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat ALOHA without carrier sense, pure and slotted, in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. In the mean over the periodic cells, announced sampling times gave the largest gain of the tested parts. One fifth of the Clients report every 60 s and the others every 900 s. Exploration after the study shows that at 1 % a higher load, interference, lost DATA or less link margin removes the gain. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -782,7 +782,7 @@ The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-
 | Design | Slots | SF | Acknowledgment |
 |---|---|---|---|
 | Adaptive | [Section 5](#5-adaptive-schedule), one setting for all cells | Algorithm 3 | One Beacon for the span |
-| Calendar | Fixed for each Client, in proportion to a power of its report rate, from the first sync on, also without a Beacon | Known from the true link at the start, plus 0 to 3 steps | None, up to two blind repeats |
+| Calendar | A frame of 15 s with at most one slot for each Client, fixed in proportion to a power of its report rate, from the first sync on, also without a Beacon | Known from the true link at the start, plus 0 to 3 steps | None, up to two blind repeats |
 | Calendar, equal slots | The same, without knowledge of the periods | The same | The same |
 | ALOHA | None, random delay up to a bound | One for all Clients, SF7 to SF10 | None, up to three blind repeats |
 | Slotted ALOHA | As ALOHA, on slots that a Beacon of the Gateway starts | As ALOHA | None, up to three blind repeats |
@@ -873,7 +873,7 @@ The tested cells were chosen after the exploring map. 39 of the 77 comparisons w
 | 64 | 1.016 [1.011, 1.022] | 1.000 [0.997, 1.004] | 0.980 [0.976, 0.983] | 0.972 [0.968, 0.975] | 0.965 [0.962, 0.968] | 0.963 [0.960, 0.966] | 0.962 [0.959, 0.965] |
 | 128 | 1.153 [1.130, 1.176] | 0.950 [0.947, 0.953] | 0.922 [0.920, 0.924] | 0.907 [0.904, 0.910] | 0.901 [0.898, 0.904] | 0.904 [0.901, 0.907] | 0.904 [0.901, 0.907] |
 
-With 16 Clients the two are within 2 % in the stable periodic cells. With 64 and 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 2 to 10 % younger than those of a calendar that knows all links and periods but not the sampling times.
+With 16 Clients the two are within 2 % in the stable periodic cells, and a better calendar is 2 to 3 % younger ([below](#where-the-result-ends)). With 64 and 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 2 to 10 % younger than those of a calendar that knows all links and periods but not the sampling times.
 At 0.5 % the calendar is younger, by 2 % with 64 Clients and by 13 % with 128. At 0.7 % the two are equal for 64 Clients, and the adaptive data are 5 % younger for 128. If the calendar does not know the periods, it is 10 to 24 % older than the adaptive schedule with 64 or 128 Clients at 1 % or more.
 
 **What the sampling times are worth.** Two more comparisons, which no hypothesis covers. The first divides the age of the adaptive schedule
@@ -926,6 +926,36 @@ A follow-up allowed up to [15 calendar repeats](../../logs/test/iteration-090-wi
 - **Lost Beacons, weak links and a queue** make the adaptive schedule lose at 0.7 % and below, although a queue with 128 Clients
   is not resolved. With 64 Clients at 1 % weak links take away its gain, and the calendar is 1 % younger with the other two. At 2 % or more it mostly wins. The clear
   exception is weak links with 16 Clients at 2 %, 1.05.
+
+### Where the result ends
+
+The plan fixes 20 % of the Clients at 60 s and 80 % at 900 s, no interference, DATA loss from the links only, and links that start 3 dB above the threshold of their SF. After the run a
+review changed one of these at a time, on development seeds, at 1 % ([all rows](../../logs/test/iteration-092-fairness-review.md)). The ratio to the calendar is then:
+
+| Change, limit of 1 % | 64 Clients | 128 Clients |
+| --- | ---: | ---: |
+| None | 0.98 | 0.92 |
+| All Clients at 900 s | 0.98 | 0.95 |
+| All Clients at 300 s | 0.96 | 0.88 |
+| Half of the Clients at 60 s | 0.97 | 1.38 |
+| All Clients at 60 s | 1.47 | 2.69 |
+| 10 % of the DATA packets lost | 1.06 | 1.00 |
+| 10 % of the Beacons and of the DATA packets lost | 1.17 | 1.12 |
+| Another transmitter 5 % of the time, no capture | 1.25 | 1.29 |
+| Thresholds 1.5 dB higher | 1.04 | 1.02 |
+| Thresholds 3 dB higher | 2.01 | 4.12 |
+| Fading of 5 dB instead of 1 dB | 1.04 | 1.03 |
+| Payload of 16 or 64 B | 0.97 to 0.98 | 0.91 to 0.92 |
+
+So the gain at 1 % belongs to a network with a moderate load, a clean channel and links with margin. With 128 Clients at 60 s the demand is 32 slots in 15 s, and the Beacon can announce at most 17.1 at this limit. Without a limit the ratio with half of the
+Clients at 60 s is 0.91 for 64 and 0.97 [0.91, 1.03] for 128, and with all at 60 s 0.83 and 1.72. These cells were chosen to find the end of the region, and they are not a sample of real networks.
+
+- **Lost DATA.** The loss correction of the SF rule takes the loss for a weak link and chooses longer packets. Without the correction the adaptive data are 6.7 % younger with 10 % lost DATA, and
+  younger than the calendar. A correction that stops when the measured SNR has margin is the next change to test.
+- **A better calendar.** The calendar of the study uses a frame of 15 s, gives a Client at most one slot in it, and pays nothing for clock error. A calendar with 7.5 s frames, several slots and a guard for its own hold time gives
+  ratios of 0.98 for 64 Clients and 0.93 for 128 at 1 %, and 0.97 and 0.91 without a limit. The gain stays. With 16 Clients this calendar is 2 to 3 % younger than the adaptive schedule.
+- **ALOHA with carrier sense.** Both forms of ALOHA here send without listening. If every Client hears every other one and sensing is perfect, ALOHA is 4 to 8 % younger than the adaptive schedule. If half of the pairs cannot hear
+  each other, the adaptive schedule is 23 % younger with 128 Clients at 1 %. Clients around one Gateway often cannot hear each other, but the share was not measured.
 
 ### Cost and service
 
@@ -1052,15 +1082,15 @@ The transmit profile must be permitted at the site.
 | Construct | At power-on the age starts from zero. | Before first delivery the age is the time since power-on. In the power-cycle cells this can lower the measured age relative to an age that carries across an outage. |
 | Internal | The baselines were tuned twice, and the first search was too coarse. | All settings now run for the full time. Outside the search, in nine cells of the plane, other settings made ALOHA at most 0.1 % younger. [Check](../../logs/test/iteration-090-wire-v9-tuning-edge.log) More repeats and finer weights made the calendar at most 0.8 % younger in the plane, 1.9 % with weak links and 4.8 % with drifting links. [Check](../../logs/test/iteration-090-wire-v9-calendar-edge.log) With 15 repeats it is up to 2.3 % younger with lost Beacons, and the planned comparisons still pass. |
 | Internal | The constants of the adaptive rule were chosen on development seeds, in part on cells of this study. | ADR-117, ADR-118 and [ERR-232](../en/ERROR_LOG.md) name such cells, and no log lists them all. So the rule may be fitted to them. |
-| Internal | No design has a clock error in the model. Only the adaptive slots carry guard time for it. The calendar keeps its time for one hour after a lost sync. | This favors the calendar. |
+| Internal | No design has a clock error in the model. Only the adaptive slots carry guard time for it. The calendar keeps its time for one hour after a lost sync. | This favors the calendar in the plane and with drifting links. With lost Beacons and blockage a shorter hold time would make the calendar up to 2.2 % younger. |
 | Internal | One project wrote the design, the model and the plan. | The plan was committed before each run. Another agent reviewed the code and the plan. After the run a third agent wrote a [second simulator](../../tools/independent_model/README.md) from the text alone and tuned its own calendar. It gives the same direction in seven stable periodic cells with 64 or 128 Clients, with adaptive-to-calendar ratios of 0.911 to 0.968 at 1 % or more and 1.113 with 128 Clients at 0.5 %. The size of the gain depends on the calendar and the channel: with a more detailed calendar the ratio for 64 Clients at 1 % is 1.003 [0.996, 1.009]. |
 | Internal | The model decodes with the thresholds that the SF rule assumes. | The loss correction costs 0.6 % over the plane. With weak links it helps by 1 to 2 % in five of eight cells. |
-| Internal | A packet of any length is lost with the same probability at the same SNR and SF. A Beacon of the schedule takes up to 1.168 s and the sync of the calendar 0.615 s. | This favors the adaptive schedule where Beacons are long. If the chance to receive a Beacon falls with its length (power of its airtime over 0.615 s, an upper estimate, seeds 1 to 20 after the run), the ratio for 128 Clients goes from 0.951 to 0.971 at 0.7 % and from 0.923 to 0.930 at 1 %. With weak links it goes from 0.998 to 1.020 for 64 Clients at 1 % and from 1.04 to 1.21 for 128 at 0.7 %. |
+| Internal | A packet of any length is lost with the same probability at the same SNR and SF. A Beacon of the schedule takes up to 1.168 s and the sync of the calendar 0.615 s. | This favors the adaptive schedule where Beacons are long. If the chance to receive a Beacon falls with its length (power of its airtime over 0.615 s, an upper estimate, seeds 1 to 20 after the run), the ratio for 128 Clients goes from 0.951 to 0.971 at 0.7 % and from 0.923 to between 0.930 and 0.938 at 1 %, in two separate tests. With weak links it goes from 0.998 to 1.020 for 64 Clients at 1 % and from 1.04 to 1.21 for 128 at 0.7 %. |
 | Internal | Fading has 1 dB and is new every 15 s, which is two frames. This is mild. | Blockage and drift are separate cells. The rule has not seen recorded links. |
 | Internal | Model and firmware share the code for sizes, tables, SF and airtime. | An error in that code would not show in a comparison of the two. |
 | Internal | In a development simulation with all links near the SF9 Beacon threshold, preferring a complete span of up to eight frames gave 7 to 11 % older data at a mean SNR of −10.5 dB and 17 to 28 % older at −11.5 dB than choosing by the score in (7) alone. | 30 or 32 Clients, 60 s samples, no limit, 3 h, seeds 1 to 10, with and without the queue. [ADR-118](../en/DECISIONS.md#adr-118--an-entry-of-the-table-can-repeat) |
 | Internal | The periods of 60 and 900 s are multiples of the frame. | One change draws the periods from 60 to 2,860 s. |
-| External | Links, power and traffic are modeled, and there is no other network. | The numbers do not transfer to a site. |
+| External | Links, power and traffic are modeled, and there is no other network. | The numbers do not transfer to a site. The sign of the comparison with the calendar changes with load, interference and link margin ([Section 9](#where-the-result-ends)). |
 | External | Most cells keep only the newest record. The stock firmware keeps eight in flash. | One change has a queue of eight. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |
 
@@ -1068,7 +1098,7 @@ The transmit profile must be permitted at the site.
 
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older. Both forms of ALOHA had older data with 64 or 128 Clients in the stable periodic cells at every limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. With 128 Clients at 0.7 % the mean was 5 % below that calendar, the 95th percentile Client 9 % above it. In the mean over the periodic cells, announcing the sampling times had the largest effect of the tested parts.
+In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up against a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older. Pure and slotted ALOHA without carrier sense had older data with 64 or 128 Clients in the stable periodic cells at every limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. With 128 Clients at 0.7 % the mean was 5 % below that calendar, the 95th percentile Client 9 % above it. In the mean over the periodic cells, announcing the sampling times had the largest effect of the tested parts. At 1 % the gain over the calendar is limited to a moderate load, a clean channel and links with margin.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 

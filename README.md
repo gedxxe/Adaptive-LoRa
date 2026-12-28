@@ -113,6 +113,9 @@ announce. A calendar that knows these too, before the start, is better: with 64 
   each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
   Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
   With 64 Clients at 1 %, lost Beacons and blockage (ratio 1.01), weak links (1.00) or a queue of eight readings as in the default firmware (1.01) take away the gain over the calendar.
+- **The gain has limits.** One fifth of the Clients report every 60 s here, the others every 900 s. Tests after the study show that at 1 % the calendar has the younger data
+  if all Clients report every 60 s (ratio 1.47 with 64 Clients, 2.69 with 128), if another transmitter uses the channel 5 % of the time (1.25 and 1.29), or if the links have 1.5 dB less margin
+  (1.04 and 1.02) ([table](docs/research/README.md#where-the-result-ends)). ALOHA has no carrier sense here.
 - **It is even** with 16 Clients under the same conditions, within 2 % of the calendar.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
   mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or

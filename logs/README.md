@@ -15,6 +15,7 @@ These files support retained results:
 | 090 | [Settings of ALOHA outside the search](test/iteration-090-wire-v9-tuning-edge.log) of the second and third study, seeds 1 to 12. The first study: [map](test/iteration-090-wire-v9-first-map.csv) and [rows](test/iteration-090-wire-v9-first-runs.csv.gz), with the fault of ERR-229. The second study: [map](test/iteration-090-wire-v9-second-map.csv) and [rows](test/iteration-090-wire-v9-second-runs.csv.gz), with the fault of ERR-232 |
 | 092 | Independent stable-periodic model: [first calendar](test/iteration-092-independent-model-first.csv), [independently tuned calendar](test/iteration-092-independent-model-tuned.csv), [calendar sensitivity](test/iteration-092-independent-model-calendar-sensitivity.csv), [adaptive sensitivity](test/iteration-092-independent-model-adaptive-sensitivity.csv), [verification](test/iteration-092-independent-model-checks.log) |
 | 092 | [Diagnosis of drifting links and random samples](test/iteration-092-drift-and-random-samples.md) with four variants of the rule that were not adopted |
+| 092 | [Fairness review](test/iteration-092-fairness-review.md): load, loss, interference, link margin, packet length, other calendars and ALOHA with carrier sense |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 
