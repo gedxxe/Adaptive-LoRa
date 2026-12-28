@@ -684,7 +684,7 @@ private:
             feedback_.positions[i] = p;
             ++fs.roster;
             ++peers_[p].opportunity;
-            data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
+            data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p] || oracleHolds(p, start), radioFree, fs);
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
             const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= 1;
@@ -706,6 +706,14 @@ private:
         }
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);
+    }
+
+    // Oracle: a Client with a known period knows its slot without the Beacon.
+    bool oracleHolds(uint8_t p, double at) const {
+        const auto& client = clients_[p];
+        const auto& anchor = e_.nodes[p].anchor;
+        return e_.s.v9OracleS > 0 && client.anchored && client.confirmed && client.resetBoot == e_.nodes[p].boot &&
+            anchor.session == e_.gatewayRestarts + 1 && at - anchor.acceptedAt < e_.s.v9OracleS && demand_[p].knownDue();
     }
 
     // The rest of a frame has slots at the SF of the Beacon that a Client with a sample and without a slot

@@ -82,7 +82,8 @@ struct Slot {
 struct Table {
     Slot entries[kEntries]{};
     uint8_t n = 0, repeats = 0, frames = 0, slots = 0;  // Entries, those with repeats, frames of the span, all slots.
-    unsigned bits() const { return tableBits(n, repeats); }
+    uint8_t freeN = 0, freeRepeats = 0;  // Model oracle only: entries that cost nothing on the wire.
+    unsigned bits() const { return tableBits(n - freeN, repeats - freeRepeats); }
     bool complete = false;  // Each Client that is known to need a slot got one in time.
 };
 constexpr bool hasSlot(uint8_t offset, uint8_t every, uint8_t frame) {
@@ -100,6 +101,7 @@ struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    bool freeKnown = false;  // Oracle of the model: an entry for an announced sample costs no bits.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -165,7 +167,7 @@ private:
         for (most_ = tableBits(kEntries, kEntries); most_ >= tableBits(1, 0) && !allowed(most_);) most_ -= 8;
         if (most_ < tableBits(1, 0)) return false;
         while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
-        table.n = table.repeats = table.slots = 0;
+        table.n = table.repeats = table.slots = table.freeN = table.freeRepeats = 0;
         table.frames = frames;
         beacon_ = beaconAir(most_, frames, back);
         std::fill(std::begin(used_), std::end(used_), 0);
@@ -174,7 +176,7 @@ private:
         return true;
     }
 
-    bool full(const Table& table) const { return table.n == kEntries || tableBits(table.n + 1u, table.repeats) > most_; }
+    bool full(const Table& table) const { return table.n == kEntries || tableBits(table.n - table.freeN + 1u, table.repeats - table.freeRepeats) > most_; }
 
     // The frames less than rest frames away from this one.
     static uint32_t near(uint8_t frame, uint32_t rest) {
@@ -185,7 +187,8 @@ private:
 
     // One entry: a slot in the frame offset, and with every > 0 in each every-th frame after it.
     bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false) {
-        if (table.n == kEntries || tableBits(table.n + 1u, table.repeats + (every > 0)) > most_) return false;
+        const bool free = rules_.freeKnown && announced(p);
+        if (table.n == kEntries || (!free && tableBits(table.n - table.freeN + 1u, table.repeats - table.freeRepeats + (every > 0)) > most_)) return false;
         const auto length = length_[dataSf_[p] - phy::dataSf], rest = spacing_[dataSf_[p] - phy::dataSf];
         if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
@@ -203,6 +206,8 @@ private:
         table.entries[table.n++] = {p, dataSf_[p], offset, every, spare};
         table.slots = uint8_t(table.slots + slots);
         table.repeats = uint8_t(table.repeats + (every > 0));
+        table.freeN = uint8_t(table.freeN + free);
+        table.freeRepeats = uint8_t(table.freeRepeats + (free && every));
         return true;
     }
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.

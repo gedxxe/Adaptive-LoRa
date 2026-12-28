@@ -106,6 +106,7 @@ struct Scenario {
     bool v8{};
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     bool wireV9 = false, v9Open = true;
+    double v9OracleS = 0;  // Announced slots cost no Beacon bits and hold this long without a Beacon. No design.
     span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
@@ -487,6 +488,8 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
+        s.v9OracleS = real(file.take("v9_lease_oracle_s", "0"), "v9_lease_oracle_s", 0, 3600);
+        s.v9Rules.freeKnown = s.v9OracleS > 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
