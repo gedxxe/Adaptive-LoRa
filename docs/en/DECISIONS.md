@@ -542,7 +542,7 @@ record number or by its own measurement ID.
 The [virtual bench](../../test/test_virtual_bench/test_main.cpp) runs the complete firmware of a Gateway and
 several Clients, each with its own clock. [`compare_bench_model.py`](../../tools/compare_bench_model.py) runs the same
 scenario in the engine of the study. At first the firmware was up to 2.6 times older with lost Beacons and the
-flash queue. After these changes the ages agree within 0.5 % in eight
+flash queue. After these changes the ages agree within 0.6 % in eight
 of eleven scenarios with 8 to 128 Clients. The other three have lost Beacons and differ by 2 to 3 %. [Ages](../../logs/test/iteration-090-bench-model.csv)
 
 - **Queue.** A record leaves flash as soon as it is acknowledged, together with all others and in one write. Before, only the

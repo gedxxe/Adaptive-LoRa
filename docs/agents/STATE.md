@@ -37,7 +37,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and audit done. The checks of the final commit, CI and the pull request are open. |
+| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and audit done. The pull request is open for the owner. |
 
 ## Next
 

@@ -1,4 +1,4 @@
-Commit 2f8ec3bb0d841e89d243a8179c4e98f80c225d7c
+Commit d5ff8904e4cff4c107ad1af8c057aa3b3e2ecd19
 $ env PLATFORMIO_BUILD_DIR=.pio/n-rotation PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native
 Verbosity level can be increased via `-v, -vv, or -vvv` option
 Collected 30 tests
@@ -10,7 +10,7 @@ Testing...
 test/test_experiments/test_main.cpp:425: mixed_reporting_invariants	[PASSED]
 test/test_experiments/test_main.cpp:426: data_loss_invariants	[PASSED]
 test/test_experiments/test_main.cpp:427: bounded_airtime_invariants	[PASSED]
-------------- native:test_experiments [PASSED] Took 10.23 seconds -------------
+------------- native:test_experiments [PASSED] Took 10.13 seconds -------------
 
 Processing test_fault_injection in native environment
 --------------------------------------------------------------------------------
@@ -33,7 +33,7 @@ test/test_fault_injection/test_main.cpp:715: stale_beacon_after_a_reset_cannot_l
 test/test_fault_injection/test_main.cpp:716: data_to_an_unconfirmed_session_backs_off	[PASSED]
 test/test_fault_injection/test_main.cpp:717: beacon_anchor_expires_after_an_hour_without_beacons	[PASSED]
 test/test_fault_injection/test_main.cpp:718: missed_beacon_launch_keeps_the_rotation_cursor	[PASSED]
------------ native:test_fault_injection [PASSED] Took 75.22 seconds -----------
+----------- native:test_fault_injection [PASSED] Took 75.30 seconds -----------
 
 Processing test_schedule_replay in native environment
 --------------------------------------------------------------------------------
@@ -41,7 +41,7 @@ Building...
 Testing...
 test/test_schedule_replay/test_main.cpp:213: logged_slot_tables_follow_the_schedule	[PASSED]
 test/test_schedule_replay/test_main.cpp:214: recorded_v9_answers_build_the_same_span_tables	[PASSED]
------------- native:test_schedule_replay [PASSED] Took 1.90 seconds ------------
+------------ native:test_schedule_replay [PASSED] Took 1.75 seconds ------------
 
 Processing test_config_store in native environment
 --------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ test/test_config_store/test_main.cpp:538: test_invalid_save_preserves_existing_b
 test/test_config_store/test_main.cpp:539: test_failed_then_successful_sessions_do_not_leak_handles	[PASSED]
 test/test_config_store/test_main.cpp:540: test_repeated_role_updates_and_loads	[PASSED]
 test/test_config_store/test_main.cpp:541: test_firmware_adapter_uses_only_the_dedicated_partition	[PASSED]
-------------- native:test_config_store [PASSED] Took 1.57 seconds -------------
+------------- native:test_config_store [PASSED] Took 1.24 seconds -------------
 
 Processing test_sx1262_adapter in native environment
 --------------------------------------------------------------------------------
@@ -127,23 +127,25 @@ test/test_sx1262_adapter/test_main.cpp:136: test_transmit_preserves_payload_leng
 test/test_sx1262_adapter/test_main.cpp:137: test_standby_and_completion_statuses_are_not_discarded	[PASSED]
 test/test_sx1262_adapter/test_main.cpp:138: test_read_forwards_bytes_length_and_integrity_failure	[PASSED]
 test/test_sx1262_adapter/test_main.cpp:139: test_irq_length_metrics_and_airtime_are_forwarded	[PASSED]
------------- native:test_sx1262_adapter [PASSED] Took 1.57 seconds ------------
+------------ native:test_sx1262_adapter [PASSED] Took 1.28 seconds ------------
 
 Processing test_wire_v9_span in native environment
 --------------------------------------------------------------------------------
 Building...
 Testing...
-test/test_wire_v9_span/test_main.cpp:358: delivers_over_the_normal_runtime_link	[PASSED]
-test/test_wire_v9_span/test_main.cpp:359: full_open_feedback_delivers_the_thirty_second_reception_without_ack	[PASSED]
-test/test_wire_v9_span/test_main.cpp:360: open_packet_with_a_modified_tag_gets_no_feedback	[PASSED]
-test/test_wire_v9_span/test_main.cpp:361: colliding_open_senders_get_no_ack	[PASSED]
-test/test_wire_v9_span/test_main.cpp:362: gateway_restarts_only_after_the_old_span_can_end	[PASSED]
-test/test_wire_v9_span/test_main.cpp:363: misses_one_long_span_and_matches_the_open_ack_after_240_seconds	[PASSED]
-test/test_wire_v9_span/test_main.cpp:364: each_record_has_one_attempt_after_a_missed_beacon	[PASSED]
-test/test_wire_v9_span/test_main.cpp:365: a_pause_of_38_frames_keeps_the_lattice	[PASSED]
-test/test_wire_v9_span/test_main.cpp:366: sample_generated_during_table_time_can_use_open_time	[PASSED]
-test/test_wire_v9_span/test_main.cpp:367: prints_native_state_sizes	[PASSED]
-------------- native:test_wire_v9_span [PASSED] Took 2.88 seconds -------------
+test/test_wire_v9_span/test_main.cpp:415: delivers_over_the_normal_runtime_link	[PASSED]
+test/test_wire_v9_span/test_main.cpp:416: full_open_feedback_delivers_the_thirty_second_reception_without_ack	[PASSED]
+test/test_wire_v9_span/test_main.cpp:417: open_packet_with_a_modified_tag_gets_no_feedback	[PASSED]
+test/test_wire_v9_span/test_main.cpp:418: colliding_open_senders_get_no_ack	[PASSED]
+test/test_wire_v9_span/test_main.cpp:419: gateway_restarts_only_after_the_old_span_can_end	[PASSED]
+test/test_wire_v9_span/test_main.cpp:420: client_paces_consecutive_open_attempts	[PASSED]
+test/test_wire_v9_span/test_main.cpp:421: link_loss_waits_three_announced_maximum_spans	[PASSED]
+test/test_wire_v9_span/test_main.cpp:422: misses_one_long_span_and_matches_the_open_ack_after_240_seconds	[PASSED]
+test/test_wire_v9_span/test_main.cpp:423: each_record_has_one_attempt_after_a_missed_beacon	[PASSED]
+test/test_wire_v9_span/test_main.cpp:424: a_pause_of_38_frames_keeps_the_lattice	[PASSED]
+test/test_wire_v9_span/test_main.cpp:425: sample_generated_during_table_time_can_use_open_time	[PASSED]
+test/test_wire_v9_span/test_main.cpp:426: prints_native_state_sizes	[PASSED]
+------------- native:test_wire_v9_span [PASSED] Took 3.57 seconds -------------
 
 Processing test_delivery in native environment
 --------------------------------------------------------------------------------
@@ -206,7 +208,7 @@ test/test_delivery/test_main.cpp:1596: flash_reuse_and_mode_preserve_identity	[P
 test/test_delivery/test_main.cpp:1597: flash_unreadable_commit_blocks_further_mutation	[PASSED]
 test/test_delivery/test_main.cpp:1598: durable_head_survives_peer_refusal	[PASSED]
 test/test_delivery/test_main.cpp:1599: resource_report_host_only	[PASSED]
---------------- native:test_delivery [PASSED] Took 4.32 seconds ---------------
+--------------- native:test_delivery [PASSED] Took 3.57 seconds ---------------
 
 Processing test_fuzz in native environment
 --------------------------------------------------------------------------------
@@ -217,7 +219,7 @@ test/test_fuzz/test_main.cpp:354: secure_envelope_opens_only_unaltered_packets	[
 test/test_fuzz/test_main.cpp:355: role_record_decoder_accepts_only_valid_records	[PASSED]
 test/test_fuzz/test_main.cpp:356: console_stays_bounded_under_random_bytes	[PASSED]
 test/test_fuzz/test_main.cpp:357: credential_loader_refuses_altered_records	[PASSED]
------------------ native:test_fuzz [PASSED] Took 3.17 seconds -----------------
+----------------- native:test_fuzz [PASSED] Took 2.75 seconds -----------------
 
 Processing test_rotation in native environment
 --------------------------------------------------------------------------------
@@ -235,7 +237,7 @@ test/test_rotation/test_main.cpp:357: frame_transmit_bounds_cover_the_calendar	[
 test/test_rotation/test_main.cpp:358: eight_hour_duty_replay_at_full_registry	[PASSED]
 test/test_rotation/test_main.cpp:359: request_sf_follows_the_data_sf_and_round_trips_in_the_beacon	[PASSED]
 test/test_rotation/test_main.cpp:360: boosted_request_slots_are_reserved	[PASSED]
---------------- native:test_rotation [PASSED] Took 3.57 seconds ---------------
+--------------- native:test_rotation [PASSED] Took 3.56 seconds ---------------
 
 Processing test_wire_v9_pair in native environment
 --------------------------------------------------------------------------------
@@ -269,7 +271,7 @@ test/test_wire_v9_pair/test_main.cpp:863: queue_storage_may_be_written_until_sho
 test/test_wire_v9_pair/test_main.cpp:864: firmware_follows_the_model_rule_and_the_bound_over_many_frames	[PASSED]
 test/test_wire_v9_pair/test_main.cpp:865: gateway_freshness_follows_the_beacon_spacing	[PASSED]
 test/test_wire_v9_pair/test_main.cpp:866: one_live_client_among_many_gets_more_slots_in_adaptive_mode	[PASSED]
-------------- native:test_wire_v9_pair [PASSED] Took 95.73 seconds -------------
+------------- native:test_wire_v9_pair [PASSED] Took 77.80 seconds -------------
 
 Processing test_serial_logger in native environment
 --------------------------------------------------------------------------------
@@ -283,7 +285,7 @@ test/test_serial_logger/test_main.cpp:99: test_oversized_text_counted_without_pa
 test/test_serial_logger/test_main.cpp:100: test_widest_link_sample_is_queued_whole	[PASSED]
 test/test_serial_logger/test_main.cpp:101: test_line_that_fills_the_slot_is_dropped_not_cut	[PASSED]
 test/test_serial_logger/test_main.cpp:102: test_unavailable_metrics_are_na_and_real_formatter_is_used	[PASSED]
-------------- native:test_serial_logger [PASSED] Took 1.75 seconds -------------
+------------- native:test_serial_logger [PASSED] Took 1.10 seconds -------------
 
 Processing test_secure_link in native environment
 --------------------------------------------------------------------------------
@@ -309,7 +311,7 @@ test/test_secure_link/test_main.cpp:716: randomized_secure_soak_keeps_slots_and_
 test/test_secure_link/test_main.cpp:717: full_secure_registry_serves_and_confirms_all_128_clients	[PASSED]
 test/test_secure_link/test_main.cpp:718: randomized_128_client_secure_rotation_keeps_invariants	[PASSED]
 test/test_secure_link/test_main.cpp:719: stationary_128_client_registry_reaches_every_client	[PASSED]
-------------- native:test_secure_link [PASSED] Took 223.80 seconds -------------
+------------- native:test_secure_link [PASSED] Took 153.19 seconds -------------
 
 Processing test_runtime in native environment
 --------------------------------------------------------------------------------
@@ -344,7 +346,7 @@ test/test_runtime/test_main.cpp:1072: help_prints_every_command_and_drops_no_lin
 test/test_runtime/test_main.cpp:1073: serial_input_is_bounded_per_loop_and_spans_loops	[PASSED]
 test/test_runtime/test_main.cpp:1074: reboot_stops_the_radio_then_restarts_after_the_settle_time	[PASSED]
 test/test_runtime/test_main.cpp:1075: gateway_display_stays_off_the_bus_during_beacon_and_data	[PASSED]
----------------- native:test_runtime [PASSED] Took 2.29 seconds ----------------
+---------------- native:test_runtime [PASSED] Took 1.57 seconds ----------------
 
 Processing test_virtual_bench in native environment
 --------------------------------------------------------------------------------
@@ -355,7 +357,7 @@ test/test_virtual_bench/test_main.cpp:475: clocks_that_differ_by_40_ppm_stay_ins
 test/test_virtual_bench/test_main.cpp:476: resets_of_each_role_recover_without_a_second_nonce	[PASSED]
 test/test_virtual_bench/test_main.cpp:477: no_limit_uses_the_shortest_span	[PASSED]
 test/test_virtual_bench/test_main.cpp:478: a_long_span_is_not_a_lost_link	[PASSED]
------------- native:test_virtual_bench [PASSED] Took 73.16 seconds ------------
+------------ native:test_virtual_bench [PASSED] Took 71.47 seconds ------------
 
 Processing test_provisioning_console in native environment
 --------------------------------------------------------------------------------
@@ -373,7 +375,7 @@ test/test_provisioning_console/test_main.cpp:173: test_invalid_config_cannot_enc
 test/test_provisioning_console/test_main.cpp:173: test_binary_input_rejected	[PASSED]
 test/test_provisioning_console/test_main.cpp:174: test_rf_payload_and_workload_fields	[PASSED]
 test/test_provisioning_console/test_main.cpp:175: test_regional_profile_fields	[PASSED]
---------- native:test_provisioning_console [PASSED] Took 1.50 seconds ---------
+--------- native:test_provisioning_console [PASSED] Took 1.25 seconds ---------
 
 Processing test_model_check in native environment
 --------------------------------------------------------------------------------
@@ -383,7 +385,7 @@ test/test_model_check/test_main.cpp:250: latest_value_invariants_hold_for_every_
 test/test_model_check/test_main.cpp:251: ordered_reject_new_invariants_hold_for_every_bounded_sequence	[PASSED]
 test/test_model_check/test_main.cpp:252: ordered_drop_oldest_invariants_hold_for_every_bounded_sequence	[PASSED]
 test/test_model_check/test_main.cpp:253: store_and_forward_invariants_hold_for_every_bounded_sequence	[PASSED]
--------------- native:test_model_check [PASSED] Took 1.60 seconds --------------
+-------------- native:test_model_check [PASSED] Took 1.59 seconds --------------
 
 Processing test_frame_codec in native environment
 --------------------------------------------------------------------------------
@@ -407,7 +409,7 @@ test/test_frame_codec/test_main.cpp:326: test_data_and_request_payload_rules	[PA
 test/test_frame_codec/test_main.cpp:327: test_feedback_bitmap_rules	[PASSED]
 test/test_frame_codec/test_main.cpp:328: test_control_frames_carry_no_sequence	[PASSED]
 test/test_frame_codec/test_main.cpp:329: test_failed_decode_does_not_mutate_output	[PASSED]
--------------- native:test_frame_codec [PASSED] Took 1.79 seconds --------------
+-------------- native:test_frame_codec [PASSED] Took 1.27 seconds --------------
 
 Processing test_wire_v9_security in native environment
 --------------------------------------------------------------------------------
@@ -420,7 +422,7 @@ test/test_wire_v9_security/test_main.cpp:259: ack_binds_span_count_slot_session_
 test/test_wire_v9_security/test_main.cpp:260: wire_round_trip_and_authenticated_data_fields	[PASSED]
 test/test_wire_v9_security/test_main.cpp:261: revoked_or_wrong_key_cannot_open_data	[PASSED]
 test/test_wire_v9_security/test_main.cpp:262: relayed_beacons_shift_the_reference_slowly_and_the_client_recovers	[PASSED]
------------ native:test_wire_v9_security [PASSED] Took 4.05 seconds -----------
+----------- native:test_wire_v9_security [PASSED] Took 3.87 seconds -----------
 
 Processing test_adr_policy in native environment
 --------------------------------------------------------------------------------
@@ -444,7 +446,7 @@ test/test_adr_policy/test_main.cpp:457: request_start_picks_the_lowest_supported
 test/test_adr_policy/test_main.cpp:458: boosted_request_starts_a_fresh_session_at_sf10	[PASSED]
 test/test_adr_policy/test_main.cpp:459: boosted_request_with_an_sf9_margin_keeps_the_sf	[PASSED]
 test/test_adr_policy/test_main.cpp:460: early_downshift_tries_a_lower_sf_after_the_lock_count	[PASSED]
--------------- native:test_adr_policy [PASSED] Took 1.41 seconds --------------
+-------------- native:test_adr_policy [PASSED] Took 1.19 seconds --------------
 
 Processing test_beacon_frame in native environment
 --------------------------------------------------------------------------------
@@ -463,7 +465,7 @@ test/test_beacon_frame/test_main.cpp:275: ranks_tied_silent_probes_by_oldest_tur
 test/test_beacon_frame/test_main.cpp:276: far_hint_uses_the_learned_rate	[PASSED]
 test/test_beacon_frame/test_main.cpp:277: link_recovers_after_a_sustained_snr_drop	[PASSED]
 test/test_beacon_frame/test_main.cpp:278: link_recovers_from_a_drop_with_wrong_thresholds	[PASSED]
-------------- native:test_beacon_frame [PASSED] Took 1.48 seconds -------------
+------------- native:test_beacon_frame [PASSED] Took 1.23 seconds -------------
 
 Processing test_airtime_accountant in native environment
 --------------------------------------------------------------------------------
@@ -472,7 +474,7 @@ Testing...
 test/test_airtime_accountant/test_main.cpp:115: boot_refill_and_refunds_are_exact	[PASSED]
 test/test_airtime_accountant/test_main.cpp:116: dwell_and_small_limits_keep_the_rolling_hold	[PASSED]
 test/test_airtime_accountant/test_main.cpp:117: exact_window_check_with_resets_and_aborts	[PASSED]
----------- native:test_airtime_accountant [PASSED] Took 1.70 seconds ----------
+---------- native:test_airtime_accountant [PASSED] Took 1.35 seconds ----------
 
 Processing test_role_config in native environment
 --------------------------------------------------------------------------------
@@ -505,7 +507,7 @@ test/test_role_config/test_main.cpp:500: test_rf_profile_channel_edges	[PASSED]
 test/test_role_config/test_main.cpp:501: test_rf_profile_eirp_limits_per_role	[PASSED]
 test/test_role_config/test_main.cpp:502: test_us_profile_edges_and_board_power_bounds	[PASSED]
 test/test_role_config/test_main.cpp:503: test_every_shipped_profile_is_consistent	[PASSED]
--------------- native:test_role_config [PASSED] Took 1.63 seconds --------------
+-------------- native:test_role_config [PASSED] Took 1.30 seconds --------------
 
 Processing test_application_output in native environment
 --------------------------------------------------------------------------------
@@ -513,7 +515,7 @@ Building...
 Testing...
 test/test_application_output/test_main.cpp:138: full_output_refuses_whole_record_then_allows_the_same_identity	[PASSED]
 test/test_application_output/test_main.cpp:139: link_produces_application_stream_across_loss_and_resets	[PASSED]
----------- native:test_application_output [PASSED] Took 2.04 seconds ----------
+---------- native:test_application_output [PASSED] Took 2.02 seconds ----------
 
 Processing test_recovery in native environment
 --------------------------------------------------------------------------------
@@ -538,7 +540,7 @@ test/test_recovery/test_main.cpp:520: health_line_fits_with_every_field_at_its_w
 test/test_recovery/test_main.cpp:521: deadline_comparison_is_wrap_safe	[PASSED]
 test/test_recovery/test_main.cpp:522: reboot_settles_across_the_micros_wrap	[PASSED]
 test/test_recovery/test_main.cpp:523: link_delivers_across_clock_wrap_points	[PASSED]
---------------- native:test_recovery [PASSED] Took 2.22 seconds ---------------
+--------------- native:test_recovery [PASSED] Took 1.81 seconds ---------------
 
 Processing test_beacon_frame_v9 in native environment
 --------------------------------------------------------------------------------
@@ -547,7 +549,7 @@ Testing...
 test/test_beacon_frame_v9/test_main.cpp:145: decodes_and_encodes_python_vector	[PASSED]
 test/test_beacon_frame_v9/test_main.cpp:146: rejects_bad_fields_and_preserves_output	[PASSED]
 test/test_beacon_frame_v9/test_main.cpp:147: random_valid_tables_round_trip	[PASSED]
------------- native:test_beacon_frame_v9 [PASSED] Took 2.10 seconds ------------
+------------ native:test_beacon_frame_v9 [PASSED] Took 2.08 seconds ------------
 
 Processing test_airtime in native environment
 --------------------------------------------------------------------------------
@@ -559,7 +561,7 @@ test/test_airtime/test_main.cpp:171: engine_reproduces_known_values	[PASSED]
 test/test_airtime/test_main.cpp:172: ldro_follows_the_symbol_time	[PASSED]
 test/test_airtime/test_main.cpp:173: airtime_properties_hold_over_the_grid	[PASSED]
 test/test_airtime/test_main.cpp:174: invalid_parameters_have_no_airtime	[PASSED]
----------------- native:test_airtime [PASSED] Took 1.88 seconds ----------------
+---------------- native:test_airtime [PASSED] Took 4.41 seconds ----------------
 
 Processing test_radio_driver in native environment
 --------------------------------------------------------------------------------
@@ -657,7 +659,7 @@ test/test_radio_driver/test_main.cpp:904: test_admission_and_frame_headroom_boun
 test/test_radio_driver/test_main.cpp:905: test_failed_stop_and_reinit_preserve_unresolved_charge	[PASSED]
 test/test_radio_driver/test_main.cpp:906: test_without_rules_every_transmission_is_admitted	[PASSED]
 test/test_radio_driver/test_main.cpp:907: test_one_percent_reusable_headroom_across_the_rolling_window	[PASSED]
-------------- native:test_radio_driver [PASSED] Took 1.44 seconds -------------
+------------- native:test_radio_driver [PASSED] Took 1.29 seconds -------------
 
 Processing test_scheduler in native environment
 --------------------------------------------------------------------------------
@@ -672,7 +674,7 @@ test/test_scheduler/test_main.cpp:480: duty_pricing_is_deterministic_and_inert_w
 test/test_scheduler/test_main.cpp:481: homogeneous_demand_is_served_in_round_robin_order	[PASSED]
 test/test_scheduler/test_main.cpp:482: clients_accept_any_order_of_registered_positions	[PASSED]
 test/test_scheduler/test_main.cpp:483: adaptive_mode_serves_mixed_reporting_end_to_end	[PASSED]
--------------- native:test_scheduler [PASSED] Took 111.65 seconds --------------
+-------------- native:test_scheduler [PASSED] Took 122.85 seconds --------------
 
 Processing test_bench_acceptance in native environment
 --------------------------------------------------------------------------------
@@ -682,7 +684,7 @@ test/test_bench_acceptance/test_main.cpp:187: rotating_group_produces_joinable_s
 test/test_bench_acceptance/test_main.cpp:188: adaptive_group_produces_joinable_serial	[PASSED]
 test/test_bench_acceptance/test_main.cpp:189: pair_recovers_from_both_resets	[PASSED]
 test/test_bench_acceptance/test_main.cpp:190: repeated_records_are_acknowledged_without_a_second_delivery	[PASSED]
------------ native:test_bench_acceptance [PASSED] Took 2.30 seconds -----------
+----------- native:test_bench_acceptance [PASSED] Took 2.42 seconds -----------
 
 Processing test_display in native environment
 --------------------------------------------------------------------------------
@@ -696,40 +698,40 @@ test/test_display/test_main.cpp:229: airtime_wait_takes_priority_while_held	[PAS
 test/test_display/test_main.cpp:230: client_issue_labels_and_search	[PASSED]
 test/test_display/test_main.cpp:231: test_oled_power_reset_then_bus_and_bounded_changed_pages	[PASSED]
 test/test_display/test_main.cpp:232: test_display_mid_frame_error_stops_future_bus_work	[PASSED]
----------------- native:test_display [PASSED] Took 1.42 seconds ----------------
+---------------- native:test_display [PASSED] Took 1.36 seconds ----------------
 
 =================================== SUMMARY ===================================
 Environment    Test                       Status    Duration
 -------------  -------------------------  --------  ------------
-native         test_experiments           PASSED    00:00:10.231
-native         test_fault_injection       PASSED    00:01:15.219
-native         test_schedule_replay       PASSED    00:00:01.903
-native         test_config_store          PASSED    00:00:01.572
-native         test_sx1262_adapter        PASSED    00:00:01.568
-native         test_wire_v9_span          PASSED    00:00:02.883
-native         test_delivery              PASSED    00:00:04.325
-native         test_fuzz                  PASSED    00:00:03.167
-native         test_rotation              PASSED    00:00:03.566
-native         test_wire_v9_pair          PASSED    00:01:35.728
-native         test_serial_logger         PASSED    00:00:01.751
-native         test_secure_link           PASSED    00:03:43.803
-native         test_runtime               PASSED    00:00:02.293
-native         test_virtual_bench         PASSED    00:01:13.163
-native         test_provisioning_console  PASSED    00:00:01.495
-native         test_model_check           PASSED    00:00:01.595
-native         test_frame_codec           PASSED    00:00:01.787
-native         test_wire_v9_security      PASSED    00:00:04.048
-native         test_adr_policy            PASSED    00:00:01.405
-native         test_beacon_frame          PASSED    00:00:01.481
-native         test_airtime_accountant    PASSED    00:00:01.703
-native         test_role_config           PASSED    00:00:01.627
-native         test_application_output    PASSED    00:00:02.043
-native         test_recovery              PASSED    00:00:02.215
-native         test_beacon_frame_v9       PASSED    00:00:02.104
-native         test_airtime               PASSED    00:00:01.884
-native         test_radio_driver          PASSED    00:00:01.444
-native         test_scheduler             PASSED    00:01:51.651
-native         test_bench_acceptance      PASSED    00:00:02.295
-native         test_display               PASSED    00:00:01.424
-================ 515 test cases: 515 succeeded in 00:10:41.374 ================
+native         test_experiments           PASSED    00:00:10.128
+native         test_fault_injection       PASSED    00:01:15.297
+native         test_schedule_replay       PASSED    00:00:01.754
+native         test_config_store          PASSED    00:00:01.236
+native         test_sx1262_adapter        PASSED    00:00:01.280
+native         test_wire_v9_span          PASSED    00:00:03.569
+native         test_delivery              PASSED    00:00:03.572
+native         test_fuzz                  PASSED    00:00:02.746
+native         test_rotation              PASSED    00:00:03.564
+native         test_wire_v9_pair          PASSED    00:01:17.801
+native         test_serial_logger         PASSED    00:00:01.099
+native         test_secure_link           PASSED    00:02:33.192
+native         test_runtime               PASSED    00:00:01.567
+native         test_virtual_bench         PASSED    00:01:11.471
+native         test_provisioning_console  PASSED    00:00:01.247
+native         test_model_check           PASSED    00:00:01.592
+native         test_frame_codec           PASSED    00:00:01.274
+native         test_wire_v9_security      PASSED    00:00:03.874
+native         test_adr_policy            PASSED    00:00:01.194
+native         test_beacon_frame          PASSED    00:00:01.233
+native         test_airtime_accountant    PASSED    00:00:01.346
+native         test_role_config           PASSED    00:00:01.303
+native         test_application_output    PASSED    00:00:02.020
+native         test_recovery              PASSED    00:00:01.814
+native         test_beacon_frame_v9       PASSED    00:00:02.075
+native         test_airtime               PASSED    00:00:04.409
+native         test_radio_driver          PASSED    00:00:01.289
+native         test_scheduler             PASSED    00:02:02.853
+native         test_bench_acceptance      PASSED    00:00:02.420
+native         test_display               PASSED    00:00:01.363
+================ 517 test cases: 517 succeeded in 00:09:19.582 ================
 Exit code: 0

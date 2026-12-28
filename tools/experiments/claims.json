@@ -240,8 +240,8 @@
     },
     {
       "id": "V9-firmware-model",
-      "text": "The archived virtual-board and study-engine mean ages are within 3.3 % to the precision of the recorded ratios.",
-      "scope": "Before the final repairs, 11 scenarios, four 3 h seeds each. Eight scenarios are within 0.5 % to the displayed precision, including all four with 64 to 128 Clients. With 10 % Beacon loss and one record at 24 Clients the firmware age is 1.6 % lower. At 20 % loss with eight Clients it is 2.0 % lower with one record and 3.3 % higher with the flash queue.",
+      "text": "The archived virtual-board and study-engine mean ages are within 2.7 %.",
+      "scope": "11 scenarios, four 3 h seeds each. Eight scenarios are within 0.6 %, including all four with 64 to 128 Clients. With 10 % Beacon loss and one record at 24 Clients the firmware age is 1.8 % lower. At 20 % loss with eight Clients it is 2.1 % lower with one record and 2.7 % higher with the flash queue.",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [

@@ -1,9 +1,9 @@
-Commit 2f8ec3bb0d841e89d243a8179c4e98f80c225d7c, both images, one after the other, macOS arm64
+Commit d5ff8904e4cff4c107ad1af8c057aa3b3e2ecd19, both images, one after the other, macOS arm64
 $ pio run -e heltec_wifi_lora_32_V3_secure
 Processing heltec_wifi_lora_32_V3_secure (platform: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip; board: heltec_wifi_lora_32_V3; framework: arduino)
 --------------------------------------------------------------------------------
 Verbose mode can be enabled via `-v, --verbose` option
-Reproducible build: SOURCE_DATE_EPOCH=1798419473
+Reproducible build: SOURCE_DATE_EPOCH=1798421597
 CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
 PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
 HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
@@ -31,19 +31,19 @@ Retrieving maximum program size .pio/build/heltec_wifi_lora_32_V3_secure/firmwar
 Checking size .pio/build/heltec_wifi_lora_32_V3_secure/firmware.elf
 Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
 RAM:   [==        ]  18.7% (used 61288 bytes from 327680 bytes)
-Flash: [=         ]  14.2% (used 475096 bytes from 3342336 bytes)
-========================= [SUCCESS] Took 7.10 seconds =========================
+Flash: [=         ]  14.2% (used 473224 bytes from 3342336 bytes)
+========================= [SUCCESS] Took 9.38 seconds =========================
 
 Environment                    Status    Duration
 -----------------------------  --------  ------------
-heltec_wifi_lora_32_V3_secure  SUCCESS   00:00:07.102
-========================= 1 succeeded in 00:00:07.102 =========================
+heltec_wifi_lora_32_V3_secure  SUCCESS   00:00:09.383
+========================= 1 succeeded in 00:00:09.383 =========================
 Exit code: 0
 $ pio run -e heltec_rotation
 Processing heltec_rotation (platform: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.311/platform-espressif32.zip; board: heltec_wifi_lora_32_V3; framework: arduino)
 --------------------------------------------------------------------------------
 Verbose mode can be enabled via `-v, --verbose` option
-Reproducible build: SOURCE_DATE_EPOCH=1798419473
+Reproducible build: SOURCE_DATE_EPOCH=1798421597
 CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/heltec_wifi_lora_32_V3.html
 PLATFORM: Espressif 32 (55.3.311) > Heltec WiFi LoRa 32 (V3)
 HARDWARE: ESP32S3 240MHz, 320KB RAM, 8MB Flash
@@ -71,11 +71,11 @@ Retrieving maximum program size .pio/build/heltec_rotation/firmware.elf
 Checking size .pio/build/heltec_rotation/firmware.elf
 Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
 RAM:   [==        ]  18.7% (used 61288 bytes from 327680 bytes)
-Flash: [=         ]  14.2% (used 475096 bytes from 3342336 bytes)
-========================= [SUCCESS] Took 6.88 seconds =========================
+Flash: [=         ]  14.2% (used 473224 bytes from 3342336 bytes)
+========================= [SUCCESS] Took 7.80 seconds =========================
 
 Environment      Status    Duration
 ---------------  --------  ------------
-heltec_rotation  SUCCESS   00:00:06.876
-========================= 1 succeeded in 00:00:06.876 =========================
+heltec_rotation  SUCCESS   00:00:07.800
+========================= 1 succeeded in 00:00:07.800 =========================
 Exit code: 0
