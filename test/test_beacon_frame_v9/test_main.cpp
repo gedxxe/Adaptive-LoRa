@@ -208,6 +208,25 @@ void a_list_has_at_most_216_slots_and_62_entries_beside_it() {
     TEST_ASSERT_TRUE(v10::valid(beacon));
 }
 
+// Each field is right, but the slots of the first frame leave no room for the reserved ones.
+void a_table_without_room_for_the_reserved_slots_is_never_encoded() {
+    v10::Beacon beacon;
+    beacon.ceiling = 32;
+    beacon.frames = 2;
+    uint8_t out[kRadioPacketLimit];
+    unsigned most = 0;
+    for (uint8_t p = 0; p < 20; ++p) {
+        beacon.entries[beacon.n++] = {p, 10, 32};
+        ++beacon.count[0];
+        TEST_ASSERT_TRUE(v10::valid(beacon));
+        const bool room = v10::validCalendar(beacon);
+        TEST_ASSERT_EQUAL(room, v10::encode(beacon, out, sizeof(out)) != 0);
+        if (room) most = beacon.n;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(0, most);
+    TEST_ASSERT_LESS_THAN_UINT(20, most);
+}
+
 void random_lists_round_trip_and_match_the_size_of_the_builder() {
     std::mt19937 random(9311);
     unsigned kept[3]{};
@@ -410,6 +429,7 @@ int main() {
     RUN_TEST(both_list_forms_match_their_vectors);
     RUN_TEST(refuses_each_bad_field_of_a_list);
     RUN_TEST(a_list_has_at_most_216_slots_and_62_entries_beside_it);
+    RUN_TEST(a_table_without_room_for_the_reserved_slots_is_never_encoded);
     RUN_TEST(random_lists_round_trip_and_match_the_size_of_the_builder);
     RUN_TEST(slot_numbers_of_data);
     RUN_TEST(rejects_bad_fields_and_preserves_output);
