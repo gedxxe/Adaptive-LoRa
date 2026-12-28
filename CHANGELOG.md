@@ -28,6 +28,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
   limit still holds in every window (ADR-115).
 - Several records can wait for one Beacon. The flash queue removes all acknowledged ones in one write.
 - The Gateway keeps four windows of record numbers for each Client to recognize repeats after an outage.
+- A Client reports `LINK_LOST` not before three lengths of the last span, up to 12 min after a span of 32 frames.
 - The serial events are now `V9_BEACON_TX`, `V9_SLOT`, `V9_DATA_TX`, `V9_ACK` and others.
   `capture_join.py`, `bench_acceptance.py` and `test_schedule_replay` read them.
 - New tests run the complete firmware of several boards on a host and compare it with the model.
