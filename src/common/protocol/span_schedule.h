@@ -104,7 +104,7 @@ struct Rules {
     float steadyMax = 32; // Longest mean period in frames that gets steady slots.
     float defer = 0;      // No poll of another irregular Client before this many samples are expected.
     float open = 0;       // Open slots kept free in a frame for each sample expected there from irregular Clients.
-    bool steadyOnce = false;  // A steady entry counts as one slot in the choice of the span.
+    float fill = 0;       // Steady slots take at most this share of the slots of a span. 0: no limit.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -132,6 +132,8 @@ public:
         // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
         float load = 0;
+        steadyRate_ = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (steady(p)) steadyRate_ += clients_[p].rate;
         for (uint16_t p = 0; p < count_; ++p)
             if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
         open_ = uint32_t(std::min(8.0f, std::ceil(rules_.open * load))) * openSlotUs(ceiling_);
@@ -144,7 +146,7 @@ public:
             repeat_ = repeat;
             if (!known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
-            const float value = (table.slots - (rules_.steadyOnce ? extra_ : 0)) / (gap * gap);
+            const float value = table.slots / (gap * gap);
             if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
         };
         for (const bool repeat : {false, true}) {
@@ -176,11 +178,11 @@ private:
         while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
         table.n = table.repeats = table.slots = 0;
         table.frames = frames;
+        share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
         beacon_ = beaconAir(most_, frames, back);
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
-        extra_ = 0;
         return true;
     }
 
@@ -219,10 +221,7 @@ private:
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.
     bool place(Table& table, uint8_t offset, uint8_t p) {
         if (steady(p) && offset + turnOf(p) < table.frames) {
-            const auto before = table.slots;
-            if (!put(table, offset, p, turnOf(p))) return false;
-            extra_ = uint16_t(extra_ + table.slots - before - 1);
-            return true;
+            return put(table, offset, p, turnOf(p));
         }
         if (repeat_ && announced(p)) {
             const auto every = std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf]);
@@ -277,7 +276,7 @@ private:
         const auto& c = clients_[p];
         return rules_.steady > 0 && c.irregular() && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax;
     }
-    uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(rules_.steady * cycle(p)), 1l, 31l)); }
+    uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(share_ * cycle(p)), 1l, 31l)); }
     bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
@@ -349,9 +348,9 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
+    float share_ = 0, steadyRate_ = 0;  // Expected samples between two steady slots, and in a frame from all Clients with them.
     uint32_t open_ = 0;  // Time kept free for open slots.
     bool forced_ = false;
-    uint16_t extra_ = 0; // Repeats of steady entries.
     uint16_t most_ = 0;  // Bits for the entries.
     bool repeat_ = false;
     uint8_t number_[kMaxFrames]{};
