@@ -247,6 +247,7 @@ void MulticlientLink::startSession(uint64_t now) {
         peers_[p] = {};
         sent_[p] = 0;
     }
+    deadSpan_.reset();
     turn_ = cursor_ = 0;
     nextFrame_ = 1;
     dataFrame_ = 0;
@@ -309,8 +310,10 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
 
     if (mode_ == ScheduleMode::ADAPTIVE) {
         ss::Table table;
+        ss::Rules rules;
+        rules.maxFrames = framesLeft;
         ss::Builder builder(demand_, sent_, population_, ceiling_, true, rate, rest, backlog, gap,
-                            ss::Rules{v9::kMinFrames, framesLeft});
+                            rules);
         builder.build(table, next.frame, uint16_t(turn_ + 1), {beacon_.m, beacon_.o, echoes});
         if (!table.frames) return;
         beacon_.frames = table.frames;
@@ -406,6 +409,7 @@ void MulticlientLink::beginData(uint64_t at) {
     feedback_ = {};
     feedback_.frame = identity_.frame;
     feedback_.count = uint8_t(v9::slotCount(beacon_));
+    if (mode_ == ScheduleMode::ADAPTIVE) deadSpan_.begin(demand_, sent_, population_, identity_.frame);
     char line[kLogLineBytes];
     std::snprintf(line, sizeof(line), "event=V9_BEACON_TX,result=sent,session=%" PRIu32 ",frame_id=%" PRIu32
         ",entries=%u,slots=%u,frames=%u,ceiling=%u,ack_back=%u,ack_slots=%u,open_acks=%u,echoes=%u,airtime_us=%" PRIu32,
@@ -560,7 +564,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const bool backfill = demand.delivered() &&
         ((sameStream && uint16_t(record - demand.record) >= 0x8000) || (stream && stream < peer.stream));
     const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
-    ds::poll(demand, dataFrame_, turn_, true, mode_ == ScheduleMode::ADAPTIVE, next);
+    if (mode_ == ScheduleMode::ADAPTIVE) {
+        ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
+        if (!openPart_) deadSpan_.answer();
+    } else ds::poll(demand, dataFrame_, turn_, true, false, next);
     bool fresh = false;
     if (sinkAcknowledges(stage)) {
         unsigned ack = slot_;
@@ -589,7 +596,8 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
             ++telemetry_.accepted;
             if (stored || stage == SinkResult::PERSISTED) ++telemetry_.persisted;
             if (!backfill) {
-                ds::sample(demand, dataFrame_, record, sameStream, true);
+                if (mode_ == ScheduleMode::ADAPTIVE) ss::recordTaken(demand, dataFrame_, record, sameStream);
+                else ds::sample(demand, dataFrame_, record, sameStream);
                 if (stream) peer.stream = stream;
             }
             peer.refusedStream = 0;
@@ -633,11 +641,12 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
                 event.completedAt(now) >= slotStart_ && event.completedAt(now) < close;
             const bool heard = rxReady_ && radioSf_ == sf && (radio_.receiving() || completedInSlot);
             if (!answered_ && heard && !spare) {
-                const bool hinted = mode_ == ScheduleMode::ADAPTIVE && demand.knownDue();
-                const bool due = hinted ? demand.due(dataFrame_) : demand.missed + demand.rate * float(dataFrame_ - demand.lastPoll) >= 1;
-                ds::poll(demand, dataFrame_, turn_, false, mode_ == ScheduleMode::ADAPTIVE, 0);
-                if (due) sent_[p] = dataFrame_;
-            } else demand.lastTurn = turn_;
+                if (mode_ == ScheduleMode::ADAPTIVE) {
+                    if (ss::sampleDue(demand, dataFrame_)) sent_[p] = dataFrame_;
+                    deadSpan_.empty(demand, dataFrame_);
+                    ss::slotEmpty(demand, dataFrame_, turn_, identity_.frame);
+                } else ds::poll(demand, dataFrame_, turn_, false, false, 0);
+            } else if (!answered_ && !spare) demand.lastTurn = turn_;
             if (!answered_) {
                 char line[kLogLineBytes];
                 std::snprintf(line, sizeof(line), "event=V9_SLOT,result=%s,session=%" PRIu32 ",beacon_frame=%" PRIu32
@@ -659,6 +668,7 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
                 boot_, identity_.frame, dataFrame_, unsigned(frameSlots_.open), unsigned(openAuthenticated_),
                 unsigned(openAccepted_), unsigned(openAcknowledged_));
             log_.text(line);
+            if (mode_ == ScheduleMode::ADAPTIVE) deadSpan_.endFrame(demand_, sent_);
             if (frameOffset_ + 1 < beacon_.frames) beginFrame(uint8_t(frameOffset_ + 1));
             else {
                 phase_ = Phase::WAIT;

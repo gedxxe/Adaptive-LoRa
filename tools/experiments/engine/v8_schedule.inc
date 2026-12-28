@@ -9,7 +9,7 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         if (e_.s.wireV9) linkParams_ = ss::kLink;
-        if (e_.s.partMargin) linkParams_.width = 1;  // dB
+        if (!e_.s.partMargin) linkParams_.width = 0;
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = linkParams_.step = 0;
     }
@@ -152,8 +152,7 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
-        undone_ = false;
-        deadRun_ = 0;
+        deadSpan_.reset();
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             ds::Pacer cadence;
             const auto pace = paceOf(e_.gateway, e_.s);
@@ -600,9 +599,9 @@ private:
         }
         if (e_.sf.outerLoop)
             ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
-        ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
-        if (e_.s.partIrregular)
-            demand_[p].flags = uint8_t((demand_[p].flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
+        // The functions of span_schedule hold the constants of the new rule. A part that is off keeps the line of study 6.
+        if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
+        else ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
             if (entry.sf != adr.desired) adr.desired = adr.reservedSf = entry.sf;
@@ -628,8 +627,10 @@ private:
         }
         // The Gateway knows when it received a record, not when the application made it.
         const bool sameStream = hasRecord && peer.rateStream == sample.stream;
-        if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000)
-            ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9, e_.s.partList);
+        if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000) {
+            if (e_.s.partList) ss::recordTaken(demand_[p], frame, record, sameStream);
+            else ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9);
+        }
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -745,11 +746,7 @@ private:
         feedback_.frame = frame;
         feedback_.count = uint8_t(next.slots.size());
         span_ = std::move(next);
-        deadRun_ = undone_ ? deadRun_ + 1 : 0;
-        undone_ = false;
-        emptyDue_ = received_ = 0;
-        before_ = demand_;
-        sentBefore_ = sent_;
+        if (e_.s.partDeadSpan) deadSpan_.begin(demand_.data(), sent_.data(), count, frame);
     }
 
     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
@@ -766,8 +763,6 @@ private:
             return;
         }
         const double begin = span_.start + f * frameS_ + (f ? 0 : seconds(span_.air));
-        // Expected samples before an empty poll without an announcement counts as a loss.
-        const float certain = e_.s.partList ? 3 : 1;
         double start = begin + seconds(bf::kVerifyGapUs), radioFree = begin + seconds(kRetuneLeadUs);
         for (unsigned i = 0; i < span_.slots.size(); ++i) {
             const auto& slot = span_.slots[i];
@@ -779,13 +774,15 @@ private:
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
-            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= (state.irregular() ? ds::kQuietLoss : certain);
-            received_ += answered;
-            // Only an announced sample must give an answer. An expected random one need not be there.
-            const bool announced = e_.s.v8Hint && state.knownDue();
-            if (!slot.extra && !answered && due && announced && !state.silent()) ++emptyDue_;
-            if (!slot.extra && !answered && announced && e_.s.partDeadSpan && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
-            else if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, certain);
+            // Without the list one expected sample is enough for a loss, as in study 6.
+            const bool due = e_.s.partList ? ss::sampleDue(state, frame) : e_.s.v8Hint && state.knownDue() ? state.due(frame)
+                : state.missed + state.rate * float(frame - state.lastPoll) >= (state.irregular() ? ds::kQuietLoss : 1);
+            if (answered) deadSpan_.answer();
+            else if (!slot.extra) {
+                deadSpan_.empty(state, frame);
+                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame);
+                else ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.partList ? ss::kCertain : 1);
+            }
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
                 ++e_.stats.polled;
@@ -804,16 +801,7 @@ private:
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);
         // An open reception proves nothing: a Client that missed the Beacon sends there as well.
-        if (e_.s.partDeadSpan && !received_ && deadRun_ < 2 && emptyDue_ >= 3) {
-            // Nobody answered: the Beacon was lost for all. Its polls say nothing about a Client or its link.
-            undone_ = true;
-            // Not for a Client that was received in an open slot of this span.
-            for (uint16_t p = 0; p < e_.s.clients; ++p) {
-                if (demand_[p].answered() && demand_[p].lastAnswer >= span_.frame) continue;
-                demand_[p] = before_[p];
-                sent_[p] = sentBefore_[p];
-            }
-        }
+        if (e_.s.partDeadSpan) deadSpan_.endFrame(demand_.data(), sent_.data());
     }
 
     // The rest of a frame has slots at the SF of the Beacon that a Client with a sample and without a slot
@@ -1037,11 +1025,7 @@ private:
     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
     ds::Pacer pacer_;
     Span span_;
-    // A span in which nobody answers. After two in a row the Clients are off, and the polls count again.
-    bool undone_ = false;
-    unsigned emptyDue_ = 0, received_ = 0, deadRun_ = 0;
-    std::array<ds::Client, kPopulationLimit> before_{};
-    std::array<uint32_t, kPopulationLimit> sentBefore_{};
+    ss::DeadSpan deadSpan_;
     bool collision_ = false;
     ds::LinkParams linkParams_ = ds::kLink;
     uint64_t tag_ = 0;

@@ -5,7 +5,7 @@
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
 #include "secure_link.h"
-#include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
 
 namespace adaptive_lora {
 #ifndef ADAPTIVE_LORA_ROTATION
@@ -145,6 +145,7 @@ private:
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     Peer peers_[multiclient::kPopulationLimit]{};
+    span_schedule::DeadSpan deadSpan_;
 
     // Client state. A transport boot and confirmation survive only while
     // this anchor is continuous. The pause survives anchor changes.
