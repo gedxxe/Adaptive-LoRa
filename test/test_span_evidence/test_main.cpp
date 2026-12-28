@@ -313,6 +313,59 @@ void no_client_of_a_full_turn_list_waits_longer_than_the_bound() {
     TEST_ASSERT_LESS_OR_EQUAL_UINT(kBound, longest);
 }
 
+// A Gateway limit of 881 ppm: gaps above 65,535 frames still decide between two tables. 63 Clients waited too long, and one
+// with a period of 20 frames could have a repeat, which makes the Beacon larger and the gap longer.
+void a_very_long_gap_still_counts_in_full() {
+    constexpr uint8_t kCount = 64;
+    static ds::Client clients[kCount];
+    static uint32_t sent[kCount];
+    static ss::Table table;
+    std::fill(std::begin(clients), std::end(clients), ds::Client{});
+    std::fill(std::begin(sent), std::end(sent), 0u);
+    auto& last = clients[kCount - 1];
+    last.flags = ds::Client::kKnownDue | ds::Client::kSample;
+    last.rate = 1.0f / 20;
+    last.nextDue = 100000;
+    last.lastTurn = 29;
+    const auto gap = [](uint32_t air) {
+        return ds::Pacer::spacingFrames(air, 3600360000ull, 881 * 3600ull, airAtSf(kRadioPacketLimit, kControlSf) + 2000000, v10::kFrameUs);
+    };
+    ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(7); }, [](uint8_t) { return 1u; },
+                [](uint8_t) { return false; }, gap).build(table, 100000, 30, {});
+    TEST_ASSERT_EQUAL_UINT8(64, table.slots);
+    TEST_ASSERT_EQUAL_UINT8(0, table.repeats);
+    TEST_ASSERT_EQUAL_UINT32(149947, gap(ss::beaconAir(table.bits(), table.frames, {})));
+}
+
+// 120 slow random Clients ask for eight open slots in each frame. The eight faster ones still get their steady slots.
+void open_slots_leave_room_for_steady_ones() {
+    static ds::Client clients[128];
+    static uint32_t sent[128];
+    static ss::Table table;
+    std::fill(std::begin(sent), std::end(sent), 0u);
+    for (const uint8_t ceiling : {uint8_t(32), uint8_t(64)}) {
+        for (uint8_t sf = 7; sf <= 10; ++sf) {
+            for (unsigned p = 0; p < 128; ++p) {
+                clients[p] = {};
+                clients[p].flags = ds::Client::kAnswer | ds::Client::kSample | ds::Client::kIrregular;
+                clients[p].rate = p < 120 ? 1.0f / 33 : 1.0f / 8;
+                clients[p].lastTurn = 9;
+                clients[p].lastPoll = clients[p].lastAnswer = clients[p].lastSample = 999;
+            }
+            ss::Builder(clients, sent, 128, ceiling, true, [&](uint8_t) { return sf; }, [](uint8_t) { return 1u; },
+                        [](uint8_t) { return false; }, [](uint32_t) { return 1u; }).build(table, 1000, 10, {});
+            unsigned steady = 0;
+            for (unsigned i = 0; i < table.n; ++i) steady += table.entries[i].position >= 120;
+            std::printf("OPEN_ROOM,ceiling=%u,sf=%u,frames=%u,slots=%u,steady=%u\n", ceiling, sf, table.frames, table.slots, steady);
+            TEST_ASSERT_GREATER_THAN_UINT(0, steady);
+            v10::Beacon beacon;
+            beacon.ceiling = ceiling;
+            ss::toBeacon(table, ceiling, beacon);
+            TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+        }
+    }
+}
+
 // More than 62 Clients waited too long. The entries keep their 64 places and the list gives way.
 void overdue_clients_keep_64_entries_and_refuse_the_list() {
     static ds::Client clients[128];
@@ -720,6 +773,8 @@ int main() {
     RUN_TEST(a_dead_span_with_a_later_answer_counts_in_the_row);
     RUN_TEST(missing_random_samples_are_no_dead_span);
     RUN_TEST(no_client_of_a_full_turn_list_waits_longer_than_the_bound);
+    RUN_TEST(a_very_long_gap_still_counts_in_full);
+    RUN_TEST(open_slots_leave_room_for_steady_ones);
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
