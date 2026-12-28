@@ -180,6 +180,9 @@ The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study
   also after a restart.
 - **Restarts.** A Gateway restart clears histories, cursor and SF state. A
   Client restart clears its sample and its timing.
+- **Older records.** After an unanswered slot that was given for older records the firmware counts the wait of
+  that Client from this slot, and the engine from its last poll. So the engine puts the Client earlier into the group that
+  waited more than 16 Beacons. This matters only with a queue. The effect was not measured.
 - **Implementation abstractions.** The model charges full signed and encrypted
   packet sizes and applies configured timing allowances. It abstracts cryptographic
   computations, physical retuning and flash persistence.
