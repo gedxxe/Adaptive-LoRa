@@ -219,6 +219,47 @@ void link_loss_waits_three_announced_maximum_spans() {
     TEST_ASSERT_TRUE(link.beaconsMissing(received + 720000001, 3, 60000000));
 }
 
+v10::Beacon listOf(uint8_t form, uint8_t position, uint8_t bytes, uint8_t ceiling) {
+    v10::Beacon beacon;
+    beacon.ceiling = ceiling;
+    beacon.frames = 4;
+    beacon.list.form = form;
+    beacon.list.bytes = bytes;
+    beacon.list.cycle = 2;
+    beacon.list.set(beacon.list.in, position);
+    beacon.list.sf[position] = 7;
+    TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+    return beacon;
+}
+
+// The bitmap has whole bytes, so it can name positions after the last Client.
+void a_list_member_outside_the_registry_is_never_sealed() {
+    LinkPair pair(1, nullptr, nullptr, 12, nullptr, ScheduleMode::ADAPTIVE);
+    auto& security = *pair.gateway().security;
+    const auto session = security.newBoot(0);
+    CapturedPacket packet;
+    for (const uint8_t form : {uint8_t(v10::List::FIRST), uint8_t(v10::List::TURNS)}) {
+        const uint32_t frame = 10u * form;
+        TEST_ASSERT_TRUE(security.sealSpan({session, frame}, listOf(form, 11, 2, 32), packet.bytes, packet.length));
+        TEST_ASSERT_FALSE(security.sealSpan({session, frame + 1}, listOf(form, 12, 2, 32), packet.bytes, packet.length));
+        TEST_ASSERT_FALSE(security.sealSpan({session, frame + 2}, listOf(form, 15, 2, 32), packet.bytes, packet.length));
+    }
+}
+
+// A Client computes the turns with the rest of its own payload ceiling. With another one it would send in a wrong slot.
+void a_client_refuses_turns_with_another_ceiling() {
+    for (const uint8_t form : {uint8_t(v10::List::FIRST), uint8_t(v10::List::TURNS)}) {
+        for (const uint8_t ceiling : {uint8_t(32), uint8_t(16)}) {
+            ScriptedClient client;
+            client.hear(1, 20000000, listOf(form, 0, 1, ceiling));
+            const bool accepted = form == v10::List::FIRST || ceiling == 32;
+            const auto telemetry = client.pair.client().link->telemetry();
+            TEST_ASSERT_EQUAL_UINT32(accepted ? 1 : 0, telemetry.authenticated);
+            TEST_ASSERT_EQUAL_UINT32(accepted ? 0 : 1, telemetry.authDrops);
+        }
+    }
+}
+
 void client_paces_consecutive_open_attempts() {
     ScriptedClient client(dutySite());
     auto& node = client.pair.client();
@@ -481,6 +522,8 @@ int main() {
     RUN_TEST(open_packet_with_a_modified_tag_gets_no_feedback);
     RUN_TEST(colliding_open_senders_get_no_ack);
     RUN_TEST(gateway_restarts_only_after_the_old_span_can_end);
+    RUN_TEST(a_list_member_outside_the_registry_is_never_sealed);
+    RUN_TEST(a_client_refuses_turns_with_another_ceiling);
     RUN_TEST(client_paces_consecutive_open_attempts);
     RUN_TEST(link_loss_waits_three_announced_maximum_spans);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);

@@ -60,6 +60,9 @@ public:
     unsigned transmissions = 0;
     unsigned clientDataTx = 0;
     unsigned openCollisions = 0;
+    // A test of a restarted Gateway sets this: packets of the old table may meet its Beacons. Both are lost then.
+    bool allowOverlaps = false;
+    unsigned tableOverlaps = 0;
     std::vector<uint64_t> historyStarts;
     std::vector<CapturedPacket> history;  // Every packet that went on air.
 
@@ -176,9 +179,10 @@ private:
             const bool open = data && beacon_frame::v10::openSlot(n.radio.lastTx.bytes[20]);
             Transmission next{i, now + airAtSf(n.radio.lastTx.length, n.radio.sf), n.radio.sf, open};
             for (auto& existing : air_) {
-                TEST_ASSERT_TRUE_MESSAGE(open && existing.open, "A scheduled transmission overlaps another packet");
+                const bool bothOpen = open && existing.open;
+                TEST_ASSERT_TRUE_MESSAGE(bothOpen || allowOverlaps, "A scheduled transmission overlaps another packet");
                 next.collided = existing.collided = true;
-                ++openCollisions;
+                ++(bothOpen ? openCollisions : tableOverlaps);
             }
             air_.push_back(next);
             ++transmissions;
