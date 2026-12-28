@@ -5,8 +5,6 @@
 Wire v10, schedule revision 7, changed from v9. One half-duplex Gateway serves
 up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
 
-> The firmware of this page is in preparation. `TODO-FW` marks a point that the firmware work still has to confirm.
-
 ## Wire format
 
 Time is divided into frames of 7.5 s. A *span* is the 2 to 32 frames scheduled by one Beacon.
@@ -182,7 +180,7 @@ The 168 ms cover the older time reference (48 ms) and the launch windows of two 
 **Rescue slot.** In each frame whose number is a multiple of 7 the Gateway listens at SF10 in the room of the two reserved slots, also in a pause. A Client that heard no Beacon for 480 s may send there until
 2,400 s after its last Beacon, each record once. With a 32 B ceiling the room is 1,656.1 ms: 862.2 ms of DATA, 260 ms of slot and launch times, and 267 ms before and after
 for the clock. The clocks of Client and Gateway may differ by at most 100 ppm in either direction, which gives 240 ms after 2,400 s. The Client counts from its own last Beacon and starts in the middle. The Gateway receives at SF10 in the whole room. Two Clients in one rescue slot are lost, and the Gateway acknowledges the packet like one of an
-open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. A Client with an unconfirmed boot waits for its pause first (TODO-FW: confirm against ERR-103).
+open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. One signed Beacon is enough to use this slot, also for a Client whose boot is not confirmed. Such a Client waits for the end of its pause first ([TH8](THREAT_MODEL.md#threats-and-controls)). The slot has no random choice: two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. With the queue of eight records in flash a Client sends each record once and then waits for a Beacon. Rotation Mode has no rescue slot, so Gateway and Clients must run the same mode: a Rotation Gateway does not hear the rescue packets of an Adaptive Client.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
@@ -233,6 +231,7 @@ it.
 **List.** The same search also builds tables with a list of first frames, which compete by $`S/G^2`$. If the best table leaves a known sample out and serves less than 80 % of them, or if more than half of the Clients announce nothing
 that the Gateway can use, it tries turns. Against known samples turns have to be worth 1.2 times as much. Members are the Clients that are not silent and have a period of at most 32 frames. A Client that waited more than 16 Beacons gets an entry and is no member, and a table with turns that leaves one of them out is refused.
 If no span up to 32 frames pays for turns, one of 32 frames with a pause after it is tried.
+If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. The time on the board is NOT MEASURED: read `selection_us_max`.
 
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
 128 slots. The table leaves 2.5 open slots for each sample that is expected from the slower ones, at most 8 in a frame.
@@ -265,7 +264,7 @@ The period of a Client is learned from the distance of two announcements and the
 Rotation Mode takes consecutive entries in registry order and resumes at
 the next entry on the next sent Beacon. Its span is the one that a full Beacon needs under the limit, at most 16 frames. Both modes use the same wire. In Rotation
 Mode a Client with a table slot anywhere in the span uses no open slot. A Rotation Client sends no
-next-sample hint. Its spans never count as having spare time in the [SF rule](#sf-rule) (TODO-FW).
+next-sample hint. It uses no list, no rescue slot and no undo of dead spans, and its spans never count as having spare time in the [SF rule](#sf-rule).
 
 ## Adaptation and recovery
 

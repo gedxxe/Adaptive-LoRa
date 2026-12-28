@@ -620,7 +620,7 @@ valid for 960 s without a Beacon.
 
 ## ADR-120 — Wire v10: a compact list, a rescue slot and weighed losses
 
-2026-12-29. Accepted for the study model. The firmware is in preparation, and the confirming run of plan 7 has not finished (TODO-CONFIRM).
+2026-12-29. Accepted. The firmware runs in host tests, and the confirming run of plan 7 has not finished (TODO-CONFIRM).
 
 **Problem.** The schedule of wire v9 lost to a calendar when all Clients report every minute, with lost DATA or interference, with random samples and in the mean with drifting links ([ADR-119](#adr-119--five-variants-of-the-schedule-are-not-adopted), iteration 092).
 
@@ -634,10 +634,10 @@ valid for 960 s without a Beacon.
 | Random samples | A repeating entry for the faster Clients, room in the open part for the slower ones, loss and rate from expected samples | None | 0.845 to 0.991 |
 | Rescue slot | SF10 in each 7th frame, in place of the two reserved SF9 slots, 480 to 2,400 s after the last Beacon | New meaning of a slot | 0.698 with drifting links |
 
-Together, on seeds 11 to 20, the mean ratio to the rule of wire v9 is 0.988 in the 21 cells of the plane, 0.921 in 56 cells with one change and 0.872 in 44 cells with other load or disturbances. The highest of the 121 ratios is 1.009.
-These seeds were used more than once, so this is exploration and no confirmation. [Tables](../../logs/test/iteration-093-development.md)
+Together, after the repairs below, on seeds 1 to 20, the mean ratio to the rule of wire v9 is 0.988 in the 21 cells of the plane, 0.907 in 38 cells with one change and 0.876 in 64 cells with other load, packet length or disturbances. The highest of the 123 ratios is 1.009.
+Against the dense calendar the three means are 0.975, 1.008 and 0.996, and the calendar is younger in 40 of 123 cells. The rule was chosen on these seeds, so this is exploration and no confirmation. [Tables](../../logs/test/iteration-093-development.md)
 
-**Repairs after the audit, before the confirming run.** The constants stay. The numbers above are from before these repairs.
+**Repairs after the audit, before the confirming run.** The constants stay. The column of the single parts above is from before these repairs.
 
 | Point | Decision |
 |---|---|
@@ -648,6 +648,8 @@ These seeds were used more than once, so this is exploration and no confirmation
 | Rescue packet more than 31 frames after the Beacon | Delivered, not acknowledged. No new format |
 | Least distance of turns | In the period field of the list, no extra bits |
 | Limit of two spans taken back | It counts the spans that were taken back. Before, one late DATA cleared the count |
+| Rescue slot of a Client whose boot is not confirmed | One signed Beacon is enough, after the pause of its session. Who can record one Beacon can record two. A review found no repeated nonce and no blocked session, and a stricter rule would lose most of the gain. [TH8](THREAT_MODEL.md#threats-and-controls) |
+| Time of the search | If a selection takes longer than 400 ms, the next 32 tables have no list. Not in the model |
 | Slot numbers | Table 0 to 215, open 216 to 245, reserved 246 and 247, rescue 246 at SF10 |
 
 **Not adopted.** Ratios are to the rule of wire v9 unless the line says otherwise.
@@ -676,9 +678,11 @@ These seeds were used more than once, so this is exploration and no confirmation
 
 **Consequences.**
 
-- All boards of a network change together. The PHY, the packet limit, the NVS layout and the keys stay (TODO-FW: confirm).
+- All boards of a network change together. The PHY, the packet limit, the NVS layout and the credentials stay. The label of the DATA key is `Adaptive-LoRa/v10/data`, and the log events are `V10_*`. All boards use the same scheduling mode.
 - The bound on the wait is proved again for the new tables: 31 sent Beacons at 1 % and 73 without a limit, 21 and 35 if no span is taken back ([Proposition 3](../research/README.md#bound-on-the-wait)).
+- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`d705b9a`, can change once more). The board has 327,680 B.
+- The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. The model counts this.
 - The receive window of the rescue slot, the retune to SF10 and the search time on the board are NOT MEASURED.
-- The calendar is not beaten everywhere. Exploration of the single parts still found the calendar younger with random samples by 1 to 5 %, with 128 Clients at 60 s, and with 16 Clients.
+- The calendar is not beaten everywhere. In the exploration it is younger with random samples (ratio 1.013), with 128 Clients all at 60 s (1.40 to 1.63), at 0.5 % with many 60 s Clients, with drifting links (1.061) and with 16 Clients (1.020).
 
-**Open.** The condition for a Client with an unconfirmed boot in the rescue slot (ERR-103).
+**Open.** The confirming run, and the time of the search on the board.

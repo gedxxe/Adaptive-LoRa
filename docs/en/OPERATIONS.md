@@ -2,8 +2,8 @@
 
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/OPERATIONS.md)
 
-Running a network with firmware `0.4.0-alpha.1`, wire v9, schedule
-revision 6. The behavior described here is checked by host tests: firmware
+Running a network with firmware `0.4.0-alpha.1`, wire v10, schedule
+revision 7. The behavior described here is checked by host tests: firmware
 code compiled for the PC with a simulated radio. Behavior on the boards,
 flash time and stack use are NOT MEASURED until the
 [acceptance checks](#acceptance-criteria) run.
@@ -105,7 +105,9 @@ sample that the application accepted but did not store.
 | A healthy Client that reports very rarely can be marked unreachable, and its slots then use SF10 more often than the link needs. The model of wire v8 showed this from a report interval of about 64 min. The limit of the present format is NOT MEASURED. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
 | After a jump of about 65,500 sequence numbers without a record at the Gateway, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
 | The queue in flash holds eight records and refuses new ones when it is full. At 1 % a Client can make samples faster than it gets slots, and then most of them are refused. | Sample less often, or combine readings. For a test at 1 % use `interval_ms` 10,000. Handle `QUEUE_FULL` at the application. Check `QUEUE` for `rejected_full`, `store_errors` and depth, and investigate the store if the backlog does not drain. |
-| Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. From 480 to 2,400 s it may use the rescue slot at SF10, once per record. | Expect a pause after a lost Beacon. The sample stays in the queue. |
+| Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. From 480 to 2,400 s it may use the rescue slot at SF10, once per record, also before its boot is confirmed. | Expect a pause after a lost Beacon. The sample stays in the queue. |
+| The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame, 52.5 s apart, lose all these packets. In a host test with a sample every 20 s, two Clients delivered 0 of 72. With a sample every 120 s they delivered 30 of 32. | Do not rely on this slot when several Clients lose the Beacon together. Restore the Beacon. |
+| With the queue in flash, which is the default, a Client without a Beacon tries each of its eight records once and then sends nothing until the next Beacon. With `delivery off` it goes on with each new sample. | After a silence of several minutes check the Gateway first. The records stay in the queue. |
 
 ## Health
 
@@ -184,7 +186,7 @@ missed can, if somebody replays it late (ADR-117).
 6. Clients stay silent after a Gateway replacement: compare `session` on the
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
-   `V9_SESSION` with `result=unavailable` means that the Gateway could not
+   `V10_SESSION` with `result=unavailable` means that the Gateway could not
    start a session and stays silent. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
    `session_floor` that falls means that the Client could not store the session
@@ -196,14 +198,14 @@ missed can, if somebody replays it late (ADR-117).
    which contains keys. Stop at the first failed command.
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
    Installing the credentials again does not find a storage fault. Press RESET
-   on the Client, wait for one `V9_ACK` with `result=accepted`, press RESET again
+   on the Client, wait for one `V10_ACK` with `result=accepted`, press RESET again
    and compare `session_floor` in its boot `SECURE_PROFILE` with the Gateway's
    `session`. Continue only if both are equal. If the failure returns, replace
    the board.
 7. `SESS HOLD` on the display for many minutes: the Client sends, but no Beacon
-   confirms its start. Compare `generation`, and look for `V9_DATA_RX` lines with the
+   confirms its start. Compare `generation`, and look for `V10_DATA_RX` lines with the
    `source_id` of this Client on the Gateway. Table slots without valid DATA appear as
-   `V9_SLOT`. A Beacon with an old session or a wrong time is ignored
+   `V10_SLOT`. A Beacon with an old session or a wrong time is ignored
    without a log line.
 
 ## Recovery procedures
@@ -430,7 +432,7 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
-3. Press RESET, wait for `V9_SESSION` with `result=started`, and repeat this
+3. Press RESET, wait for `V10_SESSION` with `result=started`, and repeat this
    until its `session` is above `N`. Each start adds one. The session number
    repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
 
@@ -451,8 +453,9 @@ too high for so many resets.
 
 All boards of a network need the same release and schedule revision. Stop the
 network for a change. Wire v7, v8, v9 and v10 do not understand each other, so
-flash all boards of a network before you start it again. The credentials of wire v7, v8 and v9
-stay valid (TODO-FW: confirm for v10). Images of different wire versions can show the same release `0.4.0-alpha.1`, so compare
+flash all boards of a network, Gateway and Clients, before you start it again. Use the same scheduling mode on all of them
+([reason](CONFIGURATION.md#build-options)). The credentials of wire v7, v8 and v9 and the records in NVS
+stay valid. Images of different wire versions can show the same release `0.4.0-alpha.1`, so compare
 `protocol` in `STATUS`.
 
 Older firmware kept its airtime account in another way. Under a duty-cycle limit switch
@@ -595,7 +598,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 2. Three Gateway resets raise `session` by one each. A Client reset keeps
    `session_floor`.
 3. Needs a second radio that can record and send: replay a Beacon 1 s and
-   6 s later. The Client logs no second `V9_BEACON_RX` and sends no DATA at that time.
+   6 s later. The Client logs no second `V10_BEACON_RX` and sends no DATA at that time.
 4. `rx_us_max` in `SECURITY_TIMING` of the Client stays below 300,000 over
    24 h, at best with eight Clients.
 5. The installer refuses an image of an older generation and an image that

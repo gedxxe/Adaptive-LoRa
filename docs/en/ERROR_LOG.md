@@ -1211,3 +1211,29 @@ Check: `a_cut_erase_never_blocks_or_changes_the_store` cuts the erase after ever
 zeros, with every single bit changed, and after each eighth bit in a random order. The two accepted records stay, no other appears, and the next one is stored.
 It failed before the fix, at the fifth byte, and passes after it ([log](../../logs/test/iteration-093-store-and-display.md)).
 Bits that read differently each time after a cut are not in this model.
+
+## ERR-244 — Unconfirmed Clients left their backoff together
+
+Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 093, in the firmware since wire v9.
+
+A Client whose boot is not confirmed pauses after each attempt. It drew the random wait of 0 to 7 frames for an open slot while this pause still ran, so the
+wait was over when the pause ended. Clients with the same history then sent in the same frame and lost their packets again. It showed as a gap between
+firmware and model: with 128 Clients at 1 % the ages of the firmware were 6 to 8 % higher over 2 h (`HOST_SM`). After the first hours both agree within 1 %.
+
+Fix: `MulticlientLink::planOpen` draws the wait only after the pause (commit `c307916`). In a cold start of 128 Clients the data of the first hour are 7 % younger (`HOST_SM`, reported by the author of the fix).
+The steady state does not change.
+
+Check: `the_random_wait_begins_after_the_backoff` in `test_span_evidence`. With the repair taken out all 16 trials sent in one frame and the test failed. It passes with the repair (macOS arm64). NOT MEASURED on a board.
+
+## ERR-245 — The calendar could send a sample from its near future
+
+Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 093, in the calendars of studies 6 and 7.
+
+In a frame without a sync, `fixedAnchor()` advanced the queue of the Client to the end of a sync that was not sent. The Client could then choose a sample that was taken up to
+the length of one Beacon after the start of its packet. In a 4 h run of `64-1-jam5`, seed 1, this happened five times, by up to 0.39 s. Without it the normalized age of the dense calendar went from
+0.67540 to 0.67577, 0.06 % (`MODEL`). The fault favored the calendar. The archived results of study 6 stay as they are.
+
+Fix: `fixedAnchor()` no longer moves the queue (commit `d08e27b`). `data()` takes the samples up to the start of the packet, and the engine stops if a packet carries a later sample.
+The last tuning stage of the dense calendar ran again.
+
+Check: `test_a_calendar_sends_no_sample_from_the_future`. Its run had such samples before the repair, as its author notes. It was not run again for this entry.

@@ -146,12 +146,12 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The Adaptive and the Rotation image both use 61,288 B of static RAM and 473,224 B of flash.
-[Build](../../logs/build/iteration-090-build.log) Only 152 B are left below the CI limit for RAM.
+The Adaptive image uses 70,616 B of static RAM and 489,296 B of flash (commit `d705b9a`, one build by the author of the firmware, no saved log; the sizes can change once more). The Rotation image was not measured.
+The copy of the Client states for the dead spans takes about 5 KB, the table 2 KB. The figure shows the image of iteration 090 with 61,288 B and 473,224 B.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
-this release. The CI build fails when static RAM passes 61,440 B or the program passes
+this release. The CI build fails when static RAM passes 71,680 B or the program passes
 524,288 B. [Size limits](CI.md#what-each-check-does)
 
 ## Effective configuration
@@ -167,7 +167,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 
 `sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
 `inactive` while an error keeps the radio off. `STATUS` reports the release,
-`protocol=9` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=6`, the
+`protocol=10` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=7`, the
 generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
 `period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
 packet airtimes. The period is one frame, and the group is the largest table of one
@@ -291,7 +291,8 @@ MEASURED.
 
 ## Build options
 
-Both boards can use the same image. The Gateway chooses the table slots. A Client with the Rotation image announces no
+Use the same mode on the Gateway and all Clients. An Adaptive Client under a Rotation Gateway sends rescue packets at SF10 that this Gateway never receives. In a host test it sent 18 in 2,700 s without a Beacon, and none could arrive.
+Both roles use one image, and the Gateway chooses the table slots. A Client with the Rotation image announces no
 sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
 
 | Environment | Mode |
@@ -310,7 +311,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
-Clients accept the slots of both modes. Both modes have host and model results only and
+Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
 are NOT MEASURED on air. [Results](../research/README.md)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).

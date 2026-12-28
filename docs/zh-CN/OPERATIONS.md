@@ -2,7 +2,7 @@
 
 [首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [威胁模型](THREAT_MODEL.md) · [English](../en/OPERATIONS.md)
 
-本页说明如何运行使用固件 `0.4.0-alpha.1`、空口 v9、调度版本 6 的网络。英文页为准。所述行为由主机测试检查：
+本页说明如何运行使用固件 `0.4.0-alpha.1`、空口 v10、调度版本 7 的网络。英文页为准。所述行为由主机测试检查：
 固件代码在 PC 上编译，射频为模拟。[验收检查](#acceptance-criteria)完成前，板卡上的行为、闪存时间和栈用量均为 NOT MEASURED。
 
 <a name="delivery-semantics"></a>
@@ -83,7 +83,9 @@ python tools/app_ingest.py capture.stream --out received-records
 | 上报很少的正常客户端也可能被标为不可达，此时其时隙使用 SF10 的次数多于链路所需。空口 v8 的模型从约 64 min 的上报间隔起出现这种情况。当前格式的界限未实测（NOT MEASURED）。 | 先对照配置的上报间隔，确认供电和采样正常，再判断是否为射频故障。如需使用可达性指示，请缩短上报间隔。 |
 | 序号跳过约 65,500 个且网关未收到其中任何记录时，新记录可能被误判为重复。 | 长时间离线后，按应用的测量标识核对收件结果。重要样本须另存副本。发现记录缺失时，先排空旧队列，再用新的客户端流重新提交。 |
 | 闪存队列可存八条记录，满时拒绝新记录。1 % 限制下，客户端产生样本的速度可能超过其获得时隙的速度，这时多数样本被拒绝。 | 降低采样频率或合并读数。1 % 限制下测试时，`interval_ms` 用 10,000。在应用中处理 `QUEUE_FULL`。在 `QUEUE` 中检查 `rejected_full`、`store_errors` 和队列深度，队列一直无法排空时，检查存储。 |
-| 未收到当前 Beacon 时，已确认的客户端只有在上一跨度长于 2 帧时才可用预留开放时隙。每条记录最多尝试一次，限最近收到的 Beacon 之后 480 s。480 至 2,400 s 之间可用 SF10 救援时隙，每条记录一次。 | 丢失 Beacon 后会有停顿。样本留在队列中。 |
+| 未收到当前 Beacon 时，已确认的客户端只有在上一跨度长于 2 帧时才可用预留开放时隙。每条记录最多尝试一次，限最近收到的 Beacon 之后 480 s。480 至 2,400 s 之间可用 SF10 救援时隙，每条记录一次，启动号尚未确认时也可以。 | 丢失 Beacon 后会有停顿。样本留在队列中。 |
+| 救援时隙没有随机选择。两个收不到 Beacon 的客户端若在每个救援帧（间隔 52.5 s）都有新记录，这些报文全部丢失。主机测试中每 20 s 采样一次时，两个客户端 72 个报文送达 0 个；每 120 s 采样一次时，32 个送达 30 个。 | 多个客户端同时收不到 Beacon 时，不要依赖该时隙。先恢复 Beacon。 |
+| 使用闪存队列（默认）时，没有 Beacon 的客户端对八条记录各尝试一次，之后直到下一个 Beacon 都不发送。`delivery off` 时，它继续发送每个新样本。 | 静默数分钟后先检查网关。记录留在队列中。 |
 
 <a name="health"></a>
 
@@ -149,17 +151,17 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
-   需要[恢复会话](#recover-a-gateway-session)。`V9_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
+   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
    客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
    客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
    遇到第一条失败的命令即停止。
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
-   重新安装凭据不能查出存储故障。对客户端按 RESET，等待一条 `V9_ACK` 显示
+   重新安装凭据不能查出存储故障。对客户端按 RESET，等待一条 `V10_ACK` 显示
    `result=accepted`，再按一次 RESET，然后将启动 `SECURE_PROFILE` 中的 `session_floor` 与网关的 `session` 比较。
    只有两者相等才继续。故障再次出现时，更换该板。
 7. 屏幕长时间显示 `SESS HOLD`：客户端在发送，但没有 Beacon 确认其启动。比较 `generation`，并在网关上查找该客户端的
-   `V9_DATA_RX` 行（看 `source_id`）。没有有效 DATA 的表内时隙显示为 `V9_SLOT`。会话过旧或时间不对的 Beacon 会被忽略，不产生日志。
+   `V10_DATA_RX` 行（看 `source_id`）。没有有效 DATA 的表内时隙显示为 `V10_SLOT`。会话过旧或时间不对的 Beacon 会被忽略，不产生日志。
 
 <a name="recovery-procedures"></a>
 
@@ -317,7 +319,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 1. 安装工具对该网关报告数据无法确定时，按上文[确认板卡、检查、备份并擦除](#if-the-installer-reports-ambiguous-data)。
 2. 安装客户端所用代次的网关镜像。其会话从 `generation.json` 中的 `gateway_session_floor` 加 1 重新开始，客户端起初会拒绝。
-3. 按 RESET，等待 `V9_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
+3. 按 RESET，等待 `V10_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
    会话号会重复，但密钥不会重复。[威胁模型（英文）](../en/THREAT_MODEL.md#cryptographic-design)
 
 **生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
@@ -333,7 +335,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 ## 迁移或回退固件
 
 网络中的所有板卡须使用相同的版本和调度版本。更改前停止网络。空口 v7、v8、v9 和 v10 互不兼容，
-因此重新启动网络前，先把所有板卡都烧录完。空口 v7 和 v8 的凭据仍然有效。
+因此重新启动网络前，先把网关和客户端的所有板卡都烧录完，并在所有板卡上使用同一调度模式（[原因](CONFIGURATION.md#build-options)）。空口 v7、v8 和 v9 的凭据以及 NVS 中的记录仍然有效。
 不同空口版本的镜像可能显示相同的版本 `0.4.0-alpha.1`，因此须比较 `STATUS` 中的 `protocol`。
 
 旧固件以另一种方式核算空口时间。有占空比限制时，在旧固件最后一次发射与本固件首次启动之间，须让射频关闭一个窗口，仅一次，
@@ -458,7 +460,7 @@ reboot
 
 1. 每块板都显示[逐板检查](#check-every-board)中的值。
 2. 三次网关复位使 `session` 各加一。客户端复位后保留 `session_floor`。
-3. 需要能录制和发送的第二个射频设备：在 1 s 和 6 s 后重放 Beacon。客户端不记录第二条 `V9_BEACON_RX`，且当时不发送 DATA。
+3. 需要能录制和发送的第二个射频设备：在 1 s 和 6 s 后重放 Beacon。客户端不记录第二条 `V10_BEACON_RX`，且当时不发送 DATA。
 4. 客户端 `SECURITY_TIMING` 中的 `rx_us_max` 在 24 h 内小于 300,000，最好使用八个客户端。
 5. 安装工具拒绝旧代次的镜像，以及重新登记已撤销客户端的镜像。
 6. 退役的板卡回读为空。

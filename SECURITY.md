@@ -9,7 +9,7 @@ protects and what stays open. [简体中文](docs/zh-CN/THREAT_MODEL.md) Read
 
 | Version | Supported |
 |---|---|
-| `main`, firmware `0.4.0-alpha.1`, wire v9, schedule revision 6 | Yes |
+| `main`, firmware `0.4.0-alpha.1`, wire v10, schedule revision 7 | Yes |
 | Other wire and schedule revisions | No. Upgrade the Gateway and Clients together. |
 
 An alpha release can change the packet, record or credential format. Every
@@ -37,7 +37,7 @@ is on `main`, unless both sides agree otherwise.
 
 ## Scope
 
-In scope: firmware in `src/` and `include/`, wire v9, the tools in `tools/`
+In scope: firmware in `src/` and `include/`, wire v10, the tools in `tools/`
 and the documented procedures.
 
 Out of scope: jamming, a compromised Gateway, physical attacks on a board

@@ -31,8 +31,8 @@ The end of each frame is open to Clients without a slot. Every 7th frame has a s
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result of the present version, wire v10.** TODO-CONFIRM: the confirming run has not finished. On development seeds its data are 1 % younger than with wire v9 in the main load, 8 % with one change of traffic or links and 13 % with
-other load or disturbances. The highest ratio of 121 cells is 1.009 ([log](logs/test/iteration-093-development.md)). This compares two versions of this schedule and says nothing about a calendar. The numbers are from before the last repairs of the rule.
+**Result of the present version, wire v10.** TODO-CONFIRM: the confirming run has not finished. In the exploration its data are 1 % younger than with wire v9 in the main load, 9 % with one change of traffic or links and 12 % with
+other load, packet length or disturbances. A calendar tuned for each case is younger in 40 of 123 cells, the schedule in 70, and 13 are undecided. The ratio lies between 0.83 and 1.63 ([log](logs/test/iteration-093-development.md#exploration-of-plan-7)). The rule was chosen on the same seeds, so these numbers confirm nothing.
 
 **Result of the version before, wire v9, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
 keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
@@ -159,7 +159,7 @@ open slots, next-sample hints and the correction for missed polls.
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
 | A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
-| Compact list | Yes, when entries cannot serve the demand | No (TODO-FW) |
+| Compact list | Yes, when entries cannot serve the demand | No, and no rescue slot |
 | A Client stays silent | Rarer probes | One slot in each pass |
 | Use it for | Normal operation | Baseline of a comparison |
 | Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |

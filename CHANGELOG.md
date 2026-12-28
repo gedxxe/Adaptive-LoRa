@@ -6,17 +6,15 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 9 and the
-schedule revision 6. **Flash all boards of a network together: wire v7, v8 and v9 do
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 10 and the
+schedule revision 7. **Flash all boards of a network together: wire v7, v8, v9 and v10 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
 so every older role record needs a regional profile before it transmits. A board that
 transmitted with older firmware under a duty-cycle limit stays off for one hour before the update
 ([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
 
-### Wire v10, in preparation
-
-The study model has this format. The firmware on this branch still sends wire v9. **Flash all boards of a network together** when it changes: wire v9 and v10 do not understand each other.
+### Wire v10
 
 - A Beacon can name many Clients in a compact list, one bit for each registry place, with up to 216 slots in a span (ADR-120).
 - Slot numbers of open DATA change: 216 to 245, reserved 246 and 247, rescue 246 at SF10.
@@ -24,6 +22,10 @@ The study model has this format. The firmware on this branch still sends wire v9
 - The SF no longer rises for losses that the measured SNR margin does not explain.
 - If no Client answers in a span, the Gateway takes back the misses, at most twice in a row.
 - Clients with samples at random times get repeating slots.
+- Gateway and Clients must run the same scheduling mode, because only an Adaptive Gateway hears the rescue slot.
+- The log events `V9_*` are now `V10_*`.
+- Clients no longer leave the pause after a restart in the same frame (ERR-244).
+- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B.
 - The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
 - Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
 

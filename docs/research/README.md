@@ -497,8 +497,8 @@ the next frame, 255 at least 255 frames, 0 unknown. Two announcements and the nu
 The Gateway fills the span in this order. A Client that does not fit is skipped and the next one is tried.
 
 1. Clients that have waited more than $`W`$ Beacons, the longest wait first, one slot each, in all frames of the span.
-2. Frame by frame, probes of silent Clients that are due, announced samples that are ready before the frame, and [Clients with random samples](#clients-with-random-samples). A Client is silent after two unanswered polls and two
-   samples that should have come. It gets a probe when the time since its last poll reaches 15 % of its silence.
+2. Frame by frame, probes of silent Clients that are due, announced samples that are ready before the frame, and [Clients with random samples](#clients-with-random-samples). A Client is silent after two unanswered polls and 2
+   expected samples without DATA, or 4 if its samples are random. It gets a probe when the time since its last poll reaches 15 % of its silence.
 3. Other Clients without an announcement, by the index (8), each once. They do not make the span longer.
 4. Clients with older records that are not silent, in turn, in each frame with room.
 5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
@@ -526,20 +526,20 @@ A list names a Client with one bit for each place of the registry, plus 2 bits f
 
 - **First frames.** All members share one period of $`C`$ frames, and each has its first frame in $`\lceil\log_2C\rceil`$ bits. $`C`$ is the most common announced period, or $`F`$. Other Clients keep entries. These tables compete by (7).
 - **Turns.** The members get no first frame. They take turns in registry order through the room that the entries leave, from where the last span ended. Gateway and Clients compute the same slots from the Beacon with Algorithm 4.
-  A turn is blind, so $`S`$ counts expected new samples and not slots. This form is tried when the best other table serves less than 80 % of the known samples, or when more than half of the Clients outside
+  A turn is blind, so $`S`$ is then the slots of the entries plus the new samples that the turns are expected to find. This form is tried when the best other table serves less than 80 % of the known samples, or when more than half of the Clients outside
   the group with random samples announce nothing that the Gateway can use. Against known samples its $`V`$ has to be 1.2 times larger.
 
 <img src="figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="620">
 
 Members are the Clients with a period of at most 32 frames that are not silent and have not waited more than $`W`$ Beacons. Those that waited longer get an entry first, and a table with turns that leaves one of them out is refused.
 Without this condition turns could pass a Client without end ([Section 6](#bound-on-the-wait)). Members with less than a third of the highest rate take part in every second, 4th or 8th round. If no span up to 32 frames pays for a list with turns, the Gateway tries one
-of 32 frames with a pause after it. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice ([Section 12](#12-threats-to-validity)).
+of 32 frames with a pause after it. If a selection takes longer than the 400 ms that are free before the signature, the next 32 tables have no list. The model has no such limit. The limits of 80 % and 1.2 were set on development seeds, and the second is a narrow choice ([Section 12](#12-threats-to-validity)).
 
 ### Clients with random samples
 
 A Client whose last DATA announced no next sample is *irregular*. An empty slot says little about it, so three things differ.
 
-- **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
+- **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 instead of 2. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
 - **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
   if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
 - **Open slots.** The slower ones use open slots. The entries of irregular Clients leave room for 2.5 open slots for each sample expected there in a frame, at most 8.
@@ -550,16 +550,16 @@ A Client uses the open part when it has a sample and no slot in the rest of the 
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
 random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets received in open slots of a span are acknowledged.
 
-A Client that missed the Beacon does not know the table. What it may do depends on the time since the last Beacon that it heard.
+A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 
 | Time since the last Beacon | Frames | Slot | Condition |
 |---|---|---|---|
-| Up to 480 s, after the span | $`k\bmod7\ne0`$ | One of the last two open slots, SF9 | Confirmed boot, last span longer than two frames |
-| 480 to 2,400 s | $`k\bmod7=0`$ | The rescue slot, SF10 | The pause of an unconfirmed boot has ended |
+| Until 480 s, after the span | $`k\bmod7\ne0`$ | One of the last two open slots, SF9 | Confirmed boot, last span longer than two frames |
+| 480 to 2,400 s | $`k\bmod7=0`$ | The rescue slot, SF10 | One signed Beacon was heard, and the pause of an unconfirmed boot has ended |
 
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. In every 7th frame, 52.5 s apart, one SF10 slot takes the place of the two
 reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause.
-Two Clients in one rescue slot are both lost. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
+Two Clients in one rescue slot are both lost, and the slot has no random choice. So two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. In a host test over 1,900 s with a sample every 20 s, one Client delivered 36 of 36 packets and two Clients 0 of 72. With a sample every 120 s two Clients delivered 30 of 32. The model counts these collisions. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
 
 ### Data rate
 
@@ -569,7 +569,7 @@ The Gateway chooses the SF of every table slot with Algorithm 3.
 
 $`\bar y_i`$ is the mean SNR of received DATA with weight $`\alpha=0.25`$,
 $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5 and
-−15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the correction of the thresholds, −1 to 8 dB.
+−15 dB for SF7 to SF10), $`h=1.5`$ dB a margin before a lower SF, and $`b_i`$ the correction of the thresholds, from $`b_{\min}=-1`$ dB to $`b_{\max}=8`$ dB.
 
 **Why.** A rule that counts each loss takes interference for a weak link, and answers with longer packets. With 10 % of the DATA lost at random the earlier rule moved $`b_i`$ to its limit.
 Now a poll moves $`b_i`$ only as far as the margin leaves its result open. The SF decodes with probability $`u`$, by a curve of width $`\omega=1`$ dB, and a share $`\varphi=0.2`$ of the polls is assumed to
@@ -833,7 +833,7 @@ Gateway keeps four windows of record numbers for each Client to recognize their 
   carries up to six echoes.
 
 A Client sends its first DATA of a boot without proof that a live Gateway is present. A replayed Beacon can
-therefore trigger transmissions, which the pauses limit. [Threat
+therefore trigger transmissions, which the pauses limit. In the rescue slot one signed Beacon is enough also for a boot that is not confirmed, because these Clients carry most of its gain. [Threat
 model](../en/THREAT_MODEL.md)
 
 ## 8. Experimental design
@@ -858,9 +858,23 @@ of its parts run as references. The adaptive schedule has one setting for all ce
 
 **Tuning.** Each baseline has its own best setting in each cell, from a grid and a step-by-step search on seeds 1 to 60, always over the full 24 h. A setting of a stricter limit is also tried at the next looser one. Settings at an end of a range are listed and explained before the run (ERR-229).
 
-**Test.** Seeds 9900 to 9939 are used once. Outcomes are the normalized age and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. TODO-CONFIRM: hypotheses, families, commit of the plan and digest of the settings.
+**Test.** Seeds 9900 to 9939 are used once. Outcomes are the normalized age and the share of time in which the data of a Client are older than two and three periods. The rule was frozen before the run. TODO-CONFIRM: commit of the plan and digest of the settings.
 
-**What the rule has seen.** Its constants were chosen on seeds 1 to 10 and judged on seeds 11 to 20, some of them two or three times ([log](../../logs/test/iteration-093-development.md)). Most disturbance and load cells of plan 7 were used in that work. The held-out seeds are new, the cells are not.
+**Hypotheses.** They were written after the exploration on seeds 1 to 20 and before the confirming run. A test is a group of cells: the mean of their log ratios, paired by seed. Each family has its own Holm correction at 0.05.
+
+| Family | Expected | Groups of cells, number of cells |
+|---|---|---|
+| `dense`, primary | Younger than the dense calendar | 64 Clients in the plane (7), 128 from 0.7 % (6), all at 900 s (8), half at 60 s from 1 % (6), 64 Clients all at 60 s from 1 % (3), packet length from 1 % (6), lost DATA, lost Beacons and interference with capture (12) |
+| `dense-wins` | Older than the dense calendar | 16 Clients in the plane (7), 128 at 0.5 % (2), 128 all at 60 s (4), other cells with 60 s Clients at 0.5 % (3), random samples (8), weak links or lost Beacons with blockage at `16-07`, `16-2`, `64-05` and `128-07` (8), drift or thresholds 3 dB higher (12), interference without capture (2) |
+| `v9` | Younger than with the rule of wire v9 | Plane (21), half or all at 60 s (16), random samples (8), lost packets (12), drift or thresholds 3 dB higher (12), interference without capture (2) |
+| `parts` | Younger than without the part | SF rule (20), dead spans (2), list (16), random samples (8), rescue slot (12), each in the cells that it was made for |
+| `aloha` | Younger than pure ALOHA | 64 and 128 Clients in the plane (14), half or all at 60 s (16), random samples (8) |
+| `aloha-wins` | Older than pure ALOHA | `16-07-weak` (1), `16-2-drift` (1) |
+| `references-win` | Older than ideal carrier sense and than the calendar that knows all sampling times | Plane (21), once for each |
+
+The groups were cut after the exploration, so `dense` and `dense-wins` are reported together. Next to them stands a count over all 123 cells: in how many the 95 % interval of the ratio to the dense calendar, to wire v9 and to ALOHA lies below 1, above 1 or holds 1. The cells without a test are named. This count is a description, not a test. Among the cells without a test are thresholds 1.5 dB higher, fading, and lost DATA together with lost Beacons, where the exploration has the calendar younger with 64 Clients at 1 %.
+
+**What the rule has seen.** Its constants were chosen on seeds 1 to 10 and judged on seeds 11 to 20, some of them two or three times ([log](../../logs/test/iteration-093-development.md)). The baselines were tuned on seeds 1 to 60. Most disturbance and load cells of plan 7 were used in that work. The held-out seeds are new, the cells are not.
 
 ### The earlier study of wire v9
 
@@ -953,16 +967,19 @@ TODO-CONFIRM. The confirming run of plan 7 has not finished. This section will h
 
 ### What the development showed
 
-These ratios divide the age with the rule of wire v10 by the age with the rule of wire v9. They are exploratory, `MODEL`, seeds 11 to 20, from before the last [repairs](../../logs/test/iteration-093-development.md#repairs), and [all cells are in the log](../../logs/test/iteration-093-development.md).
+Exploration, `MODEL`, seeds 1 to 20, with the repaired rule and the calendar and ALOHA of plan 7. The rule was chosen and the baselines were tuned on seeds that include these, so nothing here is confirmed. A ratio is the age with wire v10 divided by the age with the other design. The count uses the 95 % interval of each cell. [All cells](../../logs/test/iteration-093-development.md#exploration-of-plan-7).
 
-| Cells | Mean ratio | Lowest | Highest |
-| --- | ---: | ---: | ---: |
-| Plane, 21 | 0.988 | 0.922 (128 Clients, 0.5 %) | 0.999 |
-| Seven changes at eight anchors, 56 | 0.921 | 0.587 (16 Clients, 0.7 %, drift) | 0.999 |
-| Load and disturbances, 44 | 0.872 | 0.313 (128 Clients, 1 %, thresholds 3 dB higher) | 1.009 (64 Clients, 2 %, fading of 5 dB or thresholds 1.5 dB higher) |
+| Against | Cells | Mean ratio | Lowest | Highest | Younger, older, undecided |
+| --- | --- | ---: | ---: | ---: | --- |
+| Dense calendar | Plane, 21 | 0.975 | 0.906 (128 Clients, 2 %) | 1.076 (128, 0.5 %) | 13, 8, 0 |
+| | One change of the earlier study, 38 | 1.008 | 0.881 (128, 2 %, spread periods) | 1.155 (64, 0.5 %, drift) | 11, 16, 11 |
+| | Load, length, disturbances, 64 | 0.996 | 0.826 (64, no limit, all at 60 s) | 1.633 (128, 0.5 %, all at 60 s) | 46, 16, 2 |
+| Wire v9 | Plane, 21 | 0.988 | 0.932 (128, 0.5 %) | 0.999 | 20, 0, 1 |
+| | One change of the earlier study, 38 | 0.907 | 0.656 (128, 0.7 %, drift) | 1.001 | 34, 0, 4 |
+| | Load, length, disturbances, 64 | 0.876 | 0.323 (128, 1 %, thresholds 3 dB higher) | 1.009 (64, 2 %, fading or thresholds 1.5 dB higher) | 60, 2, 2 |
 
-The gain is small in the plane and large where the earlier rule was weak. With drifting links most of it belongs to few Clients: the geometric mean over the Clients falls by 4 to 10 %, the mean by 25 to 41 %.
-A lower ratio to the earlier rule does not mean that the schedule beats a calendar. In the exploration of the single parts the calendar stayed younger with random samples, by 1 to 5 %, with all Clients at 60 s and 128 Clients at 1 % (ratio 1.33) or without a limit (1.60), and with 16 Clients.
+Over all 123 cells the calendar is younger in 40, the schedule in 70, and 13 are undecided. The calendar wins with 16 Clients in the plane, at 0.5 % with many 60 s Clients, with 128 Clients all at 60 s at every limit (1.40 to 1.63), and in the mean with random samples (1.013), with drifting links (1.061) and with thresholds 3 dB higher (1.109).
+The gain over wire v9 is small in the plane and large where the earlier rule was weak. An earlier check on seeds 1 to 10 showed that most of the gain with drifting links belongs to few Clients.
 
 ### Results of wire v9
 
@@ -1228,9 +1245,9 @@ The transmit profile must be permitted at the site.
 | Internal | The SF rule assumes a decoding curve of the same shape as the model, 1 dB wide against 0.75 dB. | This favors the rule. Real curves are NOT MEASURED. |
 | Internal | No Client has a clock error in the runs of the study. A rescue packet starts by the clock of the Client, and it is refused only if the worst case of 100 ppm would leave its room. | The room is a cost in the model and is not shown to be sufficient on air. |
 | Internal | The arms with frames of 15 s share traffic, shadowing and interference with the others, but draw the reception of each packet separately. | Their differences to the arms with 7.5 s have more noise. The means do not shift. |
-| Internal | Under heavy load at a strict limit the Beacon cannot carry enough feedback. It acknowledges at most 216 table slots, about once in 30 frames at 0.5 %. A calendar has no such limit. | With all or half of 128 Clients at 60 s and 0.5 % the calendar stays younger (ratios 1.62 and 1.16, development seeds). More slots need a table without acknowledgment bits, which is a new format. |
-| Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in five of these cells: ratios of 1.04 to 1.07 at 0.5 and 0.7 %, and 1.05 with 16 Clients on weak links at 2 % (development seeds). In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
-| Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide and all include 1. That the shorter hold is the cause was not tested. |
+| Internal | Under heavy load at a strict limit the Beacon cannot carry enough feedback. It acknowledges at most 216 table slots, about once in 30 frames at 0.5 %. A calendar has no such limit. | With all or half of 128 Clients at 60 s and 0.5 % the calendar stays younger (ratios 1.63 and 1.18, exploration). With all at 60 s it is also younger at 1 % or more (1.40 to 1.58), where the cause was not examined. More slots need a table without acknowledgment bits, which is a new format. |
+| Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in all eight such cells: ratios of 1.02 to 1.07 at 0.5 and 0.7 %, and 1.06 and 1.02 with 16 Clients at 2 % (exploration). In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
+| Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide, and seven of eight include 1. That the shorter hold is the cause was not tested. |
 | Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the loss is much larger. Both are in plan 7. |
 | Internal | In plan 7 the best hold time of the calendar can be 7,200 s, twice what the firmware allows. | This favors the calendar. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |

@@ -11,19 +11,19 @@ the records. Keep the row names.
 |---|---|
 | Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `9` |
-| Schedule revision | `6` |
+| Wire version | `10` |
+| Schedule revision | `7` |
 | Last iteration | 093 |
-| Last error entry | ERR-243 |
+| Last error entry | ERR-245 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 094, ERR-244, ADR-121 |
+| Next numbers | Iteration 094, ERR-246, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
 Iteration 093 is in progress. It adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair after a Beacon that nobody heard, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-On development seeds 119 of 121 cells have a ratio to wire v9 of at most 1.005, and the highest is 1.009 (`MODEL`). An audit and the proof found errors, which are repaired in the rule. The bound on the wait is proved again. The firmware and the confirming run are open. The table above names the firmware in the source, which is still wire v9.
+In the exploration on seeds 1 to 20, 121 of 123 cells have a ratio to wire v9 of at most 1.005, and the highest is 1.009. The tuned calendar is younger in 40 cells, the schedule in 70, and 13 are undecided (`MODEL`). An audit and the proof found errors, which are repaired in the rule. The bound on the wait is proved again. The firmware runs in host tests. The confirming run is open.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
@@ -36,8 +36,8 @@ Iteration 091 removes the tools, study files and logs that only wire v7 used. Th
 the results of wire v8 and v9 are unchanged.
 [Record](../en/BUILD_MEMORY.md#iteration-091-tools-and-logs-of-wire-v7-removed)
 
-Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
-revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
+Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9,
+ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
 table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
 than those of a tuned calendar with 64 or 128 Clients and a limit of 1 % or more, and younger than ALOHA at
 every limit. This holds for periodic samples, stable links, permanent power and a queue of one sample. With 64 Clients at 1 %, lost Beacons and blockage,
@@ -55,15 +55,15 @@ Everything on air is NOT MEASURED.
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
 | `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
-| `claude/093-link-margin` | Iteration 093, on top of 092 | In progress: firmware, proof, plan 7, pages. Search the pages for `TODO-FW` and `TODO-CONFIRM`. |
+| `claude/093-link-margin` | Iteration 093, on top of 092 | In progress: confirming run of plan 7. Firmware, proof and pages are written. Search the pages for `TODO-CONFIRM`. |
 
 ## Next
 
 Work on boards starts when the owner asks for it.
 
-1. Flash both boards with the wire-v9 image and test one pair with the profile
+1. Flash both boards with the wire-v10 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 or v8 do not
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7, v8 or v9 do not
    understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
@@ -106,8 +106,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three accepted Gateway `V9_DATA_RX` lines with Client
-  `V9_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
+  boards. Match three accepted Gateway `V10_DATA_RX` lines with Client
+  `V10_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
@@ -158,9 +158,11 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots
   and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
-  second one uses the wire-v9 replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+  second one uses the replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
+- **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
+  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms.
 
 ### On the host
 

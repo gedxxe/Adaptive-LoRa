@@ -44,7 +44,7 @@
   \Line{0}{\If the kept table does not serve all\Then\quad(\textit{compact list})}
   \Line{1}{search again with a list of all Clients of one period $C$ and $w_i\le W$, for the most common $C$ and for $C=F$}
   \Line{1}{\If the best table still has $S<0.8\,F\sum_i1/\kappa_i$\Then}
-  \Line{2}{search again with $\Call{Turns}$ (Algorithm 4), at last with a pause as in line 6; keep it if its $V$ is above 1.2 times the best and all $i$ with $w_i>W$ have a slot}
+  \Line{2}{search again with $\Call{Turns}$ (Algorithm 4), at last with a pause as in line 6; keep it if its $V$, with $S$ the slots of the entries and the expected new samples of the turns, is above 1.2 times the best and all $i$ with $w_i>W$ have a slot}
   \Line{0}{\If$\mathcal S$ has no turns\Then fill its free places up to size $c$:}
   \Line{1}{Clients without an announcement by falling $I_i$ (8), each once, first frame with room}
   \Line{1}{Clients with older records, in turn, in each frame with room}
@@ -83,7 +83,7 @@
   \Line{0}{\For each frame $k'$ after the span without a new Beacon, $a$ seconds after the last one\Do}
   \Line{1}{choose $D$ as above, but only a record that is not in $\mathcal A$}
   \Line{1}{\If$k'\bmod7\ne0$, $a\le480$, $\mathit{conf}=1$ and the span had $F>2$\Then}
-  \Line{2}{send $D$ at SF9 in one of the last two slots of the frame}
+  \Line{2}{send $D$ at SF9 in one of the last two slots of the frame\quad(\textit{until 480 s after the last Beacon})}
   \Line{1}{\Elif$k'\bmod7=0$, $480<a\le2400$ and the pause of a new boot has ended\Then}
   \Line{2}{send $D$ at SF10 in the rescue slot}
   \Line{1}{add the attempt to $\mathcal A$}

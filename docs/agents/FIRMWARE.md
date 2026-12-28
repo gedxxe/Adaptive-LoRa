@@ -81,7 +81,7 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   unconfirmed attempt. A Beacon has room for at most six.
 - Send a record at most once between two heard Beacons, and seal at most one DATA for each frame. The Client keeps up to 64 outcomes
   pending feedback in `SpanAttempts`, including attempts in reserved slots.
-- The namespace `beacon_frame::v9` in `beacon_frame.*` is the wire of the firmware. The rest of the file is
+- The namespace `beacon_frame::v10` in `beacon_frame.*` is the wire of the firmware. The rest of the file is
   wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
   update the fixed vectors and refusal tests of `test_beacon_frame_v9`.
 
@@ -90,8 +90,8 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 - Use wrap-safe deadlines within half the timer range.
 - Start Beacons on the frame grid of 7.5 s, never before the last span ends. Advance the frame number across
   all grid points. Advance the selection turn only for a sent Beacon.
-- Use `v9::frameSlots()`, `spanSlotUs()` and `openStartUs()` for the slots of a frame, and
-  `v9::validCalendar()` to check a table.
+- Use `v10::frameSlots()`, `spanSlotUs()` and `openStartUs()` for the slots of a frame, and
+  `v10::validCalendar()` to check a table.
   Check the launch deadline again after radio setup and cryptography.
   A missed slot is skipped. A later slot uses its own frame identity.
 - Take the ACK snapshot after the last slot of the span and reserve time for signature
