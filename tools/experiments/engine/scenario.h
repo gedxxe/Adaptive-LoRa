@@ -92,8 +92,8 @@ const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, c
 // Sensitivity knobs of the review of iteration 092. All defaults leave the study unchanged.
 struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int cal=0,lenPer=0,stagger=0,multi=1;
     // Rescue (iteration 093): every k-th frame holds one SF10 slot in place of the two reserved ones, for Clients without a Beacon.
-    double rescueS=2400; int rescue=0,rescueSf=10,rescueWindow=1,rescueAfter=0,rescueKeep=0,rescueRepeat=0,rescueHear=0,rescueNew=0;
-    double rescueSnr=-99; } x;
+    double rescueS=2400; int rescue=0,rescueSf=10,rescueWindow=1,rescueAfter=0,rescueKeep=0,rescueRepeat=0,rescueHear=0,rescueNew=0,rescueAll=0,rescueSync=0;
+    double rescueSnr=-99,rescueSyncAge=900,rescueStale=480; } x;
 enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
@@ -507,6 +507,9 @@ Scenario parseScenario(const std::string& path) {
     x.rescueRepeat=int(integer(file.take("x_rescue_repeat","0"),"x_rescue_repeat",0,15));
     x.rescueSnr=real(file.take("x_rescue_snr","-99"),"x_rescue_snr",-99,20); x.rescueHear=int(integer(file.take("x_rescue_hear","0"),"x_rescue_hear",0,1));
     x.rescueNew=int(integer(file.take("x_rescue_new","0"),"x_rescue_new",0,1));
+    x.rescueAll=int(integer(file.take("x_rescue_all","0"),"x_rescue_all",0,1)); x.rescueSync=int(integer(file.take("x_rescue_sync","0"),"x_rescue_sync",0,256));
+    x.rescueStale=real(file.take("x_rescue_stale","480"),"x_rescue_stale");
+    x.rescueSyncAge=real(file.take("x_rescue_sync_age","900"),"x_rescue_sync_age");
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

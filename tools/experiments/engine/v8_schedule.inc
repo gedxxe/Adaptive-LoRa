@@ -842,7 +842,7 @@ private:
     // there. The room on both sides of the packet covers the clock error since the last Beacon that it heard.
     std::vector<uint8_t> rescued_;
     bool weak(uint16_t p, double at) const {
-        return clients_[p].beaconSnr < x.rescueSnr || micros(at - e_.nodes[p].anchor.acceptedAt) > ss::kStaleUs;
+        return clients_[p].beaconSnr < x.rescueSnr || at - e_.nodes[p].anchor.acceptedAt > x.rescueStale;
     }
     double rescueAt_ = 0;
     void rescueSlot(uint32_t lattice, uint32_t frame, double stop) {
@@ -851,12 +851,13 @@ private:
         const double slack = room - seconds(bf::slotUs({0, sf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
         rescueAt_ = stop - room + slack / 2 + seconds(bf::kBeaconLaunchUs);
         rescued_.clear();
+        if (x.rescueSync && frame / unsigned(x.rescue) % unsigned(x.rescueSync) == 0) return sendSync(lattice, frame, stop);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
             const bool missed = !span_.frames || !span_.hears[p];
             if (!missed && (!x.rescueHear || !weak(p, rescueAt_))) continue;
-            if (missed && x.rescueSnr > -99 && !weak(p, rescueAt_)) continue;
+            if (missed && x.rescueSnr > -99 && !x.rescueAll && !weak(p, rescueAt_)) continue;
             if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& slot) {
                     return slot.entry.position == p && slot.offset >= frame - span_.frame; })) continue;
             const double since = rescueAt_ - node.anchor.acceptedAt;
@@ -884,6 +885,44 @@ private:
             rescued_.push_back(uint8_t(p));
         }
     }
+    // A Client asks for time with its rescue packet, because its last Beacon is old. The Gateway answers in a fixed
+    // frame with a signed SF10 packet that holds only the time. No Client sends in that place.
+    bool asked_ = false;
+    void sendSync(uint32_t lattice, uint32_t frame, double stop) {
+        const auto air = airAtSf(bf::beaconBytes(0, 0, 0), uint8_t(x.rescueSf));
+        if (!asked_) return;
+        const double t = stop + seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs) - frameS_;  // Start of the frame.
+        if (!e_.gateway.reserveFrame(micros(rescueAt_), air, periodUs_, e_.s.txReserveUs)) return;
+        const bool measured = e_.measure.contains(rescueAt_);
+        if (measured) e_.stats.reservedUs += air;
+        const auto packet = e_.gatewayPacket(rescueAt_, air, measured);
+        e_.stats.duty.beacon += e_.measure.overlap(packet.start, packet.end);
+        if (!packet.complete) return;
+        asked_ = false;
+        const auto session = e_.gatewayRestarts + 1;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& node = e_.nodes[p];
+            auto& client = clients_[p];
+            if (span_.frames && span_.hears[p]) continue;
+            node.advance(e_.s, e_.measure, packet.end);
+            if (client.resetBoot != node.boot) {
+                rotateBoot(client, node.boot);
+                client.hold[0] = client.hold[1] = {};
+            }
+            if (client.anchored && micros(packet.end - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) rotateBoot(client, node.boot);
+            const auto snr = node.link.channelSnr(e_.seed, p, lattice / fadeFrames_);
+            if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end || session < client.floor ||
+                !heard(e_.seed, lattice, p, BEACON_RX, uint8_t(x.rescueSf), snr) || e_.jammed(packet.start, packet.end) ||
+                (e_.s.controlLoss && frameStream(e_.seed, EXTRA_BEACON_LOSS, p, lattice).unit() < e_.s.controlLoss)) continue;
+            if (!client.anchored || node.anchor.session != session) {
+                client.confirmed = false;
+                client.attempt = {};
+            }
+            node.anchor = {session, frame, t, packet.end};
+            client.anchored = true;
+            client.beaconSnr = client.beaconSnr ? client.beaconSnr + 0.25f * (float(snr) - client.beaconSnr) : float(snr);
+        }
+    }
     void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
         collision_ = rescued_.size() > 1;
         for (const auto p : rescued_) {
@@ -894,6 +933,7 @@ private:
             data(lattice, frame, {p, uint8_t(x.rescueSf), e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs);
             rescuing_ = false;
             if (feedback_.bits[index]) {
+                asked_ = asked_ || rescueAt_ - e_.nodes[p].anchor.acceptedAt > x.rescueSyncAge;
                 if (answered) ++feedback_.open;
                 else feedback_.bits[index] = feedback_.needsEcho[index] = false;
                 sent_[p] = frame;
