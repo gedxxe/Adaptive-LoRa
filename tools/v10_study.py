@@ -172,7 +172,25 @@ PARTS = {
 HYPOTHESES = {}
 POOLED = {study6.PLANE: "plane-pooled"}
 # "cell/arm" of the entries of `edges` and `limits` in the settings file, with wildcards: why they do not matter.
-NOTES = {}
+# "The last step" is the gain of the winner over the value next to the end, with the seeds 1 to 16.
+NOTES = {
+    "*/known-times": "15 repeats are the most that the engine allows. The last step gains at most 2.3 % (16-2-loss). The arm is a "
+                     "reference with knowledge that no calendar has, and is expected to be younger anyway. In 128-2-all60 it is 9 % "
+                     "older than at 1 %, so no hypothesis uses it with all Clients at 60 s.",
+    "*-loss/dense": "15 repeats are the most that the engine allows. The last step gains less than 0.1 %.",
+    "*-fade5/dense": "15 repeats are the most that the engine allows. The last step gains less than 0.1 %.",
+    "64-05-*60/dense": "A full weight of the slot length. The last step gains at most 1.4 %. The calendar is expected to be younger.",
+    "*-drift/dense": "A hold of 7,200 s is twice that of the firmware. The last step gains 0.3 to 6.3 %, so a longer hold could make "
+                     "the calendar younger still. No hypothesis says that v10 is younger in a drift cell.",
+    "*-drift/*": "Ends and rises of the ALOHA arms with drift. The last step gains at most 3.9 %. No hypothesis uses these pairs.",
+    "*60/aloha": "A gap of 1 s is the smallest that the engine allows. The last step gains less than 0.1 %.",
+    "*60/slotted": "A gap of 1 s is the smallest that the engine allows. The last step gains less than 0.1 %.",
+    "*/sense": "A gap of 1 s is the smallest that the engine allows. The last step gains at most 1.3 % outside the drift cells. Ages rise "
+               "with the limit by at most 1.2 %, because a strict limit also keeps packets off a crowded channel.",
+    "*/sense-half": "As for sense. Ages rise by at most 0.8 %.",
+    "*-poisson/*": "Without a stricter limit the ALOHA arms send more and collide more. The ages rise by at most 1.8 %.",
+    "16-10/aloha": "The age rises by 0.4 % for the same reason.",
+}
 
 SHARES = {"all900": 0, "half60": 0.5, "all60": 1}  # Share of Clients with a period of 60 s.
 CROSS = tuple(f"{clients}-{limit}" for clients in (64, 128) for limit in ("05", "1", "2", "none"))
