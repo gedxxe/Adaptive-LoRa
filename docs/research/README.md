@@ -929,7 +929,7 @@ with the setting chosen on seeds 1 to 10. The second divides the age of the adap
 
 With 64 or 128 Clients and a limit of 1 % or more, the adaptive data are 1 to 6 % older than with the first calendar, and without the announced samples 9 to 34 %
 older than with the calendar of the study. So against a calendar the feedback pays only together with the announced sampling times. The first calendar
-is a reference: no installation knows these times beforehand. It fills its slots by a greedy rule and is not the best possible one:
+is a reference. It needs samples at times that are fixed before the start and never move, and where that holds it is the better choice. It fills its slots by a greedy rule and is not the best possible one:
 with 16 Clients at 0.7 % the calendar of the study is 1 % younger.
 
 **Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is

@@ -146,7 +146,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The Adaptive and the Rotation image both use 61,288 B of static RAM and 475,040 B of flash.
+The Adaptive and the Rotation image both use 61,288 B of static RAM and 475,096 B of flash.
 [Build](../../logs/build/iteration-090-build.log) Only 152 B are left below the CI limit for RAM.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
