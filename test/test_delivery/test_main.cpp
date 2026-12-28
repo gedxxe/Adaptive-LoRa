@@ -1084,6 +1084,21 @@ void queue_head_recovers_after_half_a_sequence_range_is_skipped() {
     }
 }
 
+void record_filter_forgets_a_record_sooner_when_numbers_have_gaps() {
+    // Refused samples leave gaps. SCHEDULED_LINK.md gives these limits.
+    const unsigned cases[][2] = {{1, 256}, {8, 32}, {32, 8}, {64, 4}, {200, 4}};
+    for (const auto& c : cases) {
+        RecordFilter filter;
+        filter.accept(0, 1, 0);
+        unsigned newer = 0;
+        while (filter.check(0, 1, 0) == RecordFilter::Verdict::DUPLICATE && newer < 1000) {
+            ++newer;
+            filter.accept(0, 1, uint16_t(newer * c[0]));
+        }
+        TEST_ASSERT_EQUAL_UINT(c[1], newer);
+    }
+}
+
 void record_filter_accepts_backfill_without_moving_the_window() {
     RecordFilter filter;
     filter.accept(0, 1, 100);
@@ -1581,6 +1596,7 @@ int main() {
     RUN_TEST(queue_matches_its_reference_model);
     RUN_TEST(record_filter_detects_duplicates_across_the_sequence_wrap);
     RUN_TEST(queue_head_recovers_after_half_a_sequence_range_is_skipped);
+    RUN_TEST(record_filter_forgets_a_record_sooner_when_numbers_have_gaps);
     RUN_TEST(record_filter_accepts_backfill_without_moving_the_window);
     RUN_TEST(records_of_an_outage_arrive_once);
     RUN_TEST(a_new_record_shifts_no_accepted_record_out);

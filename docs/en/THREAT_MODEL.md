@@ -29,7 +29,7 @@ over USB.
 |---|---|---|
 | T1 Listener | Record packets, IDs, sizes and times | Read samples or learn keys |
 | T2 Active radio attacker | Send, replay, delay and jam | Forge a Beacon or DATA |
-| T3 Attacker with the key of one Client | Send as that Client, jam | Sign a Beacon, act as another Client or read its DATA |
+| T3 Attacker with the key of one Client | Send as that Client, jam, read DATA of this Client recorded earlier under the same generation (no forward secrecy) | Sign a Beacon, act as another Client or read its DATA |
 | T4 Person with access to a board | Read and write flash, read the console, install firmware | No limit: flash encryption and Secure Boot are off |
 | T5 Operator mistake | Try an old generation or a revoked Client | Pass the installer checks without an explicit option |
 
@@ -65,7 +65,9 @@ and prevention of jamming.
   the new frame number. Another epoch gives another key, and a change of the
   epoch also raises the boot number. No pair of key and nonce covers two plaintexts,
   also after a reset. If `alora_nvs` of the Gateway is
-  replaced, the session number can repeat, but the epoch is random and new, under S2.
+  replaced, the session number can repeat, but the epoch is random and new, under S2. If `alora_nvs` of a Client
+  is erased, its boot counter starts at a random value, which is an old one with a chance of 1 in 524,287 for each earlier value. A repeated nonce
+  then also needs the same Gateway epoch and the same frame number.
 - **First DATA.** The Client sends it without proof that a live Gateway is present
   (ADR-111). The Gateway answers with the first 8 B of the tag, and only this echo
   confirms the boot. Before that an acknowledgment bit alone does not remove a record.
@@ -100,7 +102,7 @@ and prevention of jamming.
 | TH5 | T3 sends as another Client | One key per Client | Controlled |
 | TH6 | T3 sends more than its share or announces false sample times | One DATA per slot. Every other Client keeps the [bound on its wait](../research/README.md#bound-on-the-wait) whatever a Client announces. Revocation. | Table slots: a false announcement can take the slots that others do not need for the bound. Open slots: a registered Client can fill them in every frame and destroy the packets of others there. The table does not depend on them. |
 | TH7 | T2 floods packets to use Client CPU time | Header, session and applicable frame-grid checks precede signature verification. | Packets that pass these checks can still reach verification. The Client has no general pre-verification rate limit. |
-| TH8 | T2 replays Beacons to use Client airtime, or replays one before a radio restart to end a session | As TH2 and TH3, growing pauses for an unconfirmed session, and one attempt for each record between two accepted Beacons. A replayed Beacon is not newer than the last one, so it does not make a radio restart drop the session. | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. |
+| TH8 | T2 replays Beacons to use Client airtime, or replays one before a radio restart to end a session | As TH2 and TH3, growing pauses for an unconfirmed session, and one attempt for each record between two accepted Beacons. A Beacon that the Client accepted before, or one without a valid signature, does not make a radio restart drop the session. A signed one that the Client missed and that comes late does, because it looks like a wrong time reference. | Limited by pauses of up to 16 frames. In the test at most 6 DATA in 40 replayed Beacons. |
 | TH9 | Malformed packets, records or console input | Fixed buffers, length checks, fuzz tests with ASan and UBSan in CI | Controlled in the tested inputs |
 | TH10 | Weak entropy at boot | Check before use, deterministic signatures | Depends on S2 |
 | TH11 | T4 reads keys from flash or an old core dump | New core dumps are suppressed | Open (RR1, RR2) |
@@ -159,7 +161,7 @@ link fails if the SDK writer is included.
 
 | ID | Risk | Reason | Action |
 |---|---|---|---|
-| RR1 | Physical access exposes all keys and allows any firmware | Flash is plaintext, no Secure Boot | Enclosure without USB access. Revoke a lost board. |
+| RR1 | Physical access exposes all keys, opens traffic recorded earlier under the same generation, and allows any firmware | Flash is plaintext, no Secure Boot | Enclosure without USB access. Revoke a lost board. |
 | RR2 | An old core dump can hold stack contents with keys | An update does not erase it, and an older image can write a new one | [Erase the region](OPERATIONS.md#migrate-or-roll-back-firmware), again after a rollback |
 | RR3 | A Client that never confirmed a session answers replayed Beacons, with growing pauses | It has no stored session number yet | Install Clients before the first Gateway session |
 | RR4 | After a Client reboot, a Beacon from the last confirmed session can set a provisional time reference. Subsequent Beacons of that session can cause encrypted DATA. A matching tag echo is still needed to confirm delivery. | The stored floor records the session. The frame high-water mark survives radio recovery and anchor expiry in RAM, but a Client reboot clears it. A verified newer session can replace an unconfirmed reference. | Accepted |

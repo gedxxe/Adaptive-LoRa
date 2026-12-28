@@ -151,7 +151,7 @@ private:
     bool anchored_ = false;
     bool confirmed_ = false;
     bool clientContinuous_ = false;
-    bool refusedBeacon_ = false;  // A Beacon of this session did not fit the time reference.
+    bool refusedBeacon_ = false;  // A signed Beacon of this session did not fit the time reference.
     bool rotateBoot_ = false;
     uint64_t anchorStart_ = 0;
     uint64_t anchorAt_ = 0;

@@ -48,6 +48,7 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-243 | A power cut early in a sector erase could make the Client refuse its sample store at each start. Found by reading and a host model. | Cut the power during an erase on a board (B6) |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1168,3 +1169,40 @@ Fix: Commit `f5d35a2` checks that the repeat fits the Client's pacing and leaves
 
 Check: With the corrected calendar and seeds 9800 to 9839, the adaptive-to-calendar age ratios were 1.029 to 1.076 for 64 or
 128 Clients at 1 % or more or without a limit (`MODEL`). This supersedes the 1 to 6 % difference in ERR-237. The adaptive data were 3 to 8 % older.
+
+## ERR-241 — A forged Beacon ends the session at a radio restart
+
+Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 092.
+
+A Client that refused a newer Beacon of its session marked its time reference as doubtful before it checked the signature. The session and the frame
+number are readable on air, so a packet with a broken signature was enough. At the next radio restart the Client dropped the time reference and
+the confirmed session. The threat model (TH8), the operating guide and ADR-117 said that a replay cannot do this. No record was lost.
+
+Fix: `receiveBeacon` sets the mark only after the signature and the epoch pass. A signed Beacon that the Client missed and that comes late
+still sets it, because it looks the same as a wrong reference. The pages now say so.
+
+Check: `beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart` failed before the fix and passes after it. NOT MEASURED on a board.
+
+## ERR-242 — The limit of the repeat filter was stated only for numbers without gaps
+
+Severity MEDIUM. Documents and test bench. Status CLOSED — VERIFIED. Iteration 092.
+
+The Gateway remembers a record in four windows of 64 numbers. Refused samples leave gaps, and with accepted numbers 64 or more apart a record is
+forgotten after four newer ones. With 4 Clients, a sample every 3 s, a limit of 1 % and 10 % of Beacons and DATA lost, the application was offered
+14 of 10,671 records twice without a reset (`HOST_SM`, 6 runs of 4 h). R36 and the report named no such case. A comment in the virtual bench said that
+repeats come only after a Gateway reset.
+
+Fix: The pages give the limits, and that the application has to use the measurement ID also without a Gateway reset. The filter is unchanged, because a larger one
+does not fit into the RAM margin.
+
+Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
+
+## ERR-243 — A cut sector erase could keep a Client off
+
+Severity LOW. Flash queue of the Client. Status OPEN. Iteration 092, found by reading and a host model.
+
+If the power fails early in the erase of the oldest sector, its commit word can still be intact while bits of its serial number already read 1. A serial that is
+not below the newest one is refused, and the Client starts with `delivery_store_unavailable` and the radio off. In a host model with random single bits
+the store was refused in 0 to 34 % of such cuts, depending on the share of changed bits. How the flash of the board looks after a cut erase is NOT MEASURED.
+
+Next: Measure it on a board before the rule changes, because a looser rule can skip a damaged newest record without a message.

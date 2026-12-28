@@ -564,7 +564,6 @@ Sizes and times are `ANALYTICAL`, ages are `MODEL`. Nothing was measured.
 | $`L,\ T_{\mathrm{win}}`$ | Airtime allowed in a window, 36 s in 3,600 s at 1 % |
 | $`\sigma,\ b`$ | Watchdog reserve of 2 s; longest packet of the role $`+\,\sigma`$ |
 | $`r=(L-b)/T_{\mathrm{win}}`$ | Rate of the account: Gateway 0.912 %, Client 0.920 % |
-| $`\tau_s`$ | Airtime of DATA with 32 B of payload at SF $`s`$ |
 
 ### Airtime account
 
@@ -574,7 +573,7 @@ join requests from the last power-up or reset [56], and wire v8 stayed silent fo
 
 The account is a token bucket with rate $`r\le1`$ and depth $`b`$. It is empty after a reset, and each packet is charged in full at its start.
 
-**Proposition 1 (token bucket).** On a single transmitter, assume each non-overlapping transmission is charged in full at its start, the refill rate in elapsed time is at most $`r`$, and each reset empties the bucket. The airtime in any window $`T_{\mathrm{win}}`$ is at most $`L=b+rT_{\mathrm{win}}`$.
+**Proposition 1 (token bucket).** On a single transmitter, assume each non-overlapping transmission is charged in full at its start, the refill rate in elapsed time is at most $`r`$, and each reset empties the bucket and keeps $`r`$ and $`b`$. The airtime in any window $`T_{\mathrm{win}}`$ is at most $`L=b+rT_{\mathrm{win}}`$.
 
 *Proof.* Let the window start at $`t`$, and let a packet of length $`a`$, started at $`u<t`$, still run. After its charge the bucket held at most $`b-a`$, so at $`t`$ it holds at most $`b-a+r(t-u)`$. A reset only lowers the level. The packets that start in the window therefore use at most $`b-a+r(t-u)+rT_{\mathrm{win}}`$. The running packet adds $`a-(t-u)`$. The sum is $`b+rT_{\mathrm{win}}-(1-r)(t-u)\le L`$. Without a running packet it is at most $`b+rT_{\mathrm{win}}=L`$. ∎
 
@@ -590,17 +589,17 @@ At a 1 % limit the nominal budget is $`rT_{\mathrm f}\approx68.4`$ ms per frame,
 603.4+\beta n+\gamma F\le T_{\mathrm B}\le 625.7+\beta n+\gamma F,\qquad \beta=6.258,\ \gamma=0.569,
 ```
 
-where the coefficients are rounded. Let the demand be a mean of $`\lambda`$ slots per frame. For the airtime calculation alone let $`F^*(\lambda)`$ be the shortest integer span with $`n=\lceil\lambda F\rceil\le64`$ and $`F\le32`$. If this span exists, using the unrounded coefficients and budget gives
+where the coefficients are rounded. Let the demand be a mean of $`\lambda`$ slots per frame. For the airtime calculation alone let $`F^*(\lambda)`$ be the shortest integer span with $`n=\lceil\lambda F\rceil\le64`$ and $`F\le32`$. For limits at which this gives one frame the protocol uses two. If the span exists, using the unrounded coefficients and budget gives
 
 ```math
 \left\lceil\frac{603.4}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil\le F^*(\lambda)\le\left\lceil\frac{625.7+\beta}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil .
 ```
 
-*Proof.* At SF9, a 20.48 ms coded block accounts for 36 input bits. Thus $`\beta=11(20.48/36)`$ and $`\gamma=20.48/36`$. An entry with one slot costs 11 bits (9 for the entry, 1 in the frame list, 1 for its later acknowledgment) and a frame 1 bit. Rounding to bytes and symbol blocks gives the two constants, the extremes over all sizes up to 237 B. Insert $`\lambda F\le n<\lambda F+1`$ into $`T_{\mathrm B}\le rT_{\mathrm f}F`$ and solve for $`F`$. ∎
+*Proof.* At SF9, a 20.48 ms coded block accounts for 36 input bits. Thus $`\beta=11(20.48/36)`$ and $`\gamma=20.48/36`$. An entry with one slot costs 11 bits (9 for the entry, 1 in the frame list, 1 for its later acknowledgment) and a frame 1 bit. Rounding to bytes and symbol blocks gives the two constants, the extremes over all sizes up to 237 B. Insert $`\lambda F\le n<\lambda F+1`$ into $`T_{\mathrm B}\le rT_{\mathrm f}F`$ and solve for $`F`$. The denominator is positive, because $`F^*`$ exists and the constant is positive. If the upper value exceeds 32 frames or needs more than 64 entries, it exceeds every admissible span and the bound holds. ∎
 
 At 1 % the airtime calculation gives 10 frames for 1 to 2 slots per 15 s, 12 for 4, 13 for 6 and 15 for 8. The scheduler also checks which lengths it searches, the slot positions and the per-frame capacity.
 
-An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, but in a table with a repeat every other entry costs one bit more. With $`j=2`$ repeats pay if they are more than a fifth of the entries. The table shows the most slots in 15 s that a Beacon can announce if every entry has $`j`$ slots, $`o=e=0`$, with the entries and the frames that reach it.
+An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, but in a table with a repeat every other entry costs one bit more. With $`j=2`$ repeats pay if they are more than a fifth of the entries. The table shows the most slots in 15 s that a Beacon can announce if every entry has $`j`$ slots, $`o=e=0`$, over the span lengths that the Gateway searches (2 to 16 frames, then even lengths up to 32), with the entries and the frames that reach it.
 
 | Limit | $`j=1`$ | $`j=2`$ | $`j=4`$ |
 |---|---:|---:|---:|
@@ -630,7 +629,7 @@ The wait counts sent Beacons since the last one that assigned the Client a slot 
 
 *Proof.* A Client enters the group after 16 Beacons without service. At its first eligible Beacon, the frame of its last assignment or open reception is at least $`2(16+1)-1=33`$ frames earlier. Its pacing has expired. The same holds for the Clients ahead. Later entrants follow it in order. Assignment or authenticated reception removes a Client ahead of it.
 
-For each feedback size, the calculation reserves airtime for the largest encoded table the Builder permits, including space that could be used for repeat bits. Before serving other groups, the Builder fills single entries in the order of wait. The entry cap and the number of SF10 slots give a lower bound on the number it can place in order. The count of SF7 slots gives an upper limit on how many can fit. A candidate cannot end the first pass early unless all waiting Clients could fit at SF7. The first candidate at which this is possible is included in the guaranteed prefix. If no candidate can fit the group, the whole first pass is guaranteed.
+For each feedback size, the calculation reserves airtime for the largest encoded table the Builder permits, including space that could be used for repeat bits. Before serving other groups, the Builder fills single entries in the order of wait. Let $`c_f`$ be the number of SF10 slots that fit in frame $`f`$ beside the largest table permitted. While fewer than $`\sum_f c_f`$ entries are placed, some frame holds fewer than $`c_f`$ of them. Each takes at most the time of an SF10 slot, so one more slot of any SF fits there. So at least the smaller of the entry cap and $`\sum_f c_f`$ Clients are placed in the order of wait before one is skipped. The count of SF7 slots gives an upper limit on how many can fit. A candidate cannot end the first pass early unless all waiting Clients could fit at SF7. The first candidate at which this is possible is included in the guaranteed prefix. If no candidate can fit the group, the whole first pass is guaranteed.
 
 If a chosen table omits a waiting Client and fills its entry cap with the group, the Builder's score in (7) is the score of that many single entries. It can be ruled out when that score is strictly below a guaranteed candidate's lower score. For the guaranteed candidate, divide the SF10 slot count, capped by the entry cap and waiting count, by the square of the largest possible gap. A complete table of up to eight frames can override a better score, but it serves the entire group. The argument also applies if a repeating table wins the second pass, since the first pass has already run and the group itself is placed without repetition.
 
@@ -684,17 +683,17 @@ In the periodic cells with permanent power and no blockage the estimates are clo
 
 A Client that missed the Beacon may use only the last two open slots of a frame, and only if its last span was longer than two frames.
 
-**Proposition 5 (exact for Poisson contenders).** For a tagged sender that missed the Beacon, let the number of other such contenders be Poisson with mean $`\varepsilon\lambda`$, where $`\lambda`$ is the mean number of potential senders and $`\varepsilon`$ is an independent miss probability. Assume independent uniform slot choices, including those of $`h`$ Clients that heard the Beacon and choose among all $`s`$ open slots. The Gateway must be listening in the reserved slots. Without capture a Client that missed the Beacon succeeds with probability
+**Proposition 5 (reserved slots).** For a tagged sender that missed the Beacon, let the number of other such contenders be Poisson with mean $`\varepsilon\nu`$, where $`\nu`$ is the mean number of samples that the Clients take in one frame, $`\varepsilon`$ is an independent miss probability, and samples left from earlier frames are not counted. Assume independent uniform slot choices, including those of $`h`$ Clients that heard the Beacon and choose among all $`s`$ open slots. The Gateway must be listening in the reserved slots. Without capture a Client that missed the Beacon succeeds with probability
 
 ```math
-q\,e^{-\varepsilon\lambda/2}(1-1/s)^h ,
+q\,e^{-\varepsilon\nu/2}(1-1/s)^h ,
 ```
 
 where $`q`$ is the probability that a packet without collision arrives.
 
-*Proof.* Each of the $`K`$ other Clients that missed the Beacon avoids the slot with probability 1/2, and $`E[2^{-K}]=e^{-\varepsilon\lambda/2}`$. Each of the $`h`$ avoids it with probability $`1-1/s`$. ∎
+*Proof.* Each of the $`K`$ other Clients that missed the Beacon avoids the slot with probability 1/2, and $`E[2^{-K}]=e^{-\varepsilon\nu/2}`$. Each of the $`h`$ avoids it with probability $`1-1/s`$. ∎
 
-| Clients ($`\lambda`$), $`q=0.97`$, $`h=0`$ | $`\varepsilon=0.03`$ | 0.11 | 0.35 | 1 |
+| Clients ($`\nu`$), $`q=0.97`$, $`h=0`$ | $`\varepsilon=0.03`$ | 0.11 | 0.35 | 1 |
 |---|---:|---:|---:|---:|
 | 16 (0.51) | 0.963 | 0.943 | 0.888 | 0.753 |
 | 64 (2.03) | 0.941 | 0.868 | 0.680 | 0.352 |
@@ -717,7 +716,7 @@ The firmware clamps overdue hints to 1 and ignores the far hint at 255. The last
 
 ### What is known from others
 
-The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rho)`$ flow [57] with an empty start. Proposition 5 is slotted ALOHA in a frame. A price for each source is a standard relaxation. That the newest sample first minimizes the age is known from Bedewy et al. [45]. We claim only the bounds for this design and their values.
+The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rho)`$ flow [57] with an empty start. Proposition 5 is slotted ALOHA in a frame. A price for each source is a standard relaxation. That the newest sample first minimizes the age is known from Bedewy et al. [45]. Propositions 1, 2, 5 and 6 are elementary and are here for completeness. The results of this work are the computer-assisted bound on the wait of this scheduler (Proposition 3) and the numerical estimates of the relaxation in Proposition 4.
 
 ## 7. Delivery and security
 
@@ -726,7 +725,8 @@ The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rh
 A record stays in the queue of the Client until a Beacon acknowledges it. The
 Gateway sets the bit only after its application has accepted the record or has
 recognized a repeat. If the acknowledgment is lost, the Client sends the record
-again and the Gateway discards the copy. A record can therefore be delivered
+again and the Gateway discards the copy, unless its memory has moved on: it holds the last 4 to 256 newer records of a Client, fewer when refused
+samples leave gaps in the numbers. The application can remove such a copy by the measurement ID. A record can therefore be delivered
 late but is not lost by the link, as long as the queue has room.
 
 The Client sends its newest record first and then the oldest one that is not on its way. Several records can wait for one

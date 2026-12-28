@@ -552,7 +552,8 @@ of eleven scenarios with 8 to 128 Clients. The other three have lost Beacons and
   longest ago. Without the flash queue a Client keeps one record, and a new sample replaces it.
 - **Radio restart.** After three missing Beacons a Client restarts its radio once. The clock runs on, so the time
   reference and the confirmed session now stay. They go only if the Client refused a Beacon of the session, newer than the last one that
-  it accepted, which is the sign of a wrong reference. A replayed Beacon is not newer, so it cannot end the session.
+  it accepted, which is the sign of a wrong reference. A Beacon that it accepted before is not newer, so its replay cannot end the session. Since iteration 092 the
+  signature is checked first (ERR-241). The late replay of a signed Beacon that the Client missed still can.
 - **First contact.** A Beacon carries up to six echoes in both programs. Table slots and open slots have separate waiting
   times, because one shared time kept 1 of 128 Clients without a session on a channel without loss.
 - **Beacon.** One that never went on air comes again in the next frame, not after a whole span.

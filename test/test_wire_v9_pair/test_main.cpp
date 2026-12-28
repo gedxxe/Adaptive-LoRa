@@ -201,6 +201,25 @@ void restart_after_beacons_at_a_wrong_time_drops_the_reference() {
     TEST_ASSERT_FALSE(MulticlientLinkTestAccess::confirmed(*client.link));
 }
 
+void beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart() {
+    constexpr uint64_t start = kAdaptivePeriodUs;
+    for (const bool forged : {false, true}) {
+        BeaconClock clock;
+        auto& client = clock.pair.client();
+        clock.deliver(7, start);
+        MulticlientLinkTestAccess::confirmAnchor(*client.link);
+        // Newer than the last Beacon and at a wrong time. Anyone can read the session and the frame number on air.
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(clock.pair.gateway().security->sealSpan({clock.session, 9}, v9::Beacon{}, packet.bytes, packet.length));
+        if (forged) packet.bytes[packet.length - 1] ^= 1;
+        clock.receive(packet, start + kAdaptivePeriodUs + 1000000);
+        TEST_ASSERT_EQUAL_UINT32(7, client.link->telemetry().frame);
+        client.radio = FakeRadioTransport{};
+        client.link->radioRestarted();
+        TEST_ASSERT_EQUAL(forged, MulticlientLinkTestAccess::confirmed(*client.link));
+    }
+}
+
 void nearby_session_change_requires_a_confirmed_anchor_to_wait() {
     constexpr uint64_t start = kAdaptivePeriodUs;
     for (const bool confirmed : {false, true}) {
@@ -854,6 +873,7 @@ int main() {
     RUN_TEST(late_rearm_after_an_early_packet_is_not_an_unanswered_poll);
     RUN_TEST(beacon_reference_tracks_drift_but_not_launch_jitter);
     RUN_TEST(beacon_order_survives_losing_the_radio_anchor);
+    RUN_TEST(beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart);
     RUN_TEST(restart_after_beacons_at_a_wrong_time_drops_the_reference);
     RUN_TEST(nearby_session_change_requires_a_confirmed_anchor_to_wait);
     RUN_TEST(client_airtime_refusal_preserves_sample_and_applies_sampler_hint);

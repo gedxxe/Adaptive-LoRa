@@ -286,7 +286,7 @@ private:
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
-        if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset only.
+        if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
         if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
         bench.advanceAge(source, bench.now_);
         source.newest = std::max<uint64_t>(source.newest, made * 1000ull);
