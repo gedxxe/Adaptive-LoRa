@@ -644,11 +644,13 @@ At 1 % the exact $`F^*`$ is 10 frames for up to 2 slots in 15 s, 12 for 4, 13 fo
 
 An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, so a repeat pays from two slots on. The table shows the most slots in 15 s that a Beacon can announce if every entry has $`j`$ slots, $`o=e=0`$, with the entries and the frames that reach it.
 
-| Limit | $`j=1`$ | $`j=2`$ | $`j=4`$ | $`j=8`$ |
-|---|---:|---:|---:|---:|
-| 0.5 % | 3.6 (57, 32 frames) | 4.4 (35, 32) | 7.8 (31, 32) | 9.1 (16, 28) |
-| 0.7 % | 5.5 (61, 22) | 8.2 (53, 26) | 11.6 (32, 22) | 13.3 (15, 18) |
-| 1 % | 8.5 (64, 15) | 11.8 (53, 18) | 17.1 (32, 15) | 20.0 (15, 12) |
+| Limit | $`j=1`$ | $`j=2`$ | $`j=4`$ |
+|---|---:|---:|---:|
+| 0.5 % | 3.6 (57, 32 frames) | 4.4 (35, 32) | 7.8 (31, 32) |
+| 0.7 % | 5.5 (61, 22) | 8.2 (53, 26) | 11.6 (32, 22) |
+| 1 % | 8.5 (64, 15) | 11.8 (53, 18) | 17.1 (32, 15) |
+
+More slots for each entry help little: the Client's own limit allows a slot at SF7 only every 5, 4 or 3 frames at the three limits. The most is 8.4 with $`j=6`$ at 0.5 %, and 12.0 and 17.9 with $`j=5`$ at 0.7 and 1 %.
 
 Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback takes a part of the Beacon: an open acknowledgment costs 4.55 ms and an echo 40.96 ms, as much as 6.5 entries. At 1 % a Beacon in 16 frames has 54 entries with $`o=16`$, $`e=1`$, 43 with $`o=31`$, $`e=1`$, and 10 with $`o=31`$, $`e=6`$.
 
