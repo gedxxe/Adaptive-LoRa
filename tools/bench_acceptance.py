@@ -5,6 +5,7 @@ from collections import Counter, defaultdict, deque
 import csv
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -474,26 +475,23 @@ def span_spacing(air, rule):
     return 1 + (air * window - 1) // ((limit - reserve) * span.FRAME_US) if limit > reserve else 1
 
 
-def beacon_airtimes(row, wire, population):
-    entries, slots, frames, back, acked, opened, echoes = (nonnegative(row[key]) for key in
-        ("entries", "slots", "frames", "ack_back", "ack_slots", "open_acks", "echoes"))
+@lru_cache(maxsize=512)
+def beacon_airtime_matches(wire, population, air, entries, slots, frames, back, acked, opened, echoes):
     if (not 0 <= entries <= min(slots, span.MAX_ENTRIES) or slots > SPAN_OPEN_BASE[wire]
             or not span.MIN_FRAMES <= frames <= span.MAX_FRAMES
             or acked > SPAN_OPEN_BASE[wire] or not 0 <= back <= 255 or back == 1 or (not back and (acked or opened))):
-        return set()
+        return False
     # The serial summary gives the number of extra slots, but not how many entries repeat.
     extra = slots - entries
     repeats = range((extra + frames - 2) // (frames - 1), min(entries, extra) + 1)
-    possible = set()
-    for count in repeats:
-        try:
-            if wire == 9:
-                possible.add(span.beacon_us(entries, frames, acked, opened, echoes, count))
-            elif slots <= span.MAX_SLOTS:
-                size = span.beacon_bytes(entries, frames, acked, opened, echoes, count, wire=10)
-                possible.add(span.airtime_us(size, span.Phy(sf=span.BEACON_SF)))
-        except ValueError:
-            continue
+    if slots <= span.MAX_SLOTS:
+        for count in repeats:
+            try:
+                size = span.beacon_bytes(entries, frames, acked, opened, echoes, count, wire=wire)
+            except ValueError:
+                continue
+            if span.airtime_us(size, span.Phy(sf=span.BEACON_SF)) == air:
+                return True
     # The v10 summary omits the list form, member count and repeated entries.
     # Check airtime against the list encodings consistent with the logged counts.
     if wire == 10 and entries <= span.MAX_ENTRIES - 2 and extra:
@@ -507,8 +505,9 @@ def beacon_airtimes(row, wire, population):
                                                       cycle, rounds, entries, count, population)
                     except ValueError:
                         continue
-                    possible.add(span.airtime_us(size, span.Phy(sf=span.BEACON_SF)))
-    return possible
+                    if span.airtime_us(size, span.Phy(sf=span.BEACON_SF)) == air:
+                        return True
+    return False
 
 
 def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire=9, adaptive=False):
@@ -518,6 +517,7 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
 
     def is_rescue(frame):
         return wire == 10 and adaptive and frame % span.RESCUE_EVERY == 0
+
     table, open_rx, last, ceilings = defaultdict(list), defaultdict(Counter), {}, {}
     for row in (*rx.values(), *vacant.values()):
         key = (row["session"], row["beacon_frame"], int(row["frame_id"]))
@@ -527,12 +527,19 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
             open_rx[key].update([int(row["slot"])])
     errors = Counter()
     complete = 0
-    final_frame = {session: frame for session, frame in beacons}
+    next_beacon, final_frame = {}, {}
+    for session, frame in beacons:
+        if session in final_frame:
+            next_beacon[session, final_frame[session]] = int(frame)
+        final_frame[session] = frame
     for key, beacon in beacons.items():
         session, frame_text = key
         frame = int(frame_text)
         air, frames, length, ceiling = (nonnegative(beacon[field]) for field in ("airtime_us", "frames", "slots", "ceiling"))
-        errors["Beacon dimensions or airtime"] += int(air not in beacon_airtimes(beacon, wire, len(nodes)) or not 1 <= ceiling <= 64)
+        counts = (nonnegative(beacon[field]) for field in
+                  ("entries", "slots", "frames", "ack_back", "ack_slots", "open_acks", "echoes"))
+        errors["Beacon dimensions or airtime"] += int(not beacon_airtime_matches(wire, len(nodes), air, *counts)
+                                                       or not 1 <= ceiling <= 64)
         if not span.MIN_FRAMES <= frames <= span.MAX_FRAMES or not 1 <= ceiling <= 64:
             continue
         ceilings[session] = ceiling
@@ -591,6 +598,22 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
                     cursor += span.reserved_us(ceiling) if is_reserved else span.slot_us(ceiling, span.OPEN_SF)
             complete += 1
         errors["span slot total"] += int(count > length or (closed_frames == frames and count != length))
+    # A pause rescue has a DATA_RX but no OPEN summary. The old Beacon is still
+    # the anchor, and the one rescue window uses the space of both reserved slots.
+    for (session, anchor, frame), slots in tuple(open_rx.items()):
+        beacon = beacons.get((session, anchor))
+        if not (is_rescue(frame) and beacon and slots == {rescue_slot: 1}
+                and int(anchor) + int(beacon["frames"]) <= frame < next_beacon.get((session, anchor), float("inf"))):
+            continue
+        ceiling = int(beacon["ceiling"])
+        if not 1 <= ceiling <= 64:
+            continue
+        del open_rx[session, anchor, frame]
+        if windows is not None:
+            reserved = span.RESERVED * span.reserved_us(ceiling)
+            offset = (frame - int(anchor)) * span.FRAME_US + span.OPEN_END_US - reserved
+            width = FRAME_LAUNCH_US + reserved - span.frame.slot_us(ceiling, span.RESCUE_SF)
+            windows[session, str(frame), str(rescue_slot)] = (anchor, offset, width)
     errors["rows outside captured spans"] += sum(int(key[0] in last and key[2] >= last[key[0]][0])
                                                 for key in (*table, *open_rx))
     errors["reported timing faults"] += sum(row.get("result") in TIMING_FAILURES

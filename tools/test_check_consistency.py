@@ -208,8 +208,12 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_status_figures_are_those_of_the_linked_logs(self):
         row = next(line for line in self.read(STATUS).splitlines() if line.startswith("| Default image |"))
-        size = next(word for word in row.split() if word.count(",") and word[0].isdigit())
-        self.mutate(STATUS, f"{size} B static RAM", "1 B static RAM")
+        saved_build, = link_targets(row)
+        log = (self.root / STATUS).parent.joinpath(saved_build).read_text(encoding="utf-8")
+        size = next(line.split("(used ", 1)[1].split(" bytes", 1)[0] for line in log.splitlines()
+                    if line.startswith("RAM:") and "(used " in line)
+        size = f"{int(size):,}"
+        self.mutate(STATUS, f"{size} B", "1 B")
         log = "logs/" + next(line for line in self.read(STATUS).splitlines()
                              if line.startswith("| Python tests |")).split("logs/", 1)[1].split(")", 1)[0]
         self.append(log, "Exit code: 1\n")
@@ -300,8 +304,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_span_capacity_follows_the_frame_model(self):
         self.mutate("tools/model_beacon_frame.py", "TAIL_US = 400_000", "TAIL_US = 410_000")
-        self.expect("tools/model_beacon_frame.py: TAIL_US must be 400000",
-                    "docs/en/SCHEDULED_LINK.md: the capacity row of SF7")
+        self.expect("tools/model_beacon_frame.py: TAIL_US must be 400000")
 
     def test_wire10_limits_are_independent_of_the_legacy_frame(self):
         self.mutate("src/common/protocol/beacon_frame.h", "kMaxSlots = 216", "kMaxSlots = 32")

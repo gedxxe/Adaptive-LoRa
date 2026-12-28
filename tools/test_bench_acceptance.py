@@ -82,6 +82,13 @@ class AcceptanceTests(unittest.TestCase):
                                                      wire=10, adaptive=True).status)
         self.assertEqual(("7", first, span.frame.LAUNCH_US + 1500), windows["1", "7", "0"])
         self.assertNotIn(("1", "7", "247"), windows)
+        logs["gateway"].append(fields("event=V10_DATA_RX,result=accepted,session=1,beacon_frame=7,"
+                                      "frame_id=77,slot=246,source_id=2,client_boot=5,sf=10"))
+        self.assertEqual("PASS", span_schedule_check(logs, tx, [2, 3], (None, None), windows,
+                                                     wire=10, adaptive=True).status)
+        self.assertEqual(("7", 70 * span.FRAME_US + span.OPEN_END_US - reserved,
+                          span.frame.LAUNCH_US + reserved - span.frame.slot_us(ceiling, 10)),
+                         windows["1", "77", "246"])
         rescue["sequence"] = "247"
         tx = tx_events(logs, wire=10)
         score = span_schedule_check(logs, tx, [2, 3], (None, None), wire=10, adaptive=True)

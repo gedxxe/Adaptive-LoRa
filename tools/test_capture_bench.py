@@ -153,6 +153,7 @@ class CaptureTests(unittest.TestCase):
         return json.loads((self.out / "capture.json").read_text())
 
     def test_pair_raw_timestamps_hashes_and_preopen_modem_lines(self):
+        self.backend.data = b"event=STATUS,protocol=10,log_dropped=0\nevent=V10_DATA_TX,schedule_version=7,sequence=246\n"
         self.assertEqual(0, self.run_capture(["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT"]))
         record = self.record()
         self.assertEqual("COMPLETE", record["state"])

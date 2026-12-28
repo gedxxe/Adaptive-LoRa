@@ -201,7 +201,8 @@ class ExperimentEngine(unittest.TestCase):
 
     def test_v10_defaults_match_the_frozen_study_switches(self):
         options = {"access": "ADAPTIVE", "sf": "OUTER_LOOP"}
-        scenario = {"clients": 16, "hours": 1, "trace": 1, "period_mix": "fixed:60"}
+        scenario = {"clients": 16, "hours": 1, "trace": 1, "period_mix": "fixed:60",
+                    "machine_power": "1:0:4:4:0", "power_detail": 1}
         _, _, current = self.run_model(scenario | {"frame_format": "v10"}, **options)
         _, _, frozen = self.run_model(scenario | {"frame_format": "v9", "margin": 1, "dead_span": 1,
                                                 "list": 1, "irregular": 1, "rescue": 1}, **options)

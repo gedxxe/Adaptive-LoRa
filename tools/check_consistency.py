@@ -577,7 +577,8 @@ def check_stated_limits(root):
         last_table_slot = int(WIRE_SETTINGS["kMaxSlots"]) - 1
         first_open = last_table_slot + 1
         first_reserved = first_open + 30
-        slot_range = rf"0 (?:to|至) {last_table_slot}.*{first_open} (?:to|至) {first_reserved - 1}.*{first_reserved}[,、] ?{first_reserved + 1}"
+        slot_range = (rf"0 (?:to|至) {last_table_slot}.*{first_open} (?:to|至) {first_reserved - 1}"
+                      rf".*{first_reserved}[,、] ?{first_reserved + 1}.*(?:{first_reserved} at SF10|SF10 的 {first_reserved})")
         if not re.search(slot_range, text):
             errors.append(f"{page}: the DATA header must state the wire v10 slot numbers")
         if rf"+{fixed // 1000}\ \mathrm{{ms}}" not in text:
