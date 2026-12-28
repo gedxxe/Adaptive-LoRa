@@ -496,13 +496,14 @@ private:
         auto& client = clients_[p];
         if (!hears) return;
         const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
-                                  start - node.anchor.acceptedAt, fs);
+                                  rescuing_ ? 0 : start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= ss::kSlots].until)) return;
         if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
-        const auto sample = fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
+        auto sample = fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
+        if (rescuing_ && !sample.serial) sample = node.pending;  // A repeat.
         // Wire v9: another record that does not wait for its ACK.
         const auto ready = [&](const Sample& s) {
             return s.serial && s.serial != sample.serial && std::none_of(client.span.begin(), client.span.end(),
@@ -779,13 +780,17 @@ private:
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
-        const auto slots = first + ss::kReserved;
+        const bool rescue = x.rescue && frame % x.rescue == 0;
+        if (rescue) rescueSlot(lattice, frame, stop);
+        const auto slots = rescue ? first : first + ss::kReserved;
         start = stop - ss::kReserved * lastLength - first * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
             const bool missed = !span_.frames || !span_.hears[p];
+            if (rescue && (missed || !slots)) continue;
+            if (missed && x.rescue && !x.rescueKeep) continue;
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) > ss::kStaleUs)) continue;
@@ -825,8 +830,66 @@ private:
                 }
             }
         }
+        if (rescue) sendRescue(lattice, frame, radioFree, fs);
         collision_ = false;
     }
+
+    // One SF10 packet in the room of the two reserved slots. A Client that did not hear the Beacon sends a new sample
+    // there. The room on both sides of the packet covers the clock error since the last Beacon that it heard.
+    std::vector<uint8_t> rescued_;
+    double rescueAt_ = 0;
+    void rescueSlot(uint32_t lattice, uint32_t frame, double stop) {
+        const auto sf = uint8_t(x.rescueSf);
+        const double room = seconds(ss::kReserved * ss::reservedSlotUs(e_.s.ceiling));
+        const double slack = room - seconds(bf::slotUs({0, sf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
+        rescueAt_ = stop - room + slack / 2 + seconds(bf::kBeaconLaunchUs);
+        rescued_.clear();
+        for (uint16_t p = 0; p < e_.s.clients; ++p) {
+            auto& client = clients_[p];
+            auto& node = e_.nodes[p];
+            if (span_.frames && span_.hears[p]) continue;
+            const double since = rescueAt_ - node.anchor.acceptedAt;
+            if (!client.anchored || !client.confirmed || node.anchor.session != e_.gatewayRestarts + 1 || since > x.rescueS ||
+                frame - node.anchor.lattice < client.heardFrames + unsigned(x.rescueAfter)) continue;
+            node.advance(e_.s, e_.measure, rescueAt_ - seconds(secure::cryptoTxBudgetUs));
+            auto sample = choose(node, client);
+            if (client.resetBoot != node.boot || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
+            // A record may go out again as long as no newer one waits.
+            if (!sample.serial && x.rescueRepeat && node.pending.serial &&
+                std::count_if(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == node.pending.serial; }) <= x.rescueRepeat)
+                sample = node.pending;
+            if (!sample.serial) continue;
+            const auto air = bf::dataAir(sample.bytes, sf);
+            if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, sf))) continue;
+            if (node.air.availableUs(micros(rescueAt_)) < air + uint64_t(e_.s.txReserveUs)) continue;
+            if (client.openSerial != sample.serial) {
+                client.openSerial = sample.serial;
+                client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * x.rescueWindow) * unsigned(x.rescue);
+            }
+            if (bf::later(client.openFrame, frame)) continue;
+            if (std::abs(since * e_.s.clockDrift / kUsPerSecond) > slack / 2) continue;
+            client.openSerial = 0;
+            rescued_.push_back(uint8_t(p));
+        }
+    }
+    void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
+        collision_ = rescued_.size() > 1;
+        for (const auto p : rescued_) {
+            const bool answered = feedback_.open < ss::kOpenAcks;
+            const auto index = ss::kSlots + (answered ? feedback_.open : ss::kOpenAcks);
+            feedback_.positions[index] = p;
+            rescuing_ = true;
+            data(lattice, frame, {p, uint8_t(x.rescueSf), e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs);
+            rescuing_ = false;
+            if (feedback_.bits[index]) {
+                if (answered) ++feedback_.open;
+                else feedback_.bits[index] = feedback_.needsEcho[index] = false;
+                sent_[p] = frame;
+                e_.nodes[p].stats.lastPoll = rescueAt_;
+            }
+        }
+    }
+    bool rescuing_ = false;
 
     void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (e_.s.wireV9) return spanFrame(lattice, frame, t, fs);

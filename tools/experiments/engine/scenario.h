@@ -90,7 +90,9 @@ const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, c
 }
 
 // Sensitivity knobs of the review of iteration 092. All defaults leave the study unchanged.
-struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int cal=0,lenPer=0,stagger=0,multi=1; } x;
+struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int cal=0,lenPer=0,stagger=0,multi=1;
+    // Rescue (iteration 093): every k-th frame holds one SF10 slot in place of the two reserved ones, for Clients without a Beacon.
+    double rescueS=2400; int rescue=0,rescueSf=10,rescueWindow=1,rescueAfter=0,rescueKeep=0,rescueRepeat=0; } x;
 enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
@@ -498,6 +500,10 @@ Scenario parseScenario(const std::string& path) {
     x.anchorS=real(file.take("x_anchor_s","3600"),"x_anchor_s"); x.tailUs=real(file.take("x_tail_us","0"),"x_tail_us"); x.csma=real(file.take("x_csma","0"),"x_csma");
     x.cal=int(integer(file.take("x_cal","0"),"x_cal",0,1)); x.lenPer=int(integer(file.take("x_len_per","0"),"x_len_per",0,1)); x.stagger=int(integer(file.take("x_stagger","0"),"x_stagger",0,1));
     x.multi=int(integer(file.take("x_multi","1"),"x_multi",0,1));
+    x.rescue=int(integer(file.take("x_rescue","0"),"x_rescue",0,64)); x.rescueS=real(file.take("x_rescue_s","2400"),"x_rescue_s");
+    x.rescueSf=int(integer(file.take("x_rescue_sf","10"),"x_rescue_sf",7,10)); x.rescueWindow=int(integer(file.take("x_rescue_window","1"),"x_rescue_window",1,64));
+    x.rescueAfter=int(integer(file.take("x_rescue_after","0"),"x_rescue_after",0,320)); x.rescueKeep=int(integer(file.take("x_rescue_keep","0"),"x_rescue_keep",0,1));
+    x.rescueRepeat=int(integer(file.take("x_rescue_repeat","0"),"x_rescue_repeat",0,3));
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 
