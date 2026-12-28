@@ -372,6 +372,25 @@ class AcceptanceTests(unittest.TestCase):
             results = {result.name: result.status for result in reliability_checks(path)}
             self.assertEqual(expected, results["operations_A4"], (spacing, outage, lost))
 
+    def test_a4_span_limit_uses_profile_pace_and_last_span(self):
+        path = Path(self.temp.name) / "reliability.csv"
+        for profile, spacing, frames, outage, lost, invalid, expected in (
+                ("US_FCC_15_249", 15_000, 2, 70_000, 60_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 10, 232_500, 225_000, 0, "PASS"),
+                ("ID_920_923", 300_000, 16, 412_500, 405_000, 0, "PASS"),
+                ("ID_920_923", 0, 16, 412_500, 405_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 727_500, 720_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 600_000, 405_000, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 727_500, 727_501, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 727_500, 720_000, 1, "FAIL")):
+            with self.subTest(profile=profile, spacing=spacing, frames=frames, lost=lost, invalid=invalid):
+                path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
+                                f"A4,beacon_spacing_ms,{spacing}\nA4,last_span_frames,{frames}\n"
+                                "A4,clients_without_link_lost,0\nA4,clients_without_recovery,0\n"
+                                f"A4,invalid_reserved_attempts,{invalid}\n", encoding="utf-8")
+                results = {result.name: result.status for result in reliability_checks(path, wire=9, profile=profile)}
+                self.assertEqual(expected, results["operations_A4"])
+
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):
         path = Path(self.temp.name) / "deliveries.csv"
         rows = "node_id,period_s,sample_id,rx_s,generated_s\n2,30,1,900,900\n2,30,2,2250,2250\n"

@@ -416,7 +416,7 @@ stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm
 ### Record the fault tests
 
 Procedures and limits of A1 to A8 are in
-[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Check A4 manually for v9, because its numeric scorer still applies the wire-v8 outage rule. Keep the original logs and
+[Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Keep the original logs and
 instrument records. Measure times from the physical action, use the worst
 board and report failed and unfinished trials too.
 
@@ -425,7 +425,7 @@ board and report failed and unfinished trials too.
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | Observed spacing, outage, time to `LINK_LOST`, reserved DATA attempts and return to delivery | Use the last two accepted Beacons of one continuous session to find the spacing, or the full-Beacon spacing before the Client knows it. At 1 % clamp to 135 s. On the Client clock, take the larger of 60 s and three spacings since the last verified Beacon for the `LINK_LOST` threshold. Use a capture that also covers the 480 s reserved-slot window. Check each reserved attempt by record, slot and frame. No DATA starts after the reserved-slot window ends. |
+| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V9_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V9_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
