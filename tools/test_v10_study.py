@@ -33,7 +33,12 @@ class PlanSeven(unittest.TestCase):
 
     def test_arms_and_their_options(self):
         self.assertNotIn("known-times", study.arms_of("64-1-poisson"))
-        self.assertIn("known-times", study.arms_of("64-1"))
+        self.assertEqual(study.arms_of("64-1"), tuple(study.ARMS))
+        for cell in ("64-1-length", "64-1-jam5", "64-1-all300"):
+            self.assertEqual(study.baselines_of(cell), ("dense", "aloha", "sense"))
+        self.assertIn("slotted", study.arms_of("64-1-loss"))
+        with mock.patch.dict(study.ARMS, {"no-x": study.ARMS["v10"]}), mock.patch.object(study, "PARTS", {"x": ({}, ("*-bloss",))}):
+            self.assertEqual([("no-x" in study.arms_of(cell)) for cell in ("64-1", "64-1-bloss", "64-1-loss")], [True, True, False])
         dense = study.options_for("64-1", "dense", (4, 0, 0, 0.5, 0.25, 240, 60))
         self.assertEqual((dense["fixed_dense"], dense["fixed_hold_s"], dense["fixed_guard_us"], dense["fixed_sync_s"], dense["fixed_slot_weight"]),
                          (1, 240, 48000, 60, 0.25))
@@ -127,7 +132,7 @@ class PlanSeven(unittest.TestCase):
     def test_confirmation_needs_the_rule_the_hypotheses_and_the_notes(self):
         settings = {"edges": [["16-05", "dense", 0, 15]], "limits": [["16-05", "16-07", "aloha", 1.01]]}
         plan = {"RULE": {}, "PARTS": {}, "HYPOTHESES": {}, "NOTES": {}, "FROZEN_SETTINGS": settings}
-        for key, value, message in (("RULE", {"v9_open": 1}, "RULE and PARTS"), ("PARTS", {"open": {"v9_open": 0}}, "RULE and PARTS"),
+        for key, value, message in (("RULE", {"v9_open": 1}, "RULE and PARTS"), ("PARTS", {"open": ({"v9_open": 0}, ())}, "RULE and PARTS"),
                                     ("HYPOTHESES", {"dense": ()}, "hypotheses"), ("NOTES", {"*/dense": "-"}, "NOTES for 16-05/dense, 16-07/aloha")):
             with mock.patch.multiple(study, **plan), self.assertRaisesRegex(ValueError, message):
                 study.require_plan()

@@ -18,7 +18,7 @@ which the calendar or random access wins are part of the result.
 |---|---:|---|
 | plane | 21 | 16, 64 and 128 Clients at 0.5, 0.7, 1, 2, 5, 10 % and without a limit, as in study 6 |
 | load | 24 | Share of 60 s Clients 0, 0.5 and 1 (else 900 s) at 0.5, 1, 2 % and without a limit, 64 and 128 Clients. The plane has the share 0.2 |
-| length | 8 | Reception that falls with the packet length, 64 and 128 Clients at the same four limits. Every baseline is tuned under the same switch |
+| length | 8 | Reception that falls with the packet length, 64 and 128 Clients at the same four limits. The baselines are tuned under the same switch |
 | weak spots of study 6 | 32 | poisson, weak, drift and loss at its eight anchors |
 | other changes of study 6 | 6 | log, outage and queue8 at 64 Clients, 1 % and 128 Clients, 2 % |
 | disturbances | 28 | 10 % DATA loss, 10 % Beacon loss, both, 5 % interference, thresholds 1.5 and 3 dB higher, fading of 5 dB, each at 64 and 128 Clients at 1 %, 64 at 2 % and 128 without a limit |
@@ -47,6 +47,10 @@ those of study 6. The same limits of the evidence hold.
 | sense-half | The same, each pair of Clients hears each other with probability 0.5 |
 
 Every calendar knows the links and the report periods at the start.
+
+To keep the confirming run near half an hour with four jobs, the length,
+disturbance and all300 cells have v10, v9, dense, aloha and sense only. An arm
+no-<part> runs in the plane and in the cells that PARTS names for it.
 
 ## Tuning
 
@@ -115,7 +119,8 @@ LEAD = "v10"
 FIELDS = study6.FIELDS | {"older_than_2": "over_two_periods", "older_than_3": "over_three_periods"}
 
 # The supervisor fills in these two. RULE: engine switches of the new rule. PARTS: for each new part, the values that
-# switch it off, for example {"rescue": {"v9_rescue": 0}}.
+# switch it off and the cells outside the plane in which the part is tested, for example
+# {"rescue": ({"v9_rescue": 0}, ("*-bloss", "*-loss"))}.
 RULE = {}
 PARTS = {}
 HYPOTHESES = {}
@@ -151,7 +156,7 @@ RANDOM = {"frame_format": "handshake"}
 ARMS = {
     "v10": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE),
     "v9": ("ADAPTIVE", "OUTER_LOOP", SPAN),
-    **{f"no-{part}": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE | off) for part, off in PARTS.items()},
+    **{f"no-{part}": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE | off) for part, (off, _) in PARTS.items()},
     "dense": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_dense": 1}),
     "calendar": study6.ARMS["calendar"],
     "known-times": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_phase": 1}),
@@ -161,6 +166,8 @@ ARMS = {
     "sense-half": ("ALOHA", "FIXED_LINK", RANDOM | {"aloha_sense": 0.5}),
 }
 CALENDARS = ("dense", "calendar", "known-times")
+SECOND = ("calendar", "known-times", "slotted", "sense-half")  # Left out in the cells with these names.
+SHORT = tuple(f"-{name}" for name in ("length", "all300", *DISTURBANCES))
 BASELINES = (*CALENDARS, "aloha", "slotted", "sense", "sense-half")
 
 GUARD_US_PER_S = 200  # Two clocks with an error of 100 ppm each.
@@ -190,8 +197,16 @@ FROZEN_SETTINGS = json.loads(SETTINGS_FILE.read_text(encoding="ascii")) if SETTI
 
 
 def arms_of(cell):
-    """A calendar cannot know the times of random samples."""
-    return tuple(arm for arm in ARMS if arm != "known-times" or CELLS[cell]["traffic"] == "periodic")
+    arms = list(ARMS)
+    if cell.endswith(SHORT):
+        arms = [arm for arm in arms if arm not in SECOND]
+    if CELLS[cell]["traffic"] != "periodic":
+        arms.remove("known-times")  # A calendar cannot know the times of random samples.
+    if cell not in study6.PLANE:
+        for part, (_, cells) in PARTS.items():
+            if not any(fnmatch.fnmatchcase(cell, pattern) for pattern in cells):
+                arms.remove(f"no-{part}")
+    return tuple(arms)
 
 
 def baselines_of(cell):
