@@ -30,7 +30,7 @@ void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
 }
 
 uint8_t PayloadPort::spanHint(uint64_t frameUs) const {
-    return nextSampleAt_ ? demand_schedule::hint(frameUs, nextSampleAt_, beacon_frame::v9::kFrameUs) :
+    return nextSampleAt_ ? demand_schedule::hint(frameUs, nextSampleAt_, beacon_frame::v10::kFrameUs) :
         demand_schedule::kNoHint;
 }
 
@@ -260,7 +260,7 @@ void PayloadQueue::serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreW
     if (!settled || !allowStoreWrite || now < retryRemovalAt_) return;
     if (!store_->update(settled, nullptr)) {
         ++counters_.storeErrors;
-        retryRemovalAt_ = now + beacon_frame::v9::kFrameUs;
+        retryRemovalAt_ = now + beacon_frame::v10::kFrameUs;
         return;
     }
     forget(settled);

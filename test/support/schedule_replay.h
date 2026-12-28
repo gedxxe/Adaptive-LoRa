@@ -163,9 +163,10 @@ public:
         namespace ss = span_schedule;
         namespace ds = demand_schedule;
         TEST_ASSERT_LESS_THAN_UINT(population_, p);
-        TEST_ASSERT_TRUE(frame >= frame_ && frame - frame_ < expected_.frames);
-        for (; last_ != frame; ++last_) dead_.endFrame(demand_, sent_);
-        const bool open = beacon_frame::v9::openSlot(uint8_t(slot));
+        const bool open = beacon_frame::v10::openSlot(uint8_t(slot));
+        // A packet in the rescue slot can come after the span, before the next Beacon.
+        TEST_ASSERT_TRUE(frame >= frame_ && (open || frame - frame_ < expected_.frames));
+        for (; last_ < std::min(frame, frame_ + expected_.frames - 1); ++last_) dead_.endFrame(demand_, sent_);
         if (!open) {
             TEST_ASSERT_LESS_THAN_UINT(expected_.slots, slot);
             TEST_ASSERT_EQUAL_UINT(checked_, slot);
@@ -198,7 +199,7 @@ public:
                                                     || (r.stream && r.stream < streams_[p]));
         ss::slotAnswered(demand, frame, turn_, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint, accepts);
         if (!open) dead_.answer();
-        if (accepts && (!open || openAcks_ < ss::kOpenAcks)) {
+        if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;
             echo_[p] = echo_[p] || !r.confirmed;
         }

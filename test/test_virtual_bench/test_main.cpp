@@ -23,7 +23,7 @@
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
-namespace v9 = adaptive_lora::beacon_frame::v9;
+namespace v10 = adaptive_lora::beacon_frame::v10;
 
 namespace {
 struct Settings {
@@ -319,13 +319,13 @@ private:
         radio.fresh = false;
         const bool beacon = radio.out[3] == uint8_t(MessageType::BEACON);
         TEST_ASSERT_EQUAL(i == 0, beacon);
-        Packet packet{i, board.real(radio.txStart), board.real(radio.txEnd), radio.sf, !beacon && v9::openSlot(radio.out[20])};
+        Packet packet{i, board.real(radio.txStart), board.real(radio.txEnd), radio.sf, !beacon && v10::openSlot(radio.out[20])};
         beacon ? ++beacons : ++data;
         if (beacon) {
-            v9::Beacon body;
-            TEST_ASSERT_TRUE(v9::decode(radio.out + kHeaderSize, radio.out[26], body));
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(radio.out + kHeaderSize, radio.out[26], body));
             ++listed[body.list.form];
-        } else if (radio.out[20] == v9::kRescueSlot && radio.sf == v9::kRescueSf) ++rescues;
+        } else if (radio.out[20] == v10::kRescueSlot && radio.sf == v10::kRescueSf) ++rescues;
         open += packet.open;
         for (auto& other : air_) {
             if (packet.start >= other.end) continue;
@@ -360,7 +360,7 @@ private:
                 const bool lost = rng_.next() / 4294967296.0 < (beacon ? s_.beaconLoss : s_.dataLoss);
                 const bool deaf = beacon && std::any_of(s_.deaf.begin(), s_.deaf.end(), [&](const auto& d) {
                     return d[0] == j && t >= d[1] * kSecond && t < d[2] * kSecond; });
-                const bool rescue = !beacon && sender.out[20] == v9::kRescueSlot && packet.sf == v9::kRescueSf;
+                const bool rescue = !beacon && sender.out[20] == v10::kRescueSlot && packet.sf == v10::kRescueSf;
                 rescuesCollided += rescue && packet.collided;
                 if (!listened || lost || packet.collided || deaf) continue;
                 rescuesHeard += rescue;

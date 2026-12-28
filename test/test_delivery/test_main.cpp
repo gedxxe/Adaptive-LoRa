@@ -583,7 +583,7 @@ void store_failures_are_reported_never_hidden() {
 }
 
 void durable_removal_retries_at_the_frame_boundary() {
-    constexpr auto frame = beacon_frame::v9::kFrameUs;
+    constexpr auto frame = beacon_frame::v10::kFrameUs;
     constexpr uint64_t now = UINT32_MAX - frame / 2;
     for (const auto outcome : {PayloadResult::ACCEPTED, PayloadResult::NOT_ADMITTED, PayloadResult::MISSING}) {
         MemoryRecordStore store;
@@ -630,7 +630,7 @@ void durable_removal_retries_at_the_frame_boundary() {
 }
 
 void durable_ack_hands_off_inside_read_only_window() {
-    constexpr auto frame = beacon_frame::v9::kFrameUs;
+    constexpr auto frame = beacon_frame::v10::kFrameUs;
     MemoryRecordStore store;
     store.limit = 3;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);

@@ -158,7 +158,7 @@ struct Table {
     uint8_t members = 0, cycle = 0;
     bool turns = false;
     uint16_t listBits = 0;
-    using List = bf::v9::List;
+    using List = bf::v10::List;
     struct Turn { uint8_t position, sf, offset; } walk[kGroupSlots]{};
     uint8_t walked = 0, nextStart = 0, nextRound = 0;
     List list;  // As the Beacon carries it, in the form of turns. The other form is in the entries of the group.
@@ -187,7 +187,7 @@ struct Cursor { uint8_t start, round; };
 struct Load { uint32_t us; uint8_t slots; };  // What the entries take in a frame.
 // load(f) is called once for each frame, before use(p, f) for the turns in it. slots: table slots of the entries in the span.
 template <class LoadOf, class Use>
-Cursor takeTurns(const bf::v9::List& list, uint8_t frames, unsigned slots, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest,
+Cursor takeTurns(const bf::v10::List& list, uint8_t frames, unsigned slots, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest,
                  uint8_t ahead, bool tight, LoadOf load, Use use) {
     const uint8_t size = uint8_t(list.bytes * 8);
     uint8_t last[multiclient::kPopulationLimit]{};
@@ -240,7 +240,7 @@ Cursor takeTurns(const Table& table, uint32_t beaconUs, uint8_t ceiling, const u
     }, use);
 }
 // The table and the list as the Beacon carries them.
-inline void toBeacon(const Table& table, uint8_t ceiling, bf::v9::Beacon& beacon) {
+inline void toBeacon(const Table& table, uint8_t ceiling, bf::v10::Beacon& beacon) {
     beacon.frames = table.frames;
     beacon.n = 0;
     beacon.list = {};
@@ -248,7 +248,7 @@ inline void toBeacon(const Table& table, uint8_t ceiling, bf::v9::Beacon& beacon
     for (uint8_t i = 0; i < table.n; ++i) {
         const auto& slot = table.entries[i];
         if (slot.group) {
-            beacon.list.form = bf::v9::List::FIRST;
+            beacon.list.form = bf::v10::List::FIRST;
             beacon.list.cycle = table.cycle;
             beacon.list.set(beacon.list.in, slot.position);
             beacon.list.sf[slot.position] = slot.sf;
@@ -425,7 +425,7 @@ private:
     static unsigned listed(const Table& table) { return table.n - (table.turns ? 0u : table.members); }  // Entries outside the list.
     bool fits(const Table& table, bool repeats) const {
         // The length of the table and the sign of a list share 7 bits.
-        return listed(table) < (table.members ? bf::v9::kListEntries : kEntries) && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
+        return listed(table) < (table.members ? bf::v10::kListEntries : kEntries) && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
     }
     bool full(const Table& table) const { return !fits(table, false); }
 
@@ -458,7 +458,7 @@ private:
     bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false, bool group = false) {
         const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
         // Overdue Clients come first. If they need more entries than a list leaves, there is no list.
-        if (group ? listed(table) > bf::v9::kListEntries || tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
+        if (group ? listed(table) > bf::v10::kListEntries || tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
         const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
         const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
         if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;

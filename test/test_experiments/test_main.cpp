@@ -289,7 +289,7 @@ private:
             tx.retries = retries;
         }
         if (type == MessageType::BEACON) {
-            TEST_ASSERT_TRUE(beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon_));
+            TEST_ASSERT_TRUE(beacon_frame::v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon_));
             beaconBoot_ = boot;
             beaconDoneUs_ = done;
         }
@@ -350,7 +350,7 @@ private:
     std::array<Source, kClients> sources_{};
     std::array<TxAudit, kClients + 1> tx_{};
     std::array<uint32_t, kClients> lastTurn_{};
-    beacon_frame::v9::Beacon beacon_;
+    beacon_frame::v10::Beacon beacon_;
     uint64_t beaconDoneUs_ = 0, nextStallUs_ = UINT64_MAX;
     uint32_t beaconBoot_ = 0, turnBoot_ = 0, turn_ = 0;
     size_t packets_ = 0;

@@ -173,7 +173,7 @@ inline bool decode(const uint8_t* in, size_t size, Beacon& beacon) {
 }
 }  // namespace adaptive_lora::beacon_frame
 
-namespace adaptive_lora::beacon_frame::v9 {
+namespace adaptive_lora::beacon_frame::v10 {
 constexpr uint8_t kWireVersion = 10;
 constexpr uint16_t kScheduleVersion = 7;
 constexpr uint8_t kMaxEntries = 64;  // Table entries of one Beacon.
@@ -278,14 +278,14 @@ constexpr size_t bodyBytes(unsigned n, unsigned repeats, unsigned frames, unsign
     return (43 + 10 * n + (repeats ? n + 5 * repeats : 0) + frames + list + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
 }
 constexpr size_t beaconBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
-    return kBeaconOverhead + v9::bodyBytes(n, repeats, frames, m, o, e, list);
+    return kBeaconOverhead + v10::bodyBytes(n, repeats, frames, m, o, e, list);
 }
 constexpr bool fits(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
     return n <= (list ? kListEntries : kMaxEntries) && repeats <= n && frames >= kMinFrames && frames <= kMaxFrames && m <= kMaxSlots &&
-        o <= kMaxOpen && e <= kMaxEchoes && e <= m + o && v9::beaconBytes(n, repeats, frames, m, o, e, list) <= kRadioPacketLimit;
+        o <= kMaxOpen && e <= kMaxEchoes && e <= m + o && v10::beaconBytes(n, repeats, frames, m, o, e, list) <= kRadioPacketLimit;
 }
 constexpr uint32_t beaconAir(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
-    return airAtSf(v9::beaconBytes(n, repeats, frames, m, o, e, list), kControlSf);
+    return airAtSf(v10::beaconBytes(n, repeats, frames, m, o, e, list), kControlSf);
 }
 inline unsigned repeats(const Beacon& beacon) {
     unsigned count = 0;
@@ -293,13 +293,13 @@ inline unsigned repeats(const Beacon& beacon) {
     return count;
 }
 inline uint32_t beaconAir(const Beacon& beacon) {
-    return v9::beaconAir(beacon.n, v9::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits());
+    return v10::beaconAir(beacon.n, v10::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits());
 }
 constexpr uint32_t spanSlotUs(const Entry& entry) { return beacon_frame::slotUs(entry) + kClockGuardUs; }
 // Room for the clock error of both directions from the Beacon to the end of frame offset of its span.
 constexpr uint32_t tableGuardUs(uint8_t offset) { return kClockGuardUs / kMaxFrames * (offset + 1u); }
 constexpr uint32_t tableSlotUs(const Entry& entry, uint8_t offset) { return beacon_frame::slotUs(entry) + tableGuardUs(offset); }
-constexpr uint32_t openSlotUs(uint8_t ceiling) { return v9::spanSlotUs({0, kControlSf, ceiling}); }
+constexpr uint32_t openSlotUs(uint8_t ceiling) { return v10::spanSlotUs({0, kControlSf, ceiling}); }
 // A Client that missed the Beacon counts from an older one, so the reserved slots have more room (span_schedule.h).
 constexpr uint32_t kReservedGuardUs = 2 * kClockGuardUs + 2 * kBeaconLaunchUs;
 constexpr uint32_t reservedSlotUs(uint8_t ceiling) { return openSlotUs(ceiling) - kClockGuardUs + kReservedGuardUs; }
@@ -343,7 +343,7 @@ constexpr bool validDataSlot(uint32_t frame, uint8_t slot, uint8_t sf) {
 constexpr const char* admissionError(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
                                      uint8_t ceiling, uint8_t maxSf) {
     const Entry entry{0, maxSf, ceiling};
-    const auto air = v9::beaconAir(1, 0, kMinFrames, 1, 0, 1);
+    const auto air = v10::beaconAir(1, 0, kMinFrames, 1, 0, 1);
     if (!validEntry(entry) || air + kVerifyGapUs + spanSlotUs(entry) + kReservedOpen * reservedSlotUs(ceiling) > kOpenEndUs)
         return "schedule_invalid_network";
     if (!airAllowed(gateway, air)) return "schedule_gateway_frame_exceeds_access_rule";
@@ -360,4 +360,4 @@ int lastSlotFrame(const Beacon& beacon, uint16_t position);  // Last frame of th
 FrameSlots frameSlots(const Beacon& beacon, uint8_t offset);
 size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity);
 bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest = {});
-}  // namespace adaptive_lora::beacon_frame::v9
+}  // namespace adaptive_lora::beacon_frame::v10

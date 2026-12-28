@@ -14,7 +14,7 @@ using namespace adaptive_lora;
 using namespace adaptive_lora::test;
 namespace bf = adaptive_lora::beacon_frame;
 namespace ds = demand_schedule;
-namespace v9 = adaptive_lora::beacon_frame::v9;
+namespace v10 = adaptive_lora::beacon_frame::v10;
 namespace ss = span_schedule;
 
 namespace adaptive_lora {
@@ -26,7 +26,7 @@ struct MulticlientLinkTestAccess {
     static void pause(MulticlientLink& link, uint32_t frames) {
         const auto more = frames - uint32_t(link.nextFrame_ - link.identity_.frame);
         link.nextFrame_ += more;
-        link.nextBeacon_ += more * uint64_t(beacon_frame::v9::kFrameUs);
+        link.nextBeacon_ += more * uint64_t(beacon_frame::v10::kFrameUs);
     }
     static const ds::Client& demand(const MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
     static const ds::Link& peer(const MulticlientLink& link, uint16_t p) { return link.peers_[p].link; }
@@ -254,9 +254,9 @@ void a_beacon_that_nobody_hears_changes_no_client() {
 // Frames for a packet of this airtime at a share of the time, beside the longest packet and the 2 s of the watchdog.
 uint32_t gapAt(double share, uint32_t longest, uint32_t air) {
     const double rate = (share * 3600e6 - longest - 2e6) / 3600e6;
-    return uint32_t(std::ceil(air / (rate * v9::kFrameUs)));
+    return uint32_t(std::ceil(air / (rate * v10::kFrameUs)));
 }
-uint32_t beaconGap(uint32_t air) { return std::max<uint32_t>(v9::kMinFrames, gapAt(0.005, airAtSf(kRadioPacketLimit, kControlSf), air)); }
+uint32_t beaconGap(uint32_t air) { return std::max<uint32_t>(v10::kMinFrames, gapAt(0.005, airAtSf(kRadioPacketLimit, kControlSf), air)); }
 uint32_t dataRest(uint8_t sf) { return gapAt(0.005, bf::dataAir(32, 10), bf::dataAir(32, sf)); }
 
 // Table A of the proof of the wait: 0.5 %, SF10, 128 Clients of which 4 have a period of 60 frames and the others one of 8.
@@ -287,14 +287,14 @@ void no_client_of_a_full_turn_list_waits_longer_than_the_bound() {
         ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(10); }, dataRest,
                     [](uint8_t) { return false; }, beaconGap, rules).build(table, frame, turn, back);
         TEST_ASSERT_NOT_EQUAL(0, table.frames);
-        v9::Beacon beacon;
+        v10::Beacon beacon;
         beacon.ceiling = 32;
         for (uint8_t sf = 7; sf <= 10; ++sf) beacon.rest.frames[sf - 7] = dataRest(sf);
         beacon.m = back.slots;
         beacon.ackBack = slots ? 32 : 0;
         ss::toBeacon(table, 32, beacon);
-        TEST_ASSERT_TRUE(v9::validCalendar(beacon));  // The wire can carry each table.
-        TEST_ASSERT_EQUAL_UINT(table.slots, v9::slotCount(beacon));
+        TEST_ASSERT_TRUE(v10::validCalendar(beacon));  // The wire can carry each table.
+        TEST_ASSERT_EQUAL_UINT(table.slots, v10::slotCount(beacon));
         if (table.turns) turns = {table.nextStart, table.nextRound}, ++lists;
         slots = table.slots;
         ss::forEachSlot(table, [&](const ss::Slot& slot, uint8_t offset) {
@@ -331,11 +331,11 @@ void overdue_clients_keep_64_entries_and_refuse_the_list() {
     TEST_ASSERT_EQUAL_UINT8(0, table.members);
     TEST_ASSERT_FALSE(table.turns);
     for (unsigned i = 0; i < 64; ++i) TEST_ASSERT_LESS_THAN_UINT8(80, table.entries[i].position);
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.ceiling = 32;
     ss::toBeacon(table, 32, beacon);
-    TEST_ASSERT_EQUAL_UINT8(v9::List::NONE, beacon.list.form);
-    TEST_ASSERT_TRUE(v9::validCalendar(beacon));
+    TEST_ASSERT_EQUAL_UINT8(v10::List::NONE, beacon.list.form);
+    TEST_ASSERT_TRUE(v10::validCalendar(beacon));
 }
 
 // The last frames before the 32-bit number ends, with lists. No span goes past the end, and the next session serves all Clients.
@@ -370,16 +370,16 @@ void lists_end_with_the_frame_numbers_and_go_on_in_a_new_session() {
     uint32_t session = 0, end = 0;
     for (const auto& packet : pair.history) {
         if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
-        v9::Beacon body;
-        TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+        v10::Beacon body;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
         const auto frame = get32(packet.bytes + 16);
-        TEST_ASSERT_TRUE(v9::validSpan(frame, body.frames));
+        TEST_ASSERT_TRUE(v10::validSpan(frame, body.frames));
         if (!session) session = get32(packet.bytes + 12);
         const bool second = get32(packet.bytes + 12) != session;
         if (second && !beacons[1]) TEST_ASSERT_EQUAL_UINT32(1, frame);
         if (!second) end = frame + body.frames - 1;
         ++beacons[second];
-        lists[second] += body.list.form != v9::List::NONE;
+        lists[second] += body.list.form != v10::List::NONE;
     }
     std::printf("FRAME_END,beacons=%u+%u,lists=%u+%u,last_frame_before_the_end=%lu\n", beacons[0], beacons[1], lists[0], lists[1],
                 static_cast<unsigned long>(UINT32_MAX - end));
@@ -412,9 +412,9 @@ void a_slow_selection_goes_on_without_lists() {
             }
             pair.tick();
             if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
-            v9::Beacon body;
-            TEST_ASSERT_TRUE(v9::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
-            lists += body.list.form != v9::List::NONE;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
+            lists += body.list.form != v10::List::NONE;
         }
         return lists;
     };
@@ -469,23 +469,23 @@ void the_gateway_hears_the_rescue_slot_in_a_pause() {
     const auto first = get32(pair.history[paused].bytes + 16);
     MulticlientLinkTestAccess::pause(*pair.gateway().link, 70);
     const auto before = stored;
-    drive(pair.historyStarts[paused] + 70 * uint64_t(v9::kFrameUs));
+    drive(pair.historyStarts[paused] + 70 * uint64_t(v10::kFrameUs));
     unsigned rescues = 0, near = 0;
     for (auto i = paused + 1; i < pair.history.size(); ++i) {
         const auto& packet = pair.history[i];
         TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
-        TEST_ASSERT_EQUAL_UINT8(v9::kRescueSlot, packet.bytes[20]);
+        TEST_ASSERT_EQUAL_UINT8(v10::kRescueSlot, packet.bytes[20]);
         ++rescues;
-        near += get32(packet.bytes + 16) - first < v9::kMaxFrames;
+        near += get32(packet.bytes + 16) - first < v10::kMaxFrames;
     }
     std::printf("RESCUE_PAUSE,packets=%u,in_reach_of_the_ack=%u\n", rescues, near);
     TEST_ASSERT_GREATER_THAN_UINT(near, rescues);
     TEST_ASSERT_GREATER_THAN_UINT(0, near);
     TEST_ASSERT_EQUAL_UINT(rescues, stored - before);
     while (last(MessageType::BEACON) == paused) drive(pair.now + 1);
-    v9::Beacon body;
+    v10::Beacon body;
     const auto& packet = pair.history[last(MessageType::BEACON)];
-    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
     TEST_ASSERT_EQUAL_UINT8(near, body.o);
 }
 
@@ -528,9 +528,9 @@ void one_old_beacon_costs_a_bounded_number_of_rescue_packets() {
         const auto& packet = pair.history[i];
         TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
         TEST_ASSERT_TRUE(nonces.insert({packet.bytes, packet.bytes + kHeaderSize}).second);
-        if (packet.bytes[20] != v9::kRescueSlot) continue;
+        if (packet.bytes[20] != v10::kRescueSlot) continue;
         ++rescues;
-        TEST_ASSERT_TRUE(v9::rescueFrame(get32(packet.bytes + 16)));
+        TEST_ASSERT_TRUE(v10::rescueFrame(get32(packet.bytes + 16)));
         const auto since = pair.historyStarts[i] - heard;
         TEST_ASSERT_TRUE(since > 470000000 && since < 2410000000);
     }

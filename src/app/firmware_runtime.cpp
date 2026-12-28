@@ -16,7 +16,7 @@
 
 namespace adaptive_lora {
 namespace bf = beacon_frame;
-namespace v9 = beacon_frame::v9;
+namespace v10 = beacon_frame::v10;
 namespace {
 #if defined(ADAPTIVE_LORA_FIXED_SF_COMPARISON)
 constexpr bool adaptDataSf = false;  // Matched comparison: every DATA slot at SF7.
@@ -89,14 +89,14 @@ void FirmwareRuntime::status() {
         loadError_ ? "PROVISIONING" : radioDeferred_ ? "RESTART_HOLD" :
             (radio_.healthy() ? roleName(loaded_.role) : "RADIO_FAULT"),
         radio_.initialized() ? (radio_.healthy() ? "ready" : "fault") : "disabled",
-        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(v9::kWireVersion), kBuildId,
+        radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(v10::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
     log_.text(line);
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
         ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
-        unsigned(v9::kScheduleVersion), unsigned(payload_.pending()),
+        unsigned(v10::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
         security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
         legacyCredentials ? ",warning=legacy_unbound_profile" : "");
@@ -117,8 +117,8 @@ void FirmwareRuntime::status() {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,sf_policy=%s,scheduler=%s"
                       ",worst_beacon_air_us=%" PRIu32 ",worst_data_air_us=%" PRIu32,
-                      v9::kFrameUs, unsigned(security_.population()),
-                      unsigned(v9::kMaxEntries), unsigned(loaded_.payloadCeiling),
+                      v10::kFrameUs, unsigned(security_.population()),
+                      unsigned(v10::kMaxEntries), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? "DATA_SNR" : "FIXED_SF", scheduleModeName(kScheduleMode),
                       multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf),
                       bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf));
@@ -130,7 +130,7 @@ void FirmwareRuntime::status() {
         const auto snapshot = link_->telemetry();
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
         const auto freshness = snapshot.freshness(now);
-        std::snprintf(line, sizeof(line), "event=V9_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
+        std::snprintf(line, sizeof(line), "event=V10_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
             freshness == LinkFreshness::WAIT ? "WAIT" : freshness == LinkFreshness::ONLINE ? "ONLINE" : "STALE",
             snapshot.frame, loaded_.role == DeviceRole::CLIENT ?
                 (link_->searchingForBeacon(now) ? "search" : "synced") : "n/a");
@@ -172,7 +172,7 @@ void FirmwareRuntime::setup() {
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
         const auto gatewayRules = regulatory::accessRules(profile, true);
         const auto clientRules = regulatory::accessRules(profile, false);
-        loadError_ = v9::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
+        loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
                                         adaptDataSf ? phy::maxDataSf : phy::dataSf);
         if (!loadError_) {
             const auto longest = gateway ? multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) :
@@ -248,7 +248,7 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
     if (link_) {
         in.link = link_->telemetry();
         in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
-            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * v9::kFrameUs);
+            now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * v10::kFrameUs);
     }
     return in;
 }

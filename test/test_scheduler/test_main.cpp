@@ -359,7 +359,7 @@ bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
     MulticlientLink client(cc, radio, log, port, 4, kDefaultPayloadCeiling, clientSecurity);
     host_clock::set(0);
     client.update(0, {});
-    beacon_frame::v9::Beacon roster;
+    beacon_frame::v10::Beacon roster;
     for (const auto id : ids) roster.entries[roster.n++] = {uint8_t(registryPosition(id, 1)), 9, 32};
     roster.count[0] = roster.n;
     roster.ceiling = 32;

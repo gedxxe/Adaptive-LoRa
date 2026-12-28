@@ -21,7 +21,7 @@ namespace runtime_optional = std;
 // Legacy native libstdc++ has the same used operations in experimental/optional.
 namespace runtime_optional = std::experimental;
 #endif
-// Loads the role and credentials, starts the radio and runs the wire-v9
+// Loads the role and credentials, starts the radio and runs the wire-v10
 // Gateway or Client. Without a valid role and credentials it stays in
 // provisioning with application TX disabled.
 class FirmwareRuntime {

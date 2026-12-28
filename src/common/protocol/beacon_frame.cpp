@@ -10,7 +10,7 @@ static_assert(calendarUs(beaconAir(1, 1, 1), slotUs({0, phy::maxDataSf, 64})) <=
 static_assert(kDataSlotGuardUs <= kSlotGuardUs);
 }  // namespace adaptive_lora::beacon_frame
 
-namespace adaptive_lora::beacon_frame::v9 {
+namespace adaptive_lora::beacon_frame::v10 {
 namespace {
 static_assert(kFrameUs == span_schedule::kFrameUs && kMaxFrames == span_schedule::kMaxFrames);
 static_assert(kMinFrames == span_schedule::kMinFrames && kPlainSlots == span_schedule::kSlots && kMaxSlots == span_schedule::kGroupSlots);
@@ -110,7 +110,7 @@ void forEachSlot(const Beacon& beacon, unsigned frames, Use use) {
         return load;
     };
     if (turns) {
-        ss::takeTurns(beacon.list, beacon.frames, slots, v9::beaconAir(beacon), beacon.ceiling, beacon.rest.frames, ss::kAhead, true, entries,
+        ss::takeTurns(beacon.list, beacon.frames, slots, v10::beaconAir(beacon), beacon.ceiling, beacon.rest.frames, ss::kAhead, true, entries,
                       [&](uint8_t p, uint8_t f) { if (f < frames) use(f, TableSlot{p, beacon.list.sf[p]}); });
         return;
     }
@@ -148,7 +148,7 @@ bool validList(const Beacon& beacon) {
 }  // namespace
 
 bool valid(const Beacon& beacon) {
-    if (!v9::fits(beacon.n, v9::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits()) ||
+    if (!v10::fits(beacon.n, v10::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits()) ||
         beacon.ceiling < 1 || beacon.ceiling > 64 || beacon.ackBack == 1 ||
         (!beacon.ackBack && (beacon.m || beacon.o)) || !beacon.bitmap.below(beacon.m)) return false;
     unsigned end = 0;
@@ -205,7 +205,7 @@ int lastSlotFrame(const Beacon& beacon, uint16_t position) {
 
 FrameSlots frameSlots(const Beacon& beacon, uint8_t offset) {
     FrameSlots result;
-    result.firstUs = kVerifyGapUs + (offset ? 0 : v9::beaconAir(beacon));
+    result.firstUs = kVerifyGapUs + (offset ? 0 : v10::beaconAir(beacon));
     auto end = result.firstUs;
     forEachSlot(beacon, offset + 1u, [&](unsigned f, const TableSlot& slot) {
         if (f < offset) ++result.first;
@@ -226,18 +226,18 @@ FrameSlots frameSlots(const Beacon& beacon, uint8_t offset) {
 }
 
 bool validCalendar(const Beacon& beacon) {
-    if (!v9::valid(beacon)) return false;
+    if (!v10::valid(beacon)) return false;
     // The table part of each frame must leave room for the reserved slots.
-    uint32_t used[kMaxFrames]{v9::beaconAir(beacon)};
+    uint32_t used[kMaxFrames]{v10::beaconAir(beacon)};
     forEachSlot(beacon, beacon.frames, [&](unsigned f, const TableSlot& slot) { used[f] += tableSlotUs({slot.position, slot.sf, beacon.ceiling}, uint8_t(f)); });
     const auto most = *std::max_element(used, used + beacon.frames);
     return kVerifyGapUs + most + kReservedOpen * reservedSlotUs(beacon.ceiling) <= kOpenEndUs;
 }
 
 size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity) {
-    if (!out || !v9::validCalendar(beacon)) return 0;
-    const bool repeated = v9::repeats(beacon);
-    const auto size = v9::bodyBytes(beacon.n, v9::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits());
+    if (!out || !v10::validCalendar(beacon)) return 0;
+    const bool repeated = v10::repeats(beacon);
+    const auto size = v10::bodyBytes(beacon.n, v10::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits());
     if (capacity < size) return 0;
     std::fill(out, out + size, 0);
     BitWriter bits(out);
@@ -315,7 +315,7 @@ bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
     body.e = uint8_t(header.get(3));
     const bool repeated = header.get(1);
     const auto echoes = unsigned(body.e) * (1 + kTagEchoBytes);
-    if (!v9::fits(body.n, 0, body.frames, body.m, body.o, body.e, listed) || size <= echoes) return false;
+    if (!v10::fits(body.n, 0, body.frames, body.m, body.o, body.e, listed) || size <= echoes) return false;
     const auto end = size - echoes;
     BitReader bits(in, end);
     bits.get(kHeaderBits);
@@ -325,7 +325,7 @@ bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
         body.entries[i] = {position, sf, body.ceiling};
         if (repeated && bits.get(1)) body.every[i] = uint8_t(bits.get(5) + 1);
     }
-    if (repeated != (v9::repeats(body) > 0)) return false;
+    if (repeated != (v10::repeats(body) > 0)) return false;
     unsigned remaining = body.n;
     for (unsigned f = 0; f < body.frames; ++f) {
         body.count[f] = uint8_t(bits.unary(std::min<unsigned>(remaining, kMaxFrameSlots)));
@@ -353,7 +353,7 @@ bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
             else if (list.rounds > 1 && bits.get(1)) list.set(list.slow, uint8_t(p));
         }
     }
-    if (size != v9::bodyBytes(body.n, v9::repeats(body), body.frames, body.m, body.o, body.e, body.list.bits())) return false;
+    if (size != v10::bodyBytes(body.n, v10::repeats(body), body.frames, body.m, body.o, body.e, body.list.bits())) return false;
     for (unsigned i = 0; i < body.m; ++i)
         if (bits.get(1)) body.bitmap.set(i);
     for (unsigned i = 0; i < body.o; ++i) body.open[i].position = uint8_t(bits.get(7));
@@ -371,8 +371,8 @@ bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
         body.echoes[i].slot = in[at++];
         for (auto& byte : body.echoes[i].tag) byte = in[at++];
     }
-    if (!v9::validCalendar(body)) return false;
+    if (!v10::validCalendar(body)) return false;
     beacon = body;
     return true;
 }
-}  // namespace adaptive_lora::beacon_frame::v9
+}  // namespace adaptive_lora::beacon_frame::v10

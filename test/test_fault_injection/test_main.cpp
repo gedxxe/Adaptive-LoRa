@@ -663,14 +663,14 @@ void missed_beacon_launch_keeps_the_rotation_cursor() {
         for (; seen < net.history.size(); ++seen) {
             const auto& packet = net.history[seen];
             if (MessageType(packet.bytes[3]) != MessageType::BEACON) continue;
-            beacon_frame::v9::Beacon roster;
-            TEST_ASSERT_TRUE(beacon_frame::v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+            beacon_frame::v10::Beacon roster;
+            TEST_ASSERT_TRUE(beacon_frame::v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
             TEST_ASSERT_TRUE(roster.n > 0);
             const int first = roster.entries[0].position;
             if (expected >= 0) TEST_ASSERT_EQUAL_INT_MESSAGE(expected, first, "A missed Beacon lost its group's turn");
             expected = (roster.entries[roster.n - 1].position + 1) % kClients;
             const auto frame = get32(packet.bytes + 16);
-            const uint32_t span = beacon_frame::v9::kMinFrames;
+            const uint32_t span = beacon_frame::v10::kMinFrames;
             if (lastFrame && frame > lastFrame + span) skipped += frame - lastFrame - span;
             lastFrame = frame;
             // The launch tick is the lattice point within one tick.

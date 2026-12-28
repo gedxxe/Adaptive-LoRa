@@ -46,12 +46,12 @@ private:
         uint16_t refusedRecord = 0;
         bool backlog = false;
     };
-    static constexpr unsigned kFeedbackEntries = beacon_frame::v9::kMaxSlots + beacon_frame::v9::kMaxOpen;
+    static constexpr unsigned kFeedbackEntries = beacon_frame::v10::kMaxSlots + beacon_frame::v10::kMaxOpen;
     struct Feedback {
         uint32_t frame = 0;
-        beacon_frame::v9::SlotMap accepted;
+        beacon_frame::v10::SlotMap accepted;
         uint8_t count = 0, openCount = 0;
-        beacon_frame::v9::OpenAck open[beacon_frame::v9::kMaxOpen]{};
+        beacon_frame::v10::OpenAck open[beacon_frame::v10::kMaxOpen]{};
         uint8_t positions[kFeedbackEntries]{};
         bool echo[kFeedbackEntries]{};
         uint8_t tags[kFeedbackEntries][beacon_frame::kTagEchoBytes]{};
@@ -73,10 +73,10 @@ private:
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
     bool rescueSlot() const;
-    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v9::rescueFrame(frame); }
+    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame); }
     uint8_t openCount() const { return uint8_t(frameSlots_.open - (hasRescue(dataFrame_) && frameSlots_.open)); }
-    beacon_frame::v9::Rest restFrames() const;
-    const beacon_frame::v9::TableSlot& tableSlot() const;
+    beacon_frame::v10::Rest restFrames() const;
+    const beacon_frame::v10::TableSlot& tableSlot() const;
     bool hasOwnTableSlot(uint8_t offset) const { return lastOwnFrame_ >= int(offset); }
 
     uint64_t beaconPaceUs() const;
@@ -84,7 +84,7 @@ private:
     void receiveBeacon(const RadioEvent& event, uint64_t now);
     void launchData(uint64_t now);
     void loseAnchor();
-    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::v9::Beacon& feedback);
+    void acceptFeedback(BeaconIdentity beacon, const beacon_frame::v10::Beacon& feedback);
     void finishAttempts();
     void planClientFrame(uint32_t frame, uint64_t now);
     void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
@@ -108,7 +108,7 @@ private:
     const regulatory::AccessRules gatewayRules_;
     const regulatory::AccessRules clientRules_;
     const uint64_t initialBeaconGapUs_;
-    const beacon_frame::v9::Rest rest_;
+    const beacon_frame::v10::Rest rest_;
     bool valid_ = false;
     bool started_ = false;
     uint64_t startedAt_ = 0;
@@ -125,8 +125,8 @@ private:
     uint64_t quietEnd_ = 0;
     MulticlientTelemetry telemetry_;
 
-    beacon_frame::v9::Beacon beacon_, incoming_;
-    beacon_frame::v9::FrameSlots frameSlots_;
+    beacon_frame::v10::Beacon beacon_, incoming_;
+    beacon_frame::v10::FrameSlots frameSlots_;
     uint8_t slot_ = 0, spanSlots_ = 0, frameOffset_ = 0, openIndex_ = 0;
     uint32_t dataFrame_ = 0;
     uint64_t slotStart_ = 0;
@@ -134,7 +134,7 @@ private:
     bool pause_ = false;  // The Gateway has no table and listens only in the rescue slot.
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
-    bool spareEntries_[beacon_frame::v9::kMaxEntries]{};
+    bool spareEntries_[beacon_frame::v10::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;

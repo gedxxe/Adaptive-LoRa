@@ -8,7 +8,7 @@
 namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
-constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
+constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v10).
 // An empty slot of a Client that cannot announce is no loss: it had no sample with the probability e^-n, where n is the
 // number of expected samples. Only n = 3 counts as one unanswered due poll,
 // and n = 4 as silence.
