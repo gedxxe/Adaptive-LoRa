@@ -416,6 +416,15 @@ stay. The older selection rules in `src/` stay too, because the engine and its t
 The tests of the engine with reference rules and absent Clients (`test_baseline_arms.py`) stay without the two checks of the deleted plans.
 `one_registered_client_is_selected_in_every_frame` in `test_scheduler` replaces a check of the deleted selector tool.
 
-**Evidence.** Host, macOS arm64, Python 3.11.18. The recorded run follows in the next commit.
+**Evidence.** Host, macOS arm64, Python 3.11.18, commit `87c4ce4`.
 
-No firmware was built or run here, because no source of it changed. No board was used.
+- Python tools: 329/329, none skipped. Before it were 404, and the other 75 belonged to the deleted tools.
+  [Log](../../logs/test/iteration-091-python.log)
+- `test_scheduler`: 10/10. The new test fails when the rule leaves out a silent Client.
+  [Log](../../logs/test/iteration-091-scheduler.log)
+- The advisory query of both locks: 28 packages, 0 advisories, 0 exceptions.
+
+No firmware was built here, because no source of it changed, and the other native suites were left to CI. No board was used.
+
+**Authors and reviews.** Claude (Claude Opus 5.6) made the change. A Codex session (GPT-6.2 Sol) reviewed it. It found that seven of the deleted logs
+were not about wire v7 and that one check had no replacement. Both are repaired. No person reviewed the change.

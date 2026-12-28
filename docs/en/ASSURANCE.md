@@ -17,7 +17,7 @@ measurement on boards or in the field.
 | Default image | `heltec_wifi_lora_32_V3_secure`, commit `d5ff890`: 61,288 B static RAM, 473,224 B flash, 152 B of RAM below the limit of CI. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-090-build.log) |
 | Native tests | Commit `d5ff890`, macOS arm64, with the 128-Client suite. Adaptive Mode 517/517. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 517/517. [Log](../../logs/test/iteration-090-native-rotation.log) |
 | Sanitizers | Commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
-| Python tests | Commit `c63f142`, macOS arm64: 404/404. [Log](../../logs/test/iteration-090-python.log) |
+| Python tests | Commit `87c4ce4`, macOS arm64: 329/329. [Log](../../logs/test/iteration-091-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
