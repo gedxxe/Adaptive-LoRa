@@ -18,12 +18,14 @@ struct Client {
     uint16_t record = 0, lastTurn = 0;
     uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
 
-    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8;
+    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8, kIrregular = 16;
     bool answered() const { return flags & kAnswer; }
     bool delivered() const { return flags & kSample; }
     bool knownDue() const { return flags & kKnownDue; }
     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
-    bool silent() const { return unanswered >= 2 && missed >= 2.0f; }
+    // The last DATA announced no next sample. Such a Client is quiet for two mean periods in 13 % of the cases.
+    bool irregular() const { return flags & kIrregular; }
+    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? 4.0f : 2.0f); }
 };
 static_assert(sizeof(Client) == 36, "Selector state per Client");
 
@@ -54,7 +56,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
-            if (client.duePolls != UINT8_MAX) ++client.duePolls;
+            if (client.irregular()) client.duePolls = uint8_t(std::min(client.missed / 2, 255.0f));
+            else if (client.duePolls != UINT8_MAX) ++client.duePolls;
         } else if (!useHint || !client.knownDue()) {
             client.missed += expected;
         }

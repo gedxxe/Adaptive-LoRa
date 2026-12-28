@@ -583,6 +583,8 @@ private:
         if (e_.sf.outerLoop)
             ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
+        if (e_.s.v9Rules.steady > 0 || e_.s.v9Rules.defer > 0)
+            demand_[p].flags = uint8_t((demand_[p].flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
             if (entry.sf != adr.desired) adr.desired = adr.reservedSf = entry.sf;

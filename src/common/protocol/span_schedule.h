@@ -100,6 +100,10 @@ struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    float steady = 0;     // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
+    float steadyMax = 32; // Longest mean period in frames that gets steady slots.
+    float defer = 0;      // No poll of another irregular Client before this many samples are expected.
+    bool steadyOnce = false;  // A steady entry counts as one slot in the choice of the span.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -135,7 +139,7 @@ public:
             repeat_ = repeat;
             if (!known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
-            const float value = table.slots / (gap * gap);
+            const float value = (table.slots - (rules_.steadyOnce ? extra_ : 0)) / (gap * gap);
             if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
         };
         for (const bool repeat : {false, true}) {
@@ -171,6 +175,7 @@ private:
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
+        extra_ = 0;
         return true;
     }
 
@@ -186,8 +191,8 @@ private:
     // One entry: a slot in the frame offset, and with every > 0 in each every-th frame after it.
     bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false) {
         if (table.n == kEntries || tableBits(table.n + 1u, table.repeats + (every > 0)) > most_) return false;
-        const auto length = length_[dataSf_[p] - phy::dataSf], rest = spacing_[dataSf_[p] - phy::dataSf];
-        if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
+        const auto length = length_[dataSf_[p] - phy::dataSf], rest = steady(p) ? 1 : spacing_[dataSf_[p] - phy::dataSf];
+        if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
@@ -207,6 +212,12 @@ private:
     }
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.
     bool place(Table& table, uint8_t offset, uint8_t p) {
+        if (steady(p) && offset + turnOf(p) < table.frames) {
+            const auto before = table.slots;
+            if (!put(table, offset, p, turnOf(p))) return false;
+            extra_ = uint16_t(extra_ + table.slots - before - 1);
+            return true;
+        }
         if (repeat_ && announced(p)) {
             const auto every = std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf]);
             if (offset + every < table.frames && put(table, offset, p, uint8_t(every))) return true;
@@ -229,6 +240,7 @@ private:
             score_[p] = priority(p, 0);
             due_[p] = score_[p].tier == 2 ? 0 : score_[p].tier < 2 && announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+            if (steady(p) && score_[p].tier < 2) due_[p] = int16_t(std::clamp<int32_t>(int32_t(c.lastPoll + turnOf(p) - frame_), 0, turnOf(p) - 1));
             if (score_[p].tier == 3) order_[n++] = uint8_t(p);
         }
         sort(n);
@@ -253,6 +265,11 @@ private:
         table.complete = !left && !late;
         return true;
     }
+    bool steady(uint16_t p) const {
+        const auto& c = clients_[p];
+        return rules_.steady > 0 && c.irregular() && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax;
+    }
+    uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(rules_.steady * cycle(p)), 1l, 31l)); }
     bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
@@ -276,6 +293,8 @@ private:
         for (uint16_t p = 0; p < count_; ++p) {
             if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
             score_[p] = priority(p, 0);
+            if (rules_.defer > 0 && score_[p].tier == 1 && clients_[p].irregular() &&
+                clients_[p].rate * float(frame_ - clients_[p].lastPoll) < rules_.defer) continue;
             if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
@@ -322,6 +341,7 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
+    uint16_t extra_ = 0; // Repeats of steady entries.
     uint16_t most_ = 0;  // Bits for the entries.
     bool repeat_ = false;
     uint8_t number_[kMaxFrames]{};

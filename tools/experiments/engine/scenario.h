@@ -489,6 +489,11 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
+        // Iteration 093: steady slots for fast Clients that cannot announce, and no early poll of the slow ones.
+        s.v9Rules.steady = float(real(file.take("v9_steady", "0"), "v9_steady", 0, 4));
+        s.v9Rules.steadyMax = float(real(file.take("v9_steady_max", "32"), "v9_steady_max", 0, 1000));
+        s.v9Rules.defer = float(real(file.take("v9_defer", "0"), "v9_defer", 0, 100));
+        s.v9Rules.steadyOnce = integer(file.take("v9_steady_once", "0"), "v9_steady_once", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
