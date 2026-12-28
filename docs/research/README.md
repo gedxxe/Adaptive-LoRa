@@ -545,7 +545,7 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
-random. A record goes out at most once between two Beacons that the Client hears. At most 31 accepted packets from open slots are acknowledged, each at most 31 frames after the Beacon.
+random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 
@@ -962,15 +962,15 @@ The calendar also has fewer very old data nearly everywhere ([service](#cost-and
 | Against | Cells in which v10 is younger | v10 is older | The interval holds 1 |
 | --- | ---: | ---: | ---: |
 | Dense calendar | 73 | 40 | 10 |
-| Wire v9 | 117 | 2 | 4 |
-| Pure ALOHA | 115 | 2 | 6 |
+| Adaptive, v9 | 117 | 2 | 4 |
+| ALOHA | 115 | 2 | 6 |
 
 **Table 5.** Count over the 123 cells. It is a description, not a test, and the cells are no sample of real networks. [Ages of each cell](../../logs/test/iteration-093-wire-v10-map.csv) · [counts](../../logs/test/iteration-093-wire-v10-counts.csv) · [rows](../../logs/test/iteration-093-wire-v10-runs.csv.gz) ·
 [metadata](../../logs/test/iteration-093-wire-v10-metadata.json)
 
 ### Hypotheses
 
-All 33 tests of [Section 8](#8-evaluation-method) are supported. The groups were cut after the exploration, so the number says that the exploration was repeated on new seeds. It is not a success rate over the map. The first 15 rows belong together: 7 groups in which the schedule is younger and 8 in which the calendar is.
+All 33 tests of [Section 8](#8-experimental-design) are supported. The groups were cut after the exploration, so the number says that the exploration was repeated on new seeds. It is not a success rate over the map. The first 15 rows belong together: 7 groups in which the schedule is younger and 8 in which the calendar is.
 
 | Family | Cells | Number | Against | Expected v10 | Ratio | p, Holm | Supported |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -1036,6 +1036,15 @@ The calendar is younger in two of them, `64-1-thr15` (1.012) and `64-1-fade5` (1
 
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense calendar, 16 | 1.020 | 1.024 | 1.023 | 1.023 | 1.021 | 1.019 | 1.018 |
+| Dense calendar, 64 | 0.990 | 0.980 | 0.972 | 0.971 | 0.969 | 0.967 | 0.966 |
+| Dense calendar, 128 | 1.063 | 0.929 | 0.914 | 0.908 | 0.909 | 0.911 | 0.911 |
+| Calendar of study 6, 16 | 1.004 | 0.996 | 0.987 | 0.990 | 0.987 | 0.984 | 0.983 |
+| Calendar of study 6, 64 | 0.989 | 0.980 | 0.968 | 0.965 | 0.962 | 0.960 | 0.959 |
+| Calendar of study 6, 128 | 1.067 | 0.927 | 0.907 | 0.901 | 0.899 | 0.901 | 0.901 |
+| Adaptive, v9, 16 | 0.986 | 0.986 | 0.990 | 0.995 | 0.998 | 0.998 | 0.998 |
+| Adaptive, v9, 64 | 0.976 | 0.981 | 0.988 | 0.994 | 0.997 | 0.997 | 0.997 |
+| Adaptive, v9, 128 | 0.933 | 0.974 | 0.982 | 0.992 | 0.995 | 0.995 | 0.995 |
 | ALOHA, 16 | 0.937 | 0.963 | 0.985 | 0.965 | 0.990 | 0.981 | 0.980 |
 | ALOHA, 64 | 0.789 | 0.816 | 0.818 | 0.801 | 0.798 | 0.796 | 0.795 |
 | ALOHA, 128 | 0.721 | 0.639 | 0.620 | 0.608 | 0.606 | 0.607 | 0.607 |
@@ -1045,11 +1054,14 @@ The calendar is younger in two of them, `64-1-thr15` (1.012) and `64-1-fade5` (1
 | Ideal carrier sense, 16 | 1.002 | 1.025 | 1.051 | 1.044 | 1.040 | 1.037 | 1.035 |
 | Ideal carrier sense, 64 | 1.014 | 1.037 | 1.051 | 1.044 | 1.039 | 1.036 | 1.036 |
 | Ideal carrier sense, 128 | 1.142 | 1.042 | 1.055 | 1.046 | 1.042 | 1.044 | 1.041 |
+| Carrier sense, half of the pairs, 16 | 0.880 | 0.984 | 1.008 | 0.984 | 1.003 | 0.995 | 0.994 |
+| Carrier sense, half of the pairs, 64 | 0.882 | 0.911 | 0.919 | 0.901 | 0.896 | 0.894 | 0.894 |
+| Carrier sense, half of the pairs, 128 | 0.862 | 0.789 | 0.780 | 0.764 | 0.762 | 0.764 | 0.763 |
 | Calendar with known sampling times, 16 | 1.059 | 1.016 | 1.001 | 1.003 | 1.005 | 1.009 | 1.008 |
 | Calendar with known sampling times, 64 | 1.088 | 1.050 | 1.027 | 1.041 | 1.040 | 1.037 | 1.036 |
 | Calendar with known sampling times, 128 | 1.257 | 1.082 | 1.055 | 1.052 | 1.049 | 1.051 | 1.051 |
 
-**Table 8.** The plane against the other designs.
+**Table 8.** The plane against all designs. "ALOHA" is pure ALOHA, "Adaptive, v9" the rule of wire v9.
 
 - **ALOHA without carrier sense** has older data in every cell of the plane. The gain grows with the number of Clients, because collisions do.
 - **Ideal carrier sense**, where every Client hears every other one, is younger than the schedule in the mean over the plane, 1.043 [1.038, 1.047]. If half of the pairs do not hear each other, the schedule is younger, 0.883 [0.872, 0.894]. That share was not measured on a site.
