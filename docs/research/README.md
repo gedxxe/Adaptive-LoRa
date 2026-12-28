@@ -72,14 +72,14 @@ The targeted search found separate precedents for both inputs to the span rule. 
 
 ### Design precedents
 
-None of the parts is new. A schedule period computed for each round from reported demand [65], a superframe length computed from a duty cycle [66],
+None of the parts is new. A schedule period computed from reported demand [65] or from a duty cycle [10], [66], [71],
 slots for several periods in one control packet [10], [39], [48],
-a grant that repeats [21], [60], [61], a slot only when the next packet is expected [59], contention in slots that nobody owns [40], [41], [51], one packet that acknowledges many [8], [9], [11],
+a grant that repeats [21], [60], [61], a slot only when the next packet is expected [59], contention in slots that nobody owns [40], [41], [51], [70], one packet that acknowledges many [8], [9], [11],
 [29], the newest sample first [45], a node that announces its next packet [7] or its period [10], [65], an
 index of age and probability [2], [6], [37], and an SF threshold that moves with the losses [14], as the SINR offset in cellular networks [38], all have earlier sources. The airtime account that stays within its limit across resets is a token
 bucket that starts empty. The index of [Section 5](#who-gets-a-slot) is a heuristic, and the study shows
 that it hardly changes the age against the order of the due times when the samples are periodic. The design is not the best one everywhere, and
-[Section 9](#9-results) says where a calendar is better. Nothing is claimed about its performance on air.
+[Section 9](#9-results) says where a calendar is better.
 
 ### Comparison with earlier designs
 
@@ -93,7 +93,7 @@ that it hardly changes the age against the order of the due times when the sampl
 | Zhong and Nie [16] | Yes | No slots | Fixed, SF7 | Each packet | LoRaWAN | Yes, 8 nodes |
 | Nico [40] | One module for each channel, two built | A node that asked, for up to 15 cycles. The others share the first 216 s. | Fixed for each module, or the best one for the node | LoRaWAN, each packet, optional | Beacon encrypted with a network key | Yes |
 | DSME-LoRa [39] | Yes, nodes with a common transceiver | A node that asked | One setting | Each packet, optional | Security of the standard, use not checked | Yes |
-| Haxhibeqiri et al. [10] | No | Known period, first come, first served | LoRaWAN | None found | LoRaWAN, none found for the schedule | No, simulation |
+| Haxhibeqiri et al. [10] | No | Known period, first come, first served | LoRaWAN | None found | LoRaWAN, none found for the schedule | No, simulation. Built later with a concentrator [77] |
 | Liu et al. [21] | No, 8 channels | Every node, each $`2^k`$-th frame (tested with one period) | Fixed | None | LoRaWAN | Yes, 20 nodes |
 | J. Li [51] | Not checked | Periodic nodes. The others compete for slots that nobody owns. | Not checked | None in the abstract | Not checked | No, simulation |
 | RT-LoRa [41] | Radio count unspecified | Slots for periodic flows | From beacon reception | Group for contention-free traffic | Not checked | No, simulation |
@@ -107,9 +107,11 @@ The acknowledgment and protection columns reflect the material checked for each 
 | Work | One control packet covers | What sets the length | Access without a slot |
 |---|---|---|---|
 | LoRaWAN Class B [34] | 128 s, downlinks only | Constant | ALOHA uplinks |
-| Nico [40] | A cycle of 240 s | Constant | First 216 s of the cycle |
-| Haxhibeqiri et al. [10] | All slots of one node until its next synchronization | Clock accuracy or a period that the node asks for | Synchronization requests |
-| Liu et al. [21] | All slots of one node until a new allocation | Not limited | Access requests in one reserved slot |
+| Adaptive beacon period [71], Class B | One beacon period, downlinks only | Computed at run time from the number of devices and a capacity under the duty cycle | ALOHA uplinks |
+| Two-hop real-time LoRa [69] | No table. Each node computes it from the shared periods | Not applicable | Not checked |
+| Nico [40] | A cycle of 240 s. A reservation ends after at most 3,600 s, and a node that misses a beacon is silent in that cycle | Constant | First 216 s of the cycle |
+| Haxhibeqiri et al. [10] | All slots of one node until its next synchronization | Clock accuracy, a period that the node asks for, or an optimum computed offline from the airtime and wait of the gateway's replies and the traffic period | Synchronization requests |
+| Liu et al. [21] | All slots of one node until a new allocation or a release after a timeout | Silence of the node, or need for its slots | Access requests in one reserved slot |
 | Low-Power Wireless Bus [65], IEEE 802.15.4 with several hops | One round. The next one follows after 1 to 30 s in the prototype. | Computed for each round from the reported periods and the slots of one schedule packet | Contention slot, and requests in data packets |
 | LoRaMesher [66], a LoRa mesh | One superframe | Computed from the transmit time of the manager and a duty-cycle target | Not checked |
 | DynaMO [67], IEEE 802.15.4 DSME | A multisuperframe | Changed at run time with the size of the network | Contention period |
@@ -188,13 +190,13 @@ parameters and time. TREMA [33] probes the traffic and switches a LoRaWAN betwee
 ALOHA and synchronized access. Polonelli et al. [35] measured slotted ALOHA on
 LoRaWAN, which needs a common clock but no slot table, and collisions remain.
 
-**Schedules for more than one frame.** To compute the time between two schedules from the demand is known from the
-Low-Power Wireless Bus [65]. Each node reports the period and the start time of its packets, in a contention slot or with its data. The host adds the rates
+**Schedules for more than one frame.** In the Low-Power Wireless Bus [65] each node reports the period and the start time of its packets, in a contention slot or with its data. The host adds the rates
 and sets the period of the rounds so that every round uses all slots that one schedule packet can hold, within 1 to 30 s in the prototype. The goal is
-a low radio duty cycle of battery nodes, and the sync of the nodes sets the longest period. Its low-latency variant places a round immediately after packet generation. In our case the transmit-time limit of the Gateway sets
+a low radio duty cycle of battery nodes. In our case the transmit-time limit of the Gateway sets
 the shortest span, and the length of the Beacon grows with the table. LoRaMesher [66] sizes a mesh superframe from the transmit time of its manager, a duty-cycle target and a minimum sleep fraction. DynaMO [67] adapts the multisuperframe of DSME to the size of the network.
+In LoRaWAN Class B the beacon period has been adapted to the number of devices and the duty cycle, for downlinks only [71], and to the predicted clock error [72].
 
-A control packet that is valid for several periods is an old idea. In DSME, a mode of IEEE 802.15.4, a beacon interval holds several
+In DSME, a mode of IEEE 802.15.4, a beacon interval holds several
 superframes with a contention period and guaranteed slots. Álamos et al. [39] ran it over
 LoRa, after a first study [12]. In a power-line network the beacon holds a persistent schedule and the number
 of later beacon periods for which it is valid, so that a station can miss a beacon and
@@ -202,10 +204,15 @@ still know its slots [48]. Zorbas [42] names the distribution of the schedule as
 time-slotted LoRa under a duty cycle. Haxhibeqiri et al. [10] come closest for LoRa. A
 node states its traffic period, and one reply assigns all its slots until the next
 synchronization, packed in a Bloom filter because the list would be too long. In their
-simulation a reply of 28 B serves a node with a period of 10 min for one day. The reason is
-the same as ours, the duty cycle of the gateway. Their schedule is computed once for each
-node and request. Ours is computed for the whole network before each Beacon and uses the
-newest announcement of each Client.
+simulation a reply of 28 B serves a node with a period of 10 min for one day. A longer time between replies serves more nodes
+under the duty cycle of the gateway, but clock drift then widens the slots. They compute the optimum of the two. Garrido-Hidalgo et al. [77] built the system
+with a concentrator and took the slot length from measured drift.
+
+**Slots that the nodes compute.** Hoang et al. [68] give each slot a logical index, so that the slots of a node meet its period. Tran et al. [69] analyze this for up to 200
+nodes and a single-channel gateway. The nodes share their periods, and each computes the same schedule. In TS-LoRa [9] the slot follows from the address. Why then send a table?
+With a table the Gateway can react in the next span to a lost record, a restart, a new or absent Client and a changed SF, and no Client needs the current data of the others.
+The price is the airtime of the Beacon. This argument is not tested: no arm of the study computes the table in the Clients. The nearest arm is the calendar with known
+sampling times, which gives younger data with 64 or 128 Clients.
 
 **One grant for several slots.** An entry of our Beacon can give a slot in every *k*-th frame.
 Cellular networks have done this for a long time, for the same reason. In LTE one grant
@@ -217,19 +224,20 @@ periodic messages [62]. In Wi-Fi an access point agrees on wake times with each
 station, and Busacca et al. [63] place them under an age constraint. On LoRaWAN, Liu et al. [21]
 give each device a slot in every $`2^k`$-th frame, with a concentrator, a separate radio
 for synchronization and no acknowledgment. In these works an allocation holds until it is
-changed. Ours ends with the span, so a lost Beacon cannot leave a Client with an old slot. The repeat ablation favors repeated entries in the tested cells where the Gateway limit is tight ([Section 9](#rq3-parts)).
+changed or released, in [21] after a timeout and in LTE also after a set number of empty transmissions [79]. Ours ends with the span, so a lost Beacon cannot leave a Client with an old slot. The repeat ablation favors repeated entries in the tested cells where the Gateway limit is tight ([Section 9](#rq3-parts)).
 
 **Reserved slots and open access.** The combination of both on a LoRa gateway built from single-channel modules is known as well. Nico [40] divides a cycle of 240 s into 216 s in which every node
 may send and 12 slots for nodes that asked for one. A reservation is valid for at most 15
 cycles. RT-LoRa [41] has a contention period with slotted ALOHA, a contention-free period
-and a window for the group acknowledgment. J. Li [51] combines slotted
+and a window for the group acknowledgment. Hoang and Oh [70] first place the slots for periodic data and leave the
+unscheduled slots of the frame to event data, by contention. By its abstract this is the closest LoRa precedent of our open slots. J. Li [51] combines slotted
 ALOHA and TDMA on LoRaWAN: nodes with burst data compete for slots that are not allocated.
 A patent application describes a LoRaWAN beacon that tells the nodes when the channel
 changes between scheduled and random access [49]. Outside LoRa, packet reservation multiple
 access lets a periodic terminal keep a slot that it won by contention [44]. Satellite
 networks serve requests first and give the free slots to the other terminals in turn [43],
 and cable networks announce grants, a contention region and the acknowledgment of requests
-in one packet [50]. The open part uses the same division between reserved and shared access.
+in one packet [50].
 
 **Slots from reported demand.** Hashim et al. [36] simulate 30 nodes and one gateway.
 Each node sends its event state with its data. At the start of a frame the gateway ranks
@@ -261,11 +269,12 @@ from polls, as in WiFresh [6] and in the Wi-Fi network of Balci et al. [5]. Liu 
 [37] solve this case for an uplink in which the access point does not see the arrivals.
 Their Max-Weight policy ranks a node by its weight, its probability of success and the
 expected drop of its age. [Section 5](#who-gets-a-slot) compares it with ours. Report
-rates from visits are known from web crawling [24]. Over LoRa, Yavascan et al.
-[22] adapt threshold ALOHA to a duty limit. Metin et al. [25] built this scheme and
-measured fresher data when the gateway sends no feedback ([Section
-10](#10-discussion)). Our index is a heuristic of this family. We do not claim that it
+rates from visits are known from web crawling [24]. Our index is a heuristic of this family. We do not claim that it
 is optimal.
+
+**Age over LoRa.** Kaburaki et al. [74] allocate periodic uplinks centrally and report a better age than ALOHA in simulation. Their later scheme [75] sets the
+offset and channel of each node from its period and clock drift. Shinko et al. [76] schedule each slot by a Whittle index under a duty cycle, and
+Wang et al. [78] choose SF and rate for a low age. We read only the abstracts of these four. None of the abstracts mentions the airtime that grants or acknowledgments cost the gateway.
 
 **Order of the queue.** To send the newest sample first is a known optimum. Bedewy, Sun and
 Shroff [45] prove that this order minimizes the age for independent exponential service
@@ -280,13 +289,15 @@ samples at random times and may send only in a small share of the time. In a sec
 [47] they ask when feedback is worth its cost, which the sensor pays with fewer
 transmissions. Feedback then helps on poor links and at a small cost. At a duty cycle of
 1 % and a feedback that costs as much as a transmission, the age almost doubled on good
-links. Hegde et al. [53] extend this to up to 50 nodes that contend for one channel. A fixed
+links. Hegde et al. [53] treat up to 50 nodes that contend for one channel. A fixed
 schedule without feedback was better at light load, and feedback became useful with
-congestion. Munari [58] shows for slotted ALOHA without feedback that a repeat of an old
+congestion. Their benchmark is a fully coordinated schedule with feedback at no cost. Munari [58] shows for slotted ALOHA without feedback that a repeat of an old
 sample lowers the age when new samples are rare and packets are also lost on the channel. With collisions as the only loss, repeats never help. Zhu et al. [54] optimize access without
 feedback and note that their comparison with feedback protocols leaves out the channel time of the feedback. Over
-LoRa, Metin et al. [25] built threshold ALOHA under a duty limit and measured fresher data
-without feedback. These studies address the cost of feedback and the use of repetitions. Our comparison charges grants and group acknowledgments to a single Gateway.
+LoRa, Yavascan et al. [22] adapt threshold ALOHA to a duty limit, and Metin et al. [25] built it and measured fresher data
+without feedback ([Section 10](#10-discussion)). Zorbas and Sabyrbek [73] compare acknowledgments with blind repeats when the duty cycle and the half-duplex radio of a LoRaWAN gateway limit the
+acknowledgments. Repeats improved reception by 11 %, although acknowledgments were more reliable in some cases. Our comparison differs: the outcome is the age, one packet
+carries grants and acknowledgments for all Clients, and the opponent is a calendar with blind repeats.
 
 **Industrial use.** Haxhibeqiri et al. [23] measured LoRa coverage in an
 industrial hall. Tamang et al. [27] ran LoRaWAN in a university building with
@@ -1071,7 +1082,7 @@ work.
 7. J. Hong, I. Jang, H. Lee, S. Yang, and H. Yoon, "MRMAC: Medium Reservation MAC Protocol for Reducing End-to-End Delay and Energy Consumption in Wireless Sensor Networks," *IEEE Commun. Lett.*, vol. 14, no. 7, pp. 614–616, Jul. 2010. [DOI](https://doi.org/10.1109/LCOMM.2010.07.091983). Abstract only.
 8. S. R. Sahoo, A. Gamage, N. Kumar, and A. Easwaran, "LoRaHART: Hardware-Aware Real-Time Scheduling for LoRa," in *Proc. 37th Euromicro Conf. Real-Time Syst. (ECRTS)*, LIPIcs, vol. 335, 2025, pp. 10:1–10:28. [DOI](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10).
 9. D. Zorbas, K. Abdelfadeel, P. Kotzanikolaou, and D. Pesch, "TS-LoRa: Time-slotted LoRaWAN for the Industrial Internet of Things," *Comput. Commun.*, vol. 153, pp. 1–10, Mar. 2020. [DOI](https://doi.org/10.1016/j.comcom.2020.01.056).
-10. J. Haxhibeqiri, I. Moerman, and J. Hoebeke, "Low Overhead Scheduling of LoRa Transmissions for Improved Scalability," *IEEE Internet Things J.*, vol. 6, no. 2, pp. 3097–3109, Apr. 2019. [DOI](https://doi.org/10.1109/JIOT.2018.2878942).
+10. J. Haxhibeqiri, I. Moerman, and J. Hoebeke, "Low Overhead Scheduling of LoRa Transmissions for Improved Scalability," *IEEE Internet Things J.*, vol. 6, no. 2, pp. 3097–3109, Apr. 2019. [DOI](https://doi.org/10.1109/JIOT.2018.2878942). [Open copy](https://biblio.ugent.be/publication/8617635/file/8617638.pdf).
 11. K. Q. Abdelfadeel, D. Zorbas, V. Cionca, and D. Pesch, "FREE - Fine-Grained Scheduling for Reliable and Energy-Efficient Data Collection in LoRaWAN," *IEEE Internet Things J.*, vol. 7, no. 1, pp. 669–683, Jan. 2020. [DOI](https://doi.org/10.1109/JIOT.2019.2949918). Open copy [arXiv:1812.05744](https://arxiv.org/abs/1812.05744).
 12. J. Álamos, P. Kietzmann, T. C. Schmidt, and M. Wählisch, "WIP: Exploring DSME MAC for LoRa: A System Integration and First Evaluation," in *Proc. IEEE WoWMoM*, 2022. [DOI](https://doi.org/10.1109/WoWMoM54355.2022.00050). Open copy [arXiv:2112.09403](https://arxiv.org/abs/2112.09403). Abstract only.
 13. T. Ngo, Q. Le, N. Vu, X. Luong, Q. Pham, T. Roberts, and A. Nguyen, "TDMA-Based LoRa IoT Architecture with FreeRTOS for Real-Time Multi-Node Bridge Structural Health Monitoring," *Sensors*, vol. 26, no. 14, Art. no. 4381, 2026. [DOI](https://doi.org/10.3390/s26144381).
@@ -1129,3 +1140,15 @@ work.
 65. F. Ferrari, M. Zimmerling, L. Mottola, and L. Thiele, "Low-Power Wireless Bus," in *Proc. 10th ACM Conf. Embedded Netw. Sensor Syst. (SenSys)*, 2012, pp. 1–14. [DOI](https://doi.org/10.1145/2426656.2426658). [Open manuscript](https://nes-lab.org/wordpress/wp-content/uploads/2022/02/ferrari12lwb.pdf). Sections 2 to 6 and 11.3 consulted.
 66. LoRaMesher, "Protocol specification," section 5.8.2, release v1.0.0, 2026. [Text](https://github.com/LoRaMesher/LoRaMesher/blob/v1.0.0/PROTOCOL_SPEC.md). Software documentation, not reviewed. The section was read.
 67. H. Kurunathan, R. Severino, A. Koubaa, and E. Tovar, "DynaMO—Dynamic Multisuperframe Tuning for Adaptive IEEE 802.15.4e DSME Networks," *IEEE Access*, vol. 7, pp. 122522–122535, 2019. [DOI](https://doi.org/10.1109/ACCESS.2019.2937952). Abstract only.
+68. Q. L. Hoang, W.-S. Jung, T. Yoon, D. Yoo, and H. Oh, "A Real-Time LoRa Protocol for Industrial Monitoring and Control Systems," *IEEE Access*, vol. 8, pp. 44727–44738, 2020. [DOI](https://doi.org/10.1109/ACCESS.2020.2977659). Abstract only.
+69. H. P. Tran, W.-S. Jung, T. Yoon, D.-S. Yoo, and H. Oh, "A Two-Hop Real-Time LoRa Protocol for Industrial Monitoring and Control Systems," *IEEE Access*, vol. 8, pp. 126239–126252, 2020. [DOI](https://doi.org/10.1109/ACCESS.2020.3007985). [Open copy](https://ksp.etri.re.kr/ksp/article/file/63051.pdf). Searched for the points used.
+70. Q. L. Hoang and H. Oh, "A Real-Time LoRa Protocol Using Logical Frame Partitioning for Periodic and Aperiodic Data Transmission," *IEEE Internet Things J.*, vol. 9, no. 16, pp. 15401–15412, Aug. 2022. [DOI](https://doi.org/10.1109/JIOT.2022.3162019). Abstract only.
+71. D. Todoli-Ferrandis, J. Silvestre-Blanes, V. Sempere-Payá, and S. Santonja-Climent, "Adaptive Beacon Period Configurator for Scalable LoRaWAN Downlink Applications," *IEEE Access*, vol. 11, pp. 83627–83638, 2023. [DOI](https://doi.org/10.1109/ACCESS.2023.3301991). [Open copy](https://zenodo.org/records/11242352). Searched for the points used.
+72. L. Scalambrin, A. Zanella, and X. Vilajosana, "A Lightweight Algorithm for Efficient Synchronization in LoRaWAN Class-B Networks," *IEEE Internet Things J.*, vol. 12, no. 16, pp. 32749–32764, Aug. 2025. [DOI](https://doi.org/10.1109/JIOT.2025.3582443). Abstract only.
+73. D. Zorbas and A. Sabyrbek, "On the Uplink Repetitions in LoRaWAN," *IEEE Netw. Lett.*, vol. 7, no. 4, pp. 342–346, Dec. 2025. [DOI](https://doi.org/10.1109/LNET.2025.3622036). Abstract only.
+74. A. Kaburaki, K. Adachi, O. Takyu, M. Ohta, and T. Fujii, "Resource Allocation for Periodic Traffic in Wireless Sensor Network," in *Proc. IEEE Wireless Commun. Netw. Conf. (WCNC)*, 2023, pp. 1–6. [DOI](https://doi.org/10.1109/WCNC55385.2023.10118846). Abstract only.
+75. A. Kaburaki, K. Adachi, O. Takyu, M. Ohta, and T. Fujii, "Adaptive Resource Allocation Utilizing Periodic Traffic and Clock Drift in LPWAN," *IEEE Trans. Wireless Commun.*, vol. 23, no. 4, pp. 3795–3807, Apr. 2024. [DOI](https://doi.org/10.1109/TWC.2023.3311679). Abstract only.
+76. I. Shinko, E. Ballasheni, A. Zyle, D. Nace, E. Mece, V. Kolici, and A. Shehu, "Age-of-Information-Aware Sensor Placement and Scheduling for LoRaWAN Precision Agriculture," in *Proc. SmartAgri&SuSY*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/SMARTAGRISUSY71530.2026.11690728). Abstract only.
+77. C. Garrido-Hidalgo, J. Haxhibeqiri, B. Moons, J. Hoebeke, T. Olivares, F. J. Ramirez, and A. Fernández-Caballero, "LoRaWAN Scheduling: From Concept to Implementation," *IEEE Internet Things J.*, vol. 8, no. 16, pp. 12919–12933, Aug. 2021. [DOI](https://doi.org/10.1109/JIOT.2021.3064430). [Accepted manuscript](https://biblio.ugent.be/publication/8719550/file/8719551.pdf). Searched for the points used.
+78. Z. Wang, X. Xu, and J. Zhao, "Spreading Factor Allocation and Rate Adaption for Minimizing Age of Information in LoRaWAN," in *Proc. IEEE HPCC/DSS/SmartCity/DependSys*, 2022, pp. 482–489. [DOI](https://doi.org/10.1109/HPCC-DSS-SmartCity-DependSys57074.2022.00092). Abstract only.
+79. *LTE; Evolved Universal Terrestrial Radio Access (E-UTRA); Medium Access Control (MAC) Protocol Specification*, 3GPP TS 36.321 V15.3.0, ETSI TS 136 321, Oct. 2018. [Text](https://www.etsi.org/deliver/etsi_ts/136300_136399/136321/15.03.00_60/ts_136321v150300p.pdf). Clause 5.10.2 read.
