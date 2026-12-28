@@ -13,6 +13,7 @@
 #include "../support/fake_radio_hardware.h"
 #include "../support/fault_storage.h"
 #include "../support/link_pair.h"
+#include "../support/panel_reader.h"
 #include "../support/soak_network.h"
 
 using namespace adaptive_lora;
@@ -1030,6 +1031,281 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     }
     TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
 }
+
+// One loop at the given time. The radio sees no event.
+void loopAt(Device& device, uint64_t at) {
+    host_clock::set(at);
+    device.radio.resetTrace();
+    device.runtime.loop();
+}
+
+// The display is ready before the Client listens, and it can hold the Client back for 400 ms at most (ERR-033).
+void client_shows_its_first_page_before_it_listens() {
+    for (const bool brokenBus : {false, true}) {
+        Wire = HostWire{};
+        host_clock::set(0);
+        Wire.beginOk = !brokenBus;
+        Device client(true);
+        client.nvs.provision(role(DeviceRole::CLIENT, 2));
+        client.runtime.setup();
+        uint64_t now = 0;
+        for (; now < 400000; now += 3000) {
+            const bool done = client.panel.ready() || client.panel.error();
+            loopAt(client, now);
+            if (!client.radio.count(HardwareCall::START_RX)) continue;
+            TEST_ASSERT_TRUE_MESSAGE(done, "The Client listened before its first page");
+            break;
+        }
+        TEST_ASSERT_LESS_THAN_UINT64(400000, now);
+        TEST_ASSERT_EQUAL(!brokenBus, client.panel.ready());
+        if (brokenBus) TEST_ASSERT_EQUAL_STRING("i2c_begin", client.panel.error());
+    }
+    Wire = HostWire{};
+    host_clock::set(0);
+    Device slow(true);
+    slow.nvs.provision(role(DeviceRole::CLIENT, 2));
+    slow.runtime.setup();
+    for (const uint64_t at : {100000u, 399999u}) {
+        loopAt(slow, at);
+        TEST_ASSERT_EQUAL_UINT(0, slow.radio.count(HardwareCall::START_RX));
+    }
+    TEST_ASSERT_FALSE(slow.panel.ready());
+    loopAt(slow, 400000);
+    TEST_ASSERT_EQUAL_UINT(1, slow.radio.count(HardwareCall::START_RX));
+}
+
+// Two signed Beacons, one own slot, then a Gateway that is off. The display draws only where the Client neither
+// sends nor waits for a Beacon, and it goes on through its pages during the search. The title is written only for a new page (ERR-034, ERR-036, ERR-038).
+void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
+    namespace v9 = beacon_frame::v9;
+    constexpr uint32_t kWriteUs = 3000, kStepUs = 4000;
+    constexpr uint64_t kFirst = 10000000, kSpan = 2 * uint64_t(v9::kFrameUs), kLast = kFirst + kSpan;
+    Device client(true);
+    client.nvs.provision(role(DeviceRole::CLIENT, 2));
+    client.runtime.setup();
+    Wire.elapsedUs = kWriteUs;
+    PanelReader screen;
+    const auto config = role(DeviceRole::GATEWAY, 1);
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    v9::Beacon beacon;
+    beacon.ceiling = 32;
+    beacon.n = beacon.count[0] = 1;
+    beacon.entries[0] = {0, 7, 32};
+    const auto air = v9::beaconAir(beacon);
+    const auto safe = [&](uint64_t at) { return client.runtime.safeToRefreshDisplay(at); };
+    uint64_t now = 0;
+    const auto run = [&](uint64_t end) {
+        for (; now < end; now += kStepUs) { loopAt(client, now); screen.read(); }
+        now = end;
+    };
+    const auto receive = [&](uint32_t frame, uint64_t start) {
+        run(start + air);
+        TEST_ASSERT_TRUE(gateway.sealSpan({session, frame}, beacon, client.radio.rxBytes, client.radio.packetLength));
+        client.radio.signal(radio_irq::rxDone);
+        TEST_ASSERT_FALSE_MESSAGE(safe(now), "A pending packet comes before the display");
+        client.radio.irqTimeValid = true;
+        client.radio.irqTimeUs = now;
+        loopAt(client, now);
+        client.radio.signal(0, false);
+        screen.read();
+    };
+    const uint8_t sample[4]{1, 2, 3, 4};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.runtime.submitPayload(sample, sizeof(sample))));
+    receive(1, kFirst);
+    TEST_ASSERT_TRUE(client.panel.ready());
+
+    // The next Beacon may start early or late by the tolerance.
+    const uint64_t early = kLast - beaconToleranceUs(kSpan) - kOledStepBudgetUs;
+    run(early - kStepUs);
+    TEST_ASSERT_TRUE(safe(early));
+    TEST_ASSERT_FALSE(safe(early + 1));
+    TEST_ASSERT_FALSE(safe(kLast));
+    run(early + 1);
+    const auto beforeBeacon = Wire.writes;
+    receive(3, kLast);
+    TEST_ASSERT_EQUAL_UINT(beforeBeacon, Wire.writes);
+
+    // The own slot: from the retune before it until the end of the packet.
+    const uint64_t slot = kLast + v9::frameSlots(beacon, 0).firstUs + v9::kClockGuardUs / 2;
+    TEST_ASSERT_TRUE(safe(slot - kRetuneLeadUs - kOledStepBudgetUs));
+    TEST_ASSERT_FALSE(safe(slot - kRetuneLeadUs - kOledStepBudgetUs + 1));
+    run(slot - kRetuneLeadUs - kOledStepBudgetUs + 1);
+    const auto beforeSlot = Wire.writes;
+    unsigned sent = 0;
+    for (; now < slot + 2 * kStepUs; now += 1000) { loopAt(client, now); sent += client.radio.count(HardwareCall::START_TX); }
+    TEST_ASSERT_EQUAL_UINT(1, sent);
+    run(slot + airAtSf(client.radio.txLength, 7));
+    TEST_ASSERT_FALSE(safe(now));
+    TEST_ASSERT_EQUAL_UINT(beforeSlot, Wire.writes);
+    client.radio.signal(radio_irq::txDone);
+    loopAt(client, now);
+    client.radio.signal(0, false);
+    screen.read();
+    TEST_ASSERT_TRUE(safe(now));
+
+    // The Gateway is off. The receiver stays on in each window in which a Beacon could come.
+    for (const unsigned frame : {2u, 3u, 4u, 5u, 6u}) {
+        const uint64_t grid = frame * uint64_t(v9::kFrameUs), at = kLast + grid;
+        const auto late = beaconToleranceUs(grid) + airAtSf(kRadioPacketLimit, kControlSf);
+        run(at);
+        const auto writes = Wire.writes;
+        TEST_ASSERT_FALSE(safe(at + late - 1));
+        TEST_ASSERT_TRUE(safe(at + late));
+        run(at + late);
+        TEST_ASSERT_EQUAL_UINT(writes, Wire.writes);
+    }
+    TEST_ASSERT_TRUE(screen.search(1));
+    unsigned page = screen.page(), turns = 0;
+    uint64_t turnedAt = 0;
+    TEST_ASSERT_NOT_EQUAL(0, page);
+    const auto titles = screen.titles;
+    // Silence of 60 s restarts the radio, so stop before.
+    for (const uint64_t end = kLast + 59000000; now < end; now += kStepUs) {
+        loopAt(client, now);
+        TEST_ASSERT_EQUAL_UINT(0, client.radio.count(HardwareCall::STANDBY));
+        TEST_ASSERT_EQUAL_UINT(0, client.radio.count(HardwareCall::START_TX));
+        if (!screen.read() || screen.page() == page) continue;
+        TEST_ASSERT_EQUAL_UINT(page % 3 + 1, screen.page());
+        if (turns) TEST_ASSERT_TRUE_MESSAGE(now - turnedAt >= 5000000, "A page stayed for less than 5 s");
+        page = screen.page();
+        turnedAt = now;
+        ++turns;
+        TEST_ASSERT_TRUE(screen.search(1));
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, turns);
+    TEST_ASSERT_EQUAL_UINT(titles + turns, screen.titles);
+    TEST_ASSERT_NULL(client.panel.error());
+}
+
+// The bus fails while the Client searches. The display starts again by itself and keeps its supply on (ERR-037).
+void display_starts_again_after_a_bus_error_during_the_search() {
+    Device client(true);
+    client.nvs.provision(role(DeviceRole::CLIENT, 2));
+    client.runtime.setup();
+    Wire.failure = 2;
+    uint64_t now = 0;
+    for (; now < 400000; now += 3000) loopAt(client, now);
+    TEST_ASSERT_EQUAL_STRING("i2c_transfer", client.panel.error());
+    const auto writes = Wire.writes;
+    const auto gpioCalls = hostOledGpio().calls;
+    for (; now < 2000000; now += 3000) loopAt(client, now);
+    TEST_ASSERT_EQUAL_UINT(writes, Wire.writes);
+    Wire.failure = 0;
+    for (; now < 2700000; now += 3000) loopAt(client, now);
+    TEST_ASSERT_NULL(client.panel.error());
+    TEST_ASSERT_TRUE(client.panel.ready());
+    // Only the reset line moves: low, then high. The supply pin has other users.
+    TEST_ASSERT_EQUAL_INT(gpioCalls + 2, hostOledGpio().calls);
+    TEST_ASSERT_EQUAL_INT(RST_OLED, hostOledGpio().pins[gpioCalls]);
+    TEST_ASSERT_EQUAL_INT(RST_OLED, hostOledGpio().pins[gpioCalls + 1]);
+}
+
+// A display step over 10 ms stops the display. The console answers and the next step waits for the retry.
+void display_step_over_its_budget_stops_the_display() {
+    for (const uint32_t over : {0u, 1u}) {
+        Serial.reset();
+        Wire = HostWire{};
+        host_clock::set(0);
+        Device device(true);
+        device.runtime.setup();
+        for (const uint64_t at : {100000u, 110000u, 111000u}) loopAt(device, at);
+        TEST_ASSERT_EQUAL_UINT(0, Wire.writes);
+        Wire.elapsedUs = kOledStepBudgetUs + over;
+        loopAt(device, 112000);
+        TEST_ASSERT_EQUAL_UINT(1, Wire.writes);
+        if (!over) {
+            TEST_ASSERT_NULL(device.panel.error());
+            continue;
+        }
+        TEST_ASSERT_EQUAL_STRING("service_budget_overrun", device.panel.error());
+        for (unsigned i = 0; i < 400; ++i) {
+            if (i == 150) device.type("status\n");  // The log queue has room again.
+            loopAt(device, 160000 + i * 1000);
+        }
+        TEST_ASSERT_EQUAL_UINT(1, Wire.writes);
+        TEST_ASSERT_TRUE(device.logged("worst_step_us=10001"));
+        TEST_ASSERT_TRUE(device.logged("mode=PROVISIONING"));
+    }
+}
+
+// A slow display does not cost the next Beacon. After a Beacon without a normal end the Gateway opens no receive
+// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s, in a new session.
+void gateway_keeps_its_beacons_and_its_display_apart() {
+    namespace v9 = beacon_frame::v9;
+    enum { SLOW_DISPLAY, FAILED_START, LATE_END };
+    for (const int fault : {SLOW_DISPLAY, FAILED_START, LATE_END}) {
+        Serial.reset();
+        Wire = HostWire{};
+        host_clock::set(0);
+        Device gateway(true);
+        gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 3);
+        gateway.runtime.setup();
+        if (fault == FAILED_START) gateway.radio.startTxCode = radio_status::unknown;
+        uint64_t now = 0;
+        unsigned receives = 0;
+        const auto run = [&](uint64_t end, bool toBeacon) {
+            for (; now < end; now += 2000) {
+                loopAt(gateway, now);
+                receives += gateway.radio.count(HardwareCall::START_RX);
+                if (toBeacon && gateway.radio.count(HardwareCall::START_TX)) return now;
+            }
+            TEST_ASSERT_FALSE_MESSAGE(toBeacon, "No Beacon");
+            return now;
+        };
+        const auto first = run(3 * uint64_t(v9::kFrameUs), true);
+        TEST_ASSERT_TRUE(gateway.panel.ready());
+        const uint32_t session = get32(gateway.radio.txBytes + 12), frame = get32(gateway.radio.txBytes + 16);
+        v9::Beacon beacon;
+        TEST_ASSERT_TRUE(v9::decode(gateway.radio.txBytes + kHeaderSize, gateway.radio.txBytes[26], beacon));
+        const auto writes = Wire.writes;
+        receives = 0;
+        gateway.radio.startTxCode = 0;
+        if (fault != FAILED_START) {
+            run(first + v9::beaconAir(beacon) + (fault == LATE_END ? 500000 : 0), false);
+            gateway.radio.signal(radio_irq::txDone);
+            gateway.radio.irqTimeValid = true;
+            gateway.radio.irqTimeUs = now;
+            loopAt(gateway, now);
+            receives += gateway.radio.count(HardwareCall::START_RX);
+            gateway.radio.signal(0, false);
+            if (fault == SLOW_DISPLAY) Wire.elapsedUs = kOledStepBudgetUs + 1;
+        }
+        run(first + kRadioFaultUs - 100000, false);
+        TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, receives > 0);
+        if (fault != SLOW_DISPLAY) TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
+        const bool restarts = fault == FAILED_START;
+        const uint64_t due = first + (restarts ? kRadioFaultUs + beacon_frame::kRestartHoldUs :
+                                                 beacon.frames * uint64_t(v9::kFrameUs));
+        TEST_ASSERT_UINT64_WITHIN(20000, due, run(due + 20000, true));
+        TEST_ASSERT_EQUAL_UINT32(session + restarts, get32(gateway.radio.txBytes + 12));
+        TEST_ASSERT_EQUAL_UINT32(restarts ? 1 : frame + beacon.frames, get32(gateway.radio.txBytes + 16));
+        TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
+        TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, gateway.logged("service_budget_overrun"));
+    }
+}
+
+// The record passes its own checks, but a frame of the network has no room for a sample (R33).
+void network_that_cannot_carry_a_sample_keeps_the_radio_off() {
+    for (const auto value : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
+        for (const uint8_t ceiling : {uint8_t(kRecordHeaderBytes - 1), uint8_t(kRecordHeaderBytes + 1)}) {
+            Serial.reset();
+            Device device;
+            auto c = role(value, value == DeviceRole::GATEWAY ? 1 : 2);
+            c.payloadCeiling = ceiling;
+            TEST_ASSERT_NULL(validateConfig(c));
+            device.nvs.provision(c);
+            device.runtime.setup();
+            device.loops(60);
+            const bool refused = ceiling < kRecordHeaderBytes;
+            TEST_ASSERT_EQUAL_UINT(refused ? 0 : 1, device.radio.count(HardwareCall::BEGIN));
+            TEST_ASSERT_EQUAL(refused, device.logged("record_payload_ceiling"));
+            TEST_ASSERT_EQUAL(refused, device.logged("mode=PROVISIONING"));
+        }
+    }
+}
 }  // namespace
 
 void setUp() {
@@ -1073,5 +1349,11 @@ int main() {
     RUN_TEST(serial_input_is_bounded_per_loop_and_spans_loops);
     RUN_TEST(reboot_stops_the_radio_then_restarts_after_the_settle_time);
     RUN_TEST(gateway_display_stays_off_the_bus_during_beacon_and_data);
+    RUN_TEST(client_shows_its_first_page_before_it_listens);
+    RUN_TEST(client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search);
+    RUN_TEST(display_starts_again_after_a_bus_error_during_the_search);
+    RUN_TEST(display_step_over_its_budget_stops_the_display);
+    RUN_TEST(gateway_keeps_its_beacons_and_its_display_apart);
+    RUN_TEST(network_that_cannot_carry_a_sample_keeps_the_radio_off);
     return UNITY_END();
 }

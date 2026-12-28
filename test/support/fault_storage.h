@@ -9,6 +9,7 @@
 // They model the failure, not the flash: no timing or wear is implied.
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@ public:
     unsigned writes = 0, erases = 0;
     unsigned cutWrite = 0, readFailAfterWrite = 0;
     size_t writePrefix = 0, erasePrefix = kDeliverySectorSize;
+    std::function<void(uint8_t*)> cutErase;  // Leaves the sector as a power cut in the erase would.
 
     bool open() override { return available; }
     bool read(uint32_t at, uint8_t* data, size_t size) override {
@@ -36,6 +38,7 @@ public:
     bool erase(uint32_t at) override {
         if (at % kDeliverySectorSize || at + kDeliverySectorSize > bytes.size()) return false;
         ++erases;
+        if (cutErase) { cutErase(bytes.data() + at); return false; }
         std::memset(bytes.data() + at, 0xff, erasePrefix);
         return erasePrefix == kDeliverySectorSize;
     }
