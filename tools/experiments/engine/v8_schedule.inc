@@ -765,10 +765,10 @@ private:
             const bool answered = state.answered() && state.lastAnswer == frame;
             const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= 1;
             received_ += answered;
-            if (!slot.extra && !answered && due && !state.silent() && state.answered()) {
-                ++emptyDue_;
-            }
-            if (!slot.extra && !answered && x.oncePerBeacon && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
+            // Only an announced sample must give an answer. An expected random one need not be there.
+            const bool announced = e_.s.v8Hint && state.knownDue();
+            if (!slot.extra && !answered && due && announced && !state.silent()) ++emptyDue_;
+            if (!slot.extra && !answered && announced && x.oncePerBeacon && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
             else if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
