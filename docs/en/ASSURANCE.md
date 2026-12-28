@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v10 (ADR-120). The rows for native tests, sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10 yet. The author of the firmware reports that all 31 native suites pass in both modes at `672f2f1`. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v10 (ADR-120). The rows for native tests, sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10 yet. The author of the firmware reports that all 31 native suites pass in both modes at `f840f63`. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `f840f63`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -16,7 +16,7 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `10` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `672f2f1`: 70,616 B static RAM, 491,456 B flash, 1,064 B of RAM below the limit of 71,680 B. No saved log. `heltec_rotation`: not reported. The last [saved build](../../logs/build/iteration-090-build.log) is of wire v9: 61,288 B and 473,224 B. |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. No saved log. `heltec_rotation`: not reported. The last [saved build](../../logs/build/iteration-090-build.log) is of wire v9: 61,288 B and 473,224 B. |
 | Native tests | Commit `d5ff890`, macOS arm64, with the 128-Client suite. Adaptive Mode 517/517. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 517/517. [Log](../../logs/test/iteration-090-native-rotation.log) |
 | Sanitizers | Commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
 | Python tests | Commit `87c4ce4`, macOS arm64: 329/329. [Log](../../logs/test/iteration-091-python.log) |

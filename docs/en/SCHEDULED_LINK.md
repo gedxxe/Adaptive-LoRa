@@ -234,7 +234,7 @@ If no table with turns has won so far, one of 32 frames with a pause after it is
 If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. The time on the board is NOT MEASURED: read `selection_us_max`.
 
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
-128 slots. Such an entry is placed only where 2.5 open slots for each sample expected from the slower ones stay free, at most 8 in a frame. Other entries do not keep this room.
+128 slots. Such an entry is placed only where 2.5 open slots for each sample expected from the slower ones stay free, at most 8 in a frame and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries do not keep this room.
 
 The order in a table is:
 

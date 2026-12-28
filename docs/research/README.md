@@ -539,7 +539,7 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 - **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 instead of 2. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
 - **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
   if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
-- **Open slots.** The slower ones use open slots. The Gateway places an entry of an irregular Client only where 2.5 open slots for each sample expected there in a frame stay free, at most 8. Other entries and overdue Clients do not keep this room.
+- **Open slots.** The slower ones use open slots. The Gateway places an entry of an irregular Client only where 2.5 open slots for each sample expected there in a frame stay free, at most 8 and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries and overdue Clients do not keep this room.
 
 ### Open slots and the rescue slot
 

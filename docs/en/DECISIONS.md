@@ -680,7 +680,7 @@ The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.75
 
 - All boards of a network change together. The PHY, the packet limit, the NVS layout and the credentials stay. The label of the DATA key is `Adaptive-LoRa/v10/data`, and the log events are `V10_*`. All boards use the same scheduling mode.
 - The bound on the wait is proved again for the new tables: 31 sent Beacons at 1 % and 73 without a limit, 21 and 35 if no span is taken back ([Proposition 3](../research/README.md#bound-on-the-wait)).
-- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`672f2f1`). Flash is 491,456 B. The board has 327,680 B.
+- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`f840f63`). Flash is 491,500 B. The board has 327,680 B.
 - The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. The model counts this.
 - The receive window of the rescue slot, the retune to SF10 and the search time on the board are NOT MEASURED.
 - With 64 or 128 Clients and at least 1 % (0.7 % for 128) the data are 3 to 9 % younger than with the dense calendar. The calendar stays younger with 16 Clients (1.021), with 128 at 0.5 % (1.063), with all 128 at 60 s (1.40 to 1.63), with random samples (1.011), with weak links or lost Beacons at tight limits (1.043) and with thresholds 3 dB higher (1.085). Drifting links are open, 1.020 [0.976, 1.067]. The calendar also has fewer very old data nearly everywhere.

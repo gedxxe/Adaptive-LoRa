@@ -26,7 +26,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - The log events `V9_*` are now `V10_*`.
 - The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
 - In the model the data are 3 to 9 % younger than with a tuned calendar for 64 or 128 Clients at 1 % or more (0.7 % for 128). The calendar is younger in 40 of 123 cases and has fewer very old readings nearly everywhere ([results](docs/research/README.md#9-results)).
-- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,456 B.
+- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B.
 - The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
 - Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
 
