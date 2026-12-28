@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Reference arms, absent Clients and live Client metrics of the iteration 088 plan."""
+"""Reference arms, absent Clients and live Client metrics of the experiment engine."""
 import csv
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-from tools.experiments.config import load_config  # noqa: E402
-
-PLAN = ROOT / "tools/experiments/configs/iteration_088_baselines.json"
+SOURCES = ("tools/experiments/engine/lora_experiment.cpp", "src/app/adr_policy.cpp",
+           "src/common/protocol/freshness_scheduler.cpp", "src/common/protocol/multiclient_protocol.cpp",
+           "src/common/protocol/frame_codec.cpp", "src/common/radio/airtime_accountant.cpp",
+           "src/common/config/rf_compliance.cpp")
 TIMING = {"select_us_mean", "select_us_max", "wall_s", "access"}
 
 
@@ -23,10 +21,9 @@ class BaselineArms(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="baseline-arms-")
         cls.addClassCleanup(work.cleanup)
         cls.work = Path(work.name)
-        cls.plan = load_config(PLAN)
         cls.binary = cls.work / ("engine.exe" if os.name == "nt" else "engine")
-        build = [token.replace("{cxx}", os.environ.get("CXX", "g++")).replace("{engine}", str(cls.binary))
-                 for token in cls.plan.engine.build_command]
+        build = [os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", *SOURCES,
+                 "-o", str(cls.binary)]
         subprocess.run(build, cwd=ROOT, check=True, capture_output=True, timeout=120)
 
     def run_model(self, access, seed=1, **scenario):
@@ -44,12 +41,6 @@ class BaselineArms(unittest.TestCase):
         if len(tables) == 4:
             tables[1][0] |= tables[3][0]
         return tables[0][0], tables[1][0], tables[2]
-
-    def test_plan_is_the_registered_design(self):
-        self.assertEqual(24, len(self.plan.scenarios))
-        self.assertEqual(8, len(self.plan.policies))
-        self.assertEqual(14, len(self.plan.comparisons))
-        self.assertEqual((2700, 40, 40), (self.plan.seed_start, self.plan.precision.start, self.plan.precision.maximum))
 
     def test_live_metrics_equal_the_run_metrics_when_all_clients_are_live(self):
         for access in ("ROTATION", "LRP_SKIP", "QUEUE_GREEDY"):
@@ -132,13 +123,6 @@ class BaselineArms(unittest.TestCase):
                                      "ROTATION", "--seed", "1", "--out", str(self.work)], capture_output=True, text=True)
             self.assertEqual(2, result.returncode)
             self.assertTrue(result.stderr.startswith("absent_clients:"), result.stderr)
-
-    def test_the_second_plan_is_registered_with_one_family_of_144_tests(self):
-        sizes = {}
-        for part in ("weight", "return", "reserve"):
-            plan = load_config(PLAN.with_name(f"iteration_088_{part}.json"))
-            sizes[part] = (len(plan.scenarios), len(plan.comparisons), plan.seed_start, plan.precision.start)
-        self.assertEqual({"weight": (6, 6, 2800, 40), "return": (8, 3, 2800, 40), "reserve": (12, 3, 2700, 40)}, sizes)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
 | DATA or ACK | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing) | `beacon_frame.h`, `MulticlientLink::receiveData()`, `acceptFeedback()` and `SpanAttempt::acknowledged()`. Check `test_wire_v9_pair`, `test_wire_v9_span` and `test_wire_v9_security`. |
 | Frame timing constant | [Slot times](../en/SCHEDULED_LINK.md#schedule-timing), [their origin](../en/RF_PROFILES.md#timing-budget), [rules](FIRMWARE.md#timing) | [Route](#change-a-frame-timing-constant) |
-| Serial log line | [Code rules](FIRMWARE.md#code) | `git grep NAME` with the event name finds the formatter in `src/`, the pages and the readers: `tools/capture_join.py`, `bench_acceptance.py`, `adr_shadow.py`, with their tests and `tools/fixtures/`, and the one-line commands in the [procedures](../en/EXPERIMENT_PROCEDURES.md). Widest case: `test_recovery`, `test_serial_logger`. |
+| Serial log line | [Code rules](FIRMWARE.md#code) | `git grep NAME` with the event name finds the formatter in `src/`, the pages and the readers: `tools/capture_join.py`, `bench_acceptance.py`, with their tests and `tools/fixtures/`, and the one-line commands in the [procedures](../en/EXPERIMENT_PROCEDURES.md). Widest case: `test_recovery`, `test_serial_logger`. |
 | Payload size, report interval or another setting | [Route](#change-a-setting-or-its-default) | |
 | Build option | [Rules](FIRMWARE.md#add-or-change-a-build-option), [options](../en/CONFIGURATION.md#build-options) in both languages | The macro default, its caller, `FirmwareRuntime::status()` |
 | Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`, `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_wire_v9_pair` and `test_virtual_bench`. The engine uses the same files, so the model results change too. |
@@ -32,7 +32,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |
-| Repeat a result | [Retained runs](../research/EXPERIMENTS.md#from-the-retained-runs) with command and expected output | Change no file. Write to `.pio/`. |
+| Repeat a result | [Commands](../research/EXPERIMENTS.md#wire-v9) with command and expected output | Change no file. Write to `.pio/`. |
 | Correct a number in the report | [Route](#correct-a-number-in-the-report) | |
 | Paper, experiments | [Report](../research/README.md), [reproduction](../research/EXPERIMENTS.md) | [Writing rules](VERIFY.md#writing-and-claims) |
 | New fault | The row of its part, then the [entry form](../en/ERROR_LOG.md#entry-form) | A failing test before the fix, the next number in [STATE](STATE.md) |
@@ -81,8 +81,7 @@ Every board of a network must agree, so this needs an ADR and a new
 
 ### Add a selection rule to the model
 
-The wire-v9 study is `tools/v9_study.py`. The JSON plans in `tools/experiments/configs/`
-and their runner know only the rules of wire v7. The engine takes the rule of wire v9 from
+The wire-v9 study is `tools/v9_study.py`. The engine takes the rule of wire v9 from
 `src/common/protocol/span_schedule.h`, which the firmware uses too. A new rule needs a switch whose
 default leaves the firmware unchanged, such as `Order` in `Rules`.
 
@@ -105,7 +104,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 
 ### Correct a number in the report
 
-1. [Repeat it](../research/EXPERIMENTS.md#from-the-retained-runs) from the
+1. [Repeat it](../research/EXPERIMENTS.md#wire-v9) from the
    recorded rows. That result is right, not the page. If a log itself is wrong,
    add a new one and a dated correction.
 2. `git grep -nF "VALUE" -- "*.md" "*.json" "*.tex" tools` finds the copies.
@@ -115,7 +114,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 4. Check:
 
    ```sh
-   python -m unittest discover -s tools -p "test_experiment_report_tables.py"
+   python -m unittest discover -s tools -p "test_v9_tables.py"
    python -m tools.experiments.claims --check
    python tools/check_consistency.py
    ```

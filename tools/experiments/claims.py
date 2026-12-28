@@ -8,12 +8,12 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 from urllib.parse import quote
 
-from .config import EVIDENCE_CLASSES
 from .stats import atomic_text
 
 ROOT = Path(__file__).resolve().parents[2]
 CLAIMS = ROOT / "tools/experiments/claims.json"
 DOCUMENT = ROOT / "docs/research/CLAIMS.md"
+EVIDENCE_CLASSES = {"ANALYTICAL", "MODEL", "HOST_SM", "HIL", "BENCH", "FIELD"}
 STATUSES = {"SUPPORTED", "PARTIAL", "REFUTED", "NOT MEASURED", "PENDING"}
 PHYSICAL = {"HIL", "BENCH", "FIELD"}
 FIELDS = ("id", "text", "scope", "evidence", "physical", "artifacts", "status")
@@ -51,8 +51,8 @@ def render(source, destination, *, root=ROOT):
         "This matrix is generated from the claim definitions. A pending claim names its"
         " planned scope. On-air performance requires physical measurements.",
         "",
-        "Rows V9 describe the present design and rows V8 the format before it. The other rows describe"
-        " wire v7, with the question numbers of its report at commit `07bd457`.",
+        "Rows V9 describe the present design and rows V8 the format before it. The claims"
+        " of wire v7 are in Git at commit `c558ae8`.",
         "",
         "| ID | Claim | Scope | Evidence | Status | Artifacts |",
         "|---|---|---|---|---|---|",

@@ -47,7 +47,6 @@ and log. What still needs a board.
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
-| ERR-162 | The dependency check has an exception for one Pillow advisory until 2027-01-21 UTC. | H23, review before that date |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
 
 ## Fixed on the host, not yet checked on a board
@@ -268,7 +267,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-159 | Runtime submission bypassed the attached queue | closed |
 | ERR-160 | Radio startup failure blocked durable submission | closed |
 | ERR-161 | Unknown Gateway sink result acknowledged DATA | closed |
-| ERR-162 | OSV failed on a new advisory with no fixed release | open |
+| ERR-162 | OSV failed on a new advisory with no fixed release. Closed in iteration 091: Pillow left the lock with matplotlib, and the exception is removed | closed |
 | ERR-163 | Documents explained the index wrongly and GitHub refused formulas | closed |
 
 ## ERR-164 — The freshness model gave all packets of a frame one start time
@@ -294,10 +293,10 @@ both modes are equal in every column except the host selection times. The mean
 age of the other 14 differs by at most 4.95 %; the cause was not examined. The
 rerun with slot times keeps the counts, 46 scenarios lower and 2 higher, and
 moves the ranges at 1 % duty by at most 1.2 points.
-[Before](../../logs/test/iteration-087-model-red.log) ·
-[After](../../logs/test/iteration-087-model-green.log) ·
-[Archive comparison](../../logs/test/iteration-087-model-archive.log) ·
-[Rerun with slot times](../../logs/test/iteration-087-slot-times.log)
+[Before](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-087-model-red.log) ·
+[After](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-087-model-green.log) ·
+[Archive comparison](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-087-model-archive.log) ·
+[Rerun with slot times](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-087-slot-times.log)
 
 ## ERR-165 — The host models omitted the firmware transmit reserve
 
@@ -325,8 +324,8 @@ Iterations 066, 068, 073 and 076 and the first plan of iteration 088 (baselines)
 ran without the reserve. Their values under a duty limit are nominal and are
 not comparable with the grid. The second plan repeats the 1 % scenarios of
 the first with the reserve.
-[Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
-[Grid report](../../logs/test/iteration-088-grid-grant-report.log)
+[Grid rows](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-088-grid-grant-runs.csv.gz) ·
+[Grid report](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-088-grid-grant-report.log)
 
 ## ERR-166 — The frame admission does not count the software time of its packets
 
@@ -387,8 +386,8 @@ give the result. Checked in the fourth pass: the restored files are byte-identic
 to `0f961f8`, and the means calculated from `runs.csv.gz` of both plans equal the
 values in the report. The old page stays in
 `git show 0f961f8:docs/research/DUTY_LIMITED_MODE.md`.
-[Summary](../../logs/test/iteration-068-duty-initial-summary.log) ·
-[Second summary](../../logs/test/iteration-068-duty-adaptive-summary.log)
+[Summary](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-068-duty-initial-summary.log) ·
+[Second summary](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-068-duty-adaptive-summary.log)
 
 ## ERR-169 — The fixed-SF model let a Client without a Grant send DATA
 
@@ -420,8 +419,8 @@ were run again with seeds 1 to 20 and all rules.
 The report, the claims and the figures use the new grid, and
 `tools/test_freshness_model.py` compares the model with its rows. The old grid
 of iteration 088 is in Git at `4b41827`.
-[Grid rows](../../logs/test/iteration-088-grid-grant-runs.csv.gz) ·
-[Grid report](../../logs/test/iteration-088-grid-grant-report.log)
+[Grid rows](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-088-grid-grant-runs.csv.gz) ·
+[Grid report](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/logs/test/iteration-088-grid-grant-report.log)
 
 ## ERR-170 — The Gateway spent its hourly airtime in the first minutes
 

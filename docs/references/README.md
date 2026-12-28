@@ -174,5 +174,4 @@ uv run --no-project --with pymupdf==1.24.14 python tools/figures/render.py
 ```
 
 No test compares the PNG files with their LaTeX source. Look at each image
-after a change. [plots.py](../../tools/experiments/plots.py) draws the plots
-of a finished experiment sweep. They are not kept in the repository.
+after a change.

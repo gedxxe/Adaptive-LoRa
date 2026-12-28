@@ -30,7 +30,6 @@ needs clang. The rest also runs on macOS and Windows.
 | Python tests | `python -m unittest discover -s tools -p "test_*.py" -v` | A failure or a skipped test. Only the RadioLib airtime comparison may skip here. It runs after the default firmware build. |
 | Documents | `python tools/check_consistency.py` | A page, link, record number, command or value that differs from the source |
 | Claims | `python -m tools.experiments.claims --check` | A claim table that differs from `claims.json` |
-| Experiment plans | `python -m tools.experiments.runner CONFIG --out DIR --dry-run` | A plan in `tools/experiments/configs/` that does not validate |
 | Fixed versions | `python tools/ci/inventory.py` | An action without a commit SHA, an inexact library, an unhashed lock, a difference from [THIRD_PARTY](../../THIRD_PARTY.md) |
 | Native tests | `pio test -e native -v` | Any case in the integrated native suites. |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native -i test_secure_link -v` | Any ASan, LeakSanitizer or UBSan report |
@@ -55,7 +54,6 @@ Nightly repeats the advisory query and adds:
 | First delivery of 128 stationary Clients, one job per seed 41 to 48 | `PLATFORMIO_BUILD_FLAGS="-O2 -DADAPTIVE_LORA_LONG_SOAK=41" pio test -e native -f test_secure_link -v` |
 | `HOST_SM` experiments, at most 195 min | `PLATFORMIO_BUILD_FLAGS="-O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1" pio test -e native -f test_experiments -v`. A seed from 1000 to 1009 instead of `1` runs that seed alone. |
 | Fuzzing, 900 s per target with the inputs of earlier nights | `sh tools/ci/fuzz/run.sh .ci/fuzz 900 console` |
-| Calibration plan | `python -m tools.experiments.runner tools/experiments/configs/calibration_smoke.json --out .ci/calibration_smoke` |
 | Two clean builds compared byte for byte | `sh tools/ci/reproducible_build.sh heltec_wifi_lora_32_V3_secure ci-logs` |
 
 A crash file from a fuzz job replays without libFuzzer:

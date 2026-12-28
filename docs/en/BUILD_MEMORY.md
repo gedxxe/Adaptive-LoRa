@@ -6,7 +6,8 @@ One entry for each iteration that changes code, documents or evidence,
 also when it failed. This page holds the latest entries in full and an
 index of the older ones. The full text of iterations 000 to 085 is in the
 [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/docs/en/BUILD_MEMORY.md), or in
-`git show 0f961f8:docs/en/BUILD_MEMORY.md`.
+`git show 0f961f8:docs/en/BUILD_MEMORY.md`. Iterations 086 to 088 are in full at
+[commit `c558ae8`](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/en/BUILD_MEMORY.md#iteration-086-formula-notation-and-figure-audit).
 
 ## Rules
 
@@ -110,155 +111,9 @@ index of the older ones. The full text of iterations 000 to 085 is in the
 | 083 | Internal flash delivery |
 | 084 | Integration and documentation review |
 | 085 | Python lock refresh and OSV gate |
-
-## Iteration 086 formula, notation and figure audit
-
-- Scope: documents, figures, host tools. Firmware, wire version, PHY and
-  NVS schema stay unchanged. ADR-108 and ERR-163.
-- Each formula of the README, the protocol page and the scheduler page was
-  compared with the code that computes it: airtime, slot time, reservation,
-  sweep, packet sizes, poll estimator, index, revisit bound, Kalman and EWMA
-  filter, SF thresholds and rolling airtime budget. The frame table was
-  computed again from the formulas and gave the same values.
-- The text of F5 and F6 was read for the index. The text of R1, R2 and R4
-  was read for the six illustrations.
-- The default image `heltec_wifi_lora_32_V3_secure` was built at commit
-  `a59b59b` for the memory figure: 58,624 B static RAM and 472,584 B flash.
-  The linker sizes add up to the 524,288 B of internal SRAM. Heap use at run
-  time is NOT MEASURED.
-- The experiment plots were drawn again from the stored summaries of
-  Iteration 059. With the old plotter the curves of all ten sweep figures had
-  the same coordinates as the published ones. The new plotter reads the same
-  rows. It draws no line between the levels of a factor, because they are
-  categories.
-- The Python suite returned 0 with 274/274 tests, on Windows with Python
-  3.13, and the PlatformIO Python for the two suites that need its packages.
-  [Python suite](../../logs/test/iteration-086-python.log)
-- No device was used. RF timing and heap use are NOT MEASURED.
-
-## Iteration 087 scheduler comparison and filter declaration
-
-- Scope: RF admission of the Gateway filter declaration, host model,
-  documents and figures. Wire version, PHY, record schema 3, NVS schema
-  and the default scheduler stay unchanged. ADR-109 and ERR-164.
-- Two agents. A Codex worker changed the filter admission on its own
-  branch and Claude reviewed and merged it. Claude wrote the comparison
-  and the model correction, and the Codex worker reviewed both without
-  changing files. The review found a listing that could return an empty
-  group, an estimate of 8 s for a delay that is near 5 s, charges that were
-  not at their slots, a value cited from the wrong iteration and several
-  claims stronger than their evidence. All were corrected before the push.
-- The firmware and the host tools accept `band_filter=0` for
-  `ID_920_923` when all other checks pass. The three focused suites
-  returned 1 before the change and 0 after it. Workstation paths in the
-  logs of this iteration are replaced with placeholders.
-  [Native red](../../logs/test/iteration-087-filter-red-native.log) ·
-  [Native green](../../logs/test/iteration-087-filter-green-native.log) ·
-  [Bench red](../../logs/test/iteration-087-filter-red-bench.log) ·
-  [Bench green](../../logs/test/iteration-087-filter-green-bench.log) ·
-  [Provisioning red](../../logs/test/iteration-087-filter-red-provision.log) ·
-  [Provisioning green](../../logs/test/iteration-087-filter-green-provision.log)
-- The [comparison](../research/README.md) derives the
-  mean normalized age of the rotation, a reference with known periods and
-  the limit of the demand estimator. `tools/scheduler_comparison.py` draws
-  each network of the archived grid again from its seed and compares the
-  formulas with 48 scenarios. No parameter is fitted. The median absolute
-  error is 5.3 %. [Report](../../logs/test/iteration-087-comparison.log)
-- Under the 1 % limit with 64 or 128 Clients the demand weight raised the
-  mean age by 0.2 to 2.9 points of the rotation age, with the interval
-  above zero in 11 of 16 scenarios. The gain over the rotation stays 18.8
-  to 25.6 %. Even spacing and packing are candidate causes. No experiment
-  separated them.
-- A rerun with slot times keeps the counts and the direction of these
-  results. Correction of 2026-12-26: the rerun keeps the 46 scenarios with a
-  lower and 2 with a higher mean age. The demand weight raised the age with
-  the interval above zero in 10 of 16 scenarios, not 11, and the gain over
-  the rotation is 17.7 to 26.1 %. Both logs stay, and both runs have the
-  model fault of ERR-169. [Report](../../logs/test/iteration-087-slot-times.log) ·
-  [Rows](../../logs/test/iteration-087-slot-times-raw.csv.gz)
-- Instrumented runs of the corrected model, ten seeds for each of four
-  duty-limited scenarios, give a likely cause for the low closed form
-  under the limit. A frame fell into an interference burst in 24 to 26 % of the
-  sent frames against 16 % without a duty rule, and the coefficient of
-  variation of the frame gaps was 2.7 to 2.9 against 0. This output was
-  read on the terminal and not archived.
-- The figures come from one LaTeX source and one generated data file,
-  built with pdfTeX 1.40.29 of TeX Live 2026 and rendered at 288 dpi.
-- The default image `heltec_wifi_lora_32_V3_secure` built with return code
-  0 on macOS arm64. The native suite returned 0 with 460/460 tests, and
-  again with the three SF options on. The Python suite returned 0 with
-  281/281 tests. The other firmware environments are left to CI.
-  [Build](../../logs/build/iteration-087-build.log) ·
-  [Native](../../logs/test/iteration-087-native.log) ·
-  [Native with SF options](../../logs/test/iteration-087-native-sf-options.log) ·
-  [Python](../../logs/test/iteration-087-python.log)
-- No device was used. The comparison on air (B13) is NOT MEASURED.
-
-## Iteration 088 repository cleanup and research questions
-
-2026-12-26 to 2026-12-27. Branch `claude/088-repo-cleanup` from `main` at
-`0f961f8`. Firmware version, wire version, PHY, schedule revision, NVS schema
-and default build stay the same. In the source only
-comments and empty placeholder files changed.
-
-**Changed.** The study is one [research report](../research/README.md) with two
-matching READMEs, a claim table and generated figures. The operator pages,
-records and agent guide were cut to current text. Two new study plans compare
-the modes with simpler rules and with absent Clients. The fixed-SF model keeps
-the 2 s transmit reserve (ERR-165) and sends no DATA without a Grant (ERR-169).
-The consistency check also compares named files and tests, the status table with
-its logs, and flash addresses with the partition table.
-
-**Evidence.**
-
-- Both images were built from `37923d3` on macOS arm64 with PlatformIO 6.2.0:
-  58,624 B RAM and 472,532 B flash each, exit 0.
-  [Build](../../logs/build/iteration-088-verified-build.log)
-- Native suites from `37923d3`, Apple Clang 21.0.0 and Mbed TLS 3.6.6: 460/460
-  with default options and 460/460 with the three SF options.
-  [Native](../../logs/test/iteration-088-verified-native.log) ·
-  [With SF options](../../logs/test/iteration-088-verified-native-sf-options.log).
-  Later commits did not change `src/`, `include/`, `test/`, `platformio.ini` or
-  `partitions.csv`.
-- Python suite from `70d3811`, the merged branch, Python 3.11.18: 342/342.
-  [Python](../../logs/test/iteration-088-final-python.log). Repeated in three
-  parts on `82fd39e` with the same 342 passed.
-- [CI](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/51973831492) passed
-  for `4b41827`. The runs of later commits are in
-  [pull request 60](https://github.com/gedxxe/Adaptive-LoRa/pull/60).
-- The first logs, with the build of `b243a8d`, give the same sizes and counts.
-  [Build](../../logs/build/iteration-088-build.log) ·
-  [Native](../../logs/test/iteration-088-native.log) ·
-  [With SF options](../../logs/test/iteration-088-native-sf-options.log)
-
-**Authors and reviews.** Claude is Claude Opus 5.6, Codex is GPT-6.2 Sol. No
-person reviewed the changes.
-
-| Pass | Work | Review |
-|---|---|---|
-| 1 | Claude wrote the pages, plans and tools up to `be6961e`. | Codex sessions read them and reported faults. |
-| 2 | Codex merged and corrected them, `cda9cd1` to `1d11bfb`. Most of the operator steps in `88ba575` came from Claude. | Claude read the report without a run of the tools. Another Codex session found that the recovery steps of `88ba575` could erase the wrong flash range and lose data. It reported that the correction in `70e681c` passed eight synthetic cases. Those cases were not saved. |
-| 3 | Eight Claude workers audited the state of `4b41827` and corrected it up to `8a2f0e1`. | Each worker also checked pages of earlier Claude workers. |
-| 4 | New Claude workers tested the results, the model, the pages and these records again. | Two Codex sessions that had not written these texts audited it without editing. One calculated both planned studies again from the raw rows. The main numbers matched, but the text left out failed hypotheses and longer delivery gaps with absent Clients. The other found 18 faults in the operator pages, records and agent guide. |
-| 5 | Claude workers checked these findings in the source and corrected them. A Codex session finished the page tests. Two more corrected the findings of the second look. | Another Codex session, which had not edited the files, looked at the result a second time. The supervisor, Claude, read each change. |
-
-**Faults that the reviews found or missed.**
-
-- The first cleanup, `b243a8d`, removed the strongest result against the method.
-  Passes 1 and 2 did not report it: both Claude and Codex missed it. Pass 3
-  found it and restored it with its logs (ERR-168).
-- Pass 3 found two firmware faults that stay open because the firmware does not
-  change here (ERR-166, ERR-167). It also found ten errors listed as closed with
-  open board work. Pass 4 found three more (ERR-034, ERR-036, ERR-037).
-- Pass 4 found that the fixed-SF model gave retry slots to Clients without a
-  Grant. Three passes and the review of iteration 087 missed it. The grid of
-  this iteration was computed again. The grids of iterations 058 and 087 keep
-  the fault (ERR-169).
-- Pass 4 found that some display, bitmap and SF policy faults have no test in the
-  tree since the change to wire v7 ([TD18](ASSURANCE.md#known-gaps)).
-
-The PowerShell commands were read and not run. Bench and field measurements are
-NOT MEASURED. The next board task is the close-range test of one pair (B1).
+| 086 | Formula, notation and figure audit |
+| 087 | Scheduler comparison and filter declaration |
+| 088 | Repository cleanup and research questions |
 
 ## Iteration 089 wire v8 and Adaptive Mode
 
@@ -540,3 +395,25 @@ of the faults. On 28 December ten Claude agents audited one part each: algorithm
 references (two), statistics and novelty. Two more reviewers and a third one, who also wrote this record, then checked the repairs. No person reviewed the changes.
 Three Codex sessions then audited code, report and pages. They found ERR-238 to ERR-240, proved the sharper bound on the wait and added tests for
 two rules that no test had covered.
+
+## Iteration 091 tools and logs of wire v7 removed
+
+2026-12-28. Branch `claude/091-remove-v7` from `main` at `c558ae8`. Firmware, wire version, PHY, schedule revision and NVS schema:
+unchanged. No file in `src/`, `include/` or `test/` changed.
+
+**Changed.** The owner agreed to delete what only wire v7 used.
+
+- Tools: the SF, rotation and fixed-SF models, the runner of the JSON plans with its reports and plots, the two studies of iteration 088, and
+  their tests.
+- Logs of iterations 051 to 088, except the airtime comparison with RadioLib of iteration 054, which the RF profiles use.
+- The 22 claims about wire v7 and the commands that repeated them.
+- `ci.yml` no longer validates the JSON plans, and `nightly.yml` no longer runs the calibration plan.
+- matplotlib, which only the deleted plots used. Pillow left the lock with it, so the exception for its advisory is removed (ERR-162).
+
+All of this is in Git at commit `c558ae8`, and the pages that name an old log link to that commit. The [study plans](../../tools/experiments/configs/STUDY_PLANS.md)
+stay. The older selection rules in `src/` stay too, because the engine and its tests use them as baselines.
+The tests of the engine with reference rules and absent Clients (`test_baseline_arms.py`) stay without the two checks of the deleted plans.
+
+**Evidence.** Host, macOS arm64, Python 3.11.18. The recorded run follows in the next commit.
+
+No firmware was built or run here, because no source of it changed. No board was used.
