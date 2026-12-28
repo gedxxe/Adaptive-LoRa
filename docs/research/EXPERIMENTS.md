@@ -85,121 +85,15 @@ corresponding gzip CSV to `python -m tools.v8_tables --runs PATH`.
 
 In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.
 
-# Earlier format, wire v7
+## Wire v7, two formats before
 
-The commands below repeat the results of the [report at commit `07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md). Sections, tables and figures that they name are those of that report. The times are from a laptop with 8 GB of memory and two parallel jobs, unless a line says otherwise.
-
-## From the retained runs
-
-These commands read `logs/test` and run no model. Each takes less than five seconds.
-
-| Result | Command | Expected output |
-|---|---|---|
-| Every comparison of the two modes, with intervals | `python -m tools.experiments.report_tables` | One part for each research question and model. `test_experiment_report_tables.py` pins the quoted values. |
-| Closed form against the model, fixed SFs | `python tools/scheduler_comparison.py --raw logs/test/iteration-088-grid-grant-runs.csv.gz` | The second part of `iteration-088-grid-grant-report.log`. |
-| Baselines and absent Clients | `python -m tools.baseline_study summary` | `iteration-088-baselines-summary.txt`, byte for byte |
-| Rate weight, return of absent Clients, transmit reserve | `python -m tools.second_study summary` | `iteration-088-second-summary.txt`, byte for byte. For hypotheses that predict no increase, `holds` means the test detected no increase. |
-| All scheduling and SF rules, adaptive SFs | The two commands below | `iteration-066-results-summary.txt`, byte for byte |
-| State machines on the host | `python tools/experiments/host/parse_hostexp.py logs/test/iteration-066-host-full.log --runs runs.csv --summary summary.csv` | `iteration-066-host-runs.csv` and `iteration-066-host-summary.csv`, byte for byte |
+The studies of wire v7 are no longer part of this repository. Their tools, rows and commands are in Git at commit `c558ae8`,
+with the [reproduction guide](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/EXPERIMENTS.md#earlier-format-wire-v7) and the
+[claims](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/CLAIMS.md). The [report at commit `07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md)
+gives the results. To repeat them, use a second working tree:
 
 ```sh
-python -m tools.experiments.replay unpack logs/test/iteration-066-experiments .pio/replay066
-python -m tools.experiments.summarize .pio/replay066
+git worktree add ../adaptive-lora-v7 c558ae8
 ```
 
-## Run the models again
-
-| Result | Command | Time | Expected output |
-|---|---|---|---|
-| Fixed SFs, 48 latest-value and 6 one-sample-behind scenarios | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --raw grid.csv` | 32 min | Plain CSV with 8,640 rows. Compare it with the decompressed `iteration-088-grid-grant-runs.csv.gz`, ignoring the two host-time columns. `--nominal-airtime` leaves out the 2 s transmit reserve. |
-| The same, 336 h | `python tools/freshness_model.py --seeds 1-20 --jobs 2 --hours-scale 2 --policies ROTATION FRESHNESS --only 128:ID_920_923:TWO_CLASS:SF7 128:ID_920_923:TWO_CLASS:MIXED 128:ID_920_923:POISSON:MIXED --raw steady.csv` | 1 min 33 s | `iteration-088-grid-grant-steady-runs.csv.gz`, as above |
-| Adaptive SFs, 1 % duty, 128 Clients | `python -m tools.experiments.runner tools/experiments/configs/iteration_073_rotation_freshness.json --out .pio/exp/073 --jobs 2` | 4 s | `stats.csv` with the means and intervals of `iteration-073-model-stats.csv` |
-| Population and restart | `python -m tools.experiments.runner tools/experiments/configs/iteration_076_duty_population.json --out .pio/exp/076 --jobs 2` | 5 s | `stats.csv` with the means and intervals of `iteration-076-model-stats.csv` |
-| Adaptive SFs, the four plans of iteration 066 | The commands below | 25 min in the first recorded run | The verdicts of the archive in `iteration-066-experiments`, not its exact rows: see below |
-| Airtime capacity of one deployment | `python tools/model_multiclient.py --profile ID_920_923 --registered 128 --payload-bytes 32 --sf 10 --max-service-s 28800` | 1 s | `Deployment rejected`, 53,760 s needed, exit code 1 |
-| Capacity options | `python tools/secure_rotation_model.py --capacity --seed 42 --frames 5760` | 4 s | One seed. The random order comes from the C++ library, so another compiler gives other values. |
-| Baselines, 24 scenarios | `python -m tools.experiments.runner tools/experiments/configs/iteration_088_baselines.json --out .pio/exp/088 --jobs 2` | Not repeated here | The rows of `iteration-088-baselines-runs.csv.gz` after `python -m tools.baseline_study archive .pio/exp/088`, which writes to `logs/test` |
-| Weight, return and reserve | The commands at the top of [second_study.py](../../tools/second_study.py) | Not repeated here | The three files `iteration-088-weight-runs.csv.gz`, `-return-` and `-reserve-`, which the commands write to `logs/test` |
-| Groups of the two-board study | `python tools/bench_selector.py` | 3 s | `iteration-088-bench-selector.log`, byte for byte |
-| Selection time | `python tools/freshness_model.py --bench 2000` | 20 s | Depends on the host. The recorded values are in `iteration-058-selection-bench.log`. |
-
-```sh
-for plan in eval_scheduling eval_sf_policy eval_robustness validation; do
-  python -m tools.experiments.runner tools/experiments/configs/$plan.json --out .pio/exp/$plan --jobs 4
-done
-python -m tools.experiments.summarize .pio/exp
-```
-
-Add `--dry-run` to see the scenarios and the number of runs first. `calibration_smoke.json` tests the setup with 20 runs in 4 s. The same command continues an interrupted run. Use an empty output folder after a change of compiler or source. The last digits of a sum can differ between platforms, which can move a rank test with near ties.
-
-## Run the state machines again
-
-```sh
-PLATFORMIO_BUILD_FLAGS="-O2 -DADAPTIVE_LORA_HOST_EXPERIMENTS=1" pio test -e native -f test_experiments -v
-```
-
-The recorded run took 1 h 53 min. Expect six passed test cases with 240 `HOST_SM` rows. `parse_hostexp.py` turns the saved output into the two CSV files. A value from 1000 to 1009 instead of 1 runs that seed alone.
-
-## Plots of a sweep
-
-`python -m tools.experiments.plots .pio/exp/eval_scheduling --out .pio/exp/plots` draws the sweeps, distributions and regret of a plan and needs matplotlib.
-
-## Settings of the fixed-SF grid and the evaluation plans
-
-| Setting | Fixed-SF grid | Evaluation plans |
-|---|---|---|
-| Reporting | Equal periods of 300 s; 60 s for 3 of 16, 12 of 64 or 25 of 128 Clients and 900 s for the others; log-uniform from 60 to 3,600 s, periodic or Poisson | 60 s with probability 0.2 and 900 s otherwise as base. Variants: equal, log-uniform, Poisson, bursty, one quarter and one tenth of the periods |
-| SF | All SF7, or drawn with probabilities 0.4, 0.3, 0.2 and 0.1 for SF7 to SF10 | Firmware SF rule `LEGACY`. Others as repeats |
-| Scenarios | 48, all combinations | 18 scheduling, 11 SF, 12 robustness, 6 validation |
-| SNR of a link | 2 to 6 dB above the threshold of its SF | Set by the scenario, 1 dB fading for each frame |
-| Interference | 3 % loss in good frames and 65 % in bad ones. Bad spells hit all Clients at once, last 5.6 frames in the mean and cover 16.3 % of the time. | None in the base case. Some scenarios add bursts, blockage or loss of control packets. |
-| Launch | No random error. Beacon and Grant start 240 ms after their nominal time, the latest that the reservation allows. | Exactly at the slot, or with a random error |
-| New samples | Taken over at the Beacon. The firmware does so until the Request. | See the engine reference |
-| Warm-up, not counted | First fifth | First fifth, or 3 h |
-
-The host tests run 12 scenarios of 160 frames with 5 dB SNR and leave out the
-first quarter as warm-up.
-
-To count distinct age scenarios, the report matches the seed sets and compares
-the two modes' mean ages for each seed to within `$`10^{-9}`$` periods.
-
-## Repeat with another compiler
-
-Iteration 088 repeated the engine plans listed in the log with Apple clang 21.
-All four plans of iteration 088 gave identical rows after excluding the engine
-version, host time and state size. The archives of iterations 066 and 068
-come from MinGW GCC 6.3 and an earlier engine source, and single runs differ from
-them, sometimes much. The cause was not examined. All 1,228 comparisons of the
-normalized age in iteration 066 kept their verdict, by the interval and after
-the Holm adjustment. [Log](../../logs/test/iteration-088-engine-repeat.log)
-
-## Seeds and statistics
-
-| Runs | Seeds | Replications |
-|---|---|---|
-| Fixed SFs | 1–20. Seeds 1–10 also set the saturation guard and the cost divisor. | 20 |
-| Fixed SFs, repeat with Rotation Mode, Freshness Mode and `MAX_AGE` | 7001–7020 | 20 |
-| Evaluation plans | From 1000 | 10 to 60 in steps of 10 |
-| Validation plan | From 2000 | 10 to 60 in steps of 10 |
-| Iteration 068, two plans | From 1000 and from 1060 | 20 to 60 in steps of 10 |
-| Iterations 073 and 076 | 1900–1909 and 2600–2609 | 10 |
-| Iteration 088, baselines and their repeat with the reserve | 2700–2739 | 40 |
-| Iteration 088, weight and return | 2800–2839 | 40 |
-| State machines | 1000–1009 | 10 |
-
-The two modes get the same sources, links and channel draws at each seed. The analysis uses the difference for each seed.
-
-A plan with 10 to 60 replications stops for a scenario when the half-width of every 95 % interval is at most 5 % of the reference mean. Intervals and p-values are not corrected for this stopping rule.
-
-The interval is a two-sided 95 % Student t interval of the paired differences. The bootstrap interval resamples seeds. The test is a two-sided Wilcoxon signed-rank test, exact up to 25 differences that are not zero. The Holm adjustment covers all metrics, scenarios and contrasts of one family in a plan. For the fixed-SF grid it covers the 48 scenarios of one comparison: Freshness Mode against Rotation Mode, or against `FR_UNIFORM`. The table of six rules against Freshness Mode uses one family of 288 tests. The baseline study has 336 tests for each metric, the weight and return plans 144 tests together, and the repeat with the reserve 36 for each metric. The effect size `$`d_z`$` is the mean difference divided by the standard deviation of the differences. A result whose interval includes zero counts as inconclusive.
-
-<a id="artifacts"></a>
-## Files of a run
-
-| File | Content |
-|---|---|
-| `manifest.json` | Commit, state of the working tree, compiler, hashes, seeds and stop reason of each scenario |
-| `scenarios/` | The complete text of each scenario |
-| `runs/<run_id>/` | [Results of the run](../../tools/experiments/engine/README.md#output-columns), of each Client and, with a duty limit, of the airtime by frame type |
-| `aggregate.csv` | Means and intervals of each rule |
-| `stats.csv` | Paired differences, tests and effect sizes |
+The [study plans](../../tools/experiments/configs/STUDY_PLANS.md) stay here.

@@ -60,6 +60,11 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - In the model the mean age of the data was lower than with wire v7 in all 26
   scenarios. [Research report](docs/research/README.md)
 
+### Tools
+
+- The models, study files, logs and claims that only wire v7 used are removed. They are in Git at commit `c558ae8`.
+- The Python tools no longer need matplotlib.
+
 ### Radio limits and records
 
 - The role record carries frequency, TX power, payload ceiling, workload and a

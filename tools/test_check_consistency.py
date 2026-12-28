@@ -199,10 +199,10 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_named_files_and_tests_exist(self):
         self.mutate("docs/agents/REPO_MAP.md", "`src/app/adr_policy.*`", "`src/app/no_policy.*`")
-        self.mutate("docs/agents/REPO_MAP.md", "`test_adr_shadow.py`", "`test_no_shadow.py`")
+        self.mutate("docs/agents/REPO_MAP.md", "`test_v8_study.py`", "`test_no_study.py`")
         self.mutate(AGENT_GUIDE, "`test_wire_v9_pair`", "`test_no_pair`")
         self.mutate(STATUS, "`revoked_or_wrong_key_cannot_open_data`", "`old_grant_is_never_used`")
-        self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_shadow.py` does not exist",
+        self.expect("REPO_MAP.md: `src/app/no_policy.*` does not exist", "REPO_MAP.md: `test_no_study.py` does not exist",
                     f"{AGENT_GUIDE}: `test_no_pair` does not exist",
                     "names the missing test old_grant_is_never_used")
 

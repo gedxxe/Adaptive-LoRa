@@ -71,12 +71,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `v8_study.py`, `v8_tables.py` | Plan, runner and report tables of the wire-v8 study | `test_v8_study.py`, `test_v8_tables.py` |
 | `check_consistency.py` | Pages, records and tool limits against the source | `test_check_consistency.py` |
 | `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Earlier frame model and airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
-| `adr_sim.*`, `adr_shadow.py`, `secure_rotation_model.*` | Wire v7 only: SF and rotation models, evaluation of archived logs | `test_adr_sim.py`, `test_adr_shadow.py`, `test_secure_rotation_model.py` |
-| `freshness_model.*`, `scheduler_comparison.py` | `MODEL` grid with fixed SFs, closed forms and plot data | `test_freshness_model.py`, `test_scheduler_comparison.py` |
-| `freshness_analysis.py` | Repeats the log of iteration 062 | none |
-| `experiments/` | Model engine for the planned studies, runner, comparisons, report tables, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_*.py`, `test_baseline_arms.py` |
-| `baseline_study.py`, `second_study.py` | Archive and summary of the two studies of iteration 088 | `test_baseline_study.py` |
-| `bench_selector.*` | Earlier selector model for archived runs | `test_bench_selector.py` |
+| `experiments/` | Model engine of the wire-v9 study with the rules of older formats, statistics, study plans, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_engine.py`, `test_experiment_framework.py`, `test_baseline_arms.py`, `test_duty_lease.py` |
 | `figures/` | Figures drawn from the code | `test_figures.py` |
 | `secure_provision.py`, `install_secure_nvs.py`, `profiles/` | Credentials, NVS images, installation. [`application-example.json`](../../tools/profiles/application-example.json) is a complete profile. | `test_secure_provision.py` |
 | `regional_profiles.py` | Regional limits with their sources | `test_regional_profiles.py` |

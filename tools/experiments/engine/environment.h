@@ -4,7 +4,7 @@
 #include "scenario.h"
 
 namespace experiment {
-// SplitMix streams and Box-Muller transform from tools/freshness_model.cpp.
+// SplitMix streams and Box-Muller transform from tools/freshness_model.cpp of commit c558ae8.
 uint64_t mix(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;
     x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
@@ -46,7 +46,7 @@ double nextTime(double t, double interval) {
     return t + std::max(kMinSeconds, interval);
 }
 
-// Provisional model values from tools/secure_rotation_model.cpp.
+// Provisional model values from tools/secure_rotation_model.cpp of commit c558ae8.
 constexpr double kDecodeThreshold[]{-7.5, -10.0, -12.5, -15.0};
 constexpr double kDecodeWidth = 0.75;
 constexpr double kFixedMargin = 3;

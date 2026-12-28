@@ -13,14 +13,18 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `9` |
 | Schedule revision | `6` |
-| Last iteration | 090 |
+| Last iteration | 091 |
 | Last error entry | ERR-240 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 091, ERR-241, ADR-119 |
+| Next numbers | Iteration 092, ERR-241, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
+
+Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and
+the results of wire v8 and v9 are unchanged.
+[Record](../en/BUILD_MEMORY.md#iteration-091-tools-and-logs-of-wire-v7-removed)
 
 Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9, schedule
 revision 6, ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
@@ -37,7 +41,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/090-span-table` | Iteration 090, ADR-114 to ADR-118 | Study, firmware and audit done. The pull request is open for the owner. |
+| `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
 
 ## Next
 
@@ -55,7 +59,7 @@ Work on boards starts when the owner asks for it.
    [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
-5. CI settings of the owner and the Pillow review by 2027-01-21 UTC (H23).
+5. CI settings of the owner (H23).
 
 ## Milestones
 
@@ -154,8 +158,7 @@ belong to the owner.
 - **H12 and H18. Flash rollback and hardware security.** Deferred by the
   owner (ADR-074). No eFuse writes.
 - **H23. CI settings of the owner.** Required checks for `main`, the
-  dependency graph, permission for Actions to open pull requests, and the
-  Pillow exception by 2027-01-21 UTC (ERR-162).
+  dependency graph, and permission for Actions to open pull requests.
   [CI](../en/CI.md#owner-settings)
 - **H27. SNR thresholds.** Measure in B4 the SNR of DATA at 50 % loss for each SF.
   The SF rule assumes −7.5, −10, −12.5 and −15 dB and corrects them by losses
