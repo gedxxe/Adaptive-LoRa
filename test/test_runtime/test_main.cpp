@@ -1075,7 +1075,7 @@ void client_shows_its_first_page_before_it_listens() {
 }
 
 // Two signed Beacons, one own slot, then a Gateway that is off. The display draws only where the Client neither
-// sends nor waits for a Beacon, and it goes on through its pages during the search (ERR-034, ERR-036, ERR-037).
+// sends nor waits for a Beacon, and it goes on through its pages during the search. The title is written only for a new page (ERR-034, ERR-036, ERR-038).
 void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
     namespace v9 = beacon_frame::v9;
     constexpr uint32_t kWriteUs = 3000, kStepUs = 4000;
@@ -1161,6 +1161,7 @@ void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
     unsigned page = screen.page(), turns = 0;
     uint64_t turnedAt = 0;
     TEST_ASSERT_NOT_EQUAL(0, page);
+    const auto titles = screen.titles;
     // Silence of 60 s restarts the radio, so stop before.
     for (const uint64_t end = kLast + 59000000; now < end; now += kStepUs) {
         loopAt(client, now);
@@ -1175,10 +1176,11 @@ void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
         TEST_ASSERT_TRUE(screen.search(1));
     }
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, turns);
+    TEST_ASSERT_EQUAL_UINT(titles + turns, screen.titles);
     TEST_ASSERT_NULL(client.panel.error());
 }
 
-// The bus fails while the Client searches. The display starts again by itself and keeps its supply on (ERR-035).
+// The bus fails while the Client searches. The display starts again by itself and keeps its supply on (ERR-037).
 void display_starts_again_after_a_bus_error_during_the_search() {
     Device client(true);
     client.nvs.provision(role(DeviceRole::CLIENT, 2));
@@ -1229,50 +1231,59 @@ void display_step_over_its_budget_stops_the_display() {
     }
 }
 
-// A slow display does not cost the next Beacon. A Beacon that did not start stops neither the display (ERR-038)
-// nor the Gateway: it restarts the radio after 3 s and opens a new session after the hold.
+// A slow display does not cost the next Beacon. After a Beacon without a normal end the Gateway opens no receive
+// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s, in a new session.
 void gateway_keeps_its_beacons_and_its_display_apart() {
     namespace v9 = beacon_frame::v9;
-    for (const bool slowDisplay : {true, false}) {
+    enum { SLOW_DISPLAY, FAILED_START, LATE_END };
+    for (const int fault : {SLOW_DISPLAY, FAILED_START, LATE_END}) {
         Serial.reset();
         Wire = HostWire{};
         host_clock::set(0);
         Device gateway(true);
         gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 3);
         gateway.runtime.setup();
-        if (!slowDisplay) gateway.radio.startTxCode = radio_status::unknown;
+        if (fault == FAILED_START) gateway.radio.startTxCode = radio_status::unknown;
         uint64_t now = 0;
-        const auto next = [&](uint64_t limit) {
-            for (; now < limit; now += 2000) {
+        unsigned receives = 0;
+        const auto run = [&](uint64_t end, bool toBeacon) {
+            for (; now < end; now += 2000) {
                 loopAt(gateway, now);
-                if (gateway.radio.count(HardwareCall::START_TX)) return now;
+                receives += gateway.radio.count(HardwareCall::START_RX);
+                if (toBeacon && gateway.radio.count(HardwareCall::START_TX)) return now;
             }
-            TEST_FAIL_MESSAGE("No Beacon");
+            TEST_ASSERT_FALSE_MESSAGE(toBeacon, "No Beacon");
             return now;
         };
-        const auto first = next(3 * uint64_t(v9::kFrameUs));
+        const auto first = run(3 * uint64_t(v9::kFrameUs), true);
         TEST_ASSERT_TRUE(gateway.panel.ready());
         const uint32_t session = get32(gateway.radio.txBytes + 12), frame = get32(gateway.radio.txBytes + 16);
         v9::Beacon beacon;
         TEST_ASSERT_TRUE(v9::decode(gateway.radio.txBytes + kHeaderSize, gateway.radio.txBytes[26], beacon));
         const auto writes = Wire.writes;
-        if (slowDisplay) {
-            now = first + v9::beaconAir(beacon);
+        receives = 0;
+        gateway.radio.startTxCode = 0;
+        if (fault != FAILED_START) {
+            run(first + v9::beaconAir(beacon) + (fault == LATE_END ? 500000 : 0), false);
             gateway.radio.signal(radio_irq::txDone);
             gateway.radio.irqTimeValid = true;
             gateway.radio.irqTimeUs = now;
             loopAt(gateway, now);
+            receives += gateway.radio.count(HardwareCall::START_RX);
             gateway.radio.signal(0, false);
-            Wire.elapsedUs = kOledStepBudgetUs + 1;
-        } else gateway.radio.startTxCode = 0;
-        const uint64_t due = first + (slowDisplay ? beacon.frames * uint64_t(v9::kFrameUs) :
-                                                    kRadioFaultUs + beacon_frame::kRestartHoldUs);
-        TEST_ASSERT_UINT64_WITHIN(20000, due, next(due + 20000));
-        TEST_ASSERT_EQUAL_UINT32(session + !slowDisplay, get32(gateway.radio.txBytes + 12));
-        TEST_ASSERT_EQUAL_UINT32(slowDisplay ? frame + beacon.frames : 1, get32(gateway.radio.txBytes + 16));
+            if (fault == SLOW_DISPLAY) Wire.elapsedUs = kOledStepBudgetUs + 1;
+        }
+        run(first + kRadioFaultUs - 100000, false);
+        TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, receives > 0);
+        if (fault != SLOW_DISPLAY) TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
+        const bool restarts = fault == FAILED_START;
+        const uint64_t due = first + (restarts ? kRadioFaultUs + beacon_frame::kRestartHoldUs :
+                                                 beacon.frames * uint64_t(v9::kFrameUs));
+        TEST_ASSERT_UINT64_WITHIN(20000, due, run(due + 20000, true));
+        TEST_ASSERT_EQUAL_UINT32(session + restarts, get32(gateway.radio.txBytes + 12));
+        TEST_ASSERT_EQUAL_UINT32(restarts ? 1 : frame + beacon.frames, get32(gateway.radio.txBytes + 16));
         TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
-        if (slowDisplay) TEST_ASSERT_TRUE(gateway.logged("service_budget_overrun"));
-        else TEST_ASSERT_NULL(gateway.panel.error());
+        TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, gateway.logged("service_budget_overrun"));
     }
 }
 

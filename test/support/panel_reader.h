@@ -9,6 +9,7 @@ namespace adaptive_lora::test {
 struct PanelReader {
     uint8_t columns[8][128]{};
     size_t seen = 0;
+    unsigned titles = 0;  // Writes of the first title characters.
 
     // Returns true if the last step wrote to the bus.
     bool read() {
@@ -17,6 +18,7 @@ struct PanelReader {
         // Page, low and high column nibble with their control bytes, then the data block.
         if (Wire.length > 7 && Wire.bytes[0] == 0x80 && Wire.bytes[6] == 0x40) {
             const unsigned column = (Wire.bytes[3] & 15u) | (Wire.bytes[5] & 15u) << 4;
+            titles += !(Wire.bytes[1] & 7u) && !column;
             std::memcpy(&columns[Wire.bytes[1] & 7u][column], Wire.bytes + 7, Wire.length - 7);
         }
         return true;
