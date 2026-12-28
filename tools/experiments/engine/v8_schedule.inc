@@ -9,17 +9,12 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         if (e_.s.wireV9) linkParams_ = ss::kLink;
-        if (e_.s.linkWidth > 0) {
-            linkParams_.width = e_.s.linkWidth;
-            linkParams_.step = e_.s.linkStep;
-            linkParams_.floor = e_.s.linkFloor;
-            linkParams_.need = e_.s.linkNeed;
-            linkParams_.spareNeed = e_.s.linkSpareNeed;
-            linkParams_.lowerDb = e_.s.linkLower;
-            linkParams_.minBias = e_.s.linkMinBias;
-        }
+        linkParams_.width = e_.s.linkWidth;
+        linkParams_.step = e_.s.linkStep;
+        linkParams_.floor = e_.s.linkFloor;
+        linkParams_.need = e_.s.linkNeed;
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
-        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
+        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = linkParams_.step = 0;
     }
 
     static bool feasible(const Scenario& s, const SfPolicy& sf, Access access, uint64_t seed) {
@@ -590,7 +585,7 @@ private:
                            micros(node.source.next()), periodUs_);
         }
         if (e_.sf.outerLoop)
-            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_, e_.s.linkLearn ? &linkFloor_ : nullptr);
+            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -758,7 +753,7 @@ private:
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
             const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= 1;
-            if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.lossPerBeacon);
+            if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
                 ++e_.stats.polled;
@@ -901,7 +896,7 @@ private:
             const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * frameS_ - syncStart : 0;
             data(lattice, frame, entry, i, start, offset, hears[p] || useAnchor, radioFree, fs);
             if (!demand_[p].answered() || demand_[p].lastAnswer != frame)
-                ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.lossPerBeacon);
+                ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
             if (measured) {
                 ++e_.stats.polled;
                 e_.stats.polledAbsent += node.link.absent(t);
@@ -934,7 +929,6 @@ private:
     Span span_;
     bool collision_ = false;
     ds::LinkParams linkParams_ = ds::kLink;
-    float linkFloor_ = 0.1f;
     uint64_t tag_ = 0;
     uint32_t firstTick_ = 0, fixedStride_ = 1;
     uint16_t cursor_ = 0;
