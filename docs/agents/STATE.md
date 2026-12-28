@@ -22,8 +22,8 @@ the records. Keep the row names.
 
 ## Last iteration
 
-Iteration 093 is in progress. It adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair after a Beacon that nobody heard, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-In the exploration on seeds 1 to 20, 121 of 123 cells have a ratio to wire v9 of at most 1.005, and the highest is 1.009. The tuned calendar is younger in 40 cells, the schedule in 70, and 13 are undecided (`MODEL`). An audit and the proof found errors, which are repaired in the rule. The bound on the wait is proved again. The firmware runs in host tests. The confirming run is open.
+Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
+The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. The calendar has fewer very old data nearly everywhere. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
@@ -55,7 +55,7 @@ Everything on air is NOT MEASURED.
 |---|---|---|
 | `claude/091-remove-v7` | Iteration 091 | Done on the host. The pull request is open for the owner. |
 | `claude/092-reaudit` | Iteration 092, on top of 091 | Done on the host. The pull request is open for the owner. |
-| `claude/093-link-margin` | Iteration 093, on top of 092 | In progress: confirming run of plan 7. Firmware, proof and pages are written. Search the pages for `TODO-CONFIRM`. |
+| `claude/093-link-margin` | Iteration 093, on top of 092 | Done on the host. The pull request is open for the owner. |
 
 ## Next
 
