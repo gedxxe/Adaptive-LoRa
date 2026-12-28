@@ -165,7 +165,7 @@ and uses the study's frozen calendar settings for the `calendar` arm.
 | `v9_beacon_oracle` | Overrides the physical Beacon decode and extra control loss. Power, session and timing checks still apply. |
 | `v9_data_oracle` | Uses the SF10 DATA decode curve with the same random draw and the scheduled SF's airtime. |
 | `v9_rescue_beacon` | When a previously heard peer has SNR below −10.5 dB and at least two unanswered due polls, try an SF10 Beacon 200 ms after the regular launch. At least four Beacon turns separate rescues. The Gateway account uses the SF10 burst ceiling. The model assumes the Clients can switch to the second listening window. |
-| `v9_fast_open` | Adds one Beacon bit. Once at least two peers and at least one eighth of the registry, rounded down, have advertised no hint, use up to 75% of the ordinary open area for SF7. A Client that heard the Beacon at or above −5 dB can use this pool. At least one ordinary SF9 slot and both reserved SF9 slots remain. |
+| `v9_fast_open` | Adds one Beacon bit. Once at least two peers and at least one eighth of the registry, rounded down, have advertised no hint, use up to 75% of the ordinary open area for SF7. A Client that heard the Beacon at or above −5 dB can use this pool. At least one ordinary SF9 slot and both reserved SF9 slots remain. At `2`, carries three bits and distributes ordinary slots in proportion to the learned rates of peers with and without a strong reported link. |
 | `v9_defer_irregular` | Skips an optional tier-1 poll after a no-hint DATA when fewer than 0.7 samples are expected since the last poll. |
 
 The oracles test mechanisms at fixed nominal airtime. The candidate switches

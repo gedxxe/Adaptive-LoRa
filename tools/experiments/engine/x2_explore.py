@@ -20,6 +20,7 @@ ARMS_X2 = {
     "calendar": {},
     "rescue-beacon": {"v9_rescue_beacon": 1},
     "fast-open": {"v9_fast_open": 1},
+    "weighted-open": {"v9_fast_open": 2},
     "defer-irregular": {"v9_defer_irregular": 1},
 }
 

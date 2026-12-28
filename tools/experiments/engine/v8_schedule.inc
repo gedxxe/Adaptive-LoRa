@@ -124,7 +124,7 @@ private:
     struct Span {
         std::vector<SpanSlot> slots;
         std::array<bool, kPopulationLimit> hears{}, fastLink{};
-        bool fastOpen = false;
+        double fastRoomShare = 0;
         uint32_t frame = 0, air = 0;
         uint8_t frames = 0, echoes = 0;
         bool complete = false;  // Every announced sample and every due turn has a slot.
@@ -647,15 +647,29 @@ private:
             rules.beaconSf = phy::maxDataSf;
             rules.beaconOffsetUs = kRescueOffsetUs;
         }
-        if (e_.s.v9FastOpen) rules.extraBeaconBits = 1;
+        if (e_.s.v9FastOpen) rules.extraBeaconBits = e_.s.v9FastOpen == 1 ? 1 : 3;
         std::array<bool, kPopulationLimit> irregular{};
         unsigned irregularCount = 0;
+        double fastRate = 0, irregularRate = 0;
         for (uint16_t p = 0; p < count; ++p) {
             irregular[p] = peers_[p].irregular;
             irregularCount += irregular[p];
+            if (e_.s.v9FastOpen == 2 && irregular[p]) {
+                irregularRate += demand_[p].rate;
+                if (peers_[p].link.heard && peers_[p].link.snr >= kFastOpenSnr) fastRate += demand_[p].rate;
+            }
         }
         if (e_.s.v9DeferIrregular) rules.deferIrregular = irregular.data();
-        next.fastOpen = e_.s.v9FastOpen && irregularCount >= std::max<unsigned>(2, count / 8);
+        if (e_.s.v9FastOpen && irregularCount >= std::max<unsigned>(2, count / 8)) {
+            if (e_.s.v9FastOpen == 1) next.fastRoomShare = 0.75;
+            else if (fastRate > 0) {
+                // The field advertises the desired share of slots, in eighths.
+                const auto eighths = std::clamp(std::lround(8 * fastRate / irregularRate), 1l, 7l);
+                const auto fastUs = eighths * ss::spanSlotUs({0, kBaseSf, e_.s.ceiling});
+                const auto slowUs = (8 - eighths) * ss::openSlotUs(e_.s.ceiling);
+                next.fastRoomShare = double(fastUs) / (fastUs + slowUs);
+            }
+        }
         {
             const auto sf = [&](uint8_t p) { return dataSf(p); };
             const auto rest = [&](uint8_t dataSf) { return clientSpacing(bf::dataAir(e_.s.ceiling, dataSf)); };
@@ -692,7 +706,7 @@ private:
         for (uint16_t p = 0; p < count; ++p) {
             auto& client = clients_[p];
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{}, rules.beaconSf, rules.beaconOffsetUs);
-            if (next.hears[p] && next.fastOpen)
+            if (next.hears[p] && next.fastRoomShare > 0)
                 next.fastLink[p] = e_.nodes[p].link.channelSnr(e_.seed, p, lattice / fadeFrames_) >= kFastOpenSnr;
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
@@ -781,9 +795,9 @@ private:
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
         const double fastLength = seconds(ss::spanSlotUs({0, kBaseSf, e_.s.ceiling}));
-        const bool split = span_.frames && span_.fastOpen && room >= length + fastLength;
+        const bool split = span_.frames && span_.fastRoomShare > 0 && room >= length + fastLength;
         const auto fast = split ? std::min<unsigned>(limit - ss::kReserved - 1, unsigned(
-            std::min(room - length, room * 0.75) / fastLength)) : 0u;
+            std::min(room - length, room * span_.fastRoomShare) / fastLength)) : 0u;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved - fast, unsigned((room - fast * fastLength) / length)) : 0u;
         const auto regular = fast + first;
         const auto slots = regular + ss::kReserved;
