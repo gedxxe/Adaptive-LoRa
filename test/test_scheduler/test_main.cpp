@@ -313,6 +313,31 @@ void homogeneous_demand_is_served_in_round_robin_order() {
     for (uint16_t p = 0; p < 24; ++p) TEST_ASSERT_EQUAL_UINT32(sweep, model.steadyGap[p]);
 }
 
+// The only registered Client gets a slot in every frame, also when 40 % of its
+// polls stay unanswered and silence raises its Request SF.
+void one_registered_client_is_selected_in_every_frame() {
+    constexpr uint32_t turns = 600;
+    for (uint32_t seed = 1; seed <= 20; ++seed) {
+        Rng rng(seed);
+        TurnModel model(1);
+        Rotation rotation{1};
+        uint8_t silent = 0;
+        uint32_t boosted = 0;
+        model.run(turns, [&](uint16_t, uint32_t) {
+            const auto group = rotation.select(1, 32, model.profiles, model.boosts);
+            checkGroup(group, 1, 1, 32, model.profiles, model.boosts);
+            const bool answered = rng.unit() >= 0.4f;
+            silent = answered ? 0 : uint8_t(silent + 1);
+            model.boosts[0] = boostRequest(silent) ? phy::maxDataSf : kControlSf;
+            boosted += boostRequest(silent);
+            return answered;
+        });
+        TEST_ASSERT_TRUE(boosted > 0);
+        TEST_ASSERT_EQUAL_UINT32(turns, model.lastTurn[0]);
+        TEST_ASSERT_EQUAL_UINT32(1, model.maxGap[0]);
+    }
+}
+
 // A Client accepts a revision 4 group of any registered IDs in increasing
 // order and refuses a group in another order or with an unregistered ID.
 bool clientAcceptsGroup(std::initializer_list<uint16_t> ids) {
@@ -479,6 +504,7 @@ int main() {
     RUN_TEST(duty_pricing_keeps_the_revisit_bound_with_one_affordable_slot);
     RUN_TEST(duty_pricing_is_deterministic_and_inert_with_headroom);
     RUN_TEST(homogeneous_demand_is_served_in_round_robin_order);
+    RUN_TEST(one_registered_client_is_selected_in_every_frame);
     RUN_TEST(clients_accept_any_order_of_registered_positions);
     RUN_TEST(adaptive_mode_serves_mixed_reporting_end_to_end);
     return UNITY_END();

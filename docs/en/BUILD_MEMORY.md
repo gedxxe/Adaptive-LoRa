@@ -399,13 +399,14 @@ two rules that no test had covered.
 ## Iteration 091 tools and logs of wire v7 removed
 
 2026-12-28. Branch `claude/091-remove-v7` from `main` at `c558ae8`. Firmware, wire version, PHY, schedule revision and NVS schema:
-unchanged. No file in `src/`, `include/` or `test/` changed.
+unchanged. No file in `src/` or `include/` changed, and one native test was added.
 
 **Changed.** The owner agreed to delete what only wire v7 used.
 
 - Tools: the SF, rotation and fixed-SF models, the runner of the JSON plans with its reports and plots, the two studies of iteration 088, and
   their tests.
-- Logs of iterations 051 to 088, except the airtime comparison with RadioLib of iteration 054, which the RF profiles use.
+- Logs of iterations 051 to 088, with the builds and test runs of the wire-v7 firmware. Eight logs of that time stay, because they are about parts that
+  are still in use: the airtime comparison with RadioLib (054), the installer tests (076) and the tests of the band filter declaration (087, ADR-109).
 - The 22 claims about wire v7 and the commands that repeated them.
 - `ci.yml` no longer validates the JSON plans, and `nightly.yml` no longer runs the calibration plan.
 - matplotlib, which only the deleted plots used. Pillow left the lock with it, so the exception for its advisory is removed (ERR-162).
@@ -413,6 +414,7 @@ unchanged. No file in `src/`, `include/` or `test/` changed.
 All of this is in Git at commit `c558ae8`, and the pages that name an old log link to that commit. The [study plans](../../tools/experiments/configs/STUDY_PLANS.md)
 stay. The older selection rules in `src/` stay too, because the engine and its tests use them as baselines.
 The tests of the engine with reference rules and absent Clients (`test_baseline_arms.py`) stay without the two checks of the deleted plans.
+`one_registered_client_is_selected_in_every_frame` in `test_scheduler` replaces a check of the deleted selector tool.
 
 **Evidence.** Host, macOS arm64, Python 3.11.18. The recorded run follows in the next commit.
 

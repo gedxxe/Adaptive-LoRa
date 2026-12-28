@@ -9,10 +9,12 @@ These files support retained results:
 | Iteration | Files |
 |---|---|
 | 054 | [Airtime formula against RadioLib](test/iteration-054-rf-airtime-airtime-crosscheck.log) for the RF profiles |
+| 076 | [Tests of the installer and the capacity model](test/iteration-076-focused.log) |
+| 087 | Band filter declaration of a Gateway (ADR-109), before and after the change: firmware ([before](test/iteration-087-filter-red-native.log), [after](test/iteration-087-filter-green-native.log)), bench acceptance ([before](test/iteration-087-filter-red-bench.log), [after](test/iteration-087-filter-green-bench.log)), provisioning ([before](test/iteration-087-filter-red-provision.log), [after](test/iteration-087-filter-green-provision.log)) |
 | 090 | Checks after the third study: [best constant span of each cell](test/iteration-090-wire-v9-constant-span.csv.gz), [calendar with one repeat](test/iteration-090-wire-v9-one-repeat.csv), [calendar settings outside the search](test/iteration-090-wire-v9-calendar-edge.log), [calendar with 15 repeats](test/iteration-090-wire-v9-calendar-15-repeats.csv), [retuned calendar with known sampling times](test/iteration-090-wire-v9-calendar-known-sampling-times.csv), [ages of firmware and model](test/iteration-090-bench-model.csv) |
 | 090 | [Settings of ALOHA outside the search](test/iteration-090-wire-v9-tuning-edge.log) of the second and third study, seeds 1 to 12. The first study: [map](test/iteration-090-wire-v9-first-map.csv) and [rows](test/iteration-090-wire-v9-first-runs.csv.gz), with the fault of ERR-229. The second study: [map](test/iteration-090-wire-v9-second-map.csv) and [rows](test/iteration-090-wire-v9-second-runs.csv.gz), with the fault of ERR-232 |
 
-Older files are in Git only. Commit `c558ae8` holds the logs of wire v7 from iterations 051 to 088, and `0f961f8` more of the first 085:
+Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 
 ```sh
 git show c558ae8:logs/README.md

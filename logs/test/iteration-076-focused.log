@@ -1,0 +1,9 @@
+Final focused installer and analytical model: 63 passed. Synthetic only.
+Command: PYTHONPATH=tools python -m unittest test_secure_provision test_model_multiclient
+Exit code: 0
+
+...............................................................
+----------------------------------------------------------------------
+Ran 63 tests in 2.850s
+
+OK
