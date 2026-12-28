@@ -512,6 +512,8 @@ The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 co
 With periodic samples and stable links the data are 2 to 10 % younger than those of the
 calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
 and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
+The 2026-12-28 code audit found that the follow-up calendar reserved repeats that the Client could not send.
+With the corrected calendar the adaptive data are 3 to 8 % older in those cells (ERR-240).
 [Hypotheses](../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
 [plans and runs](../../tools/experiments/configs/STUDY_PLANS.md#iteration-090-wire-v9-when-feedback-pays)
 
@@ -533,9 +535,10 @@ and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
 
 No board has run this firmware. Radio timing, range and delivery are NOT MEASURED.
 
-**Faults found on the way.** ERR-216 to ERR-237 in the [error log](ERROR_LOG.md).
+**Faults found on the way.** ERR-216 to ERR-240 in the [error log](ERROR_LOG.md).
 
 **Authors and reviews.** Claude (Claude Opus 5.6) designed the format, the rule and the study and wrote the firmware changes. Codex
 (GPT-6.2 Sol) wrote the log tools, the operator and agent pages and parts of the tests. Reviews by several Claude and Codex sessions found most
 of the faults. On 28 December ten Claude agents audited one part each: algorithm, firmware, numbers, operator pages, other pages, proofs,
 references (two), statistics and novelty. Two more reviewers and a third one, who also wrote this record, then checked the repairs. No person reviewed the changes.
+On 28 December 2026, three Codex sessions audited the code, report and pages.

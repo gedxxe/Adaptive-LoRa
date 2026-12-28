@@ -1130,3 +1130,38 @@ The calendar of the study knows all links and report periods, but not the sampli
 Fix: The report says what each design knows and gives a second comparison, made after the run. Against a calendar that also knows each sampling time, the adaptive data are 1 to 6 % older with 64 or 128 Clients at 1 % or more. Against the calendar of the plan they are 2 to 10 % younger.
 
 Check: The ratios were computed again from the rows of both runs, seeds 9800 to 9839 (`MODEL`): 1.011 to 1.057 in the ten cells.
+
+## ERR-238 — Sorting the slot table allocates heap memory
+
+Severity MEDIUM. Gateway scheduler. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The scheduler should use fixed storage for its slot table. The target compiler's assembly showed that `std::stable_sort`
+in `span_schedule.h` allocated a temporary buffer from the heap.
+
+Fix: Commit `d3a36ad` uses a stable insertion sort on the existing table.
+
+Check: All 107 model runs in the comparison gave the same age before and after the change. Timing on a board is NOT MEASURED.
+
+## ERR-239 — The model advances the last-send frame after an empty poll
+
+Severity MEDIUM. Experiment engine. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The model advanced a Client's last-send frame after some slots with no answer and no sample due. The firmware advances it
+after an answer or an unanswered due poll. The extra update could defer a later slot under a Client airtime limit.
+
+Fix: Commit `f5d35a2` checks for an answer or an unanswered due poll before advancing the last-send frame in `v8_schedule.inc`.
+
+Check: All 3,080 adaptive runs of the third study were repeated. Of 77 cells, 70 were unchanged. The seven changed cells
+all had a queue and changed by at most 0.22 % in age. The mean ratio after the fix was 1.00002. The archived study results are retained.
+
+## ERR-240 — The calendar with known sampling times plans repeats without airtime
+
+Severity MEDIUM. Experiment engine. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
+
+The follow-up calendar in ERR-237 reserved slots for repeats even when a Client could not afford their airtime. Those slots
+were unavailable to other Clients, which made the reference weaker.
+
+Fix: Commit `f5d35a2` checks that the repeat fits the Client's pacing and leaves time for its next sample in `phaseCalendar`.
+
+Check: With the corrected calendar and seeds 9800 to 9839, the adaptive-to-calendar age ratios were 1.029 to 1.076 for 64 or
+128 Clients at 1 % or more or without a limit (`MODEL`). This supersedes the 1 to 6 % difference in ERR-237. The adaptive data were 3 to 8 % older.
