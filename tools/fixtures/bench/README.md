@@ -21,5 +21,21 @@ python tools/bench_acceptance.py tools/fixtures/bench/host-rotation frames.csv -
 
 To generate equivalent captures in the current wire format, create the four directories in a temporary
 directory, set `ADAPTIVE_LORA_BENCH_FIXTURE_DIR` to it and run
-`pio test -e native -f test_bench_acceptance`. The SHA-256 values in each
-`capture.json` identify the log files.
+`pio test -e native -f test_bench_acceptance`. The test writes the logs and `timing.csv`, but no
+`capture.json`. Make it from the retained one of the same name, with the size and SHA-256 of the new
+logs. Save this as a file and run it from the repository root with the temporary directory as argument:
+
+```python
+import hashlib, json, sys
+from pathlib import Path
+
+for old in Path("tools/fixtures/bench").glob("host-*/capture.json"):
+    run = Path(sys.argv[1]) / old.parent.name
+    capture = json.loads(old.read_text(encoding="utf-8"))
+    for stream in capture["streams"].values():
+        log = (run / stream["raw_file"]).read_bytes()
+        stream["bytes"], stream["sha256"] = len(log), hashlib.sha256(log).hexdigest()
+    (run / "capture.json").write_text(json.dumps(capture, indent=2) + "\n", encoding="utf-8")
+```
+
+`bench_acceptance.py` refuses a capture whose logs do not match their SHA-256 values.

@@ -120,8 +120,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - [CI and release checks](docs/en/CI.md), a weekly refresh of the Python locks
   and dated exceptions for advisories (ADR-077, ADR-087, ADR-107).
-- An experiment framework that runs a committed plan, a simulation engine and a
-  claim table (ADR-076).
+- A simulation engine and a claim table (ADR-076).
   [Research report](docs/research/README.md)
 - `tools/bench_acceptance.py` scores a captured run as PASS, FAIL or NOT
   MEASURED. `tools/app_ingest.py` imports application records.
