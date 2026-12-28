@@ -14,13 +14,11 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `9` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Records of wire v9 | None in the tree yet. The logs in the next four rows are the last ones of wire v8 and do not cover the present link code. |
-| Default image | `heltec_wifi_lora_32_V3_secure`, wire v8, commit `66c787d`: 51,960 B static RAM, 460,780 B flash. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-089-check3-build.log) |
-| Native tests | Wire v8, commit `3bcaf78`, macOS arm64, with the 128-Client suite. Adaptive Mode 486/486. [Log](../../logs/test/iteration-089-check3-native.log) Rotation Mode 486/486. [Log](../../logs/test/iteration-089-check3-native-rotation.log) |
-| Sanitizers | Wire v8, commit `29e44f1`, Adaptive Mode, address and undefined behavior: 468/468 without the 128-Client suite, then 18/18 with it. [Log](../../logs/test/iteration-089-check3-sanitizers.log) |
-| Python tests | Wire v8, commit `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `d93c93f`: 61,288 B static RAM, 475,040 B flash, 152 B of RAM below the limit of CI. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-090-build.log) |
+| Native tests | Commit `d93c93f`, macOS arm64, with the 128-Client suite. Adaptive Mode 513/513. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 513/513. [Log](../../logs/test/iteration-090-native-rotation.log) |
+| Sanitizers | Commit `d93c93f`, Adaptive Mode, address and undefined behavior: 513/513. [Log](../../logs/test/iteration-090-sanitizers.log) |
+| Python tests | @PY@ [Log](../../logs/test/iteration-090-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
-| Current local v9 builds | Both modes, firmware source at `513e6da`: 62,560 B static RAM and 474,868 B flash. The CI size check fails by 1,120 B of RAM. [Configuration](CONFIGURATION.md#schedulability-and-memory) |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
 

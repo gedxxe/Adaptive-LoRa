@@ -29,6 +29,9 @@ SCENARIOS = {
     "128-900s": (128, 900, 0.0, 1, 1),
     "8-60s-latest": (8, 60, 0.2, 1, 0),
     "24-60s-latest": (24, 60, 0.1, 1, 0),
+    # A short table that leaves samples out competes with the complete one here (ERR-232).
+    "96-90s-none-latest": (96, 90, 0.1, 0, 0),
+    "128-120s-none-latest": (128, 120, 0.1, 0, 0),
 }
 
 
