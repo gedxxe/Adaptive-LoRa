@@ -1,0 +1,5 @@
+VIRTUAL_BENCH,evidence=HOST_SM,name=x,registered=4,live=4,seconds=14400,seed=12,age=2.9776,delivery=0.5283,refused=1834,beacons=172,data=2238,open=130,open_collisions=1,duplicates=251,gateway_busiest_hour_s=32.43
+AUDIT,p15,client=1,accepted=499,app_got=494,twice=0,lost=0,held=8,oldest_held_s=405,median_wait_s=15,longest_wait_s=900
+AUDIT,p15,client=2,accepted=517,app_got=512,twice=0,lost=0,held=8,oldest_held_s=418,median_wait_s=14,longest_wait_s=1064
+AUDIT,p15,client=3,accepted=489,app_got=486,twice=0,lost=0,held=8,oldest_held_s=240,median_wait_s=15,longest_wait_s=848
+AUDIT,p15,client=4,accepted=493,app_got=493,twice=0,lost=0,held=8,oldest_held_s=0,median_wait_s=14,longest_wait_s=816

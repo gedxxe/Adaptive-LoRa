@@ -1,0 +1,9 @@
+VIRTUAL_BENCH,evidence=HOST_SM,name=x,registered=8,live=8,seconds=14400,seed=15,age=3.7494,delivery=0.4723,refused=4080,beacons=169,data=4439,open=285,open_collisions=13,duplicates=438,gateway_busiest_hour_s=32.42
+AUDIT,p15x8,client=1,accepted=481,app_got=477,twice=0,lost=0,held=8,oldest_held_s=619,median_wait_s=13,longest_wait_s=1063
+AUDIT,p15x8,client=2,accepted=460,app_got=454,twice=0,lost=0,held=8,oldest_held_s=425,median_wait_s=14,longest_wait_s=973
+AUDIT,p15x8,client=3,accepted=425,app_got=425,twice=0,lost=0,held=8,oldest_held_s=0,median_wait_s=11,longest_wait_s=953
+AUDIT,p15x8,client=4,accepted=444,app_got=438,twice=0,lost=0,held=8,oldest_held_s=592,median_wait_s=15,longest_wait_s=1017
+AUDIT,p15x8,client=5,accepted=438,app_got=435,twice=0,lost=0,held=8,oldest_held_s=289,median_wait_s=12,longest_wait_s=919
+AUDIT,p15x8,client=6,accepted=434,app_got=427,twice=0,lost=0,held=8,oldest_held_s=426,median_wait_s=15,longest_wait_s=1156
+AUDIT,p15x8,client=7,accepted=468,app_got=462,twice=0,lost=0,held=8,oldest_held_s=382,median_wait_s=15,longest_wait_s=1148
+AUDIT,p15x8,client=8,accepted=441,app_got=436,twice=0,lost=0,held=7,oldest_held_s=600,median_wait_s=15,longest_wait_s=1035

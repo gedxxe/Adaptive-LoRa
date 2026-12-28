@@ -1,0 +1,16 @@
+AGAIN client=6 after_s=1292 newer_accepted=20
+AGAIN client=6 after_s=753 newer_accepted=9
+AGAIN client=6 after_s=1027 newer_accepted=13
+AGAIN client=6 after_s=1117 newer_accepted=16
+AGAIN client=6 after_s=809 newer_accepted=10
+AGAIN client=5 after_s=495 newer_accepted=9
+AGAIN client=5 after_s=495 newer_accepted=8
+VIRTUAL_BENCH,evidence=HOST_SM,name=x,registered=8,live=8,seconds=14400,seed=4,age=24.0966,delivery=0.0930,refused=34815,beacons=168,data=4394,open=324,open_collisions=7,duplicates=429,gateway_busiest_hour_s=32.73
+AUDIT,s,client=1,accepted=447,app_got=444,twice=0,lost=0,held=8,oldest_held_s=427,median_wait_s=201,longest_wait_s=975
+AUDIT,s,client=2,accepted=472,app_got=467,twice=0,lost=0,held=8,oldest_held_s=510,median_wait_s=206,longest_wait_s=765
+AUDIT,s,client=3,accepted=466,app_got=462,twice=0,lost=0,held=8,oldest_held_s=251,median_wait_s=210,longest_wait_s=819
+AUDIT,s,client=4,accepted=476,app_got=473,twice=0,lost=0,held=8,oldest_held_s=165,median_wait_s=203,longest_wait_s=952
+AUDIT,s,client=5,accepted=440,app_got=436,twice=2,lost=0,held=8,oldest_held_s=249,median_wait_s=202,longest_wait_s=1020
+AUDIT,s,client=6,accepted=368,app_got=365,twice=5,lost=0,held=8,oldest_held_s=671,median_wait_s=198,longest_wait_s=948
+AUDIT,s,client=7,accepted=458,app_got=454,twice=0,lost=0,held=8,oldest_held_s=161,median_wait_s=202,longest_wait_s=722
+AUDIT,s,client=8,accepted=403,app_got=399,twice=0,lost=0,held=8,oldest_held_s=162,median_wait_s=209,longest_wait_s=787
