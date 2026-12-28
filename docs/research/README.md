@@ -667,7 +667,7 @@ Let $`c(F)`$ be the entries that a Beacon for $`F`$ frames can hold, $`t(F)`$ th
 
 *Proof.* A Client enters group 1 at its $`(W+1)`$-th Beacon. Its last slot or open reception is then at least $`2W+1`$ frames old, so by (d) its spacing has ended. The same holds for every member. Who enters later has a shorter wait and stays behind, and who gets a slot or is received leaves. So at most $`N-1`$ Clients are ahead, and by (a) and (b) each Beacon serves the first $`C`$ or all. The Client is served at Beacon $`W+\lceil N/C\rceil`$ at the latest, unless it was received in an open slot before. ∎
 
-$`C`$ is found by calculation. If the table is full before the frames are ($`c\le t`$), it holds only members of group 1, so $`S=c(F)`$. The Gateway takes it only if (7) is not larger for another span, and there group 1 alone gives at least $`\min(c(F)+1,c(F'),t(F'))/g(F')^2`$. This excludes the short spans with very few entries.
+$`C`$ is found by calculation. If the table is full before the frames are ($`c\le t`$), it holds only members of group 1, so $`S=c(F)`$. The Gateway takes it only if (7) is not larger for another span, and there group 1 alone gives at least $`\min(c(F)+1,c(F'),t(F'))/g(F')^2`$. This excludes the short spans with very few entries. The table is for a Beacon with one echo. Without an echo only $`C`$ at 1 % changes: it is 5 when exactly six Clients wait and at least 6 when more wait. The sixth is then served by the next Beacon, and $`X`$ stays 38.
 
 | 128 Clients, 32 B | $`C`$ | $`X`$ | Longest wait of the search, Beacons and minutes |
 |---|---:|---:|---:|
