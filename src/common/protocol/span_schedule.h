@@ -74,9 +74,75 @@ constexpr bool timeIsFree(bool complete, uint8_t frames) { return complete || fr
 constexpr demand_schedule::LinkParams linkParams() {
     demand_schedule::LinkParams p;
     p.minBias = -1;
+    p.width = 1;  // Weighed steps: a loss that the margin does not explain is not taken for a weak link.
     return p;
 }
 constexpr auto kLink = linkParams();
+
+// What the Gateway learns from a table slot, an answer and a record. The firmware and the experiment engine call these.
+// An empty slot of a Client that announced nothing counts as a loss only after so many expected samples.
+constexpr float kCertain = ds::kQuietLoss;
+inline bool sampleDue(const ds::Client& client, uint32_t frame) {
+    return client.knownDue() ? client.due(frame) : client.missed + client.rate * float(frame - client.lastPoll) >= kCertain;
+}
+// told: DATA that the Gateway took says when the next sample comes. A Client that cannot say it is irregular.
+inline void slotAnswered(ds::Client& client, uint32_t frame, uint16_t turn, uint8_t next, bool told) {
+    ds::poll(client, frame, turn, true, true, next, kCertain);
+    if (told) client.flags = uint8_t((client.flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
+}
+// begin: frame of the Beacon. A Client that did not hear it misses all its slots, so for announced samples they count once.
+inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin) {
+    const bool answeredSince = client.answered() && client.lastAnswer - begin <= frame - begin;
+    if (client.knownDue() && client.lastTurn == turn && !answeredSince) client.lastPoll = frame;
+    else ds::poll(client, frame, turn, false, true, 0, kCertain);
+}
+inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, bool sameStream) {
+    ds::sample(client, frame, record, sameStream, true, true);
+}
+
+// A Beacon that no Client heard leaves a span without an answer. Its empty slots say nothing about a Client or its link,
+// so the Gateway takes them back. After two such spans in a row the Clients are off, and the slots count again.
+class DeadSpan {
+public:
+    static constexpr uint8_t kEmpty = 3, kRuns = 2;  // Announced samples without an answer, dead spans in a row.
+    void begin(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint32_t frame) {
+        std::copy_n(clients, count, clients_);
+        std::copy_n(sent, count, sent_);
+        count_ = count;
+        frame_ = frame;
+        run_ = undone_ ? uint8_t(run_ + 1) : 0;
+        empty_ = 0;
+        dead_ = undone_ = answered_ = false;
+    }
+    void answer() { answered_ = true; }  // Only of a table slot: a Client without the Beacon uses an open one.
+    // Before slotEmpty().
+    void empty(const ds::Client& client, uint32_t frame) {
+        if (client.due(frame) && !client.silent() && empty_ < kEmpty) ++empty_;
+    }
+    // After each frame of the table. Returns whether the span is dead so far.
+    bool endFrame(ds::Client* clients, uint32_t* sent) {
+        dead_ = !answered_ && (dead_ || (run_ < kRuns && empty_ >= kEmpty));
+        undone_ = undone_ || dead_;
+        if (dead_) for (uint16_t p = 0; p < count_; ++p) {
+            // Not for a Client that answered in an open slot of this span.
+            if (clients[p].answered() && !ds::later(frame_, clients[p].lastAnswer)) continue;
+            clients[p] = clients_[p];
+            sent[p] = sent_[p];
+        }
+        return dead_;
+    }
+    bool dead() const { return dead_; }
+    void reset() { dead_ = undone_ = answered_ = false; run_ = empty_ = 0; count_ = 0; }
+
+private:
+    ds::Client clients_[multiclient::kPopulationLimit]{};
+    uint32_t sent_[multiclient::kPopulationLimit]{};
+    uint32_t frame_ = 0;
+    uint16_t count_ = 0;
+    uint8_t run_ = 0, empty_ = 0;
+    bool dead_ = false, answered_ = false;
+    bool undone_ = false;  // A later answer ends the first, but the slots before it stay taken back.
+};
 
 struct Slot {
     uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
@@ -178,12 +244,12 @@ struct Rules {
     float margin = 1.2f;                    // Turns are blind, so their value must be so many times larger.
     bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
-    float steady = 0;     // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
+    float steady = 0.15f; // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
     float steadyMax = 32; // Longest mean period in frames that gets steady slots.
     float defer = 0;      // No poll of another irregular Client before this many samples are expected.
-    float open = 0;       // Open slots kept free in a frame for each sample expected there from irregular Clients.
-    float time = 0;       // And at most this share of the time of a frame beside the open slots. 0: no limit.
-    float fill = 0;       // Steady slots take at most this share of the slots of a span. 0: no limit.
+    float open = 2.5f;    // Open slots kept free in a frame for each sample expected there from irregular Clients.
+    float time = 0.6f;    // And at most this share of the time of a frame beside the open slots. 0: no limit.
+    float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -264,6 +330,7 @@ public:
                     if (same) cycle_ = frames;
                     attempt(frames, true, false);
                 }
+                if (turns_ && !bestTurns) attempt(rules_.maxFrames, true, true);
             };
             if (rules_.group & 1) {
                 if ((cycle_ = common())) search(false);
@@ -429,6 +496,7 @@ private:
         forced_ = true;
         for (uint16_t i = 0; i < n; ++i) if (!placeFirst(table, order_[i])) left = true;
         forced_ = false;
+        if (turns_ && left) return false;  // Turns only beside all Clients that waited too long.
         for (uint16_t i = 0; i < table.n; ++i) served(table.entries[i], frames);
         bool late = false;
         for (uint8_t f = 0; f < frames; ++f) {
@@ -461,7 +529,7 @@ private:
         unsigned n = 0, slower = 0;
         for (uint16_t p = 0; p < count_; ++p) {
             const auto& c = clients_[p];
-            if (servesIrregular(p)) continue;
+            if (servesIrregular(p) || uint16_t(turn_ - c.lastTurn) > kWaitBeacons) continue;
             if ((c.silent() && (c.knownDue() || c.missed >= rules_.quiet)) || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
             in_[p / 64] |= uint64_t{1} << (p % 64);
             most = std::max(most, c.rate);
