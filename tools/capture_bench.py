@@ -6,7 +6,7 @@ is used. The health lines hold the delivery counters. If a port closes during th
 run, for example because the board lost its power, the other boards are recorded
 further and the port is opened again when it is back. capture.json lists each gap.
 Opening a port can reset some boards despite preconfigured DTR/RTS; finish backup/RF gates first.
-Run with PlatformIO's Python, which includes pyserial.
+Run with the Python environment of the bench runbook, which includes pyserial.
 """
 import argparse
 import hashlib
