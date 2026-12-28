@@ -124,6 +124,12 @@ another arm is expected to be younger. The other cells are in the map without a
 test, among them `thr15`, `fade5` and `bdloss`, in which v10 is younger than the
 calendar in the mean but older in `64-1`.
 
+The results name `dense` and `dense-wins` together, because the groups were cut
+after the exploration. Next to them stands a declared count over all cells, in
+`counts.csv`: in how many the 95 % interval of v10 / dense, v10 / v9 and
+v10 / ALOHA lies below 1, above 1 or holds 1, and which cells have no test
+against that arm. The count is a description without a correction, not a test.
+
 ## Reproduction
 
 ```sh
@@ -631,6 +637,16 @@ def write_results(study, out, rows, seeds, mode):
         writer = csv.writer(stream)
         writer.writerow(("stricter", "looser", "arm", "age_looser_over_stricter"))
         writer.writerows(limit_faults(logs))
+    with (out / "counts.csv").open("w", encoding="ascii", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("arm", "result", "count", "cells"))
+        for arm in ("dense", "v9", "aloha"):
+            tested = {cell for tests in HYPOTHESES.values() for cells, other, _ in tests if other == arm for cell in cells}
+            found = {"v10 younger": [], "v10 older": [], "open": [], "no test": [cell for cell in CELLS if cell not in tested]}
+            for cell in CELLS:
+                _, low, high = study6.ratio_interval(study6.compare(rows, seeds, cell, arm, "v10"))
+                found["v10 younger" if high < 1 else "v10 older" if low > 1 else "open"].append(cell)
+            writer.writerows((arm, result, len(cells), " ".join(cells)) for result, cells in found.items())
 
 
 if __name__ == "__main__":

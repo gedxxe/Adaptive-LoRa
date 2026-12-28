@@ -186,11 +186,23 @@ class PlanSeven(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, mock.patch.multiple(study, CELLS=few, HYPOTHESES={}):
             seeds = (1, 2)
             rows = {job: dict.fromkeys(study.FIELDS, 1 + job[2] / 10 + (job[0] == "64-2")) for job in study.jobs_for(seeds)}
-            study.write_results(study, Path(temp), rows, seeds, "explore")
+            # v10 / dense: younger in 64-1, older in 64-2, open in 64-1-poisson.
+            for cell, ages in (("64-1", (0.5, 0.51)), ("64-2", (9.0, 9.1)), ("64-1-poisson", (0.5, 2.4))):
+                for seed, age in zip(seeds, ages, strict=True):
+                    rows[cell, "v10", seed] = rows[cell, "v10", seed] | {"age": age}
+                    rows[cell, "dense", seed] = rows[cell, "dense", seed] | {"age": 2.0 if cell == "64-2" else 1.0}
+            with mock.patch.object(study, "HYPOTHESES", {"dense": ((("64-1",), "dense", "younger"),)}):
+                study.write_results(study, Path(temp), rows, seeds, "explore")
+            with (Path(temp) / "counts.csv").open(encoding="ascii", newline="") as stream:
+                counts = {(row["arm"], row["result"]): (int(row["count"]), row["cells"]) for row in csv.DictReader(stream)}
             with (Path(temp) / "map.csv").open(encoding="ascii", newline="") as stream:
                 table = list(csv.DictReader(stream))
             with (Path(temp) / "limits.csv").open(encoding="ascii", newline="") as stream:
                 faults = list(csv.DictReader(stream))
+        self.assertEqual({key[1]: value for key, value in counts.items() if key[0] == "dense"},
+                         {"v10 younger": (1, "64-1"), "v10 older": (1, "64-2"), "open": (1, "64-1-poisson"),
+                          "no test": (2, "64-2 64-1-poisson")})
+        self.assertEqual({arm for arm, _ in counts}, {"dense", "v9", "aloha"})
         self.assertEqual({row["cell"] for row in table if row["arm"] == "known-times"}, {"64-1", "64-2"})
         self.assertTrue({"older_than_2", "older_than_3", "v10_over_arm"} <= table[0].keys())
         self.assertEqual({row["arm"] for row in faults}, set(study.BASELINES))
