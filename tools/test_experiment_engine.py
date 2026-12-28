@@ -124,7 +124,8 @@ class ExperimentEngine(unittest.TestCase):
             ("interference_share", "interference_share=0.91"), ("interference_burst_s", "interference_burst_s=0"), ("interference_where", "interference_where=4"),
             ("interference_capture_db", "interference_capture_db=61"), ("interference_exponent", "interference_exponent=0.9"),
             ("even_phases", "even_phases=1\ntraffic=poisson"), ("fixed_sync_s", "fixed_sync_s=60"),
-            ("data_loss", "x_data_loss=0.1\ndata_loss=0.1"),
+            ("data_loss", "data_loss=0.1\ndata_loss=0.1"), ("x_data_loss", "x_data_loss=0.1"),
+            ("margin", "frame_format=v9\nmargin=2"), ("rescue", "frame_format=v9\nrescue=7"), ("list", "frame_format=v8\nlist=1"),
             ("clock_drift_ppm", "clock_drift_ppm=501"), ("timing_jitter_us", "timing_jitter_us=100001"),
             ("model_duty_ppm", "model_duty_ppm=5000"),
             ("model_duty_ppm", "profile=MODEL_DUTY\nmodel_duty_ppm=1000001"),
@@ -240,15 +241,15 @@ class ExperimentEngine(unittest.TestCase):
             row, _, _ = self.run_model(scenario | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)
             return float(row["aoi_norm_mean"])
 
-        clear, all_lost = age(), age(x_jam=0.05)
+        clear, all_lost = age(), age(interference_share=0.05)
         self.assertGreater(all_lost, clear)
-        self.assertLess(age(x_jam=0.05, x_jam_capture=6), all_lost)
+        self.assertLess(age(interference_share=0.05, interference_capture_db=6), all_lost)
         for place in (1, 2):
-            self.assertGreater(age(x_jam=0.05, x_jam_where=place), clear)
-            self.assertLess(age(x_jam=0.05, x_jam_where=place), all_lost)
-        rule = {"v9_dead_span_undo": 1, "v9_dead_span_resend": 1, "v9_miss_once_per_beacon": 1, "v9_beacon_listen": 1}
-        old = statistics.fmean(age(seed, x_jam=0.05) for seed in range(1, 6))
-        new = statistics.fmean(age(seed, x_jam=0.05, **rule) for seed in range(1, 6))
+            self.assertGreater(age(interference_share=0.05, interference_where=place), clear)
+            self.assertLess(age(interference_share=0.05, interference_where=place), all_lost)
+        rule = {"dead_span": 1}
+        old = statistics.fmean(age(seed, interference_share=0.05) for seed in range(1, 6))
+        new = statistics.fmean(age(seed, interference_share=0.05, **rule) for seed in range(1, 6))
         self.assertLess(new, 0.97 * old)
         # Random samples: an empty slot proves nothing, so no span counts as dead.
         self.assertEqual(age(traffic="poisson", **rule), age(traffic="poisson"))
@@ -646,10 +647,27 @@ class ExperimentEngine(unittest.TestCase):
         aloha = {"clients": 32, "hours": 6}
         same(aloha, aloha | channel | {"aloha_sense": 0}, access="ALOHA")
         same(base | {"frame_format": "v9"}, base | channel | {"frame_format": "v9"}, access="ADAPTIVE", sf="OUTER_LOOP")
-        new = {"fixed_dense": 1, "fixed_slot_weight": 0.5, "fixed_hold_s": 240, "fixed_guard_us": 48000, "fixed_sync_s": 60,
-               "data_loss": 0.1, "interference_share": 0.05, "threshold_shift_db": 1.5}
-        old = dict(zip(("x_cal", "x_sf_exp", "x_anchor_s", "x_guard_us", "x_sync_s", "x_data_loss", "x_jam", "x_thr"), new.values()))
-        same(base | new, base | old, access="FIXED_TDMA")
+        off = {"margin": 0, "dead_span": 0, "list": 0, "irregular": 0, "rescue": 0}
+        same(base | {"frame_format": "v9"}, base | off | {"frame_format": "v9"}, access="ADAPTIVE", sf="OUTER_LOOP")
+
+    def test_each_part_of_the_new_rule_helps_where_it_is_meant_to(self):
+        # Development seeds, MODEL. Mean of three seeds at 1 % with 64 Clients, against the rule of study 6.
+        base = {"frame_format": "v9", "clients": 64, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+
+        def means(change):
+            rows = [self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0] for seed in (1, 2, 3)]
+            return [statistics.fmean(float(row[name]) for row in rows) for name in ("aoi_norm_mean", "client_tx_s_per_h_mean")]
+        for part, change, age, airtime in (
+                ("margin", {"data_loss": 0.1}, 0.98, 0.85),  # A lost packet is not taken for a weak link.
+                ("dead_span", {"interference_share": 0.05}, 0.92, 0.85),
+                ("list", {"period_mix": "fixed:60"}, 0.7, 0.85),
+                ("irregular", {"traffic": "poisson"}, 0.96, 0.8),
+                ("rescue", {"threshold_shift_db": 3}, 0.95, 1.1)):
+            with self.subTest(part=part):
+                old, new = means(change), means(change | {part: 1})
+                self.assertLess(new[0], age * old[0])
+                self.assertLess(new[1], airtime * old[1])
 
     def test_dense_calendar_pays_for_its_guard_and_gains_from_its_slots(self):
         base = {"frame_format": "v8", "clients": 64, "hours": 6, "period_mix": "two_class:60:900:0.2", "fixed_weight": 0.5,

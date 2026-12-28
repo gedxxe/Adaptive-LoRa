@@ -9,10 +9,7 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         if (e_.s.wireV9) linkParams_ = ss::kLink;
-        linkParams_.width = e_.s.linkWidth;
-        linkParams_.step = e_.s.linkStep;
-        linkParams_.floor = e_.s.linkFloor;
-        linkParams_.need = e_.s.linkNeed;
+        if (e_.s.partMargin) linkParams_.width = 1;  // dB
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
         if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = linkParams_.step = 0;
     }
@@ -69,7 +66,6 @@ private:
         size_t floor = 0;
         struct Backoff { double until = 0; uint8_t probes = 0; } hold[2];  // For table slots and for open slots.
         bool anchored = false, confirmed = false, lastSyncHeard = false;
-        float beaconSnr = 0;  // Moving average over the Beacons that the Client heard.
     };
     enum class RecordResult { NEW, DUPLICATE, STALE };
     struct RecordWindow {
@@ -158,7 +154,6 @@ private:
         sent_ = {};
         dead_ = false;
         deadRun_ = 0;
-        rescueAnswer_ = 0;
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             ds::Pacer cadence;
             const auto pace = paceOf(e_.gateway, e_.s);
@@ -524,7 +519,6 @@ private:
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
         auto sample = fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
-        if (rescuing_ && !sample.serial) sample = node.pending;  // A repeat.
         // Wire v9: another record that does not wait for its ACK.
         const auto ready = [&](const Sample& s) {
             return s.serial && s.serial != sample.serial && std::none_of(client.span.begin(), client.span.end(),
@@ -606,7 +600,7 @@ private:
         if (e_.sf.outerLoop)
             ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
         ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
-        if (e_.s.v9Irregular)
+        if (e_.s.partIrregular)
             demand_[p].flags = uint8_t((demand_[p].flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -634,7 +628,7 @@ private:
         // The Gateway knows when it received a record, not when the application made it.
         const bool sameStream = hasRecord && peer.rateStream == sample.stream;
         if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000)
-            ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9, e_.s.v9Interval);
+            ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9, e_.s.partList);
         peer.rateStream = hasRecord ? sample.stream : 0;
         freshness_[p].delivery(frame);
         // Only measurement uses the source's identity across Gateway
@@ -714,7 +708,6 @@ private:
             if (table.turns) walkStart_ = table.nextStart, walkRound_ = table.nextRound;
         }
         if (!next.frames) throw std::runtime_error("no span fits");
-        rescueOn_ = rescueWanted(frame);
         spare_ = ss::timeIsFree(next.complete, next.frames);
         const auto packet = sendBeacon(lattice, t, next.air, fs);
         if (!packet.complete) {
@@ -733,8 +726,6 @@ private:
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
-            const auto snr = float(e_.nodes[p].link.channelSnr(e_.seed, p, lattice / fadeFrames_));
-            client.beaconSnr = client.beaconSnr ? client.beaconSnr + 0.25f * (snr - client.beaconSnr) : snr;
             auto& node = e_.nodes[p];
             bool opened = false, openAccepted = false;
             for (const auto& attempt : client.span) {
@@ -767,9 +758,9 @@ private:
 
     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (span_.frames && frame - span_.frame >= span_.frames) span_.frames = 0;  // The table has ended.
-        const bool early = e_.s.v9DeadSpanResend && dead_ && !pacer_.ready(lattice) &&
-            e_.gateway.availableUs(micros(t)) >= uint64_t(span_.air) + e_.s.txReserveUs;
-        const bool beacon = (!span_.frames || (e_.s.v9DeadSpanResend && dead_)) && (pacer_.ready(lattice) || early) && !(e_.s.v9BeaconListen && lattice != skipped_ + 1 && e_.interferenceBusy(t) && (skipped_ = lattice, true));
+        // After a dead span the next Beacon does not wait for the end of the table or for the pace, only for airtime.
+        const bool resend = dead_ && (pacer_.ready(lattice) || e_.gateway.availableUs(micros(t)) >= uint64_t(span_.air) + e_.s.txReserveUs);
+        const bool beacon = resend || (!span_.frames && pacer_.ready(lattice));
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
         const auto f = frame - span_.frame;
@@ -781,6 +772,8 @@ private:
             return;
         }
         const double begin = span_.start + f * frameS_ + (f ? 0 : seconds(span_.air));
+        // Expected samples before an empty poll without an announcement counts as a loss.
+        const float certain = e_.s.partList ? 3 : 1;
         double start = begin + seconds(bf::kVerifyGapUs), radioFree = begin + seconds(kRetuneLeadUs);
         for (unsigned i = 0; i < span_.slots.size(); ++i) {
             const auto& slot = span_.slots[i];
@@ -792,13 +785,13 @@ private:
             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
             const auto& state = demand_[p];
             const bool answered = state.answered() && state.lastAnswer == frame;
-            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= (state.irregular() ? ds::kQuietLoss : e_.s.v9Certain);
+            const bool due = e_.s.v8Hint && state.knownDue() ? state.due(frame) : state.missed + state.rate * float(frame - state.lastPoll) >= (state.irregular() ? ds::kQuietLoss : certain);
             received_ += answered;
             // Only an announced sample must give an answer. An expected random one need not be there.
             const bool announced = e_.s.v8Hint && state.knownDue();
             if (!slot.extra && !answered && due && announced && !state.silent()) ++emptyDue_;
-            if (!slot.extra && !answered && announced && e_.s.v9MissOncePerBeacon && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
-            else if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.v9Certain);
+            if (!slot.extra && !answered && announced && e_.s.partDeadSpan && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
+            else if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, certain);
             auto& node = e_.nodes[p];
             if (e_.measure.contains(t)) {
                 ++e_.stats.polled;
@@ -818,16 +811,14 @@ private:
                  radioFree, bf::kMaxSlots, fs);
         // An open reception proves nothing: a Client that missed the Beacon sends there as well.
         if (received_) dead_ = false;
-        if ((e_.s.v9DeadSpanUndo || e_.s.v9DeadSpanResend) && !received_ && deadRun_ < 2 && emptyDue_ >= 3) {
+        if (e_.s.partDeadSpan && !received_ && deadRun_ < 2 && emptyDue_ >= 3) {
             // Nobody answered: the Beacon was lost for all. Its polls say nothing about a Client or its link.
             dead_ = true;
-            if (e_.s.v9DeadSpanUndo) {
-                // Not for a Client that was received in an open slot of this span.
-                for (uint16_t p = 0; p < e_.s.clients; ++p) {
-                    if (demand_[p].answered() && demand_[p].lastAnswer >= span_.frame) continue;
-                    demand_[p] = before_[p];
-                    sent_[p] = sentBefore_[p];
-                }
+            // Not for a Client that was received in an open slot of this span.
+            for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                if (demand_[p].answered() && demand_[p].lastAnswer >= span_.frame) continue;
+                demand_[p] = before_[p];
+                sent_[p] = sentBefore_[p];
             }
         }
     }
@@ -842,19 +833,17 @@ private:
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
-        const bool rescue = e_.s.rescue && frame % e_.s.rescue == 0;
-        if (rescue) rescueSlot(lattice, frame, stop);
-        const bool taken = rescue && rescueOn_;
-        const auto slots = taken ? first : first + ss::kReserved;
+        const bool rescue = e_.s.partRescue && frame % kRescueEvery == 0;
+        if (rescue) rescueSlot(frame, stop);
+        const auto slots = rescue ? first : first + ss::kReserved;
         start = stop - ss::kReserved * lastLength - first * length;
         std::vector<std::vector<uint8_t>> choice(slots);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
             const bool missed = !span_.frames || !span_.hears[p];
-            if (rescue && (missed || !slots)) continue;  // A Client without the Beacon does not know the bit.
-            if (missed && e_.s.rescue && !e_.s.rescueKeep) continue;
-            if (e_.s.rescue && weak(p, start) && (missed || e_.s.rescueHear)) continue;
+            if (rescue && (missed || !slots)) continue;
+            if (e_.s.partRescue && missed && stale(p, start)) continue;
             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
                            node.anchor.session != e_.gatewayRestarts + 1 ||
                            micros(start - node.anchor.acceptedAt) > ss::kStaleUs)) continue;
@@ -898,116 +887,49 @@ private:
         collision_ = false;
     }
 
-    // One bit of the Beacon header tells whether the Gateway listens at SF10 in the rescue frames of the span. It does
-    // while it misses a Client that it heard not long ago, or after a rescue packet.
-    bool rescueOn_ = true;
-    uint32_t rescueAnswer_ = 0;
-    bool rescueWanted(uint32_t frame) const {
-        if (!e_.s.rescueBit) return true;
-        const auto recent = [&](uint32_t since) { return since && double(frame - since) * frameS_ < e_.s.rescueOnS; };
-        if (recent(rescueAnswer_)) return true;
-        return std::any_of(demand_.begin(), demand_.begin() + e_.s.clients, [&](const ds::Client& c) {
-            return recent(c.lastAnswer) && (e_.s.rescueBit == 1 ? c.silent() : c.duePolls >= 2); });
-    }
-
-    // One SF10 packet in the room of the two reserved slots. A Client that did not hear the Beacon sends a new sample
-    // there. The room on both sides of the packet covers the clock error since the last Beacon that it heard.
+    // One SF10 packet in the room of the two reserved slots of every 7th frame, for a Client that missed the Beacon and whose
+    // last one is too old for these slots. The room on both sides of the packet covers the clock error since that Beacon.
+    static constexpr uint32_t kRescueEvery = 7;
+    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400;
+    static constexpr uint8_t kRescueSf = phy::maxDataSf;
     std::vector<uint8_t> rescued_;
-    bool weak(uint16_t p, double at) const {
-        return clients_[p].beaconSnr < e_.s.rescueSnr || at - e_.nodes[p].anchor.acceptedAt > e_.s.rescueStale;
-    }
     double rescueAt_ = 0;
-    void rescueSlot(uint32_t lattice, uint32_t frame, double stop) {
-        const auto sf = uint8_t(e_.s.rescueSf);
+    bool rescuing_ = false;
+    bool stale(uint16_t p, double at) const { return at - e_.nodes[p].anchor.acceptedAt > kRescueFromS; }
+    void rescueSlot(uint32_t frame, double stop) {
         const double room = seconds(ss::kReserved * ss::reservedSlotUs(e_.s.ceiling));
-        const double slack = room - seconds(bf::slotUs({0, sf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
+        const double slack = room - seconds(bf::slotUs({0, kRescueSf, e_.s.ceiling}) + 2 * bf::kBeaconLaunchUs);
         rescueAt_ = stop - room + slack / 2 + seconds(bf::kBeaconLaunchUs);
         rescued_.clear();
-        if (e_.s.rescueSync && frame / unsigned(e_.s.rescue) % unsigned(e_.s.rescueSync) == 0) return sendSync(lattice, frame, stop);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& client = clients_[p];
             auto& node = e_.nodes[p];
-            const bool missed = !span_.frames || !span_.hears[p];
-            if (!missed && (!e_.s.rescueHear || !weak(p, rescueAt_))) continue;
-            if (missed && e_.s.rescueSnr > -99 && !e_.s.rescueAll && !weak(p, rescueAt_)) continue;
-            if (!missed && std::any_of(span_.slots.begin(), span_.slots.end(), [&](const SpanSlot& slot) {
-                    return slot.entry.position == p && slot.offset >= frame - span_.frame; })) continue;
+            if ((span_.frames && span_.hears[p]) || !stale(p, rescueAt_)) continue;
             const double since = rescueAt_ - node.anchor.acceptedAt;
-            if (!client.anchored || (!client.confirmed && (!e_.s.rescueNew || rescueAt_ < client.hold[1].until)) ||
-                node.anchor.session != e_.gatewayRestarts + 1 || since > e_.s.rescueS ||
-                (missed && frame - node.anchor.lattice < client.heardFrames + unsigned(e_.s.rescueAfter))) continue;
+            // A Client that the Gateway has not confirmed yet waits for its open-slot backoff.
+            if (!client.anchored || (!client.confirmed && rescueAt_ < client.hold[1].until) ||
+                node.anchor.session != e_.gatewayRestarts + 1 || since > kRescueUntilS ||
+                frame - node.anchor.lattice < client.heardFrames) continue;
             node.advance(e_.s, e_.measure, rescueAt_ - seconds(secure::cryptoTxBudgetUs));
-            auto sample = choose(node, client);
-            if (client.resetBoot != node.boot || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
-            // A record may go out again as long as no newer one waits.
-            if (!sample.serial && e_.s.rescueRepeat && node.pending.serial &&
-                std::count_if(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == node.pending.serial; }) <= e_.s.rescueRepeat)
-                sample = node.pending;
-            if (!sample.serial) continue;
-            const auto air = bf::dataAir(sample.bytes, sf);
-            if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, sf))) continue;
-            if (node.air.availableUs(micros(rescueAt_)) < air + uint64_t(e_.s.txReserveUs)) continue;
-            if (client.openSerial != sample.serial) {
-                client.openSerial = sample.serial;
-                client.openFrame = frame + uint32_t(frameStream(e_.seed, OPEN_FRAME, p, lattice).unit() * e_.s.rescueWindow) * unsigned(e_.s.rescue);
-            }
-            if (bf::later(client.openFrame, frame)) continue;
+            const auto sample = choose(node, client);
+            if (client.resetBoot != node.boot || !sample.serial || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
+            if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kRescueSf))) continue;
+            if (node.air.availableUs(micros(rescueAt_)) < bf::dataAir(sample.bytes, kRescueSf) + uint64_t(e_.s.txReserveUs)) continue;
+            if (client.openSerial == sample.serial && bf::later(client.openFrame, frame)) continue;
             if (std::abs(since * e_.s.clockDrift / kUsPerSecond) > slack / 2) continue;
-            client.openSerial = 0;
             rescued_.push_back(uint8_t(p));
         }
     }
-    // A Client asks for time with its rescue packet, because its last Beacon is old. The Gateway answers in a fixed
-    // frame with a signed SF10 packet that holds only the time. No Client sends in that place.
-    bool asked_ = false;
-    void sendSync(uint32_t lattice, uint32_t frame, double stop) {
-        const auto air = airAtSf(bf::beaconBytes(0, 0, 0), uint8_t(e_.s.rescueSf));
-        if (!asked_) return;
-        const double t = stop + seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs) - frameS_;  // Start of the frame.
-        if (!e_.gateway.reserveFrame(micros(rescueAt_), air, periodUs_, e_.s.txReserveUs)) return;
-        const bool measured = e_.measure.contains(rescueAt_);
-        if (measured) e_.stats.reservedUs += air;
-        const auto packet = e_.gatewayPacket(rescueAt_, air, measured);
-        e_.stats.duty.beacon += e_.measure.overlap(packet.start, packet.end);
-        if (!packet.complete) return;
-        asked_ = false;
-        const auto session = e_.gatewayRestarts + 1;
-        for (uint16_t p = 0; p < e_.s.clients; ++p) {
-            auto& node = e_.nodes[p];
-            auto& client = clients_[p];
-            if (span_.frames && span_.hears[p]) continue;
-            node.advance(e_.s, e_.measure, packet.end);
-            if (client.resetBoot != node.boot) {
-                rotateBoot(client, node.boot);
-                client.hold[0] = client.hold[1] = {};
-            }
-            if (client.anchored && micros(packet.end - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) rotateBoot(client, node.boot);
-            const auto snr = node.link.channelSnr(e_.seed, p, lattice / fadeFrames_);
-            if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end || session < client.floor ||
-                !heard(e_.s, e_.seed, lattice, p, BEACON_RX, uint8_t(e_.s.rescueSf), snr) ||
-                e_.jammed(packet.start, packet.end, p, snr) ||
-                (e_.s.controlLoss && frameStream(e_.seed, EXTRA_BEACON_LOSS, p, lattice).unit() < e_.s.controlLoss)) continue;
-            if (!client.anchored || node.anchor.session != session) {
-                client.confirmed = false;
-                client.attempt = {};
-            }
-            node.anchor = {session, frame, t, packet.end};
-            client.anchored = true;
-            client.beaconSnr = client.beaconSnr ? client.beaconSnr + 0.25f * (float(snr) - client.beaconSnr) : float(snr);
-        }
-    }
     void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
-        collision_ = rescued_.size() > 1 || !rescueOn_;
+        collision_ = rescued_.size() > 1;
         for (const auto p : rescued_) {
             const bool answered = feedback_.open < ss::kOpenAcks;
             const auto index = kTableSlots + (answered ? feedback_.open : ss::kOpenAcks);
             feedback_.positions[index] = p;
             rescuing_ = true;
-            data(lattice, frame, {p, uint8_t(e_.s.rescueSf), e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs);
+            data(lattice, frame, {p, kRescueSf, e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs);
             rescuing_ = false;
             if (feedback_.bits[index]) {
-                rescueAnswer_ = frame;
-                asked_ = asked_ || rescueAt_ - e_.nodes[p].anchor.acceptedAt > e_.s.rescueSyncAge;
                 if (answered) ++feedback_.open;
                 else feedback_.bits[index] = feedback_.needsEcho[index] = false;
                 sent_[p] = frame;
@@ -1015,7 +937,6 @@ private:
             }
         }
     }
-    bool rescuing_ = false;
 
     void frame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (e_.s.wireV9) return spanFrame(lattice, frame, t, fs);
@@ -1115,7 +1036,6 @@ private:
     Span span_;
     // A span in which nobody answers. After two in a row the Clients are off, and the polls count again.
     bool dead_ = false;
-    uint32_t skipped_ = UINT32_MAX - 1;
     unsigned emptyDue_ = 0, received_ = 0, deadRun_ = 0;
     std::array<ds::Client, kPopulationLimit> before_{};
     std::array<uint32_t, kPopulationLimit> sentBefore_{};

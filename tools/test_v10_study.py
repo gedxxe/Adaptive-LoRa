@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import csv
+import fnmatch
 import math
 from pathlib import Path
 import tempfile
@@ -134,6 +135,17 @@ class PlanSeven(unittest.TestCase):
             study.validate_settings(good)
         if study.FROZEN_SETTINGS:
             study.validate_settings(study.FROZEN_SETTINGS)
+
+    def test_each_part_of_the_rule_has_one_arm_without_it(self):
+        self.assertEqual(set(study.RULE), set(study.PARTS))
+        for part, (off, patterns) in study.PARTS.items():
+            self.assertEqual(off, {part: 0})
+            self.assertEqual(study.options_for("64-1", f"no-{part}"), study.options_for("64-1", "v10") | off)
+            self.assertIn(f"no-{part}", study.arms_of("64-1"))
+            for pattern in patterns:
+                cells = [cell for cell in study.CELLS if fnmatch.fnmatchcase(cell, pattern)]
+                self.assertTrue(cells, pattern)
+                self.assertTrue(all(f"no-{part}" in study.arms_of(cell) for cell in cells))
 
     def test_confirmation_needs_the_rule_the_hypotheses_and_the_notes(self):
         settings = {"edges": [["16-05", "dense", 0, 15]], "limits": [["16-05", "16-07", "aloha", 1.01]]}

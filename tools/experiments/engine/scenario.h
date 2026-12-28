@@ -107,11 +107,9 @@ struct Scenario {
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
-    float v9Certain = 1;
-    bool v9Interval = false;
-    bool v9Irregular = false;  // The Gateway marks Clients that announce no next sample.
+    // The five parts of the rule of study 7, off in study 6.
+    bool partMargin = false, partDeadSpan = false, partList = false, partIrregular = false, partRescue = false;
     float v8ThresholdError = 0;
-    float linkWidth = 0, linkStep = 0.5f, linkFloor = 0.2f, linkNeed = 2;  // Weighed steps of the SF rule, off at width 0.
     bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
@@ -150,15 +148,7 @@ struct Scenario {
     double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
     // Sensitivity of the channel and of the sampling times.
     double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5, jamCaptureDb{}, jamFloorDb = -20, jamExponent = 3.5;
-    bool v9DeadSpanUndo = false;
-    bool v9DeadSpanResend = false;
-    bool v9MissOncePerBeacon = false;
-    bool v9BeaconListen = false;
     uint8_t jamWhere{};
-    // Optional SF10 slot in the reserved room for Clients that missed a Beacon.
-    int rescue = 0, rescueSf = 10, rescueWindow = 1, rescueAfter = 0, rescueRepeat = 0, rescueSync = 0, rescueBit = 0;
-    bool rescueKeep = false, rescueHear = false, rescueNew = false, rescueAll = false;
-    double rescueS = 2400, rescueSnr = -99, rescueStale = 480, rescueSyncAge = 900, rescueOnS = 7200;
     bool lengthLoss{}, evenPhases{};
     // The dense calendar and its clock guard, and ALOHA with carrier sense.
     bool fixedDense{}, fixedManySlots = true;
@@ -239,14 +229,6 @@ public:
     }
 
     bool has(const char* key) const { return values_.count(key) != 0; }
-
-    // Names of the first version of these keys, until no program of the present iteration uses them.
-    void rename(const char* old, const char* key) {
-        const auto it = values_.find(old);
-        if (it == values_.end()) return;
-        if (!values_.emplace(key, it->second).second) invalid(key, "duplicate key");
-        values_.erase(it);
-    }
 
     std::string take(const char* key, const char* fallback = nullptr) {
         const auto it = values_.find(key);
@@ -423,15 +405,6 @@ Scenario parseScenario(const std::string& path) {
     ScenarioFile file(path);
     Scenario s{};
     s.id = file.id;
-    constexpr const char* kOldNames[][2] = {
-        {"x_fade", "fading_db"}, {"x_width", "decode_width_db"}, {"x_thr", "threshold_shift_db"}, {"x_len_per", "length_loss"},
-        {"x_data_loss", "data_loss"}, {"x_jam", "interference_share"}, {"x_jam_burst", "interference_burst_s"},
-        {"x_jam_where", "interference_where"}, {"x_jam_capture", "interference_capture_db"}, {"x_jam_floor", "interference_floor_db"},
-        {"x_jam_exponent", "interference_exponent"},
-        {"x_stagger", "even_phases"}, {"x_csma", "aloha_sense"}, {"x_cal", "fixed_dense"}, {"x_multi", "fixed_many_slots"},
-        {"x_sync_s", "fixed_sync_s"}, {"x_sf_exp", "fixed_slot_weight"}, {"x_guard_us", "fixed_guard_us"},
-        {"x_anchor_s", "fixed_hold_s"}, {"x_tail_us", "fixed_tail_us"}};
-    for (const auto& name : kOldNames) file.rename(name[0], name[1]);
     s.clients = uint16_t(integer(file.take("clients", "16"), "clients", 1, kPopulationLimit));
     s.hours = real(file.take("hours", "24"), "hours", 1, 720);
     s.warmup = real(file.take("warmup_fraction", "0.2"), "warmup_fraction", 0, 0.5);
@@ -541,10 +514,6 @@ Scenario parseScenario(const std::string& path) {
         s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
-        s.linkWidth = float(real(file.take("link_width", "0"), "link_width", 0, 10));
-        s.linkStep = float(real(file.take("link_step", "0.5"), "link_step", 0, 10));
-        s.linkFloor = float(real(file.take("link_floor", "0.2"), "link_floor", 0.001, 0.9));
-        s.linkNeed = float(real(file.take("link_need", "2"), "link_need", 0, 10));
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
     if (s.wireV9) {
@@ -554,47 +523,25 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.minFrames = uint8_t(integer(file.take("v9_frames_min", "2"), "v9_frames_min", 1, span_schedule::kMaxFrames));
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
-        s.v9Rules.group = uint8_t(integer(file.take("v9_group", "0"), "v9_group", 0, 3));
-        s.v9Rules.turnMax = uint8_t(integer(file.take("v9_turn_max", "32"), "v9_turn_max", 0, 250));
-        s.v9Rules.turnMin = uint8_t(integer(file.take("v9_turn_min", "4"), "v9_turn_min", 1, 32));
-        s.v9Rules.ahead = uint8_t(integer(file.take("v9_turn_ahead", "16"), "v9_turn_ahead", 0, 128));
-        s.v9Rules.quiet = uint8_t(integer(file.take("v9_turn_quiet", "6"), "v9_turn_quiet", 0, 200));
-        s.v9Rules.load = float(real(file.take("v9_turn_load", "0.8"), "v9_turn_load"));
-        s.v9Certain = float(real(file.take("v9_certain", "1"), "v9_certain"));
-        s.v9Interval = integer(file.take("v9_interval", "0"), "v9_interval", 0, 1) != 0;
-        s.v9Rules.margin = float(real(file.take("v9_turn_margin", "1.2"), "v9_turn_margin"));
-        s.v9Rules.tight = integer(file.take("v9_tight", "0"), "v9_tight", 0, 1) != 0;
-        // Iteration 093: steady slots for fast Clients that cannot announce, and no early poll of the slow ones.
-        s.v9Rules.steady = float(real(file.take("v9_steady", "0"), "v9_steady", 0, 4));
-        s.v9Rules.steadyMax = float(real(file.take("v9_steady_max", "32"), "v9_steady_max", 0, 1000));
-        s.v9Rules.defer = float(real(file.take("v9_defer", "0"), "v9_defer", 0, 100));
-        s.v9Irregular = integer(file.take("v9_irregular", "0"), "v9_irregular", 0, 1) != 0;
-        s.v9Rules.open = float(real(file.take("v9_open_load", "0"), "v9_open_load", 0, 100));
-        s.v9Rules.time = float(real(file.take("v9_time", "0"), "v9_time", 0, 1));
-        s.v9Rules.fill = float(real(file.take("v9_fill", "0"), "v9_fill", 0, 1));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
-        s.v9DeadSpanUndo = integer(file.take("v9_dead_span_undo", "0"), "v9_dead_span_undo", 0, 1) != 0;
-        s.v9DeadSpanResend = integer(file.take("v9_dead_span_resend", "0"), "v9_dead_span_resend", 0, 1) != 0;
-        s.v9MissOncePerBeacon = integer(file.take("v9_miss_once_per_beacon", "0"), "v9_miss_once_per_beacon", 0, 1) != 0;
-        s.v9BeaconListen = integer(file.take("v9_beacon_listen", "0"), "v9_beacon_listen", 0, 1) != 0;
+        const auto part = [&](const char* key) { return integer(file.take(key, "0"), key, 0, 1) != 0; };
+        s.partMargin = part("margin");
+        s.partDeadSpan = part("dead_span");
+        s.partList = part("list");
+        s.partIrregular = part("irregular");
+        s.partRescue = part("rescue");
+        if (s.partList) {
+            s.v9Rules.group = 3;  // Members with a common period or with turns.
+            s.v9Rules.tight = true;
+        }
+        if (s.partIrregular) {
+            s.v9Rules.steady = 0.15f;
+            s.v9Rules.time = 0.6f;
+            s.v9Rules.fill = 0.9f;
+            s.v9Rules.open = 2.5f;
+        }
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
-    s.rescue = int(integer(file.take("x_rescue", "0"), "x_rescue", 0, 64));
-    s.rescueS = real(file.take("x_rescue_s", "2400"), "x_rescue_s");
-    s.rescueSf = int(integer(file.take("x_rescue_sf", "10"), "x_rescue_sf", 7, 10));
-    s.rescueWindow = int(integer(file.take("x_rescue_window", "1"), "x_rescue_window", 1, 64));
-    s.rescueAfter = int(integer(file.take("x_rescue_after", "0"), "x_rescue_after", 0, 320));
-    s.rescueKeep = integer(file.take("x_rescue_keep", "0"), "x_rescue_keep", 0, 1) != 0;
-    s.rescueRepeat = int(integer(file.take("x_rescue_repeat", "0"), "x_rescue_repeat", 0, 15));
-    s.rescueSnr = real(file.take("x_rescue_snr", "-99"), "x_rescue_snr", -99, 20);
-    s.rescueHear = integer(file.take("x_rescue_hear", "0"), "x_rescue_hear", 0, 1) != 0;
-    s.rescueNew = integer(file.take("x_rescue_new", "0"), "x_rescue_new", 0, 1) != 0;
-    s.rescueAll = integer(file.take("x_rescue_all", "0"), "x_rescue_all", 0, 1) != 0;
-    s.rescueSync = int(integer(file.take("x_rescue_sync", "0"), "x_rescue_sync", 0, 256));
-    s.rescueBit = int(integer(file.take("x_rescue_bit", "0"), "x_rescue_bit", 0, 2));
-    s.rescueOnS = real(file.take("x_rescue_on_s", "7200"), "x_rescue_on_s");
-    s.rescueStale = real(file.take("x_rescue_stale", "480"), "x_rescue_stale");
-    s.rescueSyncAge = real(file.take("x_rescue_sync_age", "900"), "x_rescue_sync_age");
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
     s.dutyMetrics = integer(file.take("duty_metrics", "0"), "duty_metrics", 0, 1) != 0;
 

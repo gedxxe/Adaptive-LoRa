@@ -44,7 +44,7 @@ those of study 6. The same limits of the evidence hold.
 
 | Arm | Rule |
 |---|---|
-| v10 | The rule under test: wire v9 with the switches of RULE |
+| v10 | The rule under test: the rule of study 6 with five new parts. `margin`: the SF correction weighs each loss by the SNR margin. `dead_span`: a span in which nobody answers does not count against the Clients, and the next Beacon comes early. `list`: a compact list of Clients with turns. `irregular`: steady and open slots for Clients that cannot announce a sample. `rescue`: one SF10 slot in every 7th frame for Clients with an old Beacon |
 | v9 | The rule of study 6 |
 | no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
 | dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (two clocks with 100 ppm each) |
@@ -133,11 +133,16 @@ HELD_OUT_SEEDS = range(9900, 9940)
 LEAD = "v10"
 FIELDS = study6.FIELDS | {"older_than_2": "over_two_periods", "older_than_3": "over_three_periods"}
 
-# The supervisor fills in these two. RULE: engine switches of the new rule. PARTS: for each new part, the values that
-# switch it off and the cells outside the plane in which the part is tested, for example
-# {"rescue": ({"v9_rescue": 0}, ("*-bloss", "*-loss"))}.
-RULE = {}
-PARTS = {}
+# The new rule: five parts, each with one switch of the engine.
+RULE = {"margin": 1, "dead_span": 1, "list": 1, "irregular": 1, "rescue": 1}
+# For each part, what switches it off and the cells outside the plane in which it is tested: those that it was made for.
+PARTS = {
+    "margin": ({"margin": 0}, ("*-loss", "*-dloss", "*-cap5", "*-fade5")),
+    "dead_span": ({"dead_span": 0}, ("*-bloss", "*-bdloss", "*-cap5", "*-jam5")),
+    "list": ({"list": 0}, ("*-half60", "*-all60")),
+    "irregular": ({"irregular": 0}, ("*-poisson",)),
+    "rescue": ({"rescue": 0}, ("*-weak", "*-drift", "*-thr15", "*-thr3")),
+}
 HYPOTHESES = {}
 POOLED = {study6.PLANE: "plane-pooled"}
 # "cell/arm" of the entries of `edges` and `limits` in the settings file, with wildcards: why they do not matter.
