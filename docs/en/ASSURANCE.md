@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v10 (ADR-120). The rows for native tests, sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10 yet. The author of the firmware reports that all 31 native suites pass in both modes at `f840f63`. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `f840f63`.
+The firmware has wire v10 (ADR-120). The rows for sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10. CI runs both for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -16,9 +16,9 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `10` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. No saved log. `heltec_rotation`: not reported. The last [saved build](../../logs/build/iteration-090-build.log) is of wire v9: 61,288 B and 473,224 B. |
-| Native tests | Commit `d5ff890`, macOS arm64, with the 128-Client suite. Adaptive Mode 517/517. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 517/517. [Log](../../logs/test/iteration-090-native-rotation.log) |
-| Sanitizers | Commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-093-build.log). `heltec_rotation`: size not reported. Wire v9 had [61,288 B and 473,224 B](../../logs/build/iteration-090-build.log). |
+| Native tests | Commit `f840f63`, macOS arm64, all 31 suites, built by make and not by `pio test`. Adaptive Mode 567/567. [Log](../../logs/test/iteration-093-native.log) Rotation Mode 567/567. [Log](../../logs/test/iteration-093-native-rotation.log) Long soak with 128 Clients, seeds 41 to 48: 8 of 8. [Log](../../logs/test/iteration-093-long-soak.log) |
+| Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
 | Python tests | Commit `87c4ce4`, macOS arm64: 329/329. [Log](../../logs/test/iteration-091-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |

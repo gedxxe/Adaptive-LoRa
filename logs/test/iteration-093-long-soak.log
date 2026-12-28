@@ -1,0 +1,72 @@
+Long soak of test_secure_link, seeds 41 to 48, 128 stationary Clients, 144 frames of 15 s. The first two lines of a seed are Adaptive Mode, the next two Rotation Mode
+commit: f840f63
+date: 2026-12-29, UTC+08:00
+toolchain: Apple clang 21.0.0 (clang-2100.1.1.101), arm64, macOS 26.7.5, C++17, -O2 -DADAPTIVE_LORA_LONG_SOAK=<seed>, Mbed TLS 3.6.6, Unity
+runner: the sources of the native environment built by make, not by pio test
+evidence: host test and model. No board, no radio
+
+seed 41
+SOAK,secure_128_stationary,seed=41,frames=144,clients=128,tx=6377,data_tx=6243,gateway_accepted=1733,client_accepted=1716,missing=0,unknown=0,refused=20,open_collisions=14487,gateway_reboots=0,worst_healthy_gap_frames=87
+STATIONARY,seed=41,mode=adaptive,frames=144,sf7=74/0/25,sf8=21/0/25,sf9=27/0/23,sf10=6/0/74
+SOAK,secure_128_stationary,seed=41,frames=144,clients=128,tx=6477,data_tx=6334,gateway_accepted=2025,client_accepted=2006,missing=0,unknown=0,refused=19,open_collisions=12637,gateway_reboots=0,worst_healthy_gap_frames=93
+STATIONARY,seed=41,mode=rotation,frames=144,sf7=74/0/20,sf8=21/0/19,sf9=27/0/20,sf10=6/0/26
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 42
+SOAK,secure_128_stationary,seed=42,frames=144,clients=128,tx=6372,data_tx=6234,gateway_accepted=1756,client_accepted=1745,missing=0,unknown=0,refused=18,open_collisions=14614,gateway_reboots=0,worst_healthy_gap_frames=85
+STATIONARY,seed=42,mode=adaptive,frames=144,sf7=72/0/23,sf8=26/0/26,sf9=22/0/24,sf10=8/0/28
+SOAK,secure_128_stationary,seed=42,frames=144,clients=128,tx=6411,data_tx=6269,gateway_accepted=1943,client_accepted=1925,missing=0,unknown=0,refused=20,open_collisions=12407,gateway_reboots=0,worst_healthy_gap_frames=72
+STATIONARY,seed=42,mode=rotation,frames=144,sf7=72/0/24,sf8=26/0/16,sf9=22/0/15,sf10=8/0/68
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 43
+SOAK,secure_128_stationary,seed=43,frames=144,clients=128,tx=6267,data_tx=6135,gateway_accepted=1695,client_accepted=1679,missing=0,unknown=0,refused=13,open_collisions=14256,gateway_reboots=0,worst_healthy_gap_frames=122
+STATIONARY,seed=43,mode=adaptive,frames=144,sf7=72/0/25,sf8=22/0/25,sf9=24/0/25,sf10=10/0/43
+SOAK,secure_128_stationary,seed=43,frames=144,clients=128,tx=6354,data_tx=6211,gateway_accepted=1874,client_accepted=1861,missing=0,unknown=0,refused=18,open_collisions=12152,gateway_reboots=0,worst_healthy_gap_frames=87
+STATIONARY,seed=43,mode=rotation,frames=144,sf7=72/0/41,sf8=22/0/28,sf9=24/0/19,sf10=10/0/87
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 44
+SOAK,secure_128_stationary,seed=44,frames=144,clients=128,tx=6362,data_tx=6226,gateway_accepted=1718,client_accepted=1696,missing=0,unknown=0,refused=22,open_collisions=14584,gateway_reboots=0,worst_healthy_gap_frames=138
+STATIONARY,seed=44,mode=adaptive,frames=144,sf7=66/0/24,sf8=31/0/24,sf9=22/0/22,sf10=9/0/29
+SOAK,secure_128_stationary,seed=44,frames=144,clients=128,tx=6394,data_tx=6251,gateway_accepted=1953,client_accepted=1933,missing=0,unknown=0,refused=12,open_collisions=12487,gateway_reboots=0,worst_healthy_gap_frames=83
+STATIONARY,seed=44,mode=rotation,frames=144,sf7=66/0/21,sf8=31/0/27,sf9=22/0/19,sf10=9/0/42
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 45
+SOAK,secure_128_stationary,seed=45,frames=144,clients=128,tx=6471,data_tx=6331,gateway_accepted=1867,client_accepted=1845,missing=0,unknown=0,refused=16,open_collisions=14133,gateway_reboots=0,worst_healthy_gap_frames=97
+STATIONARY,seed=45,mode=adaptive,frames=144,sf7=79/0/23,sf8=28/0/21,sf9=16/0/23,sf10=5/0/60
+SOAK,secure_128_stationary,seed=45,frames=144,clients=128,tx=6600,data_tx=6457,gateway_accepted=2135,client_accepted=2111,missing=0,unknown=0,refused=26,open_collisions=12429,gateway_reboots=0,worst_healthy_gap_frames=71
+STATIONARY,seed=45,mode=rotation,frames=144,sf7=79/0/19,sf8=28/0/17,sf9=16/0/17,sf10=5/0/60
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 46
+SOAK,secure_128_stationary,seed=46,frames=144,clients=128,tx=6279,data_tx=6143,gateway_accepted=1775,client_accepted=1764,missing=0,unknown=0,refused=19,open_collisions=14192,gateway_reboots=0,worst_healthy_gap_frames=90
+STATIONARY,seed=46,mode=adaptive,frames=144,sf7=79/0/28,sf8=19/0/25,sf9=15/0/25,sf10=15/0/76
+SOAK,secure_128_stationary,seed=46,frames=144,clients=128,tx=6348,data_tx=6205,gateway_accepted=1908,client_accepted=1896,missing=0,unknown=0,refused=24,open_collisions=12513,gateway_reboots=0,worst_healthy_gap_frames=88
+STATIONARY,seed=46,mode=rotation,frames=144,sf7=79/0/17,sf8=19/0/26,sf9=15/0/19,sf10=15/0/67
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 47
+SOAK,secure_128_stationary,seed=47,frames=144,clients=128,tx=6234,data_tx=6107,gateway_accepted=1713,client_accepted=1704,missing=0,unknown=0,refused=25,open_collisions=13753,gateway_reboots=0,worst_healthy_gap_frames=135
+STATIONARY,seed=47,mode=adaptive,frames=144,sf7=71/0/27,sf8=28/0/23,sf9=22/0/22,sf10=7/0/43
+SOAK,secure_128_stationary,seed=47,frames=144,clients=128,tx=6488,data_tx=6345,gateway_accepted=2020,client_accepted=2000,missing=0,unknown=0,refused=19,open_collisions=12534,gateway_reboots=0,worst_healthy_gap_frames=87
+STATIONARY,seed=47,mode=rotation,frames=144,sf7=71/0/21,sf8=28/0/13,sf9=22/0/21,sf10=7/0/46
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+seed 48
+SOAK,secure_128_stationary,seed=48,frames=144,clients=128,tx=6360,data_tx=6223,gateway_accepted=1874,client_accepted=1851,missing=0,unknown=0,refused=16,open_collisions=14643,gateway_reboots=0,worst_healthy_gap_frames=117
+STATIONARY,seed=48,mode=adaptive,frames=144,sf7=78/0/27,sf8=23/0/21,sf9=18/0/23,sf10=9/0/27
+SOAK,secure_128_stationary,seed=48,frames=144,clients=128,tx=6441,data_tx=6298,gateway_accepted=1973,client_accepted=1959,missing=0,unknown=0,refused=22,open_collisions=12173,gateway_reboots=0,worst_healthy_gap_frames=73
+STATIONARY,seed=48,mode=rotation,frames=144,sf7=78/0/23,sf8=23/0/19,sf9=18/0/23,sf10=9/0/73
+test/test_secure_link/test_main.cpp:697:long_stationary_sweep_reaches_every_client:PASS
+1 Tests 0 Failures 0 Ignored
+
+result: 8 of 8 seeds pass
