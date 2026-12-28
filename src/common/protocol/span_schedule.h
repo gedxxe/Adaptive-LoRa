@@ -245,7 +245,7 @@ public:
             // Under a strict limit a larger table with a pause after the longest span can be better.
             if (!table.complete) attempt(rules_.maxFrames, repeat, true);
         }
-        // Without announcements a table is complete although it serves nobody, so turns are always tried then.
+        // Without announcements a table can be complete without serving demand, so still consider a compact list.
         float need = 0;
         unsigned known = 0, all = 0;
         if (rules_.group) for (uint16_t p = 0; p < count_; ++p) {
@@ -255,7 +255,8 @@ public:
             if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
         }
         const bool random = random_ = 2 * known < all;
-        if (rules_.group && (random || !(table.complete && best.frames <= kShortSpan))) {
+        // Keep the ordinary table when it already serves all known demand.
+        if (rules_.group && (random || !best.complete)) {
             const auto search = [&](bool same) {
                 table.complete = false;
                 for (uint8_t frames = rules_.minFrames; frames <= rules_.maxFrames && !table.complete;

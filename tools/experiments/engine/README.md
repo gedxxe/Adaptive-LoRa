@@ -82,7 +82,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
-| `v9_group` | Compact member lists. `1` uses a shared period, `2` uses turns, and `3` tries both. | `0` |
+| `v9_group` | Compact member lists for incomplete ordinary tables or mostly unannounced traffic. `1` uses a shared period, `2` uses turns, and `3` tries both. | `0` |
 | `v9_turn_max`, `v9_turn_min` | Longest period of an announced member eligible for turns and minimum gap between turns, in frames. Unannounced traffic uses half the minimum gap. | `32`, `4` |
 | `v9_turn_ahead`, `v9_turn_quiet` | Members that can pass a member without room and missed expected samples before a silent unannounced Client leaves the list. | `16`, `6` |
 | `v9_turn_load`, `v9_turn_margin` | Try turns for an incomplete table below this share of demand. Require this value ratio for turns under announced traffic. | `0.8`, `1.2` |
