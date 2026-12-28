@@ -143,7 +143,7 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-自适应模式和轮换模式镜像均使用 61,288 B 静态 RAM 和 475,096 B 闪存。
+自适应模式和轮换模式镜像均使用 61,288 B 静态 RAM 和 473,224 B 闪存。
 [构建日志](../../logs/build/iteration-090-build.log) 距离 CI 的 RAM 上限只剩 152 B。
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。

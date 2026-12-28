@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `9` |
 | Schedule revision | `6` |
 | Last iteration | 090 |
-| Last error entry | ERR-237 |
+| Last error entry | ERR-240 |
 | Last decision | ADR-118 |
-| Next numbers | Iteration 091, ERR-238, ADR-119 |
+| Next numbers | Iteration 091, ERR-241, ADR-119 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -28,7 +28,7 @@ table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells,
 than those of a tuned calendar with 64 or 128 Clients, periodic samples and a limit of 1 % or more, and younger than ALOHA at
 every limit. The calendar is younger at 0.5 %, with random samples, and in the mean with drifting links. All 85 planned
 comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
-one that does, the adaptive data are 1 to 6 % older with 64 or 128 Clients at 1 % or more (ERR-237).
+one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
 Everything on air is NOT MEASURED.
 [Results](../research/README.md#9-results) ·
 [Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
