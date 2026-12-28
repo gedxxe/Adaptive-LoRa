@@ -38,3 +38,4 @@ Environment                    Status    Duration
 -----------------------------  --------  ------------
 heltec_wifi_lora_32_V3_secure  SUCCESS   00:00:03.295
 ========================= 1 succeeded in 00:00:03.295 =========================
+Exit code: 0
