@@ -394,7 +394,7 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Frame | 7.5 s, at most 32 table slots and 32 open slots, a 400 ms tail | `beacon_frame.h` |
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
-| Maximum table slots per span | 128 | `kMaxSlots` |
+| Maximum table slots per span | 216 | `kMaxSlots` |
 | The same with a list | 216, with at most 62 entries beside it | `span_schedule.h` |
 | Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |

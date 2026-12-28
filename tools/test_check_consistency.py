@@ -216,16 +216,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v9, schedule revision 6, role record schema 3",
+        self.mutate(CONTRACT, "wire v10, schedule revision 7, role record schema 3",
                     "wire v7, schedule revision 4, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 6, not 4",
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 7, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `9` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `6` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `10` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `7` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `9`, found `99`", "Schedule revision must be `6`, found `3`",
+        self.expect("Wire version must be `10`, found `99`", "Schedule revision must be `7`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -243,7 +243,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `9`", f"`{version}` / `6`")
+        self.mutate(STATUS, f"`{version}` / `10`", f"`{version}` / `6`")
         self.append(STATUS, f"\nEarlier: `{version}` / `9`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
@@ -278,11 +278,11 @@ class ConsistencyTests(unittest.TestCase):
                     "TEST_PAYLOAD must equal kDefaultPayloadCeiling")
 
     def test_documented_limits_are_those_of_the_firmware(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "+188\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "+140\\ \\mathrm{ms}", "+150\\ \\mathrm{ms}")
         self.mutate("docs/zh-CN/RF_PROFILES.md", "| 26 / 20 dBm |", "| 27 / 20 dBm |")
         self.mutate("docs/en/RF_PROFILES.md", "Duty cycle 1 % per", "Duty cycle 10 % per")
         self.mutate("docs/en/CONFIGURATION.md", "−9 to 22 |", "−9 to 20 |")
-        self.expect("docs/en/SCHEDULED_LINK.md: the slot guard is 188 ms",
+        self.expect("docs/en/SCHEDULED_LINK.md: the table guard must state",
                     "docs/zh-CN/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/RF_PROFILES.md: revision, EIRP or duty limit of ID_920_923",
                     "docs/en/CONFIGURATION.md: the range of tx-power-dbm is -9 to 22")
@@ -293,28 +293,39 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("docs/zh-CN/SCHEDULED_LINK.md: the fixed frame time is 1070 ms",
                     *(f"{page}: the slot guard is 198 ms" for page in (
                         "docs/en/SCHEDULED_LINK.md", "docs/zh-CN/SCHEDULED_LINK.md", "docs/en/RF_PROFILES.md",
-                        "docs/zh-CN/RF_PROFILES.md", "docs/research/README.md")),
+                        "docs/zh-CN/RF_PROFILES.md")),
+                    "docs/research/README.md: the table guard must state",
                     "tools/model_beacon_frame.py: PREPARE_US must be 270000",
                     "tools/model_beacon_frame.py: RX_WORK_US must be 70000")
 
     def test_span_capacity_follows_the_frame_model(self):
         self.mutate("tools/model_beacon_frame.py", "TAIL_US = 400_000", "TAIL_US = 410_000")
-        self.expect("tools/model_beacon_frame.py: TAIL_US must be 400000")
+        self.expect("tools/model_beacon_frame.py: TAIL_US must be 400000",
+                    "docs/en/SCHEDULED_LINK.md: the capacity row of SF7")
 
-    def test_wire9_limits_are_independent_of_the_legacy_frame(self):
-        self.mutate("src/common/protocol/beacon_frame.h", "kMaxSlots = 128", "kMaxSlots = 32")
+    def test_wire10_limits_are_independent_of_the_legacy_frame(self):
+        self.mutate("src/common/protocol/beacon_frame.h", "kMaxSlots = 216", "kMaxSlots = 32")
         self.mutate("src/common/protocol/span_schedule.h", "kMaxFrames = 32", "kMaxFrames = 16")
         self.mutate("tools/model_span_frame.py", "FRAME_US = 7_500_000", "FRAME_US = 15_000_000")
-        self.expect("approved kMaxSlots must equal 128", "span_schedule.h: kMaxFrames must be 32",
+        self.expect("approved kMaxSlots must equal 216", "span_schedule.h: kMaxFrames must be 32",
                     "tools/model_span_frame.py: FRAME_US must be 7500000")
 
-    def test_printed_period_and_entry_count_are_v9_limits(self):
+    def test_wire10_slot_map_and_ram_limit_are_pinned(self):
+        self.mutate("src/common/protocol/beacon_frame.h", "kReservedOpenBase = kOpenBase + 30",
+                    "kReservedOpenBase = kOpenBase + 29")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "216 to 245: open slot", "216 to 246: open slot")
+        self.mutate("tools/ci/size_budget.json", '"max_bytes": 71680', '"max_bytes": 61440')
+        self.expect("approved kReservedOpenBase must equal kOpenBase + 30",
+                    "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v10 slot numbers",
+                    "tools/ci/size_budget.json: RAM limit must be 71,680 B")
+
+    def test_printed_period_and_entry_count_are_v10_limits(self):
         self.mutate("docs/en/BENCH_RUNBOOK.md", "period_us=7500000", "period_us=15000000")
         self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "max_group=64", "max_group=128")
-        self.mutate("docs/zh-CN/CONFIGURATION.md", "| 128 | `kMaxSlots` |", "| 64 | `kMaxSlots` |")
+        self.mutate("docs/zh-CN/CONFIGURATION.md", "| 216 | `kMaxSlots` |", "| 64 | `kMaxSlots` |")
         self.expect("period_us 15000000, the firmware prints 7500000",
                     "max_group 128, the firmware prints 64",
-                    "CONFIGURATION.md: kMaxSlots must be 128")
+                    "CONFIGURATION.md: kMaxSlots must be 216")
 
     def test_the_firmware_does_not_include_the_baseline_rules(self):
         self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',
@@ -386,7 +397,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertEqual({"a", "a-1", "b-c", "kept"}, anchors("# A\n## A\n```\n# Fenced\n```\n### B `c`\n<a name=\"kept\"></a>"))
 
     def test_capacity_table_follows_the_frame_model(self):
-        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 660.064 | 5 | 7 |", "| 9 | 472.064 | 660.064 | 5 | 8 |")
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| 9 | 472.064 | 613.564 | 660.064 | 5 | 7 | 7 |", "| 9 | 472.064 | 613.564 | 660.064 | 5 | 8 | 7 |")
         self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 7 | 143.616 |", "| 7 | 143.6 |")
         self.expect("docs/en/SCHEDULED_LINK.md: the capacity row of SF9", "docs/zh-CN/SCHEDULED_LINK.md: the capacity row of SF7")
 

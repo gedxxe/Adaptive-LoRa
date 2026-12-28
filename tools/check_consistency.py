@@ -6,6 +6,7 @@ that the source decides, not for a wording.
 """
 import argparse
 import configparser
+import json
 from fnmatch import fnmatch
 import os
 from pathlib import Path
@@ -74,10 +75,13 @@ APPROVED_SETTINGS = {
                                          "signingBudgetUs": "200000", "verificationBudgetUs": "300000"},
 }
 WIRE_HEADER = "src/common/protocol/beacon_frame.h"
-WIRE_NAMESPACE = "namespace adaptive_lora::beacon_frame::v9 {"
-WIRE_SETTINGS = {"kWireVersion": "9", "kScheduleVersion": "6", "kFrameUs": "7500000",
-                 "kMinFrames": "2", "kMaxFrames": "32", "kMaxEntries": "64", "kMaxSlots": "128",
-                 "kMaxFrameSlots": "32", "kClockGuardUs": "48000"}
+WIRE_NAMESPACE = "adaptive_lora::beacon_frame::v10"
+WIRE_SETTINGS = {"kWireVersion": "10", "kScheduleVersion": "7", "kFrameUs": "7500000",
+                 "kMinFrames": "2", "kMaxFrames": "32", "kMaxEntries": "64", "kListEntries": "62",
+                 "kPlainSlots": "128", "kMaxSlots": "216", "kMaxFrameSlots": "32", "kClockGuardUs": "48000",
+                 "kOpenBase": "kMaxSlots", "kReservedOpenBase": "kOpenBase + 30", "kReservedOpen": "2",
+                 "kRescueEvery": "7", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
+RAM_MAX_BYTES = 71_680
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
@@ -544,7 +548,7 @@ def check_stated_limits(root):
     for model_key, wire_key, builder_key in (
         ("FRAME_US", "kFrameUs", "kFrameUs"), ("MIN_FRAMES", "kMinFrames", "kMinFrames"),
         ("MAX_FRAMES", "kMaxFrames", "kMaxFrames"), ("MAX_ENTRIES", "kMaxEntries", "kEntries"),
-        ("MAX_SLOTS", "kMaxSlots", "kSlots"), ("MAX_FRAME_SLOTS", "kMaxFrameSlots", "kFrameSlots"),
+        ("MAX_SLOTS", "kPlainSlots", "kSlots"), ("GROUP_SLOTS", "kMaxSlots", "kGroupSlots"), ("MAX_FRAME_SLOTS", "kMaxFrameSlots", "kFrameSlots"),
     ):
         approved = int(WIRE_SETTINGS[wire_key])
         copies.append((f"tools/model_span_frame.py: {model_key}", span[model_key], approved))
@@ -556,22 +560,37 @@ def check_stated_limits(root):
     errors += [f"{name} must be {value}, as in the firmware" for name, found, value in copies if found != value]
     fixed = times["kBeaconLaunchUs"] + times["kVerifyGapUs"] + times["kTailUs"] + times["kPrepareUs"]
     payload = int(APPROVED_SETTINGS["include/project_config.h"]["kDefaultPayloadCeiling"])
-    for page in PROTOCOLS + RF_PAGES + (REPORT,):
+    base_guard = times["kDataSlotGuardUs"]
+    clock_step = times["kClockGuardUs"] / int(WIRE_SETTINGS["kMaxFrames"])
+    table_guard = rf"+{base_guard // 1000}\ \mathrm{{ms}}+{clock_step / 1000:g}\,(f+1)\ \mathrm{{ms}}"
+    for page in PROTOCOLS + RF_PAGES:
         text = (root / page).read_text(encoding="utf-8")
-        if f"{guard // 1000} ms" not in text or (page == REPORT and rf"+{guard // 1000}\ \mathrm{{ms}}" not in text):
+        if f"{guard // 1000} ms" not in text:
             errors.append(f"{page}: the slot guard is {guard // 1000} ms")
+    if table_guard not in (root / REPORT).read_text(encoding="utf-8"):
+        errors.append(f"{REPORT}: the table guard must state {table_guard}")
     longest = span["airtime_us"](span["PACKET_LIMIT"], span["Phy"](sf=span["BEACON_SF"]))
     for page in PROTOCOLS:
         text = (root / page).read_text(encoding="utf-8")
-        for what, value in (("slot guard", guard), ("fixed frame time", fixed)):
-            if rf"+{value // 1000}\ \mathrm{{ms}}" not in text:
-                errors.append(f"{page}: the {what} is {value // 1000} ms")
+        if table_guard not in text:
+            errors.append(f"{page}: the table guard must state {table_guard}")
+        last_table_slot = int(WIRE_SETTINGS["kMaxSlots"]) - 1
+        first_open = last_table_slot + 1
+        first_reserved = first_open + 30
+        slot_range = rf"0 (?:to|至) {last_table_slot}.*{first_open} (?:to|至) {first_reserved - 1}.*{first_reserved}[,、] ?{first_reserved + 1}"
+        if not re.search(slot_range, text):
+            errors.append(f"{page}: the DATA header must state the wire v10 slot numbers")
+        if rf"+{fixed // 1000}\ \mathrm{{ms}}" not in text:
+            errors.append(f"{page}: the fixed frame time is {fixed // 1000} ms")
         for name in ("kVerifyGapUs", "kTailUs"):
             if f"{times[name] // 1000} ms" not in text:
                 errors.append(f"{page}: {name} is {times[name] // 1000} ms")
         for sf in range(7, 11):
-            row = f"| {sf} | {span['data_us'](payload, sf) / 1000:.3f} | {span['slot_us'](payload, sf) / 1000:.3f} | " \
-                  f"{span['slots_in_frame'](payload, sf, longest)} | {span['slots_in_frame'](payload, sf)} |"
+            slot = span["slot_us"]
+            capacity = span["slots_in_frame"]
+            row = (f"| {sf} | {span['data_us'](payload, sf) / 1000:.3f} | {slot(payload, sf, offset=0) / 1000:.3f} | "
+                   f"{slot(payload, sf) / 1000:.3f} | {capacity(payload, sf, longest, offset=0)} | "
+                   f"{capacity(payload, sf, offset=1)} | {capacity(payload, sf)} |")
             if row not in text:
                 errors.append(f"{page}: the capacity row of SF{sf} must be {row}")
     regional = runpy.run_path(str(root / "tools/regional_profiles.py"))
@@ -589,8 +608,14 @@ def check_stated_limits(root):
                 errors.append(f"{page}: revision, EIRP or duty limit of {name} differs from tools/regional_profiles.py")
     ranges = {"hello-interval-ms": "INTERVAL_MS", "frequency-khz": "FREQUENCY_KHZ", "tx-power-dbm": "TX_POWER_DBM",
               "payload-bytes": "PAYLOAD_BYTES"}
+    budget_path = "tools/ci/size_budget.json"
+    budget = json.loads((root / budget_path).read_text(encoding="utf-8"))
+    if budget["ram"]["max_bytes"] != RAM_MAX_BYTES:
+        errors.append(f"{budget_path}: RAM limit must be {RAM_MAX_BYTES:,} B")
     for page in CONFIGURATIONS:
         text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
+        if f"{RAM_MAX_BYTES} B" not in text:
+            errors.append(f"{page}: RAM limit must be {RAM_MAX_BYTES:,} B")
         for key in ("kMaxFrames", "kMaxEntries", "kMaxSlots"):
             if not re.search(rf"^\|[^|]+\| {WIRE_SETTINGS[key]} \| `{key}` \|$", text, re.M):
                 errors.append(f"{page}: {key} must be {WIRE_SETTINGS[key]} in the compile-time table")
@@ -848,7 +873,7 @@ def check(root):
     for name, settings in (*APPROVED_SETTINGS.items(), (WIRE_HEADER, WIRE_SETTINGS)):
         contents = (root / name).read_text(encoding="utf-8")
         if settings is WIRE_SETTINGS:
-            contents = contents.partition(WIRE_NAMESPACE)[2].partition("}  // namespace adaptive_lora::beacon_frame::v9")[0]
+            contents = contents.partition(f"namespace {WIRE_NAMESPACE} {{")[2].partition(f"}}  // namespace {WIRE_NAMESPACE}")[0]
         for key, value in settings.items():
             if not re.search(rf"\b{key}\s*=\s*{re.escape(value)}\s*;", contents):
                 errors.append(f"{name}: approved {key} must equal {value}")
