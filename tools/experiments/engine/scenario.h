@@ -496,7 +496,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9LeaseS = real(file.take("v9_lease_s", "0"), "v9_lease_s", 0, 3600);
         s.v9LeaseTermS = real(file.take("v9_lease_term_s", "14400"), "v9_lease_term_s", 240, 86400);
         s.v9LeaseGrants = uint8_t(integer(file.take("v9_lease_grants", "8"), "v9_lease_grants", 0, 15));
-        s.v9LeasePrice = uint8_t(integer(file.take("v9_lease_price", "1"), "v9_lease_price", 0, 2));
+        s.v9LeasePrice = uint8_t(integer(file.take("v9_lease_price", "1"), "v9_lease_price", 0, 3));
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }

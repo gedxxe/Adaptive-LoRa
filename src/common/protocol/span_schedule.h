@@ -102,8 +102,8 @@ enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known
 struct Standing {
     static constexpr int16_t kNone = 1000;
     // In a span with leases the leased places of a frame come first and the slots of the table end before the reserved open
-    // slots. roomUs is the time for both, usedUs what the leased places take in each frame.
-    uint32_t roomUs = 0, usedUs[kMaxFrames]{};
+    // slots. roomUs is the time of a frame for both, usedUs what the leased places take in each frame.
+    uint32_t roomUs[kMaxFrames]{}, usedUs[kMaxFrames]{};
     uint32_t uses[multiclient::kPopulationLimit]{};  // Bit f: a leased place of this Client in frame f.
     bool active[multiclient::kPopulationLimit]{};
     int16_t need[multiclient::kPopulationLimit]{};   // One more slot is wanted from this frame on, kNone if not,
@@ -215,7 +215,7 @@ private:
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
             if (number_[g] == kFrameSlots || table.slots + slots == kSlots) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (rules_.standing ? used_[g] + length > rules_.standing->roomUs
+            if (rules_.standing ? used_[g] + length > rules_.standing->roomUs[g]
                                 : bf::calendarUs(g ? 0 : beacon_, used_[g] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {

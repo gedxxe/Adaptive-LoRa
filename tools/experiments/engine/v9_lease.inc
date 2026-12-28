@@ -117,8 +117,9 @@
         const auto standing = [&] {
             return feedback_.leased || std::any_of(plan.leases.begin(), plan.leases.end(), [](const LeasePeer& x) { return x.now.uses || !x.old.empty(); });
         };
-        // The ACK of leased slots: one bit for each registered Client, or the positions. It is set if DATA came in all
-        // leased slots of the Client since the last Beacon.
+        // The ACK of leased slots: the positions of the Clients with a leased place since the last Beacon that gave no
+        // DATA, or one bit for each registered Client. The Gateway listens in all places that a Client may use, so a Client
+        // that sent in one and is not in the list knows that its DATA arrived.
         std::array<uint8_t, kPopulationLimit> seen{};
         for (unsigned i = 0; i < feedback_.leased; ++i) {
             auto& s = seen[feedback_.positions[kLeaseBase + i]];
@@ -126,8 +127,8 @@
         }
         for (unsigned i = 0; i < feedback_.leased; ++i)
             if (seen[feedback_.positions[kLeaseBase + i]] != 1) feedback_.bits[kLeaseBase + i] = false;
-        const auto good = unsigned(std::count(seen.begin(), seen.begin() + count, 1));
-        const unsigned ack = feedback_.leased ? std::min<unsigned>(count, 7 + 7 * good) : 0;
+        const auto missing = unsigned(std::count_if(seen.begin(), seen.begin() + count, [](uint8_t s) { return s > 1; }));
+        const unsigned ack = feedback_.leased ? std::min<unsigned>(count, 7 + 7 * missing) : 0;
 
         std::vector<std::pair<uint32_t, uint8_t>> wish;
         for (uint16_t p = 0; p < count; ++p) {
@@ -167,7 +168,7 @@
         // every known sample, the case in which entries repeat (ADR-118).
         if (!wish.empty() && e_.s.v9LeasePrice) {
             auto rules = e_.s.v9Rules;
-            rules.repeat = false;
+            rules.repeat = rules.repeat && e_.s.v9LeasePrice == 3;
             rules.standing = plan.used ? &plan.standing : nullptr;
             if (e_.s.v9LeasePrice == 2) rules.maxFrames = std::min(rules.maxFrames, ss::kShortSpan);
             ss::Table table;
@@ -219,7 +220,7 @@
         const auto count = e_.s.clients;
         auto& st = plan.standing;
         st = {};
-        st.roomUs = leaseEndUs() - leaseStartUs();
+        std::fill(std::begin(st.roomUs), std::end(st.roomUs), leaseEndUs() - leaseStartUs());
         for (uint16_t p = 0; p < count; ++p) {
             const auto& x = plan.leases[p];
             const auto occupy = [&](const Lease& l) {
@@ -249,6 +250,8 @@
                 }
             }
         }
+        // A frame without a leased place and without a Beacon is free for the table from its start.
+        for (unsigned f = 1; f < ss::kMaxFrames; ++f) if (!st.usedUs[f]) st.roomUs[f] = leaseEndUs() - bf::kVerifyGapUs - bf::kBeaconLaunchUs;
     }
 
     bool findLease(Lease& lease, const LeasePeer& x, uint8_t p, uint32_t frame,
@@ -285,7 +288,7 @@
         // shortest step leave whole columns free for Clients with that step.
         double best = 1e9;
         const auto step0 = lease.step;
-        for (uint8_t delay = 0; delay <= slack(step0); ++delay) {
+        for (uint8_t delay = 0; delay <= std::min(8, step0 / 256); ++delay) {  // At most 1/16 of the period.
             auto trial = lease;
             trial.first = due + delay;
             trial.delay = delay;

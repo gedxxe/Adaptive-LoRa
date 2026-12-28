@@ -767,7 +767,7 @@ private:
         double last = stop - ss::kReserved * lastLength, early = 0;
         if (span_.frames && span_.leased) {
             const double places = last - seconds(leaseEndUs() - leaseStartUs());
-            early = places - seconds(kBeaconLaunchUs) - from;
+            early = std::min(places - seconds(kBeaconLaunchUs), tableStart) - from;
             start = places + span_.hole;
             last = tableStart;
         }
