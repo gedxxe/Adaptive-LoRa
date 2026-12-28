@@ -35,9 +35,9 @@ RESCUE_FROM_US, RESCUE_US = 480_000_000, 2_400_000_000  # Age of the last accept
 DRIFT_PPM = 100
 
 
-def beacon_bytes(n, frames, m=0, o=0, e=0, repeats=0):
+def beacon_bytes(n, frames, m=0, o=0, e=0, repeats=0, *, wire=9):
     """n entries in the table, m slots and o open receptions acknowledged, e tag echoes, repeats: entries with more slots."""
-    if not (0 <= repeats <= n <= MAX_ENTRIES and 0 <= m <= MAX_SLOTS and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
+    if not (0 <= repeats <= n <= MAX_ENTRIES and 0 <= m <= (GROUP_SLOTS if wire == 10 else MAX_SLOTS) and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
             0 <= e <= min(MAX_ECHOES, m + o)):
         raise ValueError("counts")
     size = BEACON_FIXED + math.ceil((43 + frames + 10 * n + (n + 5 * repeats if repeats else 0) + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e

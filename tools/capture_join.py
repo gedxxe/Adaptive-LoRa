@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Join one capture directory into CSV rows for DATA.
 
-Wire v9 produces one row per logged Client TX start. Slot IDs 128 through 159
-are open slots. An unknown outcome lacks Gateway evidence for that attempt.
+Wire v9 and v10 produce one row per logged Client TX start. Open slot IDs
+are 128 through 159 in v9 and 216 through 247 in v10. An unknown outcome lacks Gateway evidence for that attempt.
 Wire v8 produces one row per Gateway table slot for historical captures.
 """
 import argparse
@@ -13,14 +13,15 @@ import re
 import sys
 
 try:
-    from .model_span_frame import MAX_SLOTS, MAX_FRAME_SLOTS
+    from .model_span_frame import GROUP_SLOTS, MAX_SLOTS, MAX_FRAME_SLOTS, RESCUE_EVERY, RESCUE_SF
 except ImportError:
-    from model_span_frame import MAX_SLOTS, MAX_FRAME_SLOTS
+    from model_span_frame import GROUP_SLOTS, MAX_SLOTS, MAX_FRAME_SLOTS, RESCUE_EVERY, RESCUE_SF
 
 COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_boot", "data_sf", "outcome",
            "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
 SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot", "sf", "outcome", "next", "spare",
                "sweep", "snr", "confirmed", "fresh", "stream", "record"}
+SPAN_OPEN_BASE = {9: MAX_SLOTS, 10: GROUP_SLOTS}
 CUT_LINE = ",capture=cut"  # capture_bench.py ends a line with it when the port closed in the middle.
 OUTCOMES = {"received", "silent", "not_heard"}
 BENCH_PREFIX = re.compile(r"^LOG \d+ \d+ ")
@@ -111,23 +112,23 @@ def join_v8(run_id, gateway_lines, client_logs):
     return output
 
 
-def v9_gateway_events(events):
+def span_gateway_events(events, wire):
     """Index authenticated receptions, unanswered table slots and closed open parts."""
     rx, slots, opens, beacons, segments = {}, {}, {}, {}, {}
     for row in events:
         event = row.get("event")
-        if event == "V9_BEACON_TX" and row.get("result") == "sent":
+        if event == f"V{wire}_BEACON_TX" and row.get("result") == "sent":
             values = beacons
             key = (row["session"], row["frame_id"])
-        elif event == "V9_DATA_RX":
+        elif event == f"V{wire}_DATA_RX":
             values = rx
             key = tuple(row[k] for k in ("session", "frame_id", "slot", "source_id", "client_boot"))
-        elif event == "V9_SLOT":
+        elif event == f"V{wire}_SLOT":
             values = slots
             key = tuple(row[k] for k in ("session", "frame_id", "slot", "source_id"))
             if row["result"] not in {"unanswered", "not_heard"}:
-                raise ValueError("invalid V9_SLOT result")
-        elif event == "V9_OPEN":
+                raise ValueError(f"invalid {event} result")
+        elif event == f"V{wire}_OPEN":
             values = opens
             key = (row["session"], row["frame_id"])
         else:
@@ -139,60 +140,68 @@ def v9_gateway_events(events):
     return rx, slots, opens, beacons, segments
 
 
-def v9_client_events(lines):
+def span_client_events(lines, wire):
     """DATA uses the last heard Gateway session and its own DATA frame number."""
     sent, acks, session = {}, {}, None
     for line in lines:
-        if not any(f"event={event}," in line for event in ("BOOT", "V9_BEACON_RX", "V9_DATA_TX", "V9_ACK")):
+        if not any(f"event={event}," in line for event in ("BOOT", f"V{wire}_BEACON_RX", f"V{wire}_DATA_TX", f"V{wire}_ACK")):
             continue
         row = fields(line)
         event = row.get("event")
         if event == "BOOT":
             session = None
-        elif event == "V9_BEACON_RX" and row["result"] in {"accepted", "anchor_only"}:
+        elif event == f"V{wire}_BEACON_RX" and row["result"] in {"accepted", "anchor_only"}:
             session = row["boot_id"]
-        elif event == "V9_ACK" or (event == "V9_DATA_TX" and row["result"] == "started"):
+        elif event == f"V{wire}_ACK" or (event == f"V{wire}_DATA_TX" and row["result"] == "started"):
             key = (row.get("session", session), *(row[k] for k in ("frame_id", "sequence", "source_id", "boot_id")))
-            values = sent if event == "V9_DATA_TX" else acks
+            values = sent if event == f"V{wire}_DATA_TX" else acks
             if key in values:
                 raise ValueError(f"duplicate {event}")
             values[key] = row
     return sent, acks
 
 
-def v9_open_slot_logged(slot, count):
-    """Regular open IDs start at 128 and the two reserved IDs end at 159."""
-    return 2 <= count <= MAX_FRAME_SLOTS and (MAX_SLOTS <= slot < MAX_SLOTS + count - 2
-                                             or MAX_SLOTS + MAX_FRAME_SLOTS - 2 <= slot < MAX_SLOTS + MAX_FRAME_SLOTS)
+def span_open_slot_logged(wire, slot, count, rescue=False):
+    base = SPAN_OPEN_BASE[wire]
+    reserved = 1 if rescue else 2
+    first_reserved = base + MAX_FRAME_SLOTS - 2
+    return reserved <= count <= MAX_FRAME_SLOTS - (2 - reserved) and (
+        base <= slot < base + count - reserved or first_reserved <= slot < first_reserved + reserved
+    )
 
 
-def join_v9(run_id, gateway_lines, client_logs):
-    rx, slots, opens, beacons, segments = v9_gateway_events(
-        fields(line) for line in gateway_lines if "event=V9_" in line)
+def join_span(run_id, gateway_lines, client_logs, wire):
+    gateway_events = [fields(line) for line in gateway_lines
+                      if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line]
+    rx, slots, opens, beacons, segments = span_gateway_events(gateway_events, wire)
+    adaptive = any(row.get("scheduler") == "adaptive" for row in gateway_events
+                   if row.get("event") == "SCHEDULE_CONFIG")
+    open_base = SPAN_OPEN_BASE[wire]
     # An exact authenticated identity can resolve a capture that starts after a Client heard its Beacon.
     observed = defaultdict(list)
     open_rx = Counter()
     for session, *identity in rx:
         observed[tuple(identity)].append(session)
         frame, slot, _, _ = identity
-        if int(slot) >= MAX_SLOTS:
+        if int(slot) >= open_base:
             open_rx[session, frame] += 1
     output, seen = [], set()
     for lines in client_logs:
-        sent, acks = v9_client_events(lines)
+        sent, acks = span_client_events(lines, wire)
         for original, tx in sent.items():
             session, frame, slot, node, boot = original
             if session is None and len(observed[original[1:]]) == 1:
                 session, = observed[original[1:]]
             key = (session, frame, slot, node, boot)
             if key in seen:
-                raise ValueError("duplicate V9_DATA_TX across Client logs")
+                raise ValueError(f"duplicate V{wire}_DATA_TX across Client logs")
             seen.add(key)
             reception, table = rx.get(key, {}), slots.get(key[:-1], {})
-            is_open = int(slot) >= MAX_SLOTS
+            is_open = int(slot) >= open_base
             opened = opens.get((session, frame), {}) if is_open else {}
             beacon = beacons.get((session, (reception or table).get("beacon_frame")), {})
-            open_lost = (opened and v9_open_slot_logged(int(slot), int(opened["slots"]))
+            rescue = wire == 10 and int(frame) % RESCUE_EVERY == 0 and (adaptive or int(tx["sf"]) == RESCUE_SF)
+            open_lost = (opened and span_open_slot_logged(wire, int(slot), int(opened["slots"]), rescue)
                          and opened.get("authenticated") == str(open_rx[session, frame]))
             outcome = "received" if reception else table.get("result", "lost_open" if open_lost else "unknown")
             output.append({
@@ -210,13 +219,19 @@ def join_v9(run_id, gateway_lines, client_logs):
     return output
 
 
-def is_v9(gateway_lines, client_logs):
-    return any("event=V9_" in line for lines in (gateway_lines, *client_logs) for line in lines)
+def capture_wire(gateway_lines, client_logs):
+    versions = {int(match[1]) for lines in (gateway_lines, *client_logs) for line in lines
+                if (match := re.search(r"(?:^|[ ,])event=V(8|9|10)_", line))}
+    if len(versions) > 1:
+        raise ValueError("capture contains more than one wire version")
+    return next(iter(versions), 8)
 
 
 def join(run_id, gateway_lines, client_logs):
-    parser = join_v9 if is_v9(gateway_lines, client_logs) else join_v8
-    return parser(run_id, gateway_lines, client_logs)
+    wire = capture_wire(gateway_lines, client_logs)
+    if wire == 8:
+        return join_v8(run_id, gateway_lines, client_logs)
+    return join_span(run_id, gateway_lines, client_logs, wire)
 
 
 def complete_lines(path):
