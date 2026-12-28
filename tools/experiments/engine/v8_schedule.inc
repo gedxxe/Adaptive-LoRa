@@ -150,6 +150,8 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
+        dead_ = false;
+        deadRun_ = 0;
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             if (x.cal) continuousCalendar();
             else if (e_.s.fixedPhase) phaseCalendar();
@@ -623,7 +625,7 @@ private:
 
     Packet sendBeacon(uint32_t lattice, double t, uint32_t air, FrameStats& fs) {
         const bool measured = e_.measure.contains(t);
-        if (!e_.gateway.reserveFrame(micros(t), air, periodUs_, x.deadResend == 3 ? 0 : e_.s.txReserveUs)) {
+        if (!e_.gateway.reserveFrame(micros(t), air, periodUs_, e_.s.txReserveUs)) {
             fs.deferred = true;
             if (measured) ++e_.stats.deferred;
             return {};
@@ -670,7 +672,7 @@ private:
             const auto debt = pacer_.debt(lattice);
             const auto credit = debt ? e_.gateway.availableUs(micros(t)) : 0;
             const auto gap = [&](uint32_t air) -> uint64_t {
-                if (debt && x.deadResend != 3 && air + uint64_t(e_.s.txReserveUs) > credit) return 1000000;  // The account has no airtime for it yet.
+                if (debt && air + uint64_t(e_.s.txReserveUs) > credit) return 1000000;  // The account has no airtime for it yet.
                 return debt + spacing(air);
             };
             ss::Table table;
@@ -727,9 +729,9 @@ private:
         feedback_.frame = frame;
         feedback_.count = uint8_t(next.slots.size());
         span_ = std::move(next);
+        deadRun_ = dead_ ? deadRun_ + 1 : 0;
         dead_ = false;
         emptyDue_ = received_ = 0;
-        evidence_ = 0;
         before_ = demand_;
         sentBefore_ = sent_;
     }
@@ -737,7 +739,7 @@ private:
     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
         if (span_.frames && frame - span_.frame >= span_.frames) span_.frames = 0;  // The table has ended.
         const bool early = x.deadResend && dead_ && !pacer_.ready(lattice) &&
-            (x.deadResend == 3 || e_.gateway.availableUs(micros(t)) >= uint64_t(x.deadResend == 1 ? span_.air : bf::beaconAir(6, 0, 0)) + e_.s.txReserveUs);
+            e_.gateway.availableUs(micros(t)) >= uint64_t(span_.air) + e_.s.txReserveUs;
         const bool beacon = (!span_.frames || (x.deadResend && dead_)) && (pacer_.ready(lattice) || early) && !(x.listen && lattice != skipped_ + 1 && e_.busy(t) && (skipped_ = lattice, true));
         if (beacon) spanBeacon(lattice, frame, t, fs);
         else fs.deferred = true;
@@ -765,7 +767,6 @@ private:
             received_ += answered;
             if (!slot.extra && !answered && due && !state.silent() && state.answered()) {
                 ++emptyDue_;
-                evidence_ -= std::log(1 - state.delivery / 256.0f);
             }
             if (!slot.extra && !answered && x.oncePerBeacon && state.lastTurn == uint16_t(turn_) && !(state.answered() && state.lastAnswer >= span_.frame)) demand_[p].lastPoll = frame;
             else if (!slot.extra && !answered) ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0);
@@ -787,14 +788,19 @@ private:
         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
                  radioFree, bf::kMaxSlots, fs);
         // An open reception proves nothing: a Client that missed the Beacon sends there as well.
-        if ((x.deadUndo || x.deadResend) && !received_ && (x.deadPolls ? emptyDue_ >= unsigned(x.deadPolls) : evidence_ > 6.2f)) {
+        if (received_) dead_ = false;
+        if ((x.deadUndo || x.deadResend) && !received_ && deadRun_ < 2 && emptyDue_ >= 3) {
             // Nobody answered: the Beacon was lost for all. Its polls say nothing about a Client or its link.
             dead_ = true;
             if (x.deadUndo) {
-                demand_ = before_;
-                sent_ = sentBefore_;
+                // Not for a Client that was received in an open slot of this span.
+                for (uint16_t p = 0; p < e_.s.clients; ++p) {
+                    if (demand_[p].answered() && demand_[p].lastAnswer >= span_.frame) continue;
+                    demand_[p] = before_[p];
+                    sent_[p] = sentBefore_[p];
+                }
             }
-        } else if (dead_ && !x.deadResend) dead_ = false;
+        }
     }
 
     // The rest of a frame has slots at the SF of the Beacon that a Client with a sample and without a slot
@@ -951,11 +957,10 @@ private:
     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
     ds::Pacer pacer_;
     Span span_;
-    // A span in which nobody answers.
+    // A span in which nobody answers. After two in a row the Clients are off, and the polls count again.
     bool dead_ = false;
-    float evidence_ = 0;  // -ln of the probability that all these polls fail although the Beacon was heard.
     uint32_t skipped_ = UINT32_MAX - 1;
-    unsigned emptyDue_ = 0, received_ = 0;
+    unsigned emptyDue_ = 0, received_ = 0, deadRun_ = 0;
     std::array<ds::Client, kPopulationLimit> before_{};
     std::array<uint32_t, kPopulationLimit> sentBefore_{};
     bool collision_ = false;
