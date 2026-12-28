@@ -14,8 +14,8 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `9` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `d93c93f`: 61,288 B static RAM, 475,040 B flash, 152 B of RAM below the limit of CI. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-090-build.log) |
-| Native tests | Commit `d93c93f`, macOS arm64, with the 128-Client suite. Adaptive Mode 513/513. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 513/513. [Log](../../logs/test/iteration-090-native-rotation.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `2f8ec3b`: 61,288 B static RAM, 475,096 B flash, 152 B of RAM below the limit of CI. `heltec_rotation`: the same sizes. [Build](../../logs/build/iteration-090-build.log) |
+| Native tests | Commit `2f8ec3b`, macOS arm64, with the 128-Client suite. Adaptive Mode 515/515. [Log](../../logs/test/iteration-090-native.log) Rotation Mode 515/515. [Log](../../logs/test/iteration-090-native-rotation.log) |
 | Sanitizers | Commit `d93c93f`, Adaptive Mode, address and undefined behavior: 513/513. [Log](../../logs/test/iteration-090-sanitizers.log) |
 | Python tests | @PY@ [Log](../../logs/test/iteration-090-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
@@ -122,7 +122,7 @@ NOT MEASURED.
 | F1 | The Arduino core formats the default `nvs` | None on role and keys | Records only in `alora_nvs` (ADR-057) | `CONFIG_INVALID` if they are lost | HIGH | Test on a board (B6) |
 | F2 | RadioLib waits on BUSY without a timeout (ERR-021) | The board falls silent | Watchdog reset after 5 s | Reset reason in `status` | HIGH | B6. A lasting fault repeats the reset. |
 | F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, restarts after 3 s, then 1 s and 4 s after the previous attempt, then at least 300 s apart | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
-| F4 | A restarted Gateway sends over the old calendar | Collisions for one span | It waits for the longest span that a full Beacon needs under the limit, at least 15.160 s | First Beacon after about 15 s without a limit, 5 to 6 min at 1 % | MEDIUM | B1 |
+| F4 | A restarted Gateway sends over the old calendar | Collisions for one span | It waits for the longest span that a full Beacon needs under the limit, at least 15.160 s. An old span can be longer, up to 240 s, so without a strict limit some Clients still send in the old table. They refuse the new session until the old span ends. | First Beacon after about 15 s without a limit, 5 to 6 min at 1 % | MEDIUM | B1 |
 | F5 | A Beacon is lost | The Client loses its table slots of that span and the ACK of its DATA | A confirmed Client may attempt each record once in a reserved open slot within 480 s of the last heard Beacon if that span was longer than 2 frames. The Gateway filters repeats within its four windows. | `V9_ACK` with `result=unknown` | MEDIUM | Loss rate (B4) |
 | F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The slot does not enter the schedule | `V9_SLOT` with `result=not_heard` | MEDIUM | |
 | F7 | A Client is off or out of range | Its probes cost slots of others | A probe is due after 15 % of the silence, and within the bound of R45. Other probes take only places that no Client needs. | `unreachable_clients` in `health` | MEDIUM | |
