@@ -511,7 +511,7 @@ The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 co
 
 With periodic samples and stable links the data are 2 to 10 % younger than those of the
 calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
-and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
+and then the adaptive data are 3 to 8 % older in the same cells (ERR-237).
 [Hypotheses](../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
 [plans and runs](../../tools/experiments/configs/STUDY_PLANS.md#iteration-090-wire-v9-when-feedback-pays)
 

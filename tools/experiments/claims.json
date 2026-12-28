@@ -57,7 +57,7 @@
     {
       "id": "V9-H1-calendar",
       "text": "In the tested stable periodic cells the adaptive schedule gives younger data than the tuned calendar with 64 or 128 Clients at 1 % or more or without a limit, and with 128 at 0.7 %. The calendar is younger with 64 and 128 Clients at 0.5 %.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.01 to 1.06 at 1 % or more (checked after the run, no planned test).",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.029 to 1.076 at 1 % or more or without a limit (retuned after the run, no planned test).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

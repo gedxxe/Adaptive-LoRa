@@ -101,7 +101,7 @@ schedule has the younger data. Bold values show where the other design is better
 
 The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
 reporting periods, which the adaptive schedule has to learn. It does not know the sampling times, which the Clients of the adaptive schedule
-announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 1 to 6 % older
+announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
 ([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
 
 - **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.

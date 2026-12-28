@@ -52,7 +52,10 @@ class V9TablesTest(unittest.TestCase):
                 if (row["cell"], row["stage"]) == (cell, "pick"):
                     logs[row["repeats"], row["sf_steps"]].append((int(row["seed"]), math.log(float(row["age"]))))
             with self.subTest(cell=cell):
-                self.assertEqual([list(range(1, 11))] * 6, [[seed for seed, _ in values] for values in logs.values()])
+                settings = {(str(repeats), str(sf_steps)) for repeats in (2, 3, 7, 15) for sf_steps in (0, 1)}
+                self.assertEqual(settings, set(logs))
+                for values in logs.values():
+                    self.assertEqual(list(range(1, 11)), [seed for seed, _ in values])
                 best = min(logs, key=lambda setting: statistics.fmean(value for _, value in logs[setting]))
                 judged = [row for row in rows if (row["cell"], row["stage"]) == (cell, "test")]
                 self.assertEqual({best}, {(row["repeats"], row["sf_steps"]) for row in judged})

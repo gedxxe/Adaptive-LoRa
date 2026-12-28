@@ -5,9 +5,9 @@
 
 ## Abstract
 
-Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single half-duplex radio can serve many Clients in sequence, but its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
+Periodic monitoring over LoRa needs fresh readings and a way to confirm delivery despite packet loss. A single-radio Gateway can serve many Clients in sequence on one low-cost board in place of a multichannel gateway. Its control packets consume airtime. We implement an adaptive TDMA schedule for up to 128 registered Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway chooses the span using its transmit-time limit and the next sampling times announced by Clients.
 
-In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat both forms of ALOHA in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up comparison with a calendar that also knew the sampling times, the adaptive data were 1 to 6 % older at 1 % or more or without a limit. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. Announced sampling times gave the largest gain among the parts tested in the periodic cells. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
+In a simulation of 77 cells with 40 paired seeds per cell, the schedule gave 2 to 10 % younger data than a tuned fixed calendar in the stable periodic cells with 64 or 128 Clients and a limit of at least 1 % or no limit. It also beat both forms of ALOHA in those periodic cells at every tested limit. The fixed calendar knew the links and reporting periods. In a follow-up comparison with a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older at 1 % or more or without a limit. The original calendar gave younger data at 0.5 %, with random samples and, in mean age, with drifting links. Announced sampling times gave the largest gain among the parts tested in the periodic cells. The results come from analysis, simulation and host tests. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -844,19 +844,19 @@ At 0.5 % the calendar is younger, by 2 % with 64 Clients and by 13 % with 128. A
 
 **What the sampling times are worth.** Two more comparisons, which no hypothesis covers. The first divides the age of the adaptive schedule
 by that of a calendar that knows each sampling time before the start. It was made [after the run](../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv),
-with the setting chosen on seeds 1 to 10. The second divides the age of the adaptive schedule without announced samples by that of the calendar of the study.
+with 2, 3, 7 or 15 repeats and 0 or 1 SF steps tuned on seeds 1 to 10, then tested on seeds 9800 to 9839. The second divides the age of the adaptive schedule without announced samples by that of the calendar of the study.
 
 | Ratio, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Against known sampling times, 16 | 1.019 [0.999, 1.039] | 0.998 [0.989, 1.008] | 0.995 [0.989, 1.001] | 0.992 [0.985, 0.999] | 0.992 [0.987, 0.997] | 0.991 [0.986, 0.995] | 0.990 [0.985, 0.995] |
-| Against known sampling times, 64 | 1.045 [1.034, 1.056] | 1.034 [1.026, 1.042] | 1.011 [1.004, 1.017] | 1.025 [1.020, 1.031] | 1.029 [1.024, 1.034] | 1.027 [1.022, 1.031] | 1.026 [1.021, 1.030] |
-| Against known sampling times, 128 | 1.262 [1.229, 1.296] | 1.066 [1.057, 1.075] | 1.052 [1.045, 1.058] | 1.052 [1.047, 1.057] | 1.052 [1.049, 1.055] | 1.055 [1.052, 1.059] | 1.057 [1.053, 1.061] |
+| Against known sampling times, 16 | 1.075 [1.056, 1.095] | 1.034 [1.023, 1.046] | 1.010 [1.005, 1.016] | 1.005 [1.000, 1.011] | 0.999 [0.994, 1.004] | 0.996 [0.991, 1.001] | 0.995 [0.990, 1.001] |
+| Against known sampling times, 64 | 1.119 [1.108, 1.131] | 1.078 [1.070, 1.087] | 1.045 [1.040, 1.050] | 1.044 [1.040, 1.049] | 1.039 [1.035, 1.043] | 1.029 [1.026, 1.033] | 1.036 [1.032, 1.040] |
+| Against known sampling times, 128 | 1.363 [1.329, 1.397] | 1.111 [1.103, 1.119] | 1.076 [1.070, 1.082] | 1.061 [1.056, 1.065] | 1.055 [1.051, 1.058] | 1.056 [1.052, 1.059] | 1.058 [1.054, 1.061] |
 | Without announced samples, 16 | 1.231 [1.194, 1.269] | 1.191 [1.159, 1.224] | 1.033 [1.020, 1.046] | 1.019 [1.012, 1.025] | 1.002 [0.997, 1.008] | 1.006 [1.000, 1.012] | 1.006 [0.999, 1.012] |
 | Without announced samples, 64 | 1.288 [1.261, 1.316] | 1.273 [1.248, 1.299] | 1.173 [1.151, 1.195] | 1.244 [1.221, 1.268] | 1.106 [1.092, 1.121] | 1.086 [1.074, 1.099] | 1.086 [1.073, 1.099] |
 | Without announced samples, 128 | 1.584 [1.546, 1.623] | 1.370 [1.340, 1.400] | 1.301 [1.275, 1.327] | 1.337 [1.312, 1.363] | 1.202 [1.185, 1.218] | 1.194 [1.179, 1.210] | 1.192 [1.177, 1.207] |
 
-With 64 or 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 1 to 6 % older than with the first calendar, and without the announced samples 9 to 34 %
-older than with the calendar of the study. The announcement ablation removed the advantage over the primary calendar in these cells. The follow-up calendar is a reference for sampling times fixed in advance. It fills its slots by a greedy rule. With 16 Clients at 0.7 % its mean age is about 1 % higher than the primary calendar’s.
+With 64 or 128 Clients at a limit of at least 1 % or without a limit, the adaptive data are 3 to 8 % older than with the first calendar, and without the announced samples 9 to 34 %
+older than with the calendar of the study. The announcement ablation removed the advantage over the primary calendar in these cells. The follow-up calendar is a reference for sampling times fixed in advance. It fills its slots by a greedy rule.
 
 **Against ALOHA.** With 64 and 128 Clients both forms are older at every limit. With 16 Clients the ratio to the better form is
 0.93 to 0.98, with 64
@@ -959,7 +959,7 @@ its receive time was not counted. At 128 Clients and 0.5 % the calendar delivers
 
 **Cost of feedback.** At 0.5 % the Gateway has fewer opportunities to announce slots. In the 128-Client cell the adaptive schedule delivered 76.5 % of samples versus 89.2 % for the calendar. Repeated entries raise the number of slots per Beacon, but the calendar still gave younger data at that limit.
 
-**Choice of access.** In the tested periodic cells with 64 or 128 Clients at 1 % or more or without a limit, the adaptive schedule gave younger data than the calendar that knew the links and periods. The calendar with known sampling times gave younger data in the same cells. For 16 Clients the ages in the stable periodic plane were within 2 %. With random samples or drifting links the calendar had the lower mean age in all eight cells of each change. These comparisons use the simulated links, traffic and synchronization assumptions of Section 8.
+**Choice of access.** In the tested periodic cells with 64 or 128 Clients at 1 % or more or without a limit, the adaptive schedule gave younger data than the calendar that knew the links and periods. With known sampling times the calendar gave younger data in the same cells, with adaptive ages 3 to 8 % higher. At 0.5 % the adaptive ages were 12 % higher with 64 Clients and 36 % higher with 128. For 16 Clients the ages in the stable periodic plane were within 2 %. With random samples or drifting links the calendar had the lower mean age in all eight cells of each change. These comparisons use the simulated links, traffic and synchronization assumptions of Section 8.
 
 **Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
 Badia [47] found that feedback at the cost of a transmission can almost double the age of one source at a duty cycle of 1 %. Hegde et al. [53] found a fixed
@@ -1025,7 +1025,7 @@ The transmit profile must be permitted at the site.
 
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up with a calendar that also knew the sampling times, the adaptive data were 1 to 6 % older in the same cells. Both forms of ALOHA had older data in the stable periodic cells with 64 or 128 Clients at every tested limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. Among the tested parts, announcing the sampling times had the largest effect in the periodic cells.
+In the stable periodic simulation cells with 64 or 128 Clients and a limit of at least 1 % or no limit, the schedule gave 2 to 10 % younger data than a tuned calendar that knew the links and periods. In a follow-up with a calendar that also knew the sampling times, the adaptive data were 3 to 8 % older in the same cells. Both forms of ALOHA had older data in the stable periodic cells with 64 or 128 Clients at every tested limit. The primary calendar had younger data at 0.5 %, with random samples and in mean age with drifting links. Among the tested parts, announcing the sampling times had the largest effect in the periodic cells.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 

@@ -1130,3 +1130,5 @@ The calendar of the study knows all links and report periods, but not the sampli
 Fix: The report says what each design knows and gives a second comparison, made after the run. Against a calendar that also knows each sampling time, the adaptive data are 1 to 6 % older with 64 or 128 Clients at 1 % or more. Against the calendar of the plan they are 2 to 10 % younger.
 
 Check: The ratios were computed again from the rows of both runs, seeds 9800 to 9839 (`MODEL`): 1.011 to 1.057 in the ten cells.
+
+Correction, 2026-12-28. Commit `f5d35a2` plans phase-aware repeats only when the Client can transmit them. The corrected calendar was tuned again on seeds 1 to 10 with 2, 3, 7 or 15 repeats and 0 or 1 SF steps. On seeds 9800 to 9839 the adaptive-to-calendar ratio is 1.029 to 1.076 across the ten cells with 64 or 128 Clients at 1 % or more or without a limit (`MODEL`). The comparison with the calendar of the plan still uses the archived confirming run. [Rows](../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv)
