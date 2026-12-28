@@ -34,7 +34,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 4. Capture all boards with [`capture_bench.py`](BENCH_RUNBOOK.md#save-the-results)
    and keep raw files outside Git. Leave out incomplete spans at both ends.
 5. Under `ID_920_923` wait for the airtime account after every reset.
-   Budget up to 347 s to earn a full Beacon and its reserve at 1 %. The longest Beacon spacing at this limit is 135 s. Start warm-up and workload after all boards may transmit.
+   Budget about 347 s to earn a full Beacon and its reserve at 1 %. A full Beacon needs at least 135 s between starts, and an announced span can last up to 240 s. Start warm-up and workload after all boards may transmit.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
@@ -419,6 +419,12 @@ Procedures and limits of A1 to A8 are in
 [Operations](OPERATIONS.md#acceptance-criteria). The scorer checks numbers in the file. Keep the original logs and
 instrument records. Measure times from the physical action, use the worst
 board and report failed and unfinished trials too.
+
+For A4, use a separate serial monitor on each board with `pio device monitor --port COMx --baud 115200 --filter time --filter log2file`.
+Keep both logs and send `health` to the Client at intervals shorter than 7.5 s. The regular capture tool sends
+`health` only at the end. To check one attempt per record with stock serial logs, use an application-workload
+Client, confirm its session and drain its queue, then queue one record with `probe` after the Gateway stops.
+Keep the Client powered and wait for `SECURE_PROBE,result=queued` before counting DATA starts.
 
 | Case | Metrics | How to get them |
 |---|---|---|
