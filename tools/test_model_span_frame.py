@@ -32,6 +32,49 @@ class SpanFrameModel(unittest.TestCase):
         self.assertEqual([span.largest_table(16, 0.01, o, e) for o, e in ((16, 1), (31, 1), (31, 6))], [54, 43, 10])
         self.assertEqual([span.largest_table(f, 0.005) for f in (20, 24, 32)], [0, 19, 57])
 
+    def test_list_sizes(self):
+        # The two forms of report A3, 128 and 64 places of the registry.
+        self.assertEqual([span.list_bits(n, clients=n) for n in (64, 128)], [216, 408])
+        self.assertEqual([span.list_bits(n, cycle=8, clients=n) for n in (64, 128)], [396, 780])
+        self.assertEqual(span.list_bits(128, rounds=8), 536)
+        self.assertEqual(span.list_beacon_bytes(108, 14, 214), 108 + (43 + 14 + 368 + 214 + 7) // 8)
+        self.assertRaises(ValueError, span.list_bits, 0)
+        self.assertRaises(ValueError, span.list_bits, 65, clients=64)
+        self.assertRaises(ValueError, span.list_beacon_bytes, 64, 16, 217)
+        self.assertRaises(ValueError, span.list_beacon_bytes, 128, 32, 216, 31, 1, rounds=8)
+
+    def test_capacity_with_a_list_at_one_percent(self):
+        self.assertEqual(max(span.largest_table(f, 0.01) * 2 / f for f in range(2, 33)), 128 / 15)
+        best = lambda members, **kind: max((span.list_capacity(members, f, 0.01, **kind) * 2 / f, f) for f in range(2, 33))
+        self.assertEqual(best(64), (216 * 2 / 14, 14))
+        self.assertEqual(best(128), (216 * 2 / 15, 15))
+        self.assertEqual(best(64, cycle=8), (192 * 2 / 17, 17))
+        self.assertEqual(best(128, cycle=8), (191 * 2 / 18, 18))
+
+    def test_mixed_repeats_exceed_equal_ones(self):
+        # 23 entries of five slots, two of four and five of one: 128 slots in 14 frames, 18.29 in 15 s.
+        table = [[] for _ in range(14)]
+        rows = [(0, 3)] * 11 + [(1, 3)] * 12 + [(2, 3)] * 2 + [(2, 0)] * 5
+        for p, (offset, every) in enumerate(rows):
+            table[offset].append((p, 7, every))
+        beacon = span.SpanBeacon(32, tuple(map(tuple, table)), 14, (1,) * 128)
+        self.assertEqual(span.decode_span(span.encode_span(beacon)), beacon)
+        self.assertEqual(sum(map(len, span.span_slots(beacon.table))), 128)
+        self.assertEqual(span.spacing(span.beacon_us(30, 14, 128, repeats=25), 0.01), 14)
+
+    def test_rescue_slot_covers_its_clock_error(self):
+        self.assertEqual([span.rescue_slack_us(c) for c in (1, 32, 64)], [492_960, 533_920, 574_880])
+        for ceiling in range(1, 65):
+            self.assertGreaterEqual(span.rescue_slack_us(ceiling), 2 * span.RESCUE_US * span.DRIFT_PPM // 10**6)
+            self.assertGreaterEqual(min(span.rescue_margin_us(ceiling)), 6_000)
+        self.assertEqual(span.rescue_margin_us(32), (26_960, 26_960))
+
+    def test_slot_guard_covers_the_time_since_the_beacon(self):
+        self.assertEqual(span.slot_us(32, 7, 31), span.slot_us(32, 7))
+        for f in range(32):
+            guard = span.slot_us(32, 7, f) - span.frame.slot_us(32, 7)
+            self.assertGreaterEqual(guard, 2 * (f + 1) * span.FRAME_US * span.DRIFT_PPM // 10**6)
+
     def test_paced_beacons_stay_below_the_limit(self):
         for frames in range(8, 33):
             n = span.largest_table(frames, 0.01)
@@ -42,9 +85,12 @@ class SpanFrameModel(unittest.TestCase):
     def test_firmware_uses_the_same_values(self):
         source = HEADER.read_text(encoding="utf-8")
         value = lambda name: int(re.search(rf"\b{name} = (\d+);", source)[1])
-        self.assertEqual([value(name) for name in ("kFrameUs", "kMinFrames", "kMaxFrames", "kEntries", "kSlots", "kFrameSlots", "kReserved", "kOpenAcks", "kEchoes")],
-                         [span.FRAME_US, span.MIN_FRAMES, span.MAX_FRAMES, span.MAX_ENTRIES, span.MAX_SLOTS, span.MAX_FRAME_SLOTS, span.RESERVED, span.MAX_OPEN_ACKS, span.MAX_ECHOES])
+        self.assertEqual([value(name) for name in ("kFrameUs", "kMinFrames", "kMaxFrames", "kEntries", "kSlots", "kFrameSlots", "kReserved", "kOpenAcks", "kEchoes", "kGroupSlots")],
+                         [span.FRAME_US, span.MIN_FRAMES, span.MAX_FRAMES, span.MAX_ENTRIES, span.MAX_SLOTS, span.MAX_FRAME_SLOTS, span.RESERVED, span.MAX_OPEN_ACKS, span.MAX_ECHOES, span.GROUP_SLOTS])
         self.assertIn("(43 + frames + bits + back.slots + open + 7) / 8", source)
+        self.assertIn("return 12 + 8 * ((count_ + 7u) / 8);", source)
+        self.assertIn("listHead() + 2 + 7 + 3 + n * (rounds_ > 1 ? 3 : 2)", source)
+        self.assertIn("listHead()) + 2 + width(cycle_)", source)
         self.assertEqual(span.CLOCK_GUARD_US, 48_000)
 
 

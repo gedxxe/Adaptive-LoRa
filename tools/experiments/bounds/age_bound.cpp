@@ -177,7 +177,7 @@ struct Solver {
 };
 
 // No Beacon, no collision, result known at once, newest sample in each frame, lowest SF with 3 dB. Same draws as the engine for the fading.
-double greedy(const Trace& t, const ClientTrace& c, uint64_t seed, uint16_t p) {
+double greedy(const Scenario& s, const Trace& t, const ClientTrace& c, uint64_t seed, uint16_t p) {
     double area = 0, powered = 0;
     const int sf = c.sf - 7;
     for (const auto& [on, off] : c.on) {
@@ -195,7 +195,7 @@ double greedy(const Trace& t, const ClientTrace& c, uint64_t seed, uint16_t p) {
                 level -= air(sf);
             }
             const double snr = c.margin[k / 2] + frameStream(seed, SHADOW, p, uint32_t(k / 2)).normal();
-            if (!heard(seed, uint32_t(k), p, DATA_RX, uint8_t(7 + sf), snr)) continue;
+            if (!heard(s, seed, uint32_t(k), p, DATA_RX, uint8_t(7 + sf), snr)) continue;
             to(x + air(sf));
             base = std::max(base, waiting), waiting = -1;
         }
@@ -208,6 +208,8 @@ double greedy(const Trace& t, const ClientTrace& c, uint64_t seed, uint16_t p) {
 int main(int argc, char** argv) {
     // SCENARIO SEED JOBS NODES [verbose] -> no loss, blockage, bound, bound with a 7.5 s grid, greedy.
     const auto s = parseScenario(argv[1]);
+    // The recursion uses the plain reception curve.
+    if (s.thresholdShiftDb != 0 || s.lengthLoss || s.dataLoss > 0 || s.decodeWidthDb != kDecodeWidth) throw std::runtime_error("reception curve not covered");
     const uint64_t seed = std::strtoull(argv[2], nullptr, 10);
     const auto q = hermite(std::atoi(argv[4]));
     const auto t = load(s, seed);
@@ -219,7 +221,7 @@ int main(int argc, char** argv) {
             double zero = 0, mu = 0;
             const auto run = [&](Options o, double& at) { return Solver(t, t.clients[p], o, q).bound(at); };
             out[p][0] = run({0, false}, zero), out[p][1] = run({1, false}, zero), out[p][2] = run({2, false}, mu), out[p][5] = mu;
-            out[p][3] = run({2, true}, mu), out[p][4] = greedy(t, t.clients[p], seed, uint16_t(p));
+            out[p][3] = run({2, true}, mu), out[p][4] = greedy(s, t, t.clients[p], seed, uint16_t(p));
         }
     });
     for (auto& x : pool) x.join();
