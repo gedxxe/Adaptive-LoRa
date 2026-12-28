@@ -17,7 +17,7 @@ import lora_airtime  # noqa: E402
 import model_beacon_frame as beacon  # noqa: E402
 import model_span_frame as span  # noqa: E402
 
-from tools import v9_tables  # noqa: E402
+from tools import v10_tables, v9_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
@@ -37,7 +37,7 @@ MEMORY = {
 
 def architecture():
     f = Figure("adaptive-architecture", 1200, 430, "One Gateway radio serves up to 128 Clients on one LoRa channel",
-               "Structure of the network. One Gateway with one half-duplex radio serves up to 128 registered Clients. One Beacon gives up to 128 slots "
+               "Structure of the network. One Gateway with one half-duplex radio serves up to 128 registered Clients. One Beacon gives up to 216 slots "
                "in the 2 to 32 frames before the next one. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
     left = (("Slot schedule", "Adaptive or Rotation Mode"), ("Data rate rule", "SF7 to SF10 for each Client"),
@@ -65,10 +65,11 @@ def architecture():
 
 def slots():
     """One span of a small example: who gets a slot, from the rules of span_schedule.h."""
-    f = Figure("adaptive-slots", 1200, 474, "Who gets a slot in the two modes",
+    f = Figure("adaptive-slots", 1200, 580, "Who gets a slot in the two modes, and with a list",
                "Example of one span with eight Clients and room for three table slots in a frame, not a run. A dot marks a frame before which a new sample became ready. "
                "Client 8 cannot announce its samples, Client 7 has no power, and Client 6 has an announced sample after the span. (a) Rotation Mode lists each Client once in registry order, and a listed Client uses no open slot. The later samples of 1, 2, 3 and 4 wait for the next span. "
-               "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot.")
+               "(b) Adaptive Mode places a slot after each announced sample, one for Client 8 and one probe for Client 7. The two slots of Client 1 can be one entry that repeats. A sample without a later slot uses an open slot. "
+               "(c) Another network, with twelve Clients and more samples than entries can serve. A list names its members once, and they take turns in registry order through the room of the frames. A turn is blind, so it can stay empty, here for Client 8.")
     x0, wide, frames = 176, 252, 4
     ready = {0: (1, 5), 1: (3,), 2: (1, 8), 3: (2, 4)}
     f.text(20, 58, "New sample", 17)
@@ -108,25 +109,34 @@ def slots():
     middle = lambda n, m: x0 + n * wide + 8 + m * 43 + 19.5
     f.parts.append(f'<path d="M{middle(0, 0)} 262 v18 H{middle(2, 0)} v-18" fill="none" stroke="{INK}" stroke-width="1.2" stroke-dasharray="5 3"/>')
     f.text((middle(0, 0) + middle(2, 0)) / 2, 298, "one entry if it repeats every 2 frames", 16, anchor="middle")
-    f.line([(x0, 310), (x0 + frames * wide - 16, 310)], INK, 1.2, arrow=True)
-    f.text(x0, 334, "Time, 7.5 s for each frame. The Beacon before frame *k* has 8 entries in (a), and 8 or 7 in (b).", 17)
+    f.text(20, 366, "(c) List, turns", 17, bold=True)
+    for n in range(frames):
+        x = x0 + n * wide
+        f.rect(x, 316, 236, 84, "none", RULE, 1.0, "3 3")
+        for m in range(3):
+            client = 3 * n + m + 1
+            f.box(x + 8 + m * 43, 328, 39, 60, [str(client)], "free" if client == 8 else "data", 19)
+        for m in range(2):
+            f.rect(x + 146 + m * 43, 328, 39, 60, PAPER, GROUPS["green"][1], 1.0, "4 3")
+    f.line([(x0, 416), (x0 + frames * wide - 16, 416)], INK, 1.2, arrow=True)
+    f.text(x0, 440, "Time, 7.5 s for each frame. The Beacon before frame *k* has 8 entries in (a), 8 or 7 in (b) and one list in (c).", 17)
     for n, (group, name) in enumerate((("data", "table slot with DATA"), ("free", "table slot, empty"), ("green", "open slot with DATA"), ("", "open slot, empty"))):
         fill, edge = GROUPS[group] if group else (PAPER, GROUPS["green"][1])
         x = x0 + n * 240
-        f.rect(x, 352, 26, 26, fill, edge, 1.1, "" if group else "4 3")
-        f.text(x + 34, 371, name, 17)
-    f.text(x0, 416, "Slots are drawn with one length. In a frame their length follows the SF.", 17, SOFT)
-    f.text(x0, 440, "The next Beacon acknowledges the DATA of the whole span.", 17, SOFT)
+        f.rect(x, 458, 26, 26, fill, edge, 1.1, "" if group else "4 3")
+        f.text(x + 34, 477, name, 17)
+    f.text(x0, 522, "Slots are drawn with one length. In a frame their length follows the SF.", 17, SOFT)
+    f.text(x0, 546, "The next Beacon acknowledges the DATA of the whole span.", 17, SOFT)
     f.save()
 
 
 def frame():
     """The span without a limit and at 1 % on their time axes, from the terms of the equations and to scale."""
     second = 1e6
-    guard = (beacon.SLOT_GUARD_US + span.CLOCK_GUARD_US) / second
+    clock = lambda n: span.CLOCK_GUARD_US // span.MAX_FRAMES * (n + 1) / second  # The clock error since the Beacon.
     part = lambda sf: span.data_us(32, sf) / second
 
-    def calendar(tables, air):
+    def calendar(tables, air, rescue=()):
         """(kind, SF, start, length) of each packet and open slot of a span."""
         out = []
         for n, sfs in enumerate(tables):
@@ -136,8 +146,8 @@ def frame():
                 out.append(("control", 9, start, air))
                 t += air
             for sf in sfs:
-                out.append(("data", sf, t + span.CLOCK_GUARD_US / 2 / second, part(sf)))
-                t += part(sf) + guard
+                out.append(("data", sf, t + clock(n) / 2, part(sf)))
+                t += part(sf) + beacon.SLOT_GUARD_US / second + clock(n)
             end = start + span.OPEN_END_US / second
             reserved, regular = span.reserved_us(32) / second, span.slot_us(32, 9) / second
             count = 2 + int((end - 2 * reserved - t) / regular)
@@ -145,7 +155,10 @@ def frame():
             for m in range(count):
                 length = reserved if m < 2 else regular
                 end -= length
-                out.append(("open", 9, end, length))
+                if n not in rescue or m >= 2:
+                    out.append(("open", 9, end, length))
+                elif m == 1:
+                    out.append(("rescue", 10, end, 2 * reserved))
         return out
 
     first = ([7] * 4 + [8] * 2, [7] * 3 + [8] * 2 + [10])
@@ -157,11 +170,11 @@ def frame():
     many = [[] for _ in range(frames)]
     for index in range(len(group)):
         many[index % frames].append(group[(index * 11) % len(group)])
-    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second)
+    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, range(3, frames, 7))
 
     f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without a transmit-time limit and at 1 %, to scale",
                f"Example of the time between two Beacons, 32 B payload, to scale. (a) Without a limit: 2 frames, {n} table slots. Blue is the Beacon, orange is DATA in table slots, and a "
-               f"dashed box is an open slot at SF9. The last two in each frame are longer. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
+               f"dashed box is an open slot at SF9. The last two in each frame are longer. In every 7th frame one rescue slot at SF10 takes their place, drawn in (b) with a grey fill. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
                "The next Beacon acknowledges the span.")
     x0 = 142
 
@@ -177,7 +190,9 @@ def frame():
             top = y + (32 if kind == "control" else 92)
             if start + length > total:
                 length = total - start
-            if kind == "open":
+            if kind == "rescue":
+                f.rect(X(start), top, length * scale, 40, GROUPS["grey"][0], GROUPS["green"][1], 1.0)
+            elif kind == "open":
                 f.rect(X(start), top, length * scale, 40, PAPER, GROUPS["green"][1], 0.8, "3 2")
             else:
                 fill, edge = GROUPS[kind]
@@ -207,14 +222,14 @@ def frame():
 
 
 def packets():
-    """Fields of the two packets of wire v9, widths not to scale."""
-    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v9",
-               "The two packets of wire v9, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
-               f"after a boot, *L* payload bytes. The field for repeats is there only if *R* > 0. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
+    """Fields of the two packets of wire v10, widths not to scale."""
+    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v10",
+               "The two packets of wire v10, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *U* bits for a compact list of Clients, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
+               f"after a boot, *L* payload bytes. The fields for repeats and for the list are there only if the table has them. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
-    rows = (("Beacon, SF9", 62, (("Header", "28 B", 74, "grey"),  ("Counts, limit", "43 bits", 116, "control"),
-                                 ("Table", "9*n* bits: Client, SF", 204, "control"), ("Repeats", "*n* + 5*R* bits", 116, "data"), ("Frames", "*n* + *F* bits", 106, "control"), ("ACK bits", "*m* bits", 80, "control"),
-                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Epoch", "16 B", 80, "grey"), ("Signature", "64 B, ECDSA P-256", 152, "sand"))),
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 70, "grey"), ("Counts, limit", "43 bits", 108, "control"),
+                                 ("Table", "9*n* bits: Client, SF", 154, "control"), ("Repeats", "*n* + 5*R* bits", 112, "data"), ("List", "*U* bits", 70, "data"), ("Frames", "*n* + *F* bits", 100, "control"), ("ACK bits", "*m* bits", 82, "control"),
+                                 ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Epoch", "16 B", 64, "grey"), ("Signature", "64 B, ECDSA P-256", 146, "sand"))),
             ("DATA, SF7 to SF10", 202, (("Header", "28 B, with two flag bits", 230, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),
                                         ("Record", "*L* B, encrypted", 250, "data"), ("Tag", "16 B, AES-CCM", 180, "sand"))))
     for name, y, fields in rows:
@@ -263,52 +278,89 @@ def results():
                "Age with the adaptive schedule divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
                "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
                "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
-    top, bottom, low, high, wide, gap = 74, 372, 0.5, 1.2, 340, 34
+    styles = {"calendar": ("circle", "Calendar", "#1f64b5", None), "even-calendar": ("circle", "Calendar, equal slots", "#1f64b5", "6 4"),
+              "aloha": ("triangle", "ALOHA", "#12784f", None), "slotted": ("square", "Slotted ALOHA", "#b9501c", "2 4")}
+    panels = [(f"{n} Clients", list(v9_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v9_tables.LIMITS]) for n in v9_tables.CLIENTS]
+    ratio_panels(f, panels, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "calendar", lambda cell, arm: v9_tables.pooled([cell], arm), 340, 372,
+                 ((1.15, "other design younger"), (0.55, "adaptive younger")))
+    f.save()
+
+
+def ratio_panels(f, panels, ticks, styles, main, values, wide, base, notes):
+    """Panels of the age ratio over the limit. A panel is a title, the names of the limits and the cells. `main` has intervals.
+    `notes` are texts at a ratio."""
+    top, bottom, gap = 74, base, 34
+    low, high = ticks[0], ticks[-1]
     y = lambda ratio: bottom - (bottom - top) * (ratio - low) / (high - low)
-    styles = {"calendar": ("Calendar", "#1f64b5", None), "even-calendar": ("Calendar, equal slots", "#1f64b5", "6 4"),
-              "aloha": ("ALOHA", "#12784f", None), "slotted": ("Slotted ALOHA", "#b9501c", "2 4")}
 
     def mark(arm, cx, cy):
-        edge = styles[arm][1]
-        fill = edge if arm == "calendar" else PAPER
-        if arm.endswith("calendar"):
+        shape, _, edge, _ = styles[arm]
+        fill = edge if arm == main else PAPER
+        if shape == "circle":
             f.parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
             return
-        corners = ((0, -6), (6, 5), (-6, 5)) if arm == "aloha" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
+        corners = ((0, -6), (6, 5), (-6, 5)) if shape == "triangle" else ((-5, -5), (5, -5), (5, 5), (-5, 5))
         points = " ".join(f"{cx + dx:.1f},{cy + dy:.1f}" for dx, dy in corners)
         f.parts.append(f'<polygon points="{points}" fill="{fill}" stroke="{edge}" stroke-width="1.6"/>')
 
-    for n, clients in enumerate(v9_tables.CLIENTS):
+    for n, (title, limits, cells) in enumerate(panels):
         left = 92 + n * (wide + gap)
-        x = lambda i: left + 28 + i * (wide - 56) / (len(v9_tables.LIMITS) - 1)
-        f.text(left + wide / 2, top - 14, f"({'abc'[n]}) {clients} Clients", 17, bold=True, anchor="middle")
-        for tick in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2):
+        x = lambda i: left + 28 + i * (wide - 56) / (len(limits) - 1)
+        f.text(left + wide / 2, top - 14, f"({'abcd'[n]}) {title}", 17, bold=True, anchor="middle")
+        for tick in ticks:
             f.parts.append(f'<line x1="{left}" y1="{y(tick):.1f}" x2="{left + wide}" y2="{y(tick):.1f}" stroke="{INK if tick == 1.0 else "#e2e2e2"}" '
                            f'stroke-width="{1.4 if tick == 1.0 else 0.8}"/>')
             if not n:
                 f.text(left - 10, y(tick) + 5, f"{tick:.1f}", 15, anchor="end")
         f.line([(left, top), (left, bottom), (left + wide, bottom)])
-        for i, name in enumerate(v9_tables.LIMITS.values()):
+        for i, name in enumerate(limits):
             f.line([(x(i), bottom), (x(i), bottom + 6)])
             f.text(x(i), bottom + 23, name.replace("No limit", "none").replace(" %", ""), 15, anchor="middle")
-        for arm in ("slotted", "aloha", "even-calendar", "calendar"):
-            values = [v9_tables.pooled([f"{clients}-{limit}"], arm) for limit in v9_tables.LIMITS]
-            colour, dash = styles[arm][1:]
-            f.line([(x(i), y(v[0])) for i, v in enumerate(values)], colour, 1.8, dash)
-            for i, (mean, lower, upper) in enumerate(values):
-                if arm == "calendar":
+        for arm in reversed(styles):
+            row = [values(cell, arm) for cell in cells(arm)]
+            colour, dash = styles[arm][2:]
+            f.line([(x(i), y(v[0])) for i, v in enumerate(row)], colour, 1.8, dash)
+            for i, (mean, lower, upper) in enumerate(row):
+                if arm == main:
                     f.line([(x(i), y(lower)), (x(i), y(upper))], colour, 1.4)
                 mark(arm, x(i), y(mean))
-    f.text(92 + 1.5 * wide + gap, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
+    f.text(92 + (len(panels) * (wide + gap) - gap) / 2, bottom + 50, "Transmit-time limit, % of each hour", 16, anchor="middle")
     f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
-    f.text(102, y(1.15) + 5, "other design younger", 14, SOFT)
-    f.text(102, y(0.55) + 5, "adaptive younger", 14, SOFT)
+    for ratio, note in notes:
+        f.text(102, y(ratio) + 5, note, 14, SOFT)
     at = 110
-    for arm, (name, colour, dash) in styles.items():
+    for arm, (_, name, colour, dash) in styles.items():
         f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
         mark(arm, at + 20, 24)
         f.text(at + 50, 29, name, 16)
         at += 90 + width(name, 16)
+
+
+def results_v10():
+    """Age ratio of wire v10 over the limit, in the plane and by the load, from the archived run of plan 7."""
+    values = lambda cell, arm: v10_tables.pooled([cell], arm)
+    f = Figure("adaptive-results-v10", 1200, 470, "Wire v10 against the dense calendar, ALOHA and ideal carrier sense",
+               "Age with wire v10 divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
+               "Below 1 wire v10 has the younger data. The dense calendar is younger with 16 Clients at every limit and with 128 Clients at 0.5 %, and older in the "
+               "other cells. Ideal carrier sense is younger nearly everywhere. The baselines have their best setting for each limit.")
+    styles = {"dense": ("circle", "Dense calendar", "#1f64b5", None), "sense": ("square", "Ideal carrier sense", "#b9501c", "2 4"),
+              "aloha": ("triangle", "ALOHA", "#12784f", None)}
+    panels = [(f"{n} Clients", list(v10_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v10_tables.LIMITS])
+              for n in v10_tables.CLIENTS]
+    ratio_panels(f, panels, (0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "dense", values, 340, 372,
+                 ((1.15, "other design younger"), (0.65, "adaptive younger")))
+    f.save()
+
+    f = Figure("adaptive-results-load", 1200, 470, "Wire v10 against the dense calendar by the load",
+               "Age with wire v10 divided by the age with the dense calendar, for 64 and 128 Clients, four transmit-time limits and four shares of Clients with a "
+               "period of 60 s, the others 900 s (MODEL, 40 seeds). Below 1 wire v10 has the younger data. With all 128 Clients at 60 s the calendar is younger at "
+               "every limit, 1.40 to 1.63.")
+    limits = ("05", "1", "2", "none")
+    styles = {"-all60": ("square", "All at 60 s", "#b9501c", None), "-half60": ("triangle", "Half at 60 s", "#12784f", None),
+              "": ("circle", "20 % at 60 s, the plane", "#1f64b5", None), "-all900": ("circle", "None at 60 s", "#666666", "6 4")}
+    panels = [(f"{n} Clients", [v10_tables.LIMITS[limit] for limit in limits], lambda load, n=n: [f"{n}-{limit}{load}" for limit in limits]) for n in (64, 128)]
+    ratio_panels(f, panels, (0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7), styles, "", lambda cell, _: values(cell, "dense"), 527, 372,
+                 ((1.65, "calendar younger"), (0.85, "adaptive younger")))
     f.save()
 
 
@@ -386,7 +438,7 @@ def memory():
 
 
 def main():
-    for draw in (architecture, slots, frame, packets, airtime, results, memory):
+    for draw in (architecture, slots, frame, packets, airtime, results, results_v10, memory):
         draw()
 
 

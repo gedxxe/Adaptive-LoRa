@@ -140,6 +140,7 @@ import math
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -228,6 +229,7 @@ HYPOTHESES = {
 }
 ORDER_EQUIVALENCE = (0.99, 1.01)
 
+LEAD = "v9"
 FIELDS = {
     "age": "powered_age_norm", "typical_age": "typical_age", "p95_client_age": "p95_age_norm",
     "delivery": "app_delivery_ratio", "gateway_tx_s_h": "gw_tx_s_per_h",
@@ -350,8 +352,8 @@ def options_for(cell, arm, setting=None, hours=None):
     return options
 
 
-def seeds_for(mode, start=None, count=None):
-    allowed = {"benchmark": BENCHMARK_SEEDS, "explore": EXPLORE_SEEDS, "confirm": HELD_OUT_SEEDS}[mode]
+def seeds_for(mode, start=None, count=None, held_out=HELD_OUT_SEEDS):
+    allowed = {"benchmark": BENCHMARK_SEEDS, "explore": EXPLORE_SEEDS, "confirm": held_out}[mode]
     if (start, count) == (None, None):
         return allowed
     if mode != "explore" or start is None or count is None or count < 2:
@@ -363,26 +365,29 @@ def seeds_for(mode, start=None, count=None):
 
 
 def simulate(engine, cell, arm, seed, setting=None, hours=None):
-    access, sf, _ = ARMS[arm]
-    options = options_for(cell, arm, setting, hours)
+    return run_engine(engine, f"{cell}/{arm}/{seed}", ARMS[arm][:2], options_for(cell, arm, setting, hours), seed, FIELDS)
+
+
+def run_engine(engine, label, policies, options, seed, fields):
+    access, sf = policies
     with tempfile.TemporaryDirectory(prefix="v9-study-") as temp:
         path = Path(temp)
         scenario = path / "scenario.txt"
         scenario.write_text("".join(f"{key}={value}\n" for key, value in options.items()), encoding="ascii")
         command = [str(engine), "--scenario", str(scenario), "--sf-policy", sf,
                    "--access", access, "--seed", str(seed), "--out", temp]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=1200)
         if result.returncode:
-            raise RuntimeError(f"{cell}/{arm}/{seed}: {result.stderr.strip()}")
+            raise RuntimeError(f"{label}: {result.stderr.strip()}")
         row = read_row(path / "run.csv") | read_row(path / "power.csv")
         if row["evidence"] != "MODEL" or row["feasible"] != "1":
-            raise RuntimeError(f"{cell}/{arm}/{seed}: invalid evidence or infeasible scenario")
+            raise RuntimeError(f"{label}: invalid evidence or infeasible scenario")
         with (path / "power_clients.csv").open(encoding="ascii", newline="") as stream:
             ages = [float(x["powered_age_s"]) / float(x["period_s"]) for x in csv.DictReader(line for line in stream if line[0] != "#")]
         row["typical_age"] = math.exp(statistics.fmean(math.log(max(age, 1e-6)) for age in ages if age > 0))
-        values = {name: float(row[key]) for name, key in FIELDS.items()}
+        values = {name: float(row[key]) for name, key in fields.items()}
         if values["age"] <= 0 or not all(map(math.isfinite, values.values())):
-            raise RuntimeError(f"{cell}/{arm}/{seed}: invalid outcome")
+            raise RuntimeError(f"{label}: invalid outcome")
         return values
 
 
@@ -408,6 +413,14 @@ def rank(pool, engine, cell, arm, candidates, seeds, hours, audit, stage):
         scores.append((score, setting))
         audit.writerow((cell, arm, stage, len(seeds), hours, json.dumps(setting), math.exp(score)))
     return [setting for _, setting in sorted(scores)]
+
+
+def tune_to(pool, engine, out):
+    with (out / "tuning.csv").open("w", encoding="ascii", newline="") as stream:
+        audit = csv.writer(stream)
+        audit.writerow(("cell", "arm", "stage", "n_seeds", "hours", "setting", "age_geomean"))
+        manifest = tune(pool, engine, audit)
+    (out / "settings.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="ascii")
 
 
 def tune(pool, engine, audit):
@@ -436,8 +449,8 @@ def validate_settings(manifest):
     return table
 
 
-def compare(rows, seeds, cell, comparator):
-    return [math.log(rows[cell, "v9", seed]["age"]) - math.log(rows[cell, comparator, seed]["age"])
+def compare(rows, seeds, cell, comparator, lead="v9"):
+    return [math.log(rows[cell, lead, seed]["age"]) - math.log(rows[cell, comparator, seed]["age"])
             for seed in seeds]
 
 
@@ -448,38 +461,56 @@ def contrast_p(values, direction):
     return directional_p(values, 1, direction == "older")
 
 
-def write_results(out, rows, seeds, mode):
+def write_results(study, out, rows, seeds, mode):
+    """`study` is a module with the names of this one, so that a later plan can use the same runner."""
+    fields, lead = study.FIELDS, study.LEAD
     with gzip.open(out / "rows.csv.gz", "wt", encoding="ascii", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("cell", "arm", "seed", *FIELDS))
-        writer.writerows((*job, *(row[key] for key in FIELDS)) for job, row in rows.items())
-    secondary = tuple(FIELDS)[1:]
+        writer.writerow(("cell", "arm", "seed", *fields))
+        writer.writerows((*job, *(row[key] for key in fields)) for job, row in rows.items())
+    secondary = tuple(fields)[1:]
     with (out / "map.csv").open("w", encoding="ascii", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("cell", "arm", "age_geomean", *secondary, "v9_over_arm", "95_low", "95_high"))
-        for cell, arm in itertools.product(CELLS, ARMS):
+        writer.writerow(("cell", "arm", "age_geomean", *secondary, f"{lead}_over_arm", "95_low", "95_high"))
+        for cell, arm in itertools.product(study.CELLS, study.ARMS):
+            if (cell, arm, seeds[0]) not in rows:
+                continue
             sample = [rows[cell, arm, seed] for seed in seeds]
-            interval = ratio_interval(compare(rows, seeds, cell, arm))
+            interval = ratio_interval(compare(rows, seeds, cell, arm, lead))
             writer.writerow((cell, arm, math.exp(statistics.fmean(math.log(v["age"]) for v in sample)),
                              *(statistics.fmean(v[key] for v in sample) for key in secondary), *interval))
     with (out / "hypotheses.csv").open("w", encoding="ascii", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("mode", "family", "cell", "v9_vs", "direction", "ratio", "95_low",
+        writer.writerow(("mode", "family", "cell", f"{lead}_vs", "direction", "ratio", "95_low",
                          "95_high", "one_sided_p", "holm_p", "supported"))
-        for family, tests in HYPOTHESES.items():
-            contrasts = [pool_ratios(compare(rows, seeds, cell, arm) for cell in cells)
+        for family, tests in study.HYPOTHESES.items():
+            contrasts = [pool_ratios(compare(rows, seeds, cell, arm, lead) for cell in cells)
                          for cells, arm, _ in tests]
             p = [contrast_p(values, direction)
                  for values, (_, _, direction) in zip(contrasts, tests, strict=True)]
             for test, values, raw, adjusted in zip(tests, contrasts, p, holm_bonferroni(p), strict=True):
                 cells, arm, direction = test
-                label = cells[0] if len(cells) == 1 else POOLED[cells]
+                label = cells[0] if len(cells) == 1 else study.POOLED[cells]
                 writer.writerow((mode, family, label, arm, direction, *ratio_interval(values), raw,
                                  adjusted, mode == "confirm" and adjusted < 0.05))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def require_plan():
+    if not HYPOTHESES:
+        raise ValueError("confirmation requires the final hypotheses")
+
+
+def check_engine(engine):
+    """A plan can refuse an engine that its settings were not tuned with. The settings of this one are not bound to an engine."""
+
+
+def jobs_for(seeds):
+    return list(itertools.product(CELLS, ARMS, seeds))
+
+
+def main(study=None):
+    study = study or sys.modules[__name__]
+    parser = argparse.ArgumentParser(description=study.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--jobs", type=int, choices=range(1, 5), default=4)
@@ -494,38 +525,39 @@ def main():
             parser.error("tuning uses the fixed screening and tuning seeds in 1–60")
     else:
         try:
-            seeds = seeds_for(args.mode, args.seed_start, args.seed_count)
+            seeds = seeds_for(args.mode, args.seed_start, args.seed_count, study.HELD_OUT_SEEDS)
             if args.mode == "confirm" and (args.out.exists() or git("status", "--porcelain", "--untracked-files=no")):
                 raise ValueError("confirmation needs a clean commit and a new output folder")
-            if args.mode == "confirm" and not HYPOTHESES:
-                raise ValueError("confirmation requires the final hypotheses")
-            settings = validate_settings(FROZEN_SETTINGS)
+            if args.mode == "confirm":
+                study.require_plan()
+            settings = study.validate_settings(study.FROZEN_SETTINGS)
         except (OSError, ValueError, KeyError, TypeError) as error:
             parser.error(str(error))
     engine = args.engine.resolve()
+    if args.mode != "tune":
+        try:
+            study.check_engine(engine)
+        except ValueError as error:
+            parser.error(str(error))
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     with ThreadPoolExecutor(args.jobs) as pool:
         if args.mode == "tune":
-            with (args.out / "tuning.csv").open("w", encoding="ascii", newline="") as stream:
-                audit = csv.writer(stream)
-                audit.writerow(("cell", "arm", "stage", "n_seeds", "hours", "setting", "age_geomean"))
-                manifest = tune(pool, engine, audit)
-            (args.out / "settings.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="ascii")
+            study.tune_to(pool, engine, args.out)
             return
-        jobs = list(itertools.product(CELLS, ARMS, seeds))
-        rows = dict(zip(jobs, pool.map(lambda job: simulate(
+        jobs = study.jobs_for(seeds)
+        rows = dict(zip(jobs, pool.map(lambda job: study.simulate(
             engine, *job, settings[job[0]].get(job[1])), jobs), strict=True))
     elapsed = time.monotonic() - started
-    write_results(args.out, rows, seeds, args.mode)
-    metadata = {"evidence": "MODEL", "mode": args.mode, "design_sha256": design_id(),
+    study.write_results(study, args.out, rows, seeds, args.mode)
+    metadata = {"evidence": "MODEL", "mode": args.mode, "design_sha256": study.design_id(),
                 "engine_sha256": hashlib.sha256(engine.read_bytes()).hexdigest(),
-                "settings_sha256": hashlib.sha256(json.dumps(FROZEN_SETTINGS, sort_keys=True).encode("ascii")).hexdigest(),
-                "hypotheses_sha256": hashlib.sha256(repr((HYPOTHESES, ORDER_EQUIVALENCE)).encode("ascii")).hexdigest(),
+                "settings_sha256": hashlib.sha256(json.dumps(study.FROZEN_SETTINGS, sort_keys=True).encode("ascii")).hexdigest(),
+                "hypotheses_sha256": hashlib.sha256(repr((study.HYPOTHESES, ORDER_EQUIVALENCE)).encode("ascii")).hexdigest(),
                 "git_commit": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
                 "jobs": args.jobs, "seeds": list(seeds), "runs": len(jobs), "wall_s": elapsed}
     if args.mode == "benchmark":
-        metadata["confirm_estimate_s"] = elapsed * len(HELD_OUT_SEEDS) / len(seeds)
+        metadata["confirm_estimate_s"] = elapsed * len(study.HELD_OUT_SEEDS) / len(seeds)
     (args.out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="ascii")
     print(f"{args.mode}: {len(jobs)} MODEL runs in {elapsed:.2f} s")
 

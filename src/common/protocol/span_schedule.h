@@ -4,7 +4,7 @@
 #include "demand_schedule.h"
 #include <iterator>
 
-// Wire v9: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
+// Wire v10: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
 // span has 2 to 32 of them. An entry of the table gives one slot, or a slot in every k-th frame until the span
 // ends, so a Client with a known period costs one entry for all its samples. The Gateway takes the table with the
 // most slots for the square of its span, unless one of at most 8 frames serves every known sample. The firmware
@@ -20,6 +20,7 @@ constexpr uint8_t kEveryLength = 16; // Longer spans have an even number of fram
 constexpr uint8_t kShortSpan = 8;    // Up to one minute a table that serves every known sample is always taken.
 constexpr uint8_t kEntries = 64;     // Table entries of one Beacon.
 constexpr uint8_t kSlots = 128;      // Table slots of one span, with the repeats.
+constexpr uint8_t kGroupSlots = 216; // Table slots of one span with a group, a compact list of Clients.
 constexpr uint8_t kFrameSlots = 32;  // Table slots of one frame.
 constexpr uint8_t kReserved = 2;     // Open slots at the end of each frame that the table never takes.
 constexpr uint8_t kOpenAcks = 31;    // Open receptions that one Beacon acknowledges.
@@ -31,6 +32,9 @@ constexpr uint16_t kWaitBeacons = 16;  // A Client that waited longer comes befo
 constexpr uint64_t kAnchorUs = uint64_t(kMaxFrames) * kFrameUs;
 constexpr uint32_t kClockGuardUs = uint32_t(2 * kAnchorUs * multiclient::kClockDriftPpm / 1000000);
 constexpr uint32_t spanSlotUs(const bf::Entry& entry) { return bf::slotUs(entry) + kClockGuardUs; }
+constexpr uint32_t spanSlotUs(const bf::Entry& entry, uint8_t frame, bool tight) {
+    return spanSlotUs(entry) - (tight ? kClockGuardUs / kMaxFrames * (kMaxFrames - 1u - frame) : 0);
+}
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclient::kControlSf, ceiling}); }
 // A Client that missed the Beacon counts from an older one, which it heard up to 480 s ago. Each of the two started up
 // to one launch window after its grid time. The reserved slots have that room in both directions.
@@ -70,19 +74,96 @@ constexpr bool timeIsFree(bool complete, uint8_t frames) { return complete || fr
 constexpr demand_schedule::LinkParams linkParams() {
     demand_schedule::LinkParams p;
     p.minBias = -1;
+    p.width = 1;  // Weighed steps: a loss that the margin does not explain is not taken for a weak link.
     return p;
 }
 constexpr auto kLink = linkParams();
 
+// What the Gateway learns from a table slot, an answer and a record. The firmware and the experiment engine call these.
+// An empty slot of a Client that announced nothing counts as a loss only after so many expected samples.
+constexpr float kCertain = ds::kQuietLoss;
+inline bool sampleDue(const ds::Client& client, uint32_t frame) {
+    return client.knownDue() ? client.due(frame) : client.missed + client.rate * float(frame - client.lastPoll) >= kCertain;
+}
+// told: DATA that the Gateway took says when the next sample comes. A Client that cannot say it is irregular.
+inline void slotAnswered(ds::Client& client, uint32_t frame, uint16_t turn, uint8_t next, bool told) {
+    ds::poll(client, frame, turn, true, true, next, kCertain);
+    if (told) client.flags = uint8_t((client.flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
+}
+// begin: frame of the Beacon. A Client that did not hear it misses all its slots, so for announced samples they count once.
+inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin) {
+    const bool answeredSince = client.answered() && client.lastAnswer - begin <= frame - begin;
+    if (client.knownDue() && client.lastTurn == turn && !answeredSince) client.lastPoll = frame;
+    else ds::poll(client, frame, turn, false, true, 0, kCertain);
+}
+inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, bool sameStream) {
+    ds::sample(client, frame, record, sameStream, true, true);
+}
+
+// A Beacon that no Client heard leaves a span without an answer. Its empty slots say nothing about a Client or its link,
+// so the Gateway takes them back. After two such spans in a row the Clients are off, and the slots count again.
+class DeadSpan {
+public:
+    static constexpr uint8_t kEmpty = 3, kRuns = 2;  // Announced samples without an answer, dead spans in a row.
+    void begin(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint32_t frame) {
+        std::copy_n(clients, count, clients_);
+        std::copy_n(sent, count, sent_);
+        count_ = count;
+        frame_ = frame;
+        run_ = undone_ ? uint8_t(run_ + 1) : 0;
+        empty_ = 0;
+        dead_ = undone_ = answered_ = false;
+    }
+    void answer() { answered_ = true; }  // Only of a table slot: a Client without the Beacon uses an open one.
+    // Before slotEmpty().
+    void empty(const ds::Client& client, uint32_t frame) {
+        if (client.due(frame) && !client.silent() && empty_ < kEmpty) ++empty_;
+    }
+    // After each frame of the table. Returns whether the span is dead so far.
+    bool endFrame(ds::Client* clients, uint32_t* sent) {
+        dead_ = !answered_ && (dead_ || (run_ < kRuns && empty_ >= kEmpty));
+        undone_ = undone_ || dead_;
+        if (dead_) for (uint16_t p = 0; p < count_; ++p) {
+            // Not for a Client that answered in an open slot of this span.
+            if (clients[p].answered() && !ds::later(frame_, clients[p].lastAnswer)) continue;
+            clients[p] = clients_[p];
+            sent[p] = sent_[p];
+        }
+        return dead_;
+    }
+    bool dead() const { return dead_; }
+    void reset() { dead_ = undone_ = answered_ = false; run_ = empty_ = 0; count_ = 0; }
+
+private:
+    ds::Client clients_[multiclient::kPopulationLimit]{};
+    uint32_t sent_[multiclient::kPopulationLimit]{};
+    uint32_t frame_ = 0;
+    uint16_t count_ = 0;
+    uint8_t run_ = 0, empty_ = 0;
+    bool dead_ = false, answered_ = false;
+    bool undone_ = false;  // A later answer ends the first, but the slots before it stay taken back.
+};
+
 struct Slot {
     uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
     uint8_t every = 0;   // Frames from one slot of this entry to the next. 0: only one slot.
+    bool group = false;  // In the compact list. Its slots come after the other ones of a frame.
     bool spare = false;  // For waiting older records. An empty answer says nothing about the link.
 };
 struct Table {
-    Slot entries[kEntries]{};
+    Slot entries[kEntries + multiclient::kPopulationLimit]{};
     uint8_t n = 0, repeats = 0, frames = 0, slots = 0;  // Entries, those with repeats, frames of the span, all slots.
-    unsigned bits() const { return tableBits(n, repeats); }
+    // The compact list: a bit for each place of the registry, then the SF and the first frame of each member. Without
+    // first frames the members take turns through the room that the entries leave (turns).
+    uint8_t members = 0, cycle = 0;
+    bool turns = false;
+    uint16_t listBits = 0;
+    using List = bf::v10::List;
+    struct Turn { uint8_t position, sf, offset; } walk[kGroupSlots]{};
+    uint8_t walked = 0, nextStart = 0, nextRound = 0;
+    List list;  // As the Beacon carries it, in the form of turns. The other form is in the entries of the group.
+    void reset() { n = repeats = frames = slots = members = cycle = walked = 0; turns = complete = false; listBits = 0; }
+    unsigned bits() const { return tableBits(n - (turns ? 0 : members), repeats) + listBits; }
     bool complete = false;  // Each Client that is known to need a slot got one in time.
 };
 constexpr bool hasSlot(uint8_t offset, uint8_t every, uint8_t frame) {
@@ -91,15 +172,120 @@ constexpr bool hasSlot(uint8_t offset, uint8_t every, uint8_t frame) {
 // The slots in their order: frame by frame, in each frame in the order of the entries.
 template <class Use>
 void forEachSlot(const Table& table, Use use) {
-    for (uint8_t f = 0; f < table.frames; ++f)
+    for (uint8_t f = 0; f < table.frames; ++f) {
+        for (const bool group : {false, true})
+            for (uint8_t i = 0; i < table.n; ++i)
+                if (table.entries[i].group == group && hasSlot(table.entries[i].offset, table.entries[i].every, f)) use(table.entries[i], f);
+        for (uint8_t i = 0; i < table.walked; ++i)
+            if (table.walk[i].offset == f) use(Slot{table.walk[i].position, table.walk[i].sf, f}, f);
+    }
+}
+// The turns of the members. Gateway and Client compute them from the same input: the entries and the list of the Beacon, its
+// airtime, and the frames between two DATA of one Client at each SF, which follow from the common limit.
+constexpr uint8_t kAhead = 16;  // Members that may pass one without room in this frame.
+struct Cursor { uint8_t start, round; };
+struct Load { uint32_t us; uint8_t slots; };  // What the entries take in a frame.
+// load(f) is called once for each frame, before use(p, f) for the turns in it. slots: table slots of the entries in the span.
+template <class LoadOf, class Use>
+Cursor takeTurns(const bf::v10::List& list, uint8_t frames, unsigned slots, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest,
+                 uint8_t ahead, bool tight, LoadOf load, Use use) {
+    const uint8_t size = uint8_t(list.bytes * 8);
+    uint8_t last[multiclient::kPopulationLimit]{};
+    uint8_t at = list.start < size ? list.start : 0, round = list.round;
+    unsigned all = slots;
+    uint32_t length[phy::maxDataSf - phy::dataSf + 1], shortest = UINT32_MAX;  // Of a slot without its room for the clocks.
+    for (uint8_t sf = phy::dataSf; sf <= phy::maxDataSf; ++sf) length[sf - phy::dataSf] = bf::slotUs({0, sf, ceiling});
+    for (unsigned p = 0; p < size; ++p) if (list.member(uint8_t(p))) shortest = std::min(shortest, length[list.sf[p] - phy::dataSf]);
+    for (uint8_t f = 0; f < frames; ++f) {
+        const Load entries = load(f);
+        const uint32_t guard = tight ? bf::v10::tableGuardUs(f) : kClockGuardUs, fixed = bf::calendarUs(f ? 0 : beaconUs, 0);
+        uint32_t used = kReserved * reservedSlotUs(ceiling) + entries.us;
+        uint8_t number = entries.slots;
+        // A member without room keeps its turn for the next frame, and up to ahead later ones may use the rest.
+        unsigned passed = 0;
+        Cursor held{};
+        for (unsigned k = 0; k < unsigned(size) * list.rounds; ++k) {
+            const auto p = at;
+            const bool turn = list.member(p) && !(list.has(list.slow, p) && (round + p) % list.rounds);
+            if (turn && (!last[p] || f + 1u - last[p] >= std::max<uint32_t>(list.least, rest[list.sf[p] - phy::dataSf]))) {
+                const auto slot = length[list.sf[p] - phy::dataSf] + guard;
+                // The slots of a list spread over the span if the feedback has no room for more.
+                if (number == kFrameSlots || all >= unsigned(kGroupSlots) * (f + 1u) / frames) break;
+                if (fixed + used + slot > kFrameUs) {
+                    if (!passed) held = {at, round};
+                    // The turn that waits decides where the next frame begins, so nothing changes if no other member fits.
+                    if (++passed > ahead || fixed + used + shortest + guard > kFrameUs) break;
+                } else {
+                    used += slot;
+                    ++number;
+                    ++all;
+                    last[p] = uint8_t(f + 1);
+                    use(p, f);
+                }
+            }
+            if (++at == size) at = 0, round = uint8_t((round + 1) % 8);
+        }
+        if (passed) at = held.start, round = held.round;
+    }
+    return {at, round};
+}
+template <class Use>
+Cursor takeTurns(const Table& table, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest, uint8_t ahead, bool tight, Use use) {
+    unsigned slots = 0;
+    for (uint8_t i = 0; i < table.n; ++i)
+        for (uint8_t f = 0; f < table.frames; ++f) slots += hasSlot(table.entries[i].offset, table.entries[i].every, f);
+    return takeTurns(table.list, table.frames, slots, beaconUs, ceiling, rest, ahead, tight, [&](uint8_t f) {
+        Load load{};
         for (uint8_t i = 0; i < table.n; ++i)
-            if (hasSlot(table.entries[i].offset, table.entries[i].every, f)) use(table.entries[i], f);
+            if (hasSlot(table.entries[i].offset, table.entries[i].every, f)) {
+                load.us += spanSlotUs({0, table.entries[i].sf, ceiling}, f, tight);
+                ++load.slots;
+            }
+        return load;
+    }, use);
+}
+// The table and the list as the Beacon carries them.
+inline void toBeacon(const Table& table, uint8_t ceiling, bf::v10::Beacon& beacon) {
+    beacon.frames = table.frames;
+    beacon.n = 0;
+    beacon.list = {};
+    if (table.turns) beacon.list = table.list;
+    for (uint8_t i = 0; i < table.n; ++i) {
+        const auto& slot = table.entries[i];
+        if (slot.group) {
+            beacon.list.form = bf::v10::List::FIRST;
+            beacon.list.cycle = table.cycle;
+            beacon.list.set(beacon.list.in, slot.position);
+            beacon.list.sf[slot.position] = slot.sf;
+            beacon.list.first[slot.position] = slot.offset;
+        } else {
+            beacon.entries[beacon.n] = {slot.position, slot.sf, ceiling};
+            beacon.every[beacon.n++] = slot.every;
+            ++beacon.count[slot.offset];
+        }
+    }
+    beacon.list.bytes = table.list.bytes;
 }
 enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known samples by time, then the others in turn.
 struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    // The compact list. 1: members with a common period, 2: members that take turns, 3: both.
+    uint8_t group = 3;
+    uint8_t turnMax = 32, turnMin = 4;      // Longest period of a member that takes turns, least frames between its turns.
+    uint8_t ahead = kAhead;
+    uint8_t quiet = 6;                      // A Client without announcements takes turns until it missed so many samples.
+    float load = 0.8f;                       // Members take turns if the best other table serves a smaller share of the samples.
+    float margin = 1.2f;                    // Turns are blind, so their value must be so many times larger.
+    bool tight = true;                      // Room for the clock error since the Beacon, not over the longest span.
+    uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
+    float steady = 0.15f; // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
+    float steadyMax = 32; // Longest mean period in frames that gets steady slots.
+    float defer = 0;      // No poll of another irregular Client before this many samples are expected.
+    float open = 2.5f;    // Open slots kept free in a frame for each sample expected there from irregular Clients.
+    float time = 0.6f;    // And at most this share of the time of a frame beside the open slots. 0: no limit.
+    float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -109,34 +295,63 @@ template <class Sf, class Rest, class Backlog, class Gap>
 class Builder {
 public:
     Builder(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint8_t ceiling, bool useHint,
-            Sf sf, Rest rest, Backlog backlog, Gap gap, Rules rules = {})
+            Sf sf, Rest rest, Backlog backlog, Gap gap, const Rules& rules = {})
         : clients_(clients), sent_(sent), count_(count), ceiling_(ceiling), useHint_(useHint), sf_(sf), rest_(rest),
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
-        table = Table();
+        table.reset();
         frame_ = frame;
         turn_ = turn;
         for (uint16_t p = 0; p < count_; ++p) dataSf_[p] = sf_(uint8_t(p));
         for (uint8_t sf = phy::dataSf; sf <= phy::maxDataSf; ++sf) {
             spacing_[sf - phy::dataSf] = std::max<uint32_t>(1, rest_(sf));
-            length_[sf - phy::dataSf] = spanSlotUs({0, sf, ceiling_});
+            length_[sf - phy::dataSf] = bf::slotUs({0, sf, ceiling_});
         }
+        reserve_ = kReserved * reservedSlotUs(ceiling_);
+        shortest_ = UINT32_MAX;
+        for (uint16_t p = 0; p < count_; ++p) shortest_ = std::min(shortest_, length_[dataSf_[p] - phy::dataSf]);
+        prepare();
         // With n slots in the F frames to the next Beacon a Client waits in proportion to F / n for a slot, and a loss
         // costs in proportion to F. So the table with the largest n / F^2 is taken. A table that serves every known sample
         // ends the search, because a longer one adds only slots for later samples. Within kShortSpan it also wins: a
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
+        float load = 0;
+        steadyRate_ = steadyUs_ = 0;
+        uint32_t longest = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (steady(p)) {
+            longest = std::max(longest, length_[dataSf_[p] - phy::dataSf] + kClockGuardUs);
+            steadyRate_ += clients_[p].rate;
+            steadyUs_ += clients_[p].rate * float(length_[dataSf_[p] - phy::dataSf] + kClockGuardUs);
+        }
+        for (uint16_t p = 0; p < count_; ++p)
+            if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
+        // A frame without a Beacon keeps room for the longest steady slot. Otherwise the open slots could refuse all of them.
+        const uint32_t taken = bf::calendarUs(0, reserve_ + longest);
+        const uint32_t most = taken < kFrameUs ? (kFrameUs - taken) / openSlotUs(ceiling_) : 0;
+        open_ = std::min(uint32_t(std::min(8.0f, std::ceil(rules_.open * load))), longest ? most : 8) * openSlotUs(ceiling_);
         struct Choice {
             uint8_t frames = 0;
             bool repeat = false, pause = false;
             float value = 0;
+            uint8_t slots = 0;
+            bool complete = false;
         } best;
+        uint8_t bestCycle = 0;
+        bool bestTurns = false;
+        cycle_ = 0;
+        turns_ = false;
+        bool ready = false;  // The table is the best one.
         const auto attempt = [&](uint8_t frames, bool repeat, bool pause) {
+            // A table that cannot win needs no work, unless it could be complete and so end the search.
+            if (best.frames && mostSlots(frames) / (float(frames) * float(frames)) <= best.value &&
+                ((frames > kShortSpan && (repeat || !rules_.repeat)) || turns_ || crowdedBy(frames))) return;
             repeat_ = repeat;
-            if (!known(table, frames, back, pause)) return;
-            const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
-            const float value = table.slots / (gap * gap);
-            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
+            ready = false;
+            if (!this->known(table, frames, back, pause)) return;
+            const auto gap = float(std::max<uint32_t>(frames, gapOf(beaconBytes(table.bits(), frames, back))));
+            const float value = (turns_ ? gain_ : float(table.slots)) / (gap * gap);
+            if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value, table.slots, table.complete}, bestCycle = cycle_, bestTurns = turns_, ready = true;
         };
         for (const bool repeat : {false, true}) {
             if (repeat && (table.complete || !rules_.repeat)) break;
@@ -146,35 +361,171 @@ public:
             // Under a strict limit a larger table with a pause after the longest span can be better.
             if (!table.complete) attempt(rules_.maxFrames, repeat, true);
         }
+        // Without announcements a table can be complete without serving demand, so still consider a compact list.
+        float need = 0;
+        unsigned known = 0, all = 0;
+        if (rules_.group) for (uint16_t p = 0; p < count_; ++p) {
+            if (clients_[p].silent() && (clients_[p].knownDue() || clients_[p].missed >= rules_.quiet)) continue;
+            if (servesIrregular(p)) continue;
+            all += clients_[p].delivered();
+            if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
+        }
+        const bool random = random_ = 2 * known < all;
+        // Keep the ordinary table when it already serves all known demand.
+        if (rules_.group && (random || !best.complete)) {
+            const auto search = [&](bool same) {
+                table.complete = false;
+                for (uint8_t frames = rules_.minFrames; frames <= rules_.maxFrames && !table.complete;
+                     frames = uint8_t(frames + (frames < kEveryLength || frames + 1 == rules_.maxFrames ? 1 : 2))) {
+                    if (same) cycle_ = frames;
+                    attempt(frames, true, false);
+                }
+                if (turns_ && !bestTurns) attempt(rules_.maxFrames, true, true);
+            };
+            if (rules_.group & 1) {
+                if ((cycle_ = common())) search(false);
+                search(true);
+                cycle_ = 0;
+            }
+            if (rules_.group & 2) {
+                const bool crowded = !best.complete && float(best.slots) < rules_.load * need * float(best.frames);
+                if (crowded || random) {
+                    const auto old = best;
+                    const auto oldCycle = bestCycle;
+                    if (random) best = {};
+                    best.value *= rules_.margin;
+                    turns_ = true;
+                    ready = false;
+                    search(false);
+                    if (!bestTurns) best = old, bestCycle = oldCycle, ready = false;
+                }
+            }
+        }
         repeat_ = best.repeat;
-        known(table, best.frames, back, best.pause);
-        others(table);
-        older(table);
-        if (!best.pause) probe(table);
+        cycle_ = bestCycle;
+        turns_ = bestTurns;
+        if (!ready) this->known(table, best.frames, back, best.pause);
+        if (!turns_) {
+            others(table);
+            older(table);
+            if (!best.pause) probe(table);
+        }
         // By frame, equal ones in their order. std::stable_sort would take memory from the heap on the board.
         for (uint8_t i = 1; i < table.n; ++i)
-            for (uint8_t k = i; k && table.entries[k].offset < table.entries[k - 1].offset; --k) std::swap(table.entries[k], table.entries[k - 1]);
+            for (uint8_t k = i; k && earlier(table.entries[k], table.entries[k - 1]); --k) std::swap(table.entries[k], table.entries[k - 1]);
     }
 
 private:
+    // The bitmap has no order, so members of one frame come in the order of the registry.
+    static bool earlier(const Slot& a, const Slot& b) {
+        if (a.offset != b.offset) return a.offset < b.offset;
+        return a.group != b.group ? b.group : a.group && a.position < b.position;
+    }
     bool start(Table& table, uint8_t frames, Feedback back, bool pause) {
         // The Gateway limit and the packet limit leave most_ bits for the entries.
-        const auto allowed = [&](unsigned bits) {
-            return beaconBytes(bits, frames, back) <= kRadioPacketLimit && (pause || gap_(beaconAir(bits, frames, back)) <= frames);
-        };
-        for (most_ = tableBits(kEntries, kEntries); most_ >= tableBits(1, 0) && !allowed(most_);) most_ -= 8;
-        if (most_ < tableBits(1, 0)) return false;
-        while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
-        table.n = table.repeats = table.slots = 0;
+        constexpr int kFull = tableBits(kEntries, kEntries), kLeast = tableBits(1, 0);
+        const int fixed = 43 + frames + back.slots + (back.open ? 8 * back.open + kMaxFrames : 0);
+        const int bytes = int(pause ? kRadioPacketLimit : longest(frames)) - int(bf::kBeaconOverhead) - int(1 + bf::kTagEchoBytes) * back.echoes;
+        const int bits = std::min(kFull, 8 * bytes - fixed);
+        if (kFull - (kFull - bits + 7) / 8 * 8 < kLeast) return false;
+        most_ = uint16_t(bits);
+        table.reset();
+        table.list.bytes = uint8_t((count_ + 7) / 8);
+        in_[0] = in_[1] = 0;
         table.frames = frames;
         beacon_ = beaconAir(most_, frames, back);
+        share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
+        if (rules_.time > 0 && steadyUs_ > 0) share_ = std::max(share_, steadyUs_ / (rules_.time * float(kFrameUs - open_ - reserve_ - beacon_ / frames)));
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
         return true;
     }
 
-    bool full(const Table& table) const { return table.n == kEntries || tableBits(table.n + 1u, table.repeats) > most_; }
+    // What each table needs of a Client. It does not change during the search.
+    void prepare() {
+        std::fill(std::begin(gaps_), std::end(gaps_), 0);
+        std::fill(std::begin(announced_), std::end(announced_), 0);
+        std::fill(std::begin(steady_), std::end(steady_), 0);
+        for (uint16_t p = 0; p < count_; ++p) {
+            const auto& c = clients_[p];
+            if (useHint_ && c.knownDue() && !c.silent()) announced_[p / 64] |= uint64_t{1} << (p % 64);
+            if (servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax) steady_[p / 64] |= uint64_t{1} << (p % 64);
+            step_[p] = uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
+            const auto tier = priority(p, 0).tier;
+            first_[p] = tier == 3 ? kOverdue : tier == 2 ? 0 : announced(p)
+                ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+        }
+    }
+    // Frames to the next Beacon by the limit of the Gateway after one of this size.
+    uint32_t gapOf(size_t bytes) {
+        auto& gap = gaps_[bytes - bf::kBeaconOverhead];
+        if (!gap) gap = std::max<uint32_t>(1, gap_(multiclient::airAtSf(bytes, multiclient::kControlSf)));
+        return gap;
+    }
+    // The largest Beacon that the limit allows once in so many frames, or a size without any content.
+    size_t longest(uint8_t frames) {
+        size_t low = bf::kBeaconOverhead, high = kRadioPacketLimit;
+        while (low < high) {
+            const auto middle = (low + high + 1) / 2;
+            if (gapOf(middle) <= frames) low = middle;
+            else high = middle - 1;
+        }
+        return low;
+    }
+
+    // No table of this length has more slots.
+    float mostSlots(uint8_t frames) const {
+        const auto each = std::min<uint32_t>(kFrameSlots, kFrameUs / (shortest_ + guardUs(0)));
+        return float(std::min<uint32_t>(cycle_ || turns_ ? kGroupSlots : kSlots, frames * each));
+    }
+    // More Clients need a slot in the span than a table without a list has entries, so it cannot be complete.
+    bool crowdedBy(uint8_t frames) const {
+        if (cycle_) return false;
+        unsigned n = 0;
+        for (uint16_t p = 0; p < count_; ++p) n += first_[p] == kOverdue || (first_[p] < frames && !steady(p));
+        return n > kEntries;
+    }
+
+    static unsigned listed(const Table& table) { return table.n - (table.turns ? 0u : table.members); }  // Entries outside the list.
+    bool fits(const Table& table, bool repeats) const {
+        // The length of the table and the sign of a list share 7 bits.
+        return listed(table) < (table.members ? bf::v10::kListEntries : kEntries) && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
+    }
+    bool full(const Table& table) const { return !fits(table, false); }
+
+    // The list: form 2, frames of the cycle 5, bytes of the bitmap 5, and the bitmap. The length n of the table has free
+    // codes that announce a list, so other Beacons do not grow.
+    unsigned listHead() const { return 12 + 8 * ((count_ + 7u) / 8); }
+    static constexpr unsigned width(unsigned cycle) { return Table::List::width(cycle); }
+    bool member(uint8_t p) const { return in_[p / 64] >> (p % 64) & 1; }
+    uint8_t step(uint8_t p) const { return step_[p]; }
+    // The most common period of the announced samples that repeats in a span.
+    uint8_t common() const {
+        uint8_t number[kMaxFrames]{}, best = 0;
+        for (uint16_t p = 0; p < count_; ++p) if (announced(p) && step(uint8_t(p)) < kMaxFrames) ++number[step(uint8_t(p))];
+        for (uint8_t c = 2; c < kMaxFrames; ++c) if (number[c] > 2 && number[c] > number[best]) best = c;
+        return best;
+    }
+
+    uint32_t guardUs(uint8_t f) const { return rules_.tight ? bf::v10::tableGuardUs(f) : kClockGuardUs; }
+    uint32_t slotUs(uint8_t p, uint8_t f) const { return length_[dataSf_[p] - phy::dataSf] + guardUs(f); }
+    // A slot of this length fits beside the slots of the frame and the reserved ones.
+    bool room(uint8_t f, uint32_t us) const { return bf::calendarUs(f ? 0 : beacon_, used_[f] + us + reserve_) <= kFrameUs; }
+    // Neither an entry nor a member finds a place in this table any more.
+    bool closed(const Table& table) const {
+        return table.slots >= (cycle_ || turns_ ? kGroupSlots : kSlots) || (full(table) && (!cycle_ || !fitsMember(table)));
+    }
+    bool fitsMember(const Table& table) const {
+        return listed(table) <= bf::v10::kListEntries &&
+            tableBits(listed(table), table.repeats) + table.listBits + (table.members ? 0 : listHead()) + 2 + width(cycle_) <= most_;
+    }
+    // Clients that could have a slot here. Each kind of entry begins with one in this frame.
+    bool possible(uint8_t f, uint8_t p) const {
+        const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
+        if (!steady(p) && sent_[p] && frame_ + f - sent_[p] < rest) return false;
+        return !(has_[p] & near(f, rest)) && room(f, slotUs(p, f) + (clients_[p].irregular() ? open_ : 0));
+    }
 
     // The frames less than rest frames away from this one.
     static uint32_t near(uint8_t frame, uint32_t rest) {
@@ -184,31 +535,49 @@ private:
     }
 
     // One entry: a slot in the frame offset, and with every > 0 in each every-th frame after it.
-    bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false) {
-        if (table.n == kEntries || tableBits(table.n + 1u, table.repeats + (every > 0)) > most_) return false;
-        const auto length = length_[dataSf_[p] - phy::dataSf], rest = spacing_[dataSf_[p] - phy::dataSf];
-        if (sent_[p] && frame_ + offset - sent_[p] < rest) return false;
+    bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false, bool group = false) {
+        const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
+        // Overdue Clients come first. If they need more entries than a list leaves, there is no list.
+        if (group ? !fitsMember(table) : !fits(table, every > 0)) return false;
+        const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
+        const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
+        if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
+        const uint32_t open = !forced_ && clients_[p].irregular() ? open_ : 0;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
-            if (number_[g] == kFrameSlots || table.slots + slots == kSlots) return false;
+            if (number_[g] == kFrameSlots || table.slots + slots == cap) return false;
             if (has_[p] & near(g, rest)) return false;
-            if (bf::calendarUs(g ? 0 : beacon_, used_[g] + length + kReserved * reservedSlotUs(ceiling_)) > kFrameUs) return false;
+            if (!room(g, slotUs(p, g) + open)) return false;
         }
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step)) {
-            used_[g] += length;
+            used_[g] += slotUs(p, g);
             ++number_[g];
             has_[p] |= uint32_t{1} << g;
         }
-        table.entries[table.n++] = {p, dataSf_[p], offset, every, spare};
+        table.entries[table.n++] = {p, dataSf_[p], offset, every, group, spare};
         table.slots = uint8_t(table.slots + slots);
-        table.repeats = uint8_t(table.repeats + (every > 0));
+        if (group) {
+            ++table.members;
+            table.cycle = cycle_;
+            table.listBits = uint16_t(table.listBits + bits);
+            in_[p / 64] |= uint64_t{1} << (p % 64);
+        } else {
+            table.repeats = uint8_t(table.repeats + (every > 0));
+        }
         return true;
     }
     // In a table with repeats a Client whose period is known gets a slot after each of its samples.
     bool place(Table& table, uint8_t offset, uint8_t p) {
+        if (steady(p) && offset + turnOf(p) < table.frames) {
+            return put(table, offset, p, turnOf(p));
+        }
+        if (cycle_ && announced(p) && !member(p) && offset < cycle_) {
+            const bool once = offset + std::min(step(p), cycle_) >= table.frames;
+            if ((once || step(p) == cycle_) && put(table, offset, p, once ? 0 : cycle_, false, true)) return true;
+        }
         if (repeat_ && announced(p)) {
-            const auto every = std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf]);
+            const uint32_t every = step_[p];
             if (offset + every < table.frames && put(table, offset, p, uint8_t(every))) return true;
         }
         return put(table, offset, p);
@@ -224,36 +593,112 @@ private:
         if (!start(table, frames, back, pause)) return false;
         bool left = false;
         uint16_t n = 0;
+        if (turns_ && !gather(table)) return false;
         for (uint16_t p = 0; p < count_; ++p) {
-            const auto& c = clients_[p];
-            score_[p] = priority(p, 0);
-            due_[p] = score_[p].tier == 2 ? 0 : score_[p].tier < 2 && announced(p)
-                ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
-            if (score_[p].tier == 3) order_[n++] = uint8_t(p);
+            due_[p] = first_[p];
+            if (due_[p] == kOverdue) {
+                due_[p] = kNever;
+                score_[p] = {uint16_t(turn_ - clients_[p].lastTurn), 3, 0};
+                order_[n++] = uint8_t(p);
+            } else if (turns_ && member(uint8_t(p))) due_[p] = kNever;
+            else if (steady(p)) {
+                const auto turn = turnOf(p);
+                due_[p] = int16_t(std::clamp<int32_t>(int32_t(clients_[p].lastPoll + turn - frame_), 0, turn - 1));
+            }
         }
         sort(n);
+        forced_ = true;
         for (uint16_t i = 0; i < n; ++i) if (!placeFirst(table, order_[i])) left = true;
+        forced_ = false;
+        if (turns_ && left) return false;  // Turns only beside all Clients that waited too long.
         for (uint16_t i = 0; i < table.n; ++i) served(table.entries[i], frames);
-        bool late = false;
+        bool late = false;  // A Client whose sample is due has no slot at the end of the span.
         for (uint8_t f = 0; f < frames; ++f) {
+            const bool end = closed(table);
+            const auto until = end ? uint8_t(frames - 1) : f;
+            const bool any = !end && number_[f] < kFrameSlots;
             n = 0;
-            for (uint16_t p = 0; p < count_; ++p) {
-                if (due_[p] > f) continue;
-                score_[p] = priority(p, f);
-                if (has_[p]) score_[p] = {score_[p].waited, 1, std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f)};
-                if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = float(2 * kNever - due_[p]);
-                order_[n++] = uint8_t(p);
-            }
-            sort(n);
-            const auto before = table.n;
             late = false;
+            for (uint16_t p = 0; p < count_; ++p) {
+                if (due_[p] > until) continue;
+                if (any && possible(f, uint8_t(p))) order_[n++] = uint8_t(p);
+                else late = true;
+            }
+            if (end) break;
+            if (n > 1) {
+                for (uint16_t i = 0; i < n; ++i) {
+                    const auto p = order_[i];
+                    if (has_[p]) score_[p] = {uint16_t(turn_ - clients_[p].lastTurn), 1, std::sqrt(clients_[p].rate) * (clients_[p].delivery / 255.0f)};
+                    else score_[p] = priority(p, f);
+                    if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = float(2 * kNever - due_[p]);
+                }
+                sort(n);
+            }
+            const auto before = table.n;
             for (uint16_t i = 0; i < n; ++i) if (!place(table, f, order_[i])) late = true;
             for (auto i = before; i < table.n; ++i) served(table.entries[i], frames);
         }
         table.complete = !left && !late;
+        if (turns_) {
+            // The Client knows the airtime of the Beacon that it heard. Nothing enters the table after this.
+            walk(table, multiclient::airAtSf(beaconBytes(table.bits(), frames, back), multiclient::kControlSf));
+        }
         return true;
     }
-    bool announced(uint16_t p) const { return useHint_ && clients_[p].knownDue() && !clients_[p].silent(); }
+
+    // Members that take turns: Clients without an announcement and those with a short period. Those with a much lower
+    // rate take part in every second, 4th or 8th round (one more bit for each member).
+    bool gather(Table& table) {
+        float most = 0, slow = 0;
+        unsigned n = 0, slower = 0;
+        for (uint16_t p = 0; p < count_; ++p) {
+            const auto& c = clients_[p];
+            if (servesIrregular(p) || uint16_t(turn_ - c.lastTurn) > kWaitBeacons) continue;
+            if ((c.silent() && (c.knownDue() || c.missed >= rules_.quiet)) || (announced(p) && step(uint8_t(p)) > rules_.turnMax)) continue;
+            in_[p / 64] |= uint64_t{1} << (p % 64);
+            most = std::max(most, c.rate);
+            ++n;
+        }
+        if (!n) return false;
+        slow_[0] = slow_[1] = 0;
+        for (uint16_t p = 0; p < count_; ++p)
+            if (member(uint8_t(p)) && clients_[p].rate * 3 < most) slow_[p / 64] |= uint64_t{1} << (p % 64), slow += clients_[p].rate, ++slower;
+        rounds_ = 1;
+        if (slower) while (rounds_ < 8 && float(rounds_ * rounds_) * 2 * slow / float(slower) < most) rounds_ = uint8_t(2 * rounds_);
+        table.turns = true;
+        table.members = uint8_t(n);
+        table.listBits = uint16_t(listHead() + 2 + 7 + 3 + n * (rounds_ > 1 ? 3 : 2));
+        return tableBits(0, 0) + table.listBits <= most_;
+    }
+    void walk(Table& table, uint32_t beaconUs) {
+        gain_ = table.slots;
+        uint8_t last[multiclient::kPopulationLimit]{};  // Frame of the last turn plus one.
+        for (uint8_t i = 0; i < 2; ++i) table.list.in[i] = in_[i], table.list.slow[i] = slow_[i];
+        for (uint16_t p = 0; p < count_; ++p) table.list.sf[p] = dataSf_[p];
+        table.list.form = Table::List::TURNS;
+        table.list.rounds = rounds_;
+        table.list.least = uint8_t(std::max(1, random_ ? rules_.turnMin / 2 : rules_.turnMin));
+        table.list.start = rules_.turnStart;
+        table.list.round = rules_.turnRound;
+        const auto loads = [&](uint8_t f) { return Load{used_[f], number_[f]}; };
+        const auto next = takeTurns(table.list, table.frames, table.slots, beaconUs, ceiling_, spacing_, rules_.ahead, rules_.tight, loads, [&](uint8_t p, uint8_t f) {
+            const auto& c = clients_[p];
+            const float gap = last[p] ? float(f + 1 - last[p]) : std::min(float(kNever), float(frame_ + f - c.lastPoll));
+            gain_ += announced(p) ? std::min(1.0f, c.rate * gap) : -std::expm1(-c.rate * gap);
+            last[p] = uint8_t(f + 1);
+            ++table.slots;
+            table.walk[table.walked++] = {p, dataSf_[p], f};
+        });
+        table.nextStart = next.start;
+        table.nextRound = next.round;
+        table.complete = false;
+    }
+    // Keep irregular Clients with the steady-entry rule when both builders are enabled.
+    // Slow Clients in that rule use open access and stay out of the turn list as well.
+    bool servesIrregular(uint16_t p) const { return rules_.steady > 0 && clients_[p].irregular(); }
+    bool steady(uint16_t p) const { return steady_[p / 64] >> (p % 64) & 1; }
+    uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(share_ * cycle(p)), 1l, 31l)); }
+    bool announced(uint16_t p) const { return announced_[p / 64] >> (p % 64) & 1; }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
 
@@ -276,6 +721,8 @@ private:
         for (uint16_t p = 0; p < count_; ++p) {
             if (has_[p] || (useHint_ && clients_[p].knownDue())) continue;
             score_[p] = priority(p, 0);
+            if (rules_.defer > 0 && score_[p].tier == 1 && clients_[p].irregular() &&
+                clients_[p].rate * float(frame_ - clients_[p].lastPoll) < rules_.defer) continue;
             if (rules_.order == Order::REQUEST && score_[p].tier == 1) score_[p].index = 1;
             if (score_[p].tier) order_[n++] = uint8_t(p);
         }
@@ -309,7 +756,8 @@ private:
         std::sort(order_, order_ + n, [this](uint8_t a, uint8_t b) { return ds::before(score_[a], score_[b], a, b); });
     }
 
-    static constexpr int16_t kNever = 1000;
+    static constexpr int16_t kNever = 1000, kOverdue = 2000;
+    static constexpr uint32_t kNeverStep = 250;
     const ds::Client* clients_;
     const uint32_t* sent_;
     const uint16_t count_;
@@ -322,10 +770,21 @@ private:
     const Rules rules_;
     uint32_t frame_ = 0, beacon_ = 0, used_[kMaxFrames]{};
     uint16_t turn_ = 0;
+    float share_ = 0, steadyRate_ = 0, steadyUs_ = 0;  // Expected samples between two steady slots. In a frame, samples and slot time of all Clients with them.
+    uint32_t open_ = 0;  // Time kept free for open slots.
+    bool forced_ = false;
     uint16_t most_ = 0;  // Bits for the entries.
-    bool repeat_ = false;
+    bool repeat_ = false, turns_ = false, random_ = false;
+    uint8_t cycle_ = 0, rounds_ = 1;
+    float gain_ = 0;
+    uint64_t in_[2]{}, slow_[2]{};
     uint8_t number_[kMaxFrames]{};
     uint8_t dataSf_[multiclient::kPopulationLimit]{};
+    uint32_t reserve_ = 0, shortest_ = 0;  // Time of the reserved slots in each frame. Shortest slot without its room for the clocks.
+    uint64_t announced_[2]{}, steady_[2]{};
+    int16_t first_[multiclient::kPopulationLimit]{};  // due_ before the first slot, or kOverdue for a Client that waited too long.
+    uint8_t step_[multiclient::kPopulationLimit]{};   // Frames between two slots of a Client in a table with repeats.
+    uint32_t gaps_[kRadioPacketLimit - bf::kBeaconOverhead + 1]{};  // By the content of a Beacon in bytes. 0: not computed.
     uint32_t spacing_[phy::maxDataSf - phy::dataSf + 1]{}, length_[phy::maxDataSf - phy::dataSf + 1]{};
     uint32_t has_[multiclient::kPopulationLimit]{};  // Bit f: a slot in frame f of the span.
     int16_t due_[multiclient::kPopulationLimit]{};   // Frame offset of the next known sample. Negative: it waits already.

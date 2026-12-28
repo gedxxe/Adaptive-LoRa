@@ -332,8 +332,33 @@ public:
         ++gatewayRestarts;
     }
 
-    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra) const {
-        return heard(seed, frame, p, purpose, kControlSf, snr) &&
+    // External interference: bursts of s.jamBurstS, Poisson starts, busy for s.jamShare of the time. s.jamWhere: 0 all radios
+    // hear the same bursts, 1 only the Gateway, 2 only the Clients, 3 each radio has its own bursts. Without s.jamCaptureDb a
+    // burst destroys each packet that it touches. With it the packet survives if it is that many dB stronger at its
+    // receiver. The burst then comes from a place drawn in a disc around the receiver, with s.jamFloorDb over the noise
+    // from its edge and the path loss exponent s.jamExponent.
+    static constexpr uint16_t kAtGateway = kPopulationLimit;
+    mutable std::array<std::vector<std::pair<double, double>>, kPopulationLimit + 1> jam;
+    bool jammed(double a, double b, uint16_t receiver, double snr) const {
+        if (!s.jamShare || (s.jamWhere == 1 && receiver != kAtGateway) || (s.jamWhere == 2 && receiver == kAtGateway)) return false;
+        const auto source = s.jamWhere == 3 ? receiver : uint16_t(0);
+        auto& bursts = jam[source];
+        if (bursts.empty()) {
+            Stream rng(seed, 200, source);
+            const double gap = s.jamBurstS * (1 - s.jamShare) / s.jamShare;
+            for (double t = rng.exponential(gap); t < measure.end; t += s.jamBurstS + rng.exponential(gap)) bursts.push_back({t, t + s.jamBurstS});
+        }
+        auto it = std::upper_bound(bursts.begin(), bursts.end(), std::make_pair(a, kNever));
+        if (it != bursts.begin() && std::prev(it)->second > a) --it;
+        for (; it != bursts.end() && it->first < b; ++it) {
+            if (!s.jamCaptureDb) return true;
+            const double place = 1 - frameStream(seed, 202, receiver, uint32_t(it - bursts.begin())).unit();
+            if (snr - (s.jamFloorDb - 5 * s.jamExponent * std::log10(place)) < s.jamCaptureDb) return true;
+        }
+        return false;
+    }
+    bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
+        return heard(s, seed, frame, p, purpose, kControlSf, snr, length) &&
             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
     }
 
@@ -780,7 +805,7 @@ private:
         if (packet.sent()) slot.sample = node.pending;  // ERR-109: freeze bytes and identity only when the Request goes out.
         if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
             !receiveWindow(micros(packet.end), micros(start), requestAir(rsf)) ||
-            !heard(e_.seed, lattice, p, REQUEST_RX, rsf, slot.snr)) return result;
+            !heard(e_.s, e_.seed, lattice, p, REQUEST_RX, rsf, slot.snr)) return result;
         result.boot = node.boot;
         result.bytes = slot.sample.bytes;
         ++fs.requests;
@@ -843,7 +868,7 @@ private:
         }
         if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
             !receiveWindow(micros(packet.end), micros(start), air) ||
-            !heard(e_.seed, lattice, p, DATA_RX + round, assignment.sf, slot.snr)) return false;
+            !heard(e_.s, e_.seed, lattice, p, DATA_RX + round, assignment.sf, slot.snr)) return false;
         ++fs.dataRx;
         if (measured) ++e_.stats.dataRx;
         if (!round && countGrant) ++e_.stats.firstRx;
@@ -1014,6 +1039,7 @@ private:
                 if (event.boot != node.boot) return;
                 if (e_.s.newestFirst) return chain(event, lattice, fs);
                 if (e_.s.alohaSends > 1 && newest_[event.position] != event.sample.serial) return;  // A newer sample replaces it.
+                if (deferred(event)) return;
                 if (signal.packet.end <= event.at) launch(event, lattice, fs);
                 return;
             case EventKind::FINISH:
@@ -1033,6 +1059,22 @@ private:
         }
     }
 
+    // aloha_sense: a Client that hears a packet on air tries again 0.05 to 2.05 s later. Sensing takes no time and misses
+    // nothing. Each pair of Clients hears each other for the whole run or never.
+    bool deferred(const Event& event) {
+        if (!e_.s.alohaSense) return false;
+        const auto p = event.position;
+        for (uint16_t q = 0; q < e_.s.clients; ++q) {
+            if (q == p || signals_[q].packet.end <= event.at) continue;
+            if (Stream(e_.seed, 210 + std::min(p, q), std::max(p, q)).unit() >= e_.s.alohaSense) continue;
+            auto later = event;
+            later.at = event.at + 0.05 + sense_.unit() * 2.0;
+            add(later);
+            return true;
+        }
+        return false;
+    }
+
     // With newest_first one chain of launches serves the queue of a Client. A new record starts it again.
     // Each launch takes the record that is next at that time.
     void startChain(uint16_t p, double at) {
@@ -1049,7 +1091,7 @@ private:
         const auto p = event.position;
         const auto id = event.sample.serial;
         auto& node = e_.nodes[p];
-        if (chain_[p] != id || !node.pending.serial) return;
+        if (chain_[p] != id || !node.pending.serial || deferred(event)) return;
         event.sample = node.next(true);
         if (signals_[p].packet.end <= event.at && launch(event, lattice, fs))
             node.countSend(event.sample.serial, e_.s.alohaSends);
@@ -1066,7 +1108,8 @@ private:
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             auto& node = e_.nodes[p];
             if (signals_[p].packet.end > t) signals_[p].captured = false;  // The Gateway transmits.
-            if (node.radioStop(t) <= packet.end || !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS)) continue;
+            if (node.radioStop(t) <= packet.end || !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
+                e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice))) continue;
             anchorAt_[p] = packet.end;
             anchorBoot_[p] = node.boot;
             anchorSession_[p] = e_.gatewayRestarts;
@@ -1106,7 +1149,8 @@ private:
         }
         auto& signal = signals_[event.position];
         signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
-                  heard(e_.seed, lattice, event.position, DATA_RX, sf_, snr)};
+                  heard(e_.s, e_.seed, lattice, event.position, DATA_RX, sf_, snr, (48.0 + event.sample.bytes) / 81)};
+        if (e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) signal.captured = false;
         if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
         return true;
     }
@@ -1119,6 +1163,7 @@ private:
     std::array<uint32_t, kPopulationLimit> anchorBoot_{};
     std::array<size_t, kPopulationLimit> anchorSession_{};
     double beaconEnd_ = 0;
+    Stream sense_{e_.seed, 201, 0};
     uint32_t syncStride_ = 1;
     std::priority_queue<Event, std::vector<Event>, LaterEvent> events_;
 };
@@ -1160,16 +1205,22 @@ int mainCommand(int argc, char** argv) {
         invalid("FIXED_TDMA", "requires v8 and a fixed SF policy");
     if (scenario.v8FixedGated && access.id != Access::FIXED_TDMA)
         invalid("v8_fixed_gated", "requires FIXED_TDMA");
-    if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "v9 requires ADAPTIVE");
+    if (scenario.wireV9 && access.id != Access::ADAPTIVE) invalid("frame_format", "a span format requires ADAPTIVE");
     if (scenario.fixedWeight && access.id != Access::FIXED_TDMA) invalid("fixed_weight", "requires FIXED_TDMA");
     if (scenario.fixedPhase && (access.id != Access::FIXED_TDMA || scenario.traffic != Traffic::PERIODIC || scenario.fixedWeight ||
                                 scenario.v8FixedGated))
         invalid("fixed_phase", "requires FIXED_TDMA, periodic traffic, no fixed_weight and no v8_fixed_gated");
+    if (scenario.fixedDense && (access.id != Access::FIXED_TDMA || scenario.fixedPhase || scenario.v8FixedGated))
+        invalid("fixed_dense", "requires FIXED_TDMA, no fixed_phase and no v8_fixed_gated");
+    if ((scenario.fixedGuardUs || scenario.fixedHoldS != seconds(kBeaconAnchorLifetimeUs)) && access.id != Access::FIXED_TDMA)
+        invalid(scenario.fixedGuardUs ? "fixed_guard_us" : "fixed_hold_s", "requires FIXED_TDMA");
+    if (scenario.alohaSense && (access.id != Access::ALOHA || scenario.alohaSlotted))
+        invalid("aloha_sense", "requires ALOHA without aloha_slotted");
     if (scenario.fixedRepeats && access.id != Access::FIXED_TDMA) invalid("fixed_repeats", "requires FIXED_TDMA");
     if (scenario.alohaSends > 1 && access.id != Access::ALOHA) invalid("aloha_sends", "requires ALOHA");
     if (scenario.alohaSlotted && access.id != Access::ALOHA) invalid("aloha_slotted", "requires ALOHA");
     if (scenario.newestFirst && access.id != Access::ALOHA && access.id != Access::FIXED_TDMA && !scenario.wireV9)
-        invalid("newest_first", "requires ALOHA, FIXED_TDMA or wire v9");
+        invalid("newest_first", "requires ALOHA, FIXED_TDMA or a span format");
     if (scenario.fixedLinkStep && (sf.adaptive || sf.fixedSf)) invalid("fixed_link_step", "requires FIXED_LINK");
     const bool fixedLease = access.id == Access::DUTY_WINDOW || access.id == Access::DUTY_CALENDAR;
     const bool hybrid = fixedLease || access.id == Access::DUTY_ADR_CALENDAR;

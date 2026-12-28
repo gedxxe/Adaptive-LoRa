@@ -10,7 +10,7 @@
 using namespace adaptive_lora;
 using namespace adaptive_lora::test;
 namespace bf = beacon_frame;
-namespace v9 = beacon_frame::v9;
+namespace v10 = beacon_frame::v10;
 
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
@@ -18,7 +18,7 @@ struct MulticlientLinkTestAccess {
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
     static uint64_t firstSlotClose(const MulticlientLink& link) {
         const auto& entry = link.beacon_.entries[0];
-        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
+        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v10::tableGuardUs(0);
     }
     static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }
@@ -51,7 +51,7 @@ public:
 
     void deliver(uint32_t frame, uint64_t start) {
         CapturedPacket packet;
-        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon_frame::v9::Beacon{}, packet.bytes, packet.length));
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon_frame::v10::Beacon{}, packet.bytes, packet.length));
         last = packet;
         receive(packet, start);
     }
@@ -73,7 +73,7 @@ void search_and_display_follow_an_observed_beacon_pace() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs;
-    constexpr uint64_t air = v9::beaconAir(0, 0, 2, 0, 0, 0);
+    constexpr uint64_t air = v10::beaconAir(0, 0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -104,7 +104,7 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
     limited.profile = regulatory::ProfileId::ID_920_923;
     limited.revision = regulatory::find(limited.profile)->revision;
     constexpr uint64_t start = kAdaptivePeriodUs, floor = 8 * uint64_t(kAdaptivePeriodUs);
-    constexpr uint64_t air = v9::beaconAir(0, 0, 2, 0, 0, 0);
+    constexpr uint64_t air = v10::beaconAir(0, 0, 2, 0, 0, 0);
     for (const auto site : {attenuatedSite(), limited}) {
         const bool limitedPace = site.profile == limited.profile;
         BeaconClock clock(site);
@@ -168,7 +168,7 @@ void beacon_order_survives_losing_the_radio_anchor() {
         clock.deliver(7, start);
         const auto duplicate = clock.last;
         uint64_t at = start + kBeaconAnchorLifetimeUs + 1000000;
-        const uint32_t next = restart ? 7 + 3 * v9::kMinFrames : 8;
+        const uint32_t next = restart ? 7 + 3 * v10::kMinFrames : 8;
         if (restart) {
             clock.receive(duplicate, start + kAdaptivePeriodUs);  // A replay must not cost the session at the restart.
             MulticlientLinkTestAccess::confirmAnchor(*client.link);
@@ -210,7 +210,7 @@ void beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart() {
         MulticlientLinkTestAccess::confirmAnchor(*client.link);
         // Newer than the last Beacon and at a wrong time. Anyone can read the session and the frame number on air.
         CapturedPacket packet;
-        TEST_ASSERT_TRUE(clock.pair.gateway().security->sealSpan({clock.session, 9}, v9::Beacon{}, packet.bytes, packet.length));
+        TEST_ASSERT_TRUE(clock.pair.gateway().security->sealSpan({clock.session, 9}, v10::Beacon{}, packet.bytes, packet.length));
         if (forged) packet.bytes[packet.length - 1] ^= 1;
         clock.receive(packet, start + kAdaptivePeriodUs + 1000000);
         TEST_ASSERT_EQUAL_UINT32(7, client.link->telemetry().frame);
@@ -331,7 +331,7 @@ void signed_old_beacon_pair_cannot_confirm_a_restarted_client() {
     pair.runFrames(1);
     const auto first = pair.now;
     for (const auto& packet : beacons) {
-        const auto gap = (get32(packet.bytes + 16) - 1) * uint64_t(v9::kFrameUs);
+        const auto gap = (get32(packet.bytes + 16) - 1) * uint64_t(v10::kFrameUs);
         pair.runUntil(first + gap + bf::airAtSf(packet.length, bf::kControlSf));
         TEST_ASSERT_TRUE(pair.inject(1, packet));
         pair.tick();
@@ -369,8 +369,8 @@ void first_firmware_order_matches_shared_selection() {
     pair.runUntil(bf::kRestartHoldUs + 1000000);
     TEST_ASSERT_FALSE(pair.history.empty());
     const auto& packet = pair.history.front();
-    v9::Beacon roster;
-    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+    v10::Beacon roster;
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
     uint32_t last[128]{};
     span_schedule::Table expected;
     const auto sf = [&](uint8_t p) { return demand_schedule::linkSf(MulticlientLinkTestAccess::dataLink(*pair.gateway().link, p), input[p]); };
@@ -408,6 +408,107 @@ void a_span_of_one_minute_serves_every_known_sample() {
     TEST_ASSERT_EQUAL_UINT8(2, frames(32));  // Nine frames would be too long.
 }
 
+// Clients with a period of 8 frames at a Gateway limit of 1 %. A list costs less than an entry for each Client.
+void a_list_serves_a_demand_that_entries_cannot() {
+    const auto build = [](uint16_t clients, uint8_t group) {
+        demand_schedule::Client input[128];
+        uint32_t last[128]{};
+        for (uint16_t p = 0; p < clients; ++p) {
+            input[p].flags = demand_schedule::Client::kKnownDue | demand_schedule::Client::kPeriod;
+            input[p].nextDue = 100 + p % 8;
+            input[p].rate = 1.0f / 8;
+            input[p].lastPoll = 95;
+        }
+        span_schedule::Rules rules;
+        rules.group = group;
+        rules.tight = group != 0;
+        rules.margin = 1;  // This test is about the slots. In this state the turns are worth only 1.07 times the other list.
+        const auto gap = [](uint32_t air) { return 1 + air / 75000; };
+        span_schedule::Builder builder(input, last, clients, kDefaultPayloadCeiling, true, [](uint8_t p) { return uint8_t(7 + p % 3); },
+                                       [](uint8_t) { return 1; }, [](uint8_t) { return false; }, gap, rules);
+        span_schedule::Table table;
+        builder.build(table, 100, 1, {100, 0, 0});
+        TEST_ASSERT_LESS_OR_EQUAL(kRadioPacketLimit, span_schedule::beaconBytes(table.bits(), table.frames, {100, 0, 0}));
+        uint32_t used[span_schedule::kMaxFrames]{};
+        unsigned slots = 0;
+        span_schedule::forEachSlot(table, [&](const span_schedule::Slot& slot, uint8_t f) {
+            used[f] += span_schedule::spanSlotUs({slot.position, slot.sf, kDefaultPayloadCeiling}, f, rules.tight);
+            ++slots;
+        });
+        TEST_ASSERT_EQUAL(table.slots, slots);
+        for (uint8_t f = 0; f < table.frames; ++f) {
+            const auto beacon = f ? 0 : span_schedule::beaconAir(table.bits(), table.frames, {100, 0, 0});
+            TEST_ASSERT_LESS_OR_EQUAL(span_schedule::kFrameUs, bf::calendarUs(beacon, used[f] +
+                span_schedule::kReserved * span_schedule::reservedSlotUs(kDefaultPayloadCeiling)));
+        }
+        return table;
+    };
+    const auto entries = build(64, 0), listed = build(64, 3), turns = build(128, 3);
+    TEST_ASSERT_EQUAL_UINT8(0, entries.members);
+    TEST_ASSERT_FALSE(listed.turns);
+    TEST_ASSERT_GREATER_THAN_UINT8(entries.n, listed.members);  // The value may prefer a shorter span to the last few.
+    TEST_ASSERT_TRUE(listed.slots * unsigned(entries.frames) > entries.slots * unsigned(listed.frames));
+    // Demand of 16 slots in a frame: the members take turns, and no two of them differ by more than one turn at the same SF.
+    TEST_ASSERT_TRUE(turns.turns);
+    TEST_ASSERT_EQUAL_UINT8(128, turns.members);
+    unsigned number[128]{};
+    for (uint8_t i = 0; i < turns.walked; ++i) ++number[turns.walk[i].position];
+    for (uint8_t p = 3; p < 128; ++p) TEST_ASSERT_UINT_WITHIN(1, number[p % 3], number[p]);
+    // A Client that has only the entries, the list and the airtime of the Beacon finds the same slots.
+    uint32_t rest[4] = {1, 1, 1, 1};
+    unsigned i = 0;
+    span_schedule::takeTurns(turns, span_schedule::beaconAir(turns.bits(), turns.frames, {100, 0, 0}), kDefaultPayloadCeiling, rest,
+                             span_schedule::Rules{}.ahead, true, [&](uint8_t p, uint8_t f) {
+        TEST_ASSERT_EQUAL_UINT8(turns.walk[i].position, p);
+        TEST_ASSERT_EQUAL_UINT8(turns.walk[i].offset, f);
+        ++i;
+    });
+    TEST_ASSERT_EQUAL(turns.walked, i);
+}
+
+void steady_entries_and_turns_serve_different_clients() {
+    namespace ss = adaptive_lora::span_schedule;
+    namespace ds = adaptive_lora::demand_schedule;
+    constexpr unsigned count = 128, periodic = 120;
+    ds::Client clients[count]{};
+    uint32_t sent[count]{};
+    for (unsigned p = 0; p < count; ++p) {
+        auto& client = clients[p];
+        client.flags = ds::Client::kSample | ds::Client::kAnswer;
+        client.lastPoll = 90;
+        client.lastAnswer = 98;
+        if (p < periodic) {
+            client.flags |= ds::Client::kKnownDue | ds::Client::kPeriod;
+            client.nextDue = 100 + p % 8;
+            client.rate = 1.0f / 8;
+        } else {
+            client.flags |= ds::Client::kIrregular;
+            client.rate = 1.0f / 16;
+        }
+    }
+    ss::Rules rules;
+    rules.group = 2;
+    rules.minFrames = rules.maxFrames = 8;
+    rules.tight = true;
+    rules.steady = 0.15f;
+    rules.time = 0.6f;
+    rules.fill = 0.9f;
+    ss::Builder builder(clients, sent, count, kDefaultPayloadCeiling, true, [](uint8_t) { return uint8_t(7); },
+                        [](uint8_t) { return 1; }, [](uint8_t) { return false; }, [](uint32_t) { return 1; }, rules);
+    ss::Table table;
+    builder.build(table, 100, 1, {});
+    TEST_ASSERT_TRUE(table.turns);
+    TEST_ASSERT_GREATER_THAN_UINT8(0, table.walked);
+    for (uint8_t i = 0; i < table.walked; ++i)
+        TEST_ASSERT_LESS_THAN_UINT8(periodic, table.walk[i].position);
+    for (unsigned p = periodic; p < count; ++p)
+        TEST_ASSERT_EQUAL_UINT64(0, table.list.in[p / 64] & (uint64_t{1} << (p % 64)));
+    unsigned steadyEntries = 0;
+    for (uint8_t i = 0; i < table.n; ++i)
+        if (table.entries[i].position >= periodic && table.entries[i].every) ++steadyEntries;
+    TEST_ASSERT_EQUAL_UINT(count - periodic, steadyEntries);
+}
+
 void rotation_checks_priority_past_the_first_omitted_client() {
     constexpr uint16_t population = 32;
     for (const bool due : {false, true}) {
@@ -424,8 +525,8 @@ void rotation_checks_priority_past_the_first_omitted_client() {
 
         TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
         const auto& packet = pair.history.front();
-        v9::Beacon beacon;
-        TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+        v10::Beacon beacon;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
         TEST_ASSERT_GREATER_THAN_UINT8(0, beacon.n);
         for (uint8_t slot = 0; slot < beacon.n; ++slot)
             TEST_ASSERT_EQUAL_UINT8(slot, beacon.entries[slot].position);
@@ -460,7 +561,7 @@ void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, ScheduleMode::ADAPTIVE);  // Only this mode announces samples.
     unsigned waitEvents = 0;
     pair.serialCapture = [&](size_t node, const std::string& line) {
-        if (node != 1 || line.find("event=V9_DATA_TX,") == std::string::npos ||
+        if (node != 1 || line.find("event=V10_DATA_TX,") == std::string::npos ||
             line.find(",result=airtime_wait\n") == std::string::npos) return;
         const auto current = pair.client().link->telemetry();
         TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=") != std::string::npos);
@@ -542,6 +643,14 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
             gateway.link->update(at, at == seen ? crc : RadioEvent{});
         }
         TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+        // The log tells the two apart, so a late loop is not taken for a loss (R18, ERR-063).
+        while (!gateway.log.empty()) gateway.log.drain();
+        const auto logged = [](const char* result) {
+            return Serial.output.find(std::string("event=V10_SLOT,result=") + result + ",") != std::string::npos;
+        };
+        TEST_ASSERT_EQUAL(late, logged("not_heard"));
+        TEST_ASSERT_EQUAL(!late, logged("unanswered"));
+        Serial.output.clear();
     }
 }
 
@@ -590,13 +699,13 @@ void hint_counts_from_the_beacon_start() {
     submit(pair.client());
     const auto beacon = runToBeacon(pair);
     // Two frames from the Beacon, one frame from the slot.
-    const auto next = beacon + v9::kFrameUs + 400000;
+    const auto next = beacon + v10::kFrameUs + 400000;
     pair.client().port->setNextSampleAt(next);
     pair.runUntil(beacon + 3000000);
     TEST_ASSERT_EQUAL_UINT(1, pair.clientDataTx);
     const auto& radio = pair.client().radio;
-    TEST_ASSERT_EQUAL_UINT8(1, demand_schedule::hint(radio.lastTxStartedAt, next, v9::kFrameUs));
-    TEST_ASSERT_EQUAL_UINT8(2, demand_schedule::hint(beacon, next, v9::kFrameUs));
+    TEST_ASSERT_EQUAL_UINT8(1, demand_schedule::hint(radio.lastTxStartedAt, next, v10::kFrameUs));
+    TEST_ASSERT_EQUAL_UINT8(2, demand_schedule::hint(beacon, next, v10::kFrameUs));
     TEST_ASSERT_EQUAL_UINT8(2, radio.lastTx.bytes[kHeaderSize + 4]);
 }
 
@@ -644,8 +753,8 @@ void queue_storage_may_be_written_until_shortly_before_the_slot() {
     while (pair.gateway().radio.transmitting()) pair.tick();
     pair.tick();
     const auto& packet = pair.gateway().radio.lastTx;
-    v9::Beacon roster;
-    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
+    v10::Beacon roster;
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], roster));
     TEST_ASSERT_EQUAL_UINT8(3, roster.n);
     TEST_ASSERT_FALSE(pair.client(roster.entries[0].position).link->idleForDelivery(pair.now));
     auto& last = *pair.client(roster.entries[2].position).link;
@@ -671,9 +780,9 @@ struct Replay {
         return SinkResult::ACCEPTED;
     }
     void check(const CapturedPacket& packet) {
-        v9::Beacon sent;
-        TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], sent));
-        TEST_ASSERT_TRUE(v9::validSpan(get32(packet.bytes + 16), sent.frames));
+        v10::Beacon sent;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], sent));
+        TEST_ASSERT_TRUE(v10::validSpan(get32(packet.bytes + 16), sent.frames));
         ++beacons;
     }
 };
@@ -804,8 +913,8 @@ Share shareOfOneLiveClient(uint16_t registered, ScheduleMode mode, unsigned loss
             for (; seen < pair.history.size(); ++seen) {
                 const auto& packet = pair.history[seen];
                 if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
-                v9::Beacon beacon;
-                TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+                v10::Beacon beacon;
+                TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
                 ++turn;
                 for (uint8_t i = 0; i < beacon.n; ++i) {
                     if (beacon.entries[i].position) continue;
@@ -882,6 +991,8 @@ int main() {
     RUN_TEST(empty_payload_is_refused_and_a_backlog_is_announced);
     RUN_TEST(queue_storage_may_be_written_until_shortly_before_the_slot);
     RUN_TEST(firmware_follows_the_model_rule_and_the_bound_over_many_frames);
+    RUN_TEST(a_list_serves_a_demand_that_entries_cannot);
+    RUN_TEST(steady_entries_and_turns_serve_different_clients);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     return UNITY_END();

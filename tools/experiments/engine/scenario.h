@@ -107,6 +107,8 @@ struct Scenario {
     bool v8Hint = true, v8Pace = true, v8FixedGated = false;
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
+    // The five parts of the rule of study 7, off in study 6.
+    bool partMargin = false, partDeadSpan = false, partList = false, partIrregular = false, partRescue = false;
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -124,7 +126,8 @@ struct Scenario {
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
-    bool alohaSlotted{}, fixedPhase{};
+    bool alohaSlotted{};
+    uint8_t fixedPhase{};                               // 2: each slot also has the airtime that it needs.
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -143,6 +146,14 @@ struct Scenario {
     Blockage blockage{};
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
     double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
+    // Sensitivity of the channel and of the sampling times.
+    double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5, jamCaptureDb{}, jamFloorDb = -20, jamExponent = 3.5;
+    uint8_t jamWhere{};
+    bool lengthLoss{}, evenPhases{};
+    // The dense calendar and its clock guard, and ALOHA with carrier sense.
+    bool fixedDense{}, fixedManySlots = true;
+    double fixedSyncS{}, fixedSlotWeight{}, fixedHoldS = 3600, alohaSense{};
+    uint32_t fixedGuardUs{}, fixedTailUs{}, fixedPlanPpm{};
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -417,6 +428,19 @@ Scenario parseScenario(const std::string& path) {
     parseTraffic(file, s);
     parseChannel(file, s);
     s.controlLoss = real(file.take("control_loss", "0"), "control_loss", 0, 0.9);
+    s.dataLoss = real(file.take("data_loss", "0"), "data_loss", 0, 0.9);
+    s.fadingDb = real(file.take("fading_db", "1"), "fading_db", 0, 20);
+    s.decodeWidthDb = real(file.take("decode_width_db", "0.75"), "decode_width_db", 0.01, 20);
+    s.thresholdShiftDb = real(file.take("threshold_shift_db", "0"), "threshold_shift_db", -20, 20);
+    s.lengthLoss = integer(file.take("length_loss", "0"), "length_loss", 0, 1) != 0;
+    s.jamShare = real(file.take("interference_share", "0"), "interference_share", 0, 0.9);
+    s.jamBurstS = real(file.take("interference_burst_s", "0.5"), "interference_burst_s", 0.001, 3600);
+    s.jamWhere = uint8_t(integer(file.take("interference_where", "0"), "interference_where", 0, 3));
+    s.jamCaptureDb = real(file.take("interference_capture_db", "0"), "interference_capture_db", 0, 60);
+    s.jamFloorDb = real(file.take("interference_floor_db", "-20"), "interference_floor_db", -60, 60);
+    s.jamExponent = real(file.take("interference_exponent", "3.5"), "interference_exponent", 1, 10);
+    s.evenPhases = integer(file.take("even_phases", "0"), "even_phases", 0, 1) != 0;
+    if (s.evenPhases && s.traffic != Traffic::PERIODIC) invalid("even_phases", "requires periodic traffic");
     s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
     s.jitter = real(file.take("timing_jitter_us", "0"), "timing_jitter_us", 0, 100000);
 
@@ -462,15 +486,27 @@ Scenario parseScenario(const std::string& path) {
     s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
     s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
     s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
-    s.fixedPhase = integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 1) != 0;
+    s.fixedPhase = uint8_t(integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 2));
+    s.fixedPlanPpm = uint32_t(integer(file.take("fixed_plan_ppm", "0"), "fixed_plan_ppm", 0, 1000000));
+    if (s.fixedPlanPpm && s.fixedPhase != 2) invalid("fixed_plan_ppm", "requires fixed_phase=2");
+    s.fixedDense = integer(file.take("fixed_dense", "0"), "fixed_dense", 0, 1) != 0;
+    for (const char* key : {"fixed_sync_s", "fixed_slot_weight", "fixed_many_slots", "fixed_tail_us"})
+        if (!s.fixedDense && file.has(key)) invalid(key, "requires fixed_dense");
+    s.fixedSyncS = real(file.take("fixed_sync_s", "0"), "fixed_sync_s", 0, 3600);
+    s.fixedSlotWeight = real(file.take("fixed_slot_weight", "0"), "fixed_slot_weight", 0, 1);
+    s.fixedManySlots = integer(file.take("fixed_many_slots", "1"), "fixed_many_slots", 0, 1) != 0;
+    s.fixedTailUs = uint32_t(integer(file.take("fixed_tail_us", "0"), "fixed_tail_us", 0, 1000000));
+    s.fixedGuardUs = uint32_t(integer(file.take("fixed_guard_us", "0"), "fixed_guard_us", 0, 2000000));
+    s.fixedHoldS = real(file.take("fixed_hold_s", "3600"), "fixed_hold_s", 1, 7200);
+    s.alohaSense = real(file.take("aloha_sense", "0"), "aloha_sense", 0, 1);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
     s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
-    if (format != "handshake" && format != "v8" && format != "v9") invalid("frame_format");
-    s.wireV9 = format == "v9";
+    if (format != "handshake" && format != "v8" && format != "v9" && format != "v10") invalid("frame_format");
+    s.wireV9 = format == "v9" || format == "v10";
     s.v8 = format == "v8" || s.wireV9;
     if (s.v8) {
         if (s.payloadMin < kRecordHeaderBytes) invalid("payload", "wire v8 records need at least 6 bytes");
@@ -488,6 +524,16 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.maxFrames = uint8_t(integer(file.take("v9_frames_max", "32"), "v9_frames_max", s.v9Rules.minFrames, span_schedule::kMaxFrames));
         s.v9Rules.repeat = integer(file.take("v9_repeat", "1"), "v9_repeat", 0, 1) != 0;
         s.v9Open = integer(file.take("v9_open", "1"), "v9_open", 0, 1) != 0;
+        const auto part = [&](const char* key) { return integer(file.take(key, format == "v10" ? "1" : "0"), key, 0, 1) != 0; };
+        s.partMargin = part("margin");
+        s.partDeadSpan = part("dead_span");
+        s.partList = part("list");
+        s.partIrregular = part("irregular");
+        s.partRescue = part("rescue");
+        // The defaults of the rules can be the values of the new rule. Study 6 had none of these parts.
+        s.v9Rules.group = s.partList ? 3 : 0;  // Members with a common period or with turns.
+        s.v9Rules.tight = s.partList;
+        if (!s.partIrregular) s.v9Rules.steady = s.v9Rules.time = s.v9Rules.fill = s.v9Rules.open = 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;

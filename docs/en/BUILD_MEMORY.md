@@ -470,3 +470,30 @@ No board was used. Nothing on air was measured.
 **Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
 (GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
 The author of each part and the leading session read the changes. A Codex session that wrote no part of it reviewed the diff and reported 12 findings, all about the text. All are repaired. No person reviewed the change.
+
+## Iteration 093 wire v10, five parts against the weak cells
+
+2026-12-29. Branch `claude/093-link-margin` on top of iteration 092, merged for the study at `2e9c168`. Target: wire version 10 instead of 9, schedule revision 7 instead of 6. PHY unchanged. Done on the host.
+
+**Changed.**
+
+- Rule of the study model: compact list, weighed losses in the SF rule, dead spans, steady slots for random samples, rescue slot at SF10 (ADR-120). Each part was written and judged by one author in its own branch, then merged.
+- Plan 7 with 123 cells and a calendar without empty time as primary baseline, tuned for each cell ([plan](../../tools/v10_study.py)).
+- Report, protocol page, operator pages and figures for wire v10.
+- Firmware: wire v10 with list, rescue slot, weighed losses, undo of dead spans and steady slots in Adaptive Mode. Rotation Mode uses the new wire without them. If a selection takes longer than 400 ms, the next 32 tables have no list.
+- Seven statements from iteration 092 corrected, in the report, both READMEs, the protocol pages, ADR-119 and ERR-242. Three logs keep their text, and the [new log](../../logs/test/iteration-093-development.md#corrections-to-earlier-logs) names the corrections.
+
+**Evidence, `MODEL`, confirming run.** Commit `2f65e7a`, seeds 9900 to 9939, 45,040 runs of 24 h, 33 of 33 tests supported. The rule was developed on seeds 1 to 20, in the same cells.
+Younger, older and open cells of 123: dense calendar 73, 40, 10; wire v9 117, 2, 4; ALOHA 115, 2, 6. Drifting links are open against the calendar, 1.020 [0.976, 1.067]. 29 cells have no test against it. The calendar has fewer very old data nearly everywhere.
+[Tests](../../logs/test/iteration-093-wire-v10-hypotheses.csv) · [ages](../../logs/test/iteration-093-wire-v10-map.csv) · [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) · [report](../research/README.md#9-results)
+
+**Evidence, `MODEL`, exploration.** Seeds 1 to 20, after the repairs: mean ratio to the rule of wire v9 0.988 in the plane, 0.907 with one change, 0.876 with other load, length or disturbances, highest of 123 cells 1.009. Against the dense calendar 0.975, 1.008 and 0.996, with the calendar younger in 40 cells.
+[Tables of all cells](../../logs/test/iteration-093-development.md#exploration-of-plan-7).
+
+**Found by the audit and the proof, repaired before the confirming run.** Turns could pass a waiting Client without end, the list was never sent with a pause, the model dropped old tables after an early Beacon, a rescue packet started by the clock of the Gateway, late rescue
+packets had no acknowledgment code, the count of dead spans could be cleared by one late DATA, and the new calendar baseline chose records before they were sampled. The early Beacon was removed. ERR-244 and ERR-245 are older faults of the firmware and of the calendar. [Decisions](DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses).
+The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTICAL`).
+
+**Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. At `672f2f1` the author of the firmware reports 31 of 31 native suites in each mode and one build of the default image: 70,616 B of RAM and 491,456 B of flash. RAM is 9,176 B above the old RAM limit of CI, which is raised to 71,680 B: the copy of the Client states for the undo takes about 5 KB, the table 2 KB, the rest is mostly the larger Beacon, held twice. A second reader fuzzed the Beacon decoder for 190 s with ASan and UBSan without a report. No log of these runs is saved. After the last repairs, at `f840f63`, all 31 suites pass with 567 cases in each mode, the long soak passes for seeds 41 to 48, and the image has 491,500 B of flash and the same RAM ([build](../../logs/build/iteration-093-build.log), [Adaptive](../../logs/test/iteration-093-native.log), [Rotation](../../logs/test/iteration-093-native-rotation.log), [soak](../../logs/test/iteration-093-long-soak.log)). No board was used. Nothing on air was measured.
+
+**Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. A second session audited the rule, and a third one the firmware at `d705b9a`. It found no fault that blocks the merge and four guards without a test, which `672f2f1` adds. A later audit found three faults in cases outside plan 7 or without a known effect on it, and wrong or loose statements in the pages. The pages are corrected. No person reviewed the change.

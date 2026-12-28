@@ -6,13 +6,29 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 9 and the
-schedule revision 6. **Flash all boards of a network together: wire v7, v8 and v9 do
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 10 and the
+schedule revision 7. **Flash all boards of a network together: wire v7, v8, v9 and v10 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
 so every older role record needs a regional profile before it transmits. A board that
 transmitted with older firmware under a duty-cycle limit stays off for one hour before the update
 ([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
+
+### Wire v10
+
+- A Beacon can name many Clients in a compact list, one bit for each registry place, with up to 216 slots in a span (ADR-120).
+- Slot numbers of open DATA change: 216 to 245, reserved 246 and 247, rescue 246 at SF10.
+- In Adaptive Mode a Client that heard no Beacon for 480 s to 2,400 s can use a rescue slot at SF10 in each 7th frame.
+- A loss at a high measured SNR margin raises the SF correction less than before.
+- If three announced samples stay away and no table slot is answered, the Gateway takes back the misses of the span, at most twice in a row.
+- Clients with samples at random times get repeating slots.
+- Gateway and Clients must run the same scheduling mode, because only an Adaptive Gateway hears the rescue slot.
+- The log events `V9_*` are now `V10_*`.
+- The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
+- In the model the data are 3 to 9 % younger than with a tuned calendar for 64 or 128 Clients at 1 % or more (0.7 % for 128). The calendar is younger in 40 of 123 cases and has fewer very old readings nearly everywhere ([results](docs/research/README.md#9-results)).
+- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B.
+- The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
+- Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
 
 ### Wire v9
 
@@ -26,6 +42,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
   order.** Sort them by record number or measurement ID (ADR-116).
 - After a reset under a duty-cycle limit a board can send after a few minutes and no longer waits one hour. The
   limit still holds in every window (ADR-115).
+- A power cut during the erase of a queue sector no longer keeps a Client off (ERR-243, host test only).
 - A Beacon without a valid signature no longer makes a Client drop its session at a radio restart (ERR-241).
 - **The application can get a record twice also without a Gateway reset**, when the sample interval is short and samples were refused. Use the
   measurement ID to recognize it (ERR-242, [limits](docs/en/SCHEDULED_LINK.md#delivery-semantics)).

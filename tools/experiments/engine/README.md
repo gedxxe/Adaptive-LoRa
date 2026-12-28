@@ -47,6 +47,14 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `loss` | `independent`, `gilbert:<good to bad>:<bad to good>:<extra dB>` for each frame | `independent` |
 | `blockage` | `none`, `temporary:<per h>:<mean s>:<dB>`, `prolonged:<start h>:<hours>:<share>:<dB>` | `none` |
 | `control_loss` | 0 to 0.9, extra control loss, applied to the Beacon in v8 | `0` |
+| `data_loss` | 0 to 0.9, extra loss of DATA packets at any SNR. In the handshake format only the first DATA round has it. | `0` |
+| `fading_db`, `decode_width_db`, `threshold_shift_db` | Standard deviation of the shadowing (0 to 20 dB), width of the decoding curve (0.01 to 20 dB), and a shift of all thresholds of the receivers (-20 to 20 dB) that no SF rule knows | `1`, `0.75`, `0` |
+| `length_loss` | `1` raises the decoding probability to the power of the packet length divided by 81 B, the length of a scheduled DATA packet with 32 B | `0` |
+| `interference_share`, `interference_burst_s` | Bursts of this length (0.001 to 3600 s) with random starts occupy this share of the time (0 to 0.9). Any overlap destroys the packet. Wire v8, v9, v10 and `ALOHA` only. Carrier sense does not notice them. | `0`, `0.5` |
+| `interference_where` | Who hears the bursts: `0` all radios the same ones, `1` only the Gateway, `2` only the Clients, `3` each radio its own | `0` |
+| `interference_capture_db` | 0 to 60. A packet survives a burst if it is this many dB stronger at its receiver. The burst comes from a random place in a disc around the receiver. `0`: no packet survives. | `0` |
+| `interference_floor_db`, `interference_exponent` | Level of a burst from the edge of the disc over the noise (-60 to 60 dB), and the path loss exponent (1 to 10). Assumptions, not measurements. | `-20`, `3.5` |
+| `even_phases` | `1` spreads the first samples of the Clients evenly over the period. Periodic traffic only. | `0` |
 | `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
 | `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
 | `absent_clients` | `none`, `<count>:<start h>` or `<count>:<start h>:<return h>`. The seed draws the Clients. They stay registered, but no packet passes. A returned Client boots again and needs `client_restarts` `none`. | `none` |
@@ -55,25 +63,37 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `aloha_delay_max_s` | Upper bound on uniform wait before each ALOHA attempt, from sample generation for the first one, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sends`, `aloha_gap_s` | Sends of each sample, 1 to 16, and the seconds from one send to the next, 1 to 86400. Each send has its own random wait. A newer sample replaces the ones that are left. `ALOHA` only. | `1`, `60` |
 | `aloha_slotted` | `1` adds the paced sync Beacon of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
+| `aloha_sense` | 0 to 1. Carrier sense: a Client that hears a packet of another Client tries again after a random 0.05 to 2.05 s. The value is the probability that a pair of Clients hears each other, drawn once for each pair. Sensing is ideal: it takes no time and misses nothing. `ALOHA` only, without `aloha_slotted`. | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
 | `fixed_weight` | 0 to 1. A Client gets slots in proportion to its report period to the power of minus this value, 0.5 for the square root. 0 gives all Clients the same number. `FIXED_TDMA` only. | `0` |
-| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
+| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `2` also plans each slot at a time at which the Client has the airtime for it. With `1` the plan counts frames only, and a Client can lose a slot because its airtime is used up. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
+| `fixed_plan_ppm` | With `fixed_phase=2`, the largest share of the time that the plan gives to one Client, also if its limit is looser. 0 uses the limit. | `0` |
+| `fixed_dense` | `1` uses frames of 7.5 s without empty time: room for the sync only in frames with a sync, and more than one slot of a Client in a frame. `FIXED_TDMA` only, without `fixed_phase` and `v8_fixed_gated`. | `0` |
+| `fixed_sync_s` | 0 to 3600 s, the smallest distance of two syncs. An airtime limit can make it longer. `fixed_dense` only. | `0` |
+| `fixed_slot_weight` | 0 to 1. The number of slots is also in proportion to the slot length to the power of minus this value. `fixed_dense` only. | `0` |
+| `fixed_many_slots`, `fixed_tail_us` | `0` gives a Client at most one slot in a frame. Empty time at the end of a frame without a following sync, 0 to 1000000. `fixed_dense` only. | `1`, `0` |
+| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. A Client that differs from the Gateway by at most 100 ppm, in both directions, needs a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
-| `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
+| `frame_format` | `v10` (span table with all five parts on), `v9` (historical span configuration), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
 | `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the calendar runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
-| `v9_frames_min`, `v9_frames_max` | Set the wire-v9 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
+| `v9_frames_min`, `v9_frames_max` | Set the v9 or v10 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
 | `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
+| `margin` | `1` weighs each answer and each loss in the SF correction by the SNR margin (`ds::linkAnswer()` with a width of 1 dB). For both span formats, as are the next four switches. | `0` in v9, `1` in v10 |
+| `dead_span` | `1` acts when three announced samples and no other Client in the table are answered. The polls of that span are taken back, except for Clients received in an open slot. After two such spans in a row the polls count again. The unanswered polls of one Client under one Beacon count as one. | `0` in v9, `1` in v10 |
+| `list` | `1` allows the compact list of Clients with a common period or with turns, if the ordinary table leaves known demand out or most Clients announce nothing. The guard of a slot covers the time since the Beacon. Without an announcement an empty poll counts as a loss after 3 expected samples, and the rate follows the mean interval. | `0` in v9, `1` in v10 |
+| `irregular` | `1` marks Clients that announce no next sample. The fast ones get steady slots, at least 0.15 expected samples apart and in at most 60 % of the time and 90 % of the slots. The others use open slots, 2.5 for each expected sample. | `0` in v9, `1` in v10 |
+| `rescue` | `1` replaces the two reserved slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved slots only up to 480 s. | `0` in v9, `1` in v10 |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
-| `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8 and v9. | `1` |
+| `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8, v9 and v10. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |
-| `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8 and v9. | `1` |
-| `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8 and v9. | `0` |
+| `v8_outer_loop` | `0` removes the OUTER_LOOP threshold correction based on unanswered due polls followed by DATA from the same boot. Wire v8, v9 and v10. | `1` |
+| `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8, v9 and v10. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
-| `newest_first` | `1` sends the newest record of the queue first and then the older ones. Repeats come after all records that were never sent, and a record that waits only for a repeat makes room when the queue is full. With `0`, `ALOHA` has no queue. `ALOHA`, `FIXED_TDMA` and wire v9, needs `queue_depth`. | `0` |
+| `newest_first` | `1` sends the newest record of the queue first and then the older ones. Repeats come after all records that were never sent, and a record that waits only for a repeat makes room when the queue is full. With `0`, `ALOHA` has no queue. `ALOHA`, `FIXED_TDMA` and both span formats, needs `queue_depth`. | `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 
@@ -138,8 +158,10 @@ rule from the firmware headers, and it knows a record's age only from its
 reception, as the Gateway does.
 Rotation with fixed link SF serves as the fixed schedule with ACKs.
 
-Use `frame_format=v9`, ADAPTIVE and OUTER_LOOP for the current Adaptive rule.
-The engine accepts only the adaptive access rule in v9. The firmware's v9 Rotation Mode is exercised on the host.
+Use `frame_format=v10`, ADAPTIVE and OUTER_LOOP for the current Adaptive rule.
+It turns on `margin`, `dead_span`, `list`, `irregular` and `rescue` by default.
+The historical `frame_format=v9` leaves those five switches off by default.
+The engine accepts only the adaptive access rule in both span formats. The firmware's Rotation Mode is exercised on the host.
 [Firmware calendar](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 
 Wire v9 uses a 7.5 s grid. A Beacon may cover
@@ -156,11 +178,13 @@ The wire-v8 held-out plan and report command are in [v8_study.py](../../v8_study
 ## Model assumptions
 
 - **Decoding.** Probability `1 / (1 + exp((threshold − SNR) / 0.75))` with
-  thresholds −7.5, −10, −12.5 and −15 dB for SF7 to SF10. The curve is not
+  thresholds −7.5, −10, −12.5 and −15 dB for SF7 to SF10, the same for all
+  packet lengths. `decode_width_db`, `threshold_shift_db`, `fading_db` and
+  `length_loss` change these assumptions. The curve is not
   fitted to measurements. Shadowing is Gaussian with 1 dB standard deviation,
   one draw for each Client and 15 s channel step. Links are symmetric.
-- **Interference.** Only the `loss`, `control_loss` and `blockage` inputs.
-  There is no second network.
+- **Interference.** Only the `loss`, `control_loss`, `data_loss`, `blockage`
+  and `interference_share` inputs. There is no second network.
 - **ALOHA.** Two overlapping packets are both lost unless one is stronger by
   the capture margin.
 - **Random numbers.** Each purpose has its own stream, keyed by seed,

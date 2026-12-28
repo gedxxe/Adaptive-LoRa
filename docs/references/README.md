@@ -113,6 +113,10 @@ Found, but not used in the report, because they do not change an argument. Read 
 - A. Dossa and E. M. Amhoud, synchronization under a duty cycle, 2024. [arXiv:2405.14740](https://arxiv.org/abs/2405.14740)
 - Age over LoRa: Kumari et al., [2022](https://doi.org/10.1109/WoWMoM54355.2022.00025) and [2023](https://doi.org/10.1109/ICC45041.2023.10278736), Kim et al., [2024](https://doi.org/10.1109/ACCESS.2024.3510776), Chache et al., [2024](https://doi.org/10.1109/JSEN.2024.3442917)
 
+For wire v10, on 28 December, a third targeted search (3 queries with Consensus and 10 with a general web search returned results, metadata from Crossref) looked for precedents of the rescue slot, the list, the weighed losses and the default cells.
+It added works 80 to 83. No part is new as an idea. Three more works were found and are not cited, because their text was not read: IEEE Std 802.11ah-2016 (slots computed from the station number), S. H. Y. Wong et al.,
+[2006](https://doi.org/10.1145/1161089.1161107) (rate adaptation in Wi-Fi), and J. Song et al., [2008](https://doi.org/10.1109/RTAS.2008.15) (WirelessHART). R. Marini et al., [2021](https://doi.org/10.1109/JIOT.2020.3020189), assign data rates from a collision model and do not judge single losses. The exact strings were not kept.
+
 The follow-up search of 26 to 28 December included “LoRa single-radio gateway TDMA duty cycle adaptive
 superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot
 allocation” and “LoRa next packet duty cycle TDMA”. The closest sources checked
@@ -144,8 +148,8 @@ submission every work must be read in the published version.
 |---|---|
 | In full | 5, 18 |
 | Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77 |
-| In part | 1, 4, 19, 26, and 79 (one clause) |
-| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78 |
+| In part | 1, 4, 19, 26, 79 (one clause) and 80 (sections 4.1 to 4.3) |
+| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83 |
 | 39 to 67 | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
@@ -183,8 +187,9 @@ a paper, and none shows an RF measurement.
 |---|---|---|
 | `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_span_frame.py](../../tools/model_span_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
 | `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Ratios of the mean ages (`MODEL`) from the [confirming run](../../logs/test/iteration-090-wire-v9-runs.csv.gz) |
+| `adaptive-results-v10.svg`, `adaptive-results-load.svg` | [draw.py](../../tools/figures/draw.py) | The same for wire v10, over the limit and over the load, from its [confirming run](../../logs/test/iteration-093-wire-v10-runs.csv.gz) |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
-| `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1, 2 and 3 |
+| `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png`, `-turns.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1 to 4 |
 
 Draw the SVG files, or compare them with the code and the runs:
 

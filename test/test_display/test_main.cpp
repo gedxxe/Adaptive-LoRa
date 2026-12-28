@@ -4,6 +4,7 @@
 #include <unity.h>
 #include <Arduino.h>
 #include <Wire.h>
+#include "../support/panel_reader.h"
 #include <driver/gpio.h>
 #include <cstring>
 #include "common/diagnostics/oled_status_display.h"
@@ -201,6 +202,33 @@ void test_oled_power_reset_then_bus_and_bounded_changed_pages() {
     TEST_ASSERT_EQUAL_UINT(50, Wire.writes);
 }
 
+// A window that is too short for a page must not skip that page or announce it early.
+void pages_follow_in_order_after_skipped_refresh_windows() {
+    for (const auto role : {DeviceRole::CLIENT, DeviceRole::GATEWAY}) {
+        Wire = HostWire{};
+        hostOledGpio() = HostOledGpio{};
+        host_clock::set(0);
+        OledStatusDisplay display;
+        initialize(display);
+        adaptive_lora::test::PanelReader screen;
+        DisplaySnapshot snapshot;
+        snapshot.config = config(role);
+        snapshot.link.frame = 1;
+        const auto paint = [&](uint64_t now, unsigned steps = 60) {
+            if (display.needsSnapshot(now)) display.render(snapshot, now);
+            for (unsigned step = 0; step < steps; ++step) { service(display, now + step * 1000); screen.read(); }
+            return screen.page();
+        };
+        TEST_ASSERT_EQUAL_UINT(1, paint(120000));
+        TEST_ASSERT_TRUE(display.ready());
+        TEST_ASSERT_EQUAL_UINT(1, paint(11000000, 2));  // Time for two pages has passed, but only two steps fit.
+        TEST_ASSERT_EQUAL_UINT(2, paint(12000000));
+        TEST_ASSERT_EQUAL_UINT(2, paint(17000000));     // Less than 5 s after the last page was complete.
+        TEST_ASSERT_EQUAL_UINT(3, paint(18000000));
+        TEST_ASSERT_EQUAL_UINT(1, paint(29000000));
+    }
+}
+
 void test_display_mid_frame_error_stops_future_bus_work() {
     OledStatusDisplay display;
     initialize(display);
@@ -229,6 +257,7 @@ int main() {
     RUN_TEST(airtime_wait_takes_priority_while_held);
     RUN_TEST(client_issue_labels_and_search);
     RUN_TEST(test_oled_power_reset_then_bus_and_bounded_changed_pages);
+    RUN_TEST(pages_follow_in_order_after_skipped_refresh_windows);
     RUN_TEST(test_display_mid_frame_error_stops_future_bus_work);
     return UNITY_END();
 }

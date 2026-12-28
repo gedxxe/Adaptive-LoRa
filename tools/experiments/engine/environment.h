@@ -97,7 +97,8 @@ public:
         : scenario_(s), period_(period), horizon_(s.hours * kSecondsPerHour),
           arrivals_(seed, ARRIVAL, client), transitions_(seed, BURST, client),
           payloads_(seed, BYTES, client), delay_(seed, ALOHA_DELAY, client), jumps_(seed, SEQUENCE_JUMP, client) {
-        if (s.traffic == Traffic::PERIODIC) next_ = Stream(seed, PHASE, client).unit() * period;
+        if (s.traffic == Traffic::PERIODIC)
+            next_ = period * (s.evenPhases ? std::fmod(client * 0.6180339887498949, 1.0) : Stream(seed, PHASE, client).unit());
         else {
             if (s.traffic == Traffic::BURSTY) change_ = nextTime(0, transitions_.exponential(s.burstOffS));
             next_ = following(0);
@@ -171,7 +172,7 @@ private:
 class Link {
 public:
     Link(const Scenario& s, uint64_t seed, uint16_t client, double startSnr)
-        : base_(startSnr), walk_(seed, WALK, client), gilbert_(seed, GILBERT, client),
+        : base_(startSnr), fadingDb_(s.fadingDb), walk_(seed, WALK, client), gilbert_(seed, GILBERT, client),
           blockStarts_(seed, BLOCK_START, client), blockTimes_(seed, BLOCK_TIME, client),
           walkStep_(s.walkSigma * std::sqrt(kFrameSeconds / kSecondsPerHour)),
           prolonged_(s.blockage == Blockage::PROLONGED && Stream(seed, BLOCK_MEMBER, client).unit() < s.blockShare) {
@@ -215,7 +216,7 @@ public:
     }
 
     double channelSnr(uint64_t seed, uint16_t client, uint32_t frame) const {
-        return margin_ + frameStream(seed, SHADOW, client, frame).normal();
+        return margin_ + fadingDb_ * frameStream(seed, SHADOW, client, frame).normal();
     }
 
     double snr(uint64_t seed, uint16_t client, uint32_t frame) const {
@@ -225,6 +226,7 @@ public:
 
 private:
     double base_;
+    const double fadingDb_;
     std::vector<std::pair<double, double>> off_;  // Without power in [first, second).
     double bootDelay_ = 0;
     Stream walk_, gilbert_, blockStarts_, blockTimes_;
@@ -234,8 +236,12 @@ private:
     double nextBlock_ = kNever, blockUntil_ = 0, margin_ = 0, absentFrom_ = kNever, absentUntil_ = kNever;
 };
 
-bool heard(uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr) {
-    const double probability = 1 / (1 + std::exp((kDecodeThreshold[sf - kBaseSf] - snr) / kDecodeWidth));
+// `length` is the packet length in units of a scheduled DATA packet with 32 B, 81 B on air.
+bool heard(const Scenario& s, uint64_t seed, uint32_t frame, uint16_t client, uint64_t purpose, uint8_t sf, double snr,
+           double length = 1) {
+    double probability = 1 / (1 + std::exp((kDecodeThreshold[sf - kBaseSf] + s.thresholdShiftDb - snr) / s.decodeWidthDb));
+    if (s.lengthLoss) probability = std::pow(probability, length);
+    if (purpose == DATA_RX) probability *= 1 - s.dataLoss;
     return frameStream(seed, purpose, client, frame).unit() < probability;
 }
 }  // namespace experiment

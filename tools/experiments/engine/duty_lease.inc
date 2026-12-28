@@ -172,7 +172,7 @@ private:
         peer.joinBackoff = std::min(4u, peer.joinBackoff + 1);
         if (packet.complete && packet.end < e_.nextGatewayRestart() &&
             receiveWindow(micros(packet.end), micros(slot), air) &&
-            heard(e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, node.link.snr(e_.seed, p, lattice))) {
+            heard(e_.s, e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, node.link.snr(e_.seed, p, lattice))) {
             receipt.challengeBoot = boot;
             if (adaptive_) {
                 auto& adr = adr_[p];
@@ -203,7 +203,7 @@ private:
         const auto snr = node.link.snr(e_.seed, p, lattice);
         if (!packet.complete || packet.end >= e_.nextGatewayRestart() ||
             !receiveWindow(micros(packet.end), micros(slot), air) ||
-            !heard(e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, snr)) return result;
+            !heard(e_.s, e_.seed, lattice, p, REQUEST_RX, phy::maxDataSf, snr)) return result;
         auto& adr = adr_[p];
         applyAdrReceipt(adr, node.receipt);
         if (adr.lastRequest && turn_ - adr.lastRequest >= kAdrParams.idleFrames)
@@ -266,7 +266,7 @@ private:
             LeaseSignal signal{packet, sample, p, node.boot, snr,
                 packet.complete && packet.end < e_.nextGatewayRestart() &&
                 receiveWindow(micros(packet.end), micros(slot), air) &&
-                heard(e_.seed, lattice, p, DATA_RX, sf, snr)};
+                heard(e_.s, e_.seed, lattice, p, DATA_RX, sf, snr)};
             if (window_) {
                 for (auto& other : signals) {
                     if (other.packet.end <= at) continue;

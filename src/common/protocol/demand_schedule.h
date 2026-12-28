@@ -8,7 +8,11 @@
 namespace adaptive_lora::demand_schedule {
 using namespace beacon_frame;
 
-constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v9).
+constexpr float kPriorRate = 0.05f;  // Reports per frame before the first one: one in 5 min (v8), 2.5 min (v10).
+// An empty slot of a Client that cannot announce is no loss: it had no sample with the probability e^-n, where n is the
+// number of expected samples. Only n = 3 counts as one unanswered due poll,
+// and n = 4 as silence.
+constexpr float kQuietLoss = 3, kQuietSilent = 4;
 constexpr uint8_t kNoHint = 0;
 constexpr uint8_t kFarHint = 255;
 
@@ -18,12 +22,14 @@ struct Client {
     uint16_t record = 0, lastTurn = 0;
     uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
 
-    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8;
+    static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8, kIrregular = 16;
     bool answered() const { return flags & kAnswer; }
     bool delivered() const { return flags & kSample; }
     bool knownDue() const { return flags & kKnownDue; }
     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
-    bool silent() const { return unanswered >= 2 && missed >= 2.0f; }
+    // The last DATA announced no next sample. Such a Client is quiet for two mean periods in 13 % of the cases.
+    bool irregular() const { return flags & kIrregular; }
+    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? kQuietSilent : 2.0f); }
 };
 static_assert(sizeof(Client) == 36, "Selector state per Client");
 
@@ -35,10 +41,12 @@ inline uint8_t hint(uint64_t beaconUs, uint64_t nextUs, uint32_t periodUs = kAda
     return uint8_t(std::min<uint64_t>(kFarHint, 1 + (gap - 1) / periodUs));
 }
 
-inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next) {
+// certain: an empty poll of a Client that announces nothing counts as a loss after so many expected samples.
+inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, bool useHint, uint8_t next,
+                 float certain = 1) {
     const auto gap = frame - client.lastPoll;
     const float expected = client.rate * float(gap);
-    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= 1;
+    const bool due = useHint && client.knownDue() ? client.due(frame) : client.missed + expected >= (client.irregular() ? kQuietLoss : certain);
     if (answered) {
         client.flags = uint8_t((client.flags & ~Client::kKnownDue) | Client::kAnswer);
         if (useHint && next && next != kFarHint) {
@@ -54,7 +62,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
         if (due) {
             client.missed += useHint && client.knownDue() ? std::max(expected, client.missed < 1 ? 1.0f : 0.0f)
                                                         : expected;
-            if (client.duePolls != UINT8_MAX) ++client.duePolls;
+            if (client.irregular()) client.duePolls = uint8_t(std::min(client.missed / kQuietLoss, 255.0f));
+            else if (client.duePolls != UINT8_MAX) ++client.duePolls;
         } else if (!useHint || !client.knownDue()) {
             client.missed += expected;
         }
@@ -66,7 +75,8 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
 
 // announced: the Client told the frame of its next sample. These times do not carry the delay of the slot, so
 // their distance gives the period.
-inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false) {
+inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false,
+                   bool interval = false) {
     if (client.delivered() && !later(generated, client.lastSample) && generated != client.lastSample) return;
     const uint16_t count = uint16_t(record - client.record);
     const bool next = client.delivered() && sameStream && count && count < 0x8000;
@@ -75,7 +85,17 @@ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sam
     if (next && elapsed && elapsed < 0x80000000u) {
         const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
         const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
-        client.rate = first ? seen : 0.75f * client.rate + 0.25f * seen;
+        if (client.irregular()) {
+            // The mean of 1 / interval is far above the rate of random samples. The mean interval is not.
+            const float n = std::min<float>(count, 4), cycle = 1 / client.rate;
+            client.rate = std::clamp(1 / std::max(cycle + 0.125f * n * (float(elapsed) / count - cycle), 1e-2f), 1.0f / 65536, 16.0f);
+        } else if (first) {
+            client.rate = seen;
+        } else if (interval && !announced) {
+            client.rate = 1 / (0.75f / client.rate + 0.25f / seen);
+        } else {
+            client.rate = 0.75f * client.rate + 0.25f * seen;
+        }
         if (first) client.flags |= Client::kPeriod;
     }
     client.lastDue = announced ? client.nextDue : 0;
@@ -98,8 +118,16 @@ struct LinkParams {
     float gain = 0.25f, lossDb = 0.1f, spareLossDb = 0.45f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
     float minBias = -4.0f;
     uint8_t probeEvery = 3;
+    // Weighed steps, used if width > 0: slope of the decoding curve in dB, gain in dB, share of polls that
+    // fail for other reasons than the SF, and margin over the corrected threshold in a table with spare time.
+    float width = 0, step = 0.5f, floor = 0.2f, need = 2;
 };
 constexpr LinkParams kLink{};
+
+// Probability that the SF decodes at the corrected margin.
+inline float linkDecodes(const Link& link, uint8_t sf, const LinkParams& p) {
+    return 1 / (1 + std::exp((p.required[sf - phy::dataSf] + link.bias - link.snr) / p.width));
+}
 
 inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
@@ -107,9 +135,20 @@ inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool 
     // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
     // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
     const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
-    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    if (p.width > 0) {
+        // One gradient step of the likelihood of each poll. An answer or a loss that the margin
+        // explains moves little, so a loss at a good margin is not taken for a weak link.
+        for (unsigned i = 0; i < unsigned(counted); ++i) {
+            const float decodes = linkDecodes(link, link.sf, p), answers = (1 - p.floor) * decodes;
+            link.bias += p.step * answers * (1 - decodes) / (1 - answers);
+        }
+        link.bias = std::clamp(link.bias - p.step * (1 - linkDecodes(link, sf, p)), p.minBias, p.maxBias);
+    } else {
+        link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    }
+    const float need = p.width > 0 && spare ? p.need : 0;  // In a full frame a longer slot takes the place of others.
     uint8_t best = phy::dataSf;
-    while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
+    while (best < phy::maxDataSf && link.snr - link.bias - need - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
 }
 // SF of the next slot. Silence raises it only while a sample was due. A Client that
@@ -168,6 +207,8 @@ inline void order(const Client* clients, uint16_t count, uint32_t frame, uint16_
 class Pacer {
 public:
     bool ready(uint64_t frame) const { return frame >= next_; }
+    // Frames of pace that a Beacon in this frame would take in advance.
+    uint32_t debt(uint64_t frame) const { return next_ > frame ? uint32_t(next_ - frame) : 0; }
     static constexpr uint64_t spacingFrames(uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve,
                                             uint32_t periodUs = kAdaptivePeriodUs) {
         if (!air || !window || limit <= reserve) return 1;
@@ -180,7 +221,7 @@ public:
         if (!air || !window || limit <= reserve) return;
         // Round to the lattice after each transmission. One Beacon can be
         // ready after an idle interval. The rolling accountant also admits it.
-        next_ = frame + spacingFrames(air, window, limit, reserve, periodUs);
+        next_ = std::max(frame, next_) + spacingFrames(air, window, limit, reserve, periodUs);
     }
 
 private:

@@ -614,3 +614,75 @@ With random samples and with drifting links the calendar stays younger with each
 The two leads that are left for a new study: a Beacon that weak Clients can hear without a cost for the others, and a loss correction of the SF rule that stops when
 the measured SNR has margin ([Section 9](../research/README.md#where-the-result-ends)). Tables: [drift and random samples](../../logs/test/iteration-092-drift-and-random-samples.md),
 [slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md).
+
+Correction, 2026-12-29: the estimate of at most about 1 % changed two things, not one. The slots for announced samples cost no table bits, and they also stayed
+valid for 960 s without a Beacon.
+
+## ADR-120 — Wire v10: a compact list, a rescue slot and weighed losses
+
+2026-12-29. Accepted. The firmware runs in host tests, and the confirming run of plan 7 is done (`MODEL`). No board has run it.
+
+**Problem.** The schedule of wire v9 lost to a calendar when all Clients report every minute, with lost DATA or interference, with random samples and in the mean with drifting links ([ADR-119](#adr-119--five-variants-of-the-schedule-are-not-adopted), iteration 092).
+
+**Decision.** Wire version 10, schedule revision 7, with five parts. One setting holds for all cells.
+
+| Part | Change | On the wire | Alone, seeds 11 to 20 (`MODEL`) |
+|---|---|---|---|
+| Compact list | One bit for each registry place names the members. They get a common period and a first frame, or take turns. The clock guard of a table slot grows with its distance from the Beacon. | List fields, up to 216 table slots | 0.495 with 128 Clients at 60 s and 1 % |
+| SF rule | A loss at a high SNR margin raises the SF correction less. Two due misses in a row still raise the SF of the next slot | None | 0.93 with 10 % of the DATA lost at 1 % |
+| Dead span | When three announced samples stayed away and no table slot was answered, take back the misses, at most two spans in a row. One miss for each Client and Beacon. | None | 0.88 to 0.96 with interference, no capture (1, 2 % and no limit) |
+| Random samples | A repeating entry for the faster Clients, room in the open part for the slower ones, loss and rate from expected samples | None | 0.845 to 0.991 |
+| Rescue slot | SF10 in each 7th frame, in place of the two reserved SF9 slots, 480 to 2,400 s after the last Beacon | New meaning of a slot | 0.698 with drifting links |
+
+**Result.** The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, commit `2f65e7a`, 45,040 runs. All 33 tests are supported. Over the 123 cells it is younger than the dense calendar in 73, older in 40 and open in 10, against wire v9 117, 2 and 4, against ALOHA 115, 2 and 6.
+The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.756] with half or all Clients at 60 s, at most 1.010 in one cell. [Results](../research/README.md#9-results) · [development](../../logs/test/iteration-093-development.md)
+
+**Repairs after the audit, before the confirming run.** The constants stay. The column of the single parts above is from before these repairs.
+
+| Point | Decision |
+|---|---|
+| Turns could pass a Client that waited more than 16 Beacons, without end | It gets an entry and is no member. A table with turns that leaves one out is refused. Seeds 1 to 6: mean 1.000 in the plane, 1.004 [0.995, 1.013] in `128-1-half60` |
+| At 0.5 % the list was never sent, because it was not tried with a pause | One attempt with 32 frames and a pause. Seeds 1 to 4: 0.536 in `128-05-all60`, 0.663 in `128-05-half60`, others 0.996 to 1.001 |
+| Entries beside a list | At most 62, the codes 65 to 127 of the entry count |
+| Clock of the rescue slot | One difference of at most 100 ppm between Client and Gateway, in either direction. The Client starts by its own clock, and the Gateway receives in the whole room |
+| Rescue packet more than 31 frames after the Beacon | Delivered, not acknowledged. No new format |
+| Least distance of turns | In the period field of the list, no extra bits |
+| Limit of two spans taken back | It counts the spans that were taken back. Before, one late DATA cleared the count |
+| Rescue slot of a Client whose boot is not confirmed | One signed Beacon is enough, after the pause of its session. Who can record one Beacon can record two. A review found no repeated nonce and no blocked session, and a stricter rule would lose most of the gain. [TH8](THREAT_MODEL.md#threats-and-controls) |
+| Time of the search | If a selection takes longer than 400 ms, the next 32 tables have no list. Not in the model |
+| Slot numbers | Table 0 to 215, open 216 to 245, reserved 246 and 247, rescue 246 at SF10 |
+
+**Not adopted.** Ratios are to the rule of wire v9 unless the line says otherwise.
+
+| Variant | Result | Reason |
+|---|---|---|
+| List of first frames only | 0.717 with 128 Clients at 60 s, 0.495 with turns too | Too many bits for each member |
+| Turns whenever they have the higher value | Older in the plane, 0.561 to 0.585 at 128 Clients, 1 % (age, one seed) | Turns are blind |
+| One reserved open slot in spans with turns | 0.518 against 0.495 | No gain |
+| No SF correction at all | 0.83 with interference, 1.58 with thresholds 3 dB higher | Cannot repair wrong thresholds |
+| Losses ignored above a fixed margin | Not built | A link at SF8 to SF10 has mostly less than 2.5 dB of margin |
+| Share of random loss learned over all Clients | 3 to 5 % better with thresholds 1.5 dB higher, 0.3 % worse in the plane | Not worth a state |
+| Spans of at most 8 frames against lost Beacons | 1.13 and 1.22 with 64 and 128 Clients | The limit pays for airtime, not for spans |
+| Beacon loss inside the value of a span | 0.997 to 1.007 | No gain, also with the true loss rate |
+| Early Beacon after a dead span | 1.2 % younger with interference without capture, 0 % with 6 dB capture | The limit set before the run was 2 %. The first gain of about 12 % came mostly from the undo and from a model that dropped the old table of Clients that missed the early Beacon. It also had no proven bound on the wait. |
+| Listening before the Beacon | 2 to 3 % more with interference at 1 % | Helps only if the Gateway hears the bursts that hit the Clients. Needs a board test. |
+| Steady slots with the old loss evidence | Worse in 6 of 7 cells with random samples | The SF stayed at SF9 or SF10 |
+| Later polls of Clients with random samples | 0.9125 against 0.913 | No effect beside steady slots |
+| Rescue slot for each Client that missed a Beacon | 0.80 to 0.98 with drift, 1.114 with 10 % of Beacons lost | Costs the others too much |
+| Rescue slot also for weak Clients that hear the Beacon | 1.27 to 1.29 | Collisions |
+| Rescue slot at SF9 | 0.945 against 0.715 in six cells | SF10 is needed |
+| Rescue slot only for confirmed boots | 0.903 against 0.715 in six cells | Most of the gain comes from the others |
+| Repeats of a record in the rescue slot, or a random wait | 0.715 against 0.699, and 0.711 to 0.715 | No gain |
+| Bit in the Beacon that opens the rescue slot | Drift the same, 1.010 to 1.015 against 1.017 with interference | Not worth a field |
+| Time packet at SF10 on request | 0.828 against 0.810 | No gain |
+
+**Consequences.**
+
+- All boards of a network change together. The PHY, the packet limit, the NVS layout and the credentials stay. The label of the DATA key is `Adaptive-LoRa/v10/data`, and the log events are `V10_*`. All boards use the same scheduling mode.
+- The bound on the wait is proved again for the new tables: 31 sent Beacons at 1 % and 73 without a limit, 21 and 35 if no span is taken back ([Proposition 3](../research/README.md#bound-on-the-wait)).
+- Static RAM grows from 61,288 to 70,616 B, so the limit of CI goes from 61,440 to 71,680 B (`f840f63`). Flash is 491,500 B. The board has 327,680 B.
+- The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. The model counts this.
+- The receive window of the rescue slot, the retune to SF10 and the search time on the board are NOT MEASURED.
+- With 64 or 128 Clients and at least 1 % (0.7 % for 128) the data are 3 to 9 % younger than with the dense calendar. The calendar stays younger with 16 Clients (1.021), with 128 at 0.5 % (1.063), with all 128 at 60 s (1.40 to 1.63), with random samples (1.011), with weak links or lost Beacons at tight limits (1.043) and with thresholds 3 dB higher (1.085). Drifting links are open, 1.020 [0.976, 1.067]. The calendar also has fewer very old data nearly everywhere.
+
+**Open.** The time of the search on the board.

@@ -18,7 +18,7 @@ public:
         const auto session = gateway.newBoot(0);
         const auto boot = client.newBoot(0);
         FUZZ_CHECK(session && boot);
-        beacon_frame::v9::Beacon roster;
+        beacon_frame::v10::Beacon roster;
         roster.n = roster.count[0] = 2;
         roster.ceiling = 32;
         roster.entries[0] = {0, 9, 32};
@@ -51,7 +51,7 @@ public:
         const uint8_t fullSample[64] = {1, 2, 3};
         auto& open = packets[3];
         open.name = "open";
-        const DataIdentity openIdentity{{session, 10}, boot, 2, beacon_frame::v9::kReservedOpenBase,
+        const DataIdentity openIdentity{{session, 10}, boot, 2, beacon_frame::v10::kReservedOpenBase,
             multiclient::kControlSf, sizeof(fullSample), 255, true, true};
         FUZZ_CHECK(client.sealSpanData(openIdentity, fullSample, open.bytes, open.length));
     }

@@ -52,6 +52,24 @@ class CaptureJoinTests(unittest.TestCase):
         incomplete = join("v9", gateway[1:], [contender])
         self.assertEqual("unknown", incomplete[0]["outcome"])
 
+    def test_v10_distinguishes_last_table_slot_and_rescue_slot(self):
+        gateway = [
+            "event=SCHEDULE_CONFIG,scheduler=adaptive",
+            "event=V10_BEACON_TX,result=sent,session=11,frame_id=7,slots=216",
+            "event=V10_SLOT,result=unanswered,session=11,beacon_frame=7,frame_id=7,slot=215,source_id=2,sf=9,spare=0",
+            "event=V10_OPEN,session=11,beacon_frame=7,frame_id=7,slots=2,authenticated=0",
+        ]
+        client = [
+            event("V10_BEACON_RX", 2, 11, 7, 0, "anchor_only", 9),
+            event("V10_DATA_TX", 2, 21, 7, 215, "started", 9),
+            event("V10_DATA_TX", 2, 21, 7, 216, "started", 9),
+            event("V10_DATA_TX", 2, 21, 7, 246, "started", 10),
+            event("V10_DATA_TX", 2, 21, 7, 247, "started", 9),
+        ]
+        rows = join("v10", gateway, [client])
+        self.assertEqual(["unanswered", "lost_open", "lost_open", "unknown"], [row["outcome"] for row in rows])
+        self.assertEqual(["216", "2", "2", "2"], [row["slots"] for row in rows])
+
     def test_accepted_slot_joins_both_logs(self):
         client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),
                   beacon(2, 11, 6), event("V8_ACK", 2, 21, 5, 0, "accepted")]

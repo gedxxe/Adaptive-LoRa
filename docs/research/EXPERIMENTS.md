@@ -4,6 +4,36 @@ This page gives the command behind each table and figure of the [report](README.
 
 [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
+## Wire v10
+
+| Result | Command | Time | Expected output |
+|---|---|---|---|
+| Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
+| Result figures and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
+| Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |
+
+```sh
+git checkout 2f65e7a
+mkdir -p .pio/engine
+g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
+    tools/experiments/engine/lora_experiment.cpp src/app/adr_policy.cpp \
+    src/common/protocol/freshness_scheduler.cpp src/common/protocol/multiclient_protocol.cpp \
+    src/common/protocol/frame_codec.cpp src/common/radio/airtime_accountant.cpp
+python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
+```
+
+The [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) name the commit, the seeds 9900 to 9939 and the hashes of the engine, the settings and the
+hypotheses. The archive holds the [rows](../../logs/test/iteration-093-wire-v10-runs.csv.gz), the
+[map](../../logs/test/iteration-093-wire-v10-map.csv) of all ratios with intervals, the [tests](../../logs/test/iteration-093-wire-v10-hypotheses.csv), the
+[count](../../logs/test/iteration-093-wire-v10-counts.csv) and the [tuning](../../logs/test/iteration-093-wire-v10-tuning.csv.gz). The two extra
+columns `older_than_2` and `older_than_3` are the share of the time in which the data of a Client are older than two and three of its periods.
+[Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-093-wire-v10-against-a-denser-calendar)
+
+Use the commit above to repeat the run. A later repair changes the engine: the cursor of the turns moves only after a complete Beacon, as in the firmware.
+On development seeds 1 and 2 this changes the age in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that
+includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002 ([ERR-246](../en/ERROR_LOG.md)). The confirming run was not repeated.
+
 ## Wire v9
 
 | Result | Command | Time | Expected output |
@@ -12,7 +42,7 @@ This page gives the command behind each table and figure of the [report](README.
 | Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
 | Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 20, 26 and 35 sent Beacons for the listed limits |
 | Numerical estimate of the age relaxation | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
-| Figure 5 and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| The archived figure and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 77 cells, 40 seeds | The commands below | 14 min, 4 jobs | 40,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm` | About 1 h, 4 jobs | The table `FROZEN_SETTINGS` of the plan |
@@ -30,7 +60,8 @@ python -m tools.v9_study .pio/engine/span --confirm --out .pio/v9-confirm --jobs
 The [metadata](../../logs/test/iteration-090-wire-v9-metadata.json) name the commit, the seeds 9800 to 9839, the compiler and the
 hashes of the engine, the settings and the hypotheses. The [rows](../../logs/test/iteration-090-wire-v9-runs.csv.gz) hold each run, the
 [map](../../logs/test/iteration-090-wire-v9-map.csv) all ratios with intervals, and the
-[tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The
+[tuning](../../logs/test/iteration-090-wire-v9-tuning.csv.gz) every setting that was tried. The archived
+[figure](figures/adaptive-results.svg) shows the ratios of the plane. The
 [exploration](../../logs/test/iteration-090-wire-v9-explore-map.csv) with seeds 1 to 20 is the map from which the hypotheses were written. The
 [first confirming run](../../logs/test/iteration-090-wire-v9-first-metadata.json) used seeds 9600 to 9639 at `c68729b` and baselines that were not tuned
 well enough ([ERR-229](../en/ERROR_LOG.md)). The [second](../../logs/test/iteration-090-wire-v9-second-metadata.json) used seeds 9700 to 9739 at `e486901` and a
@@ -61,7 +92,7 @@ The [independent model](../../tools/independent_model/README.md) uses Python 3.1
 
 To use the archived independent rows, replace `tuned.csv` in the comparison command with `logs/test/iteration-092-independent-model-tuned.csv`. The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) describe the published study used in the comparison.
 
-## Wire v8, the format before
+## Wire v8, two formats before
 
 Sections and tables of these commands are those of the [report at commit `cc3be32`](https://github.com/gedxxe/Adaptive-LoRa/blob/cc3be32/docs/research/README.md).
 The study repeats only at that commit, because the engine now also holds wire v9.
@@ -98,7 +129,7 @@ corresponding gzip CSV to `python -m tools.v8_tables --runs PATH`.
 
 In the archive `age/T` is the mean normalized age with a reset at power-on, `unreset/T` the same without the reset, `age_s` the age in seconds, `over_2T` the share of powered time above two periods, and `return_s` the mean time from power-on to the next delivery.
 
-## Wire v7, two formats before
+## Wire v7, three formats before
 
 The studies of wire v7 are no longer part of this repository. Their tools, rows and commands are in Git at commit `c558ae8`,
 with the [reproduction guide](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/EXPERIMENTS.md#earlier-format-wire-v7) and the

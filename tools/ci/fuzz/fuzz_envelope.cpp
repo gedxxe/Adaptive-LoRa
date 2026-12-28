@@ -7,7 +7,7 @@ using namespace adaptive_lora::fuzz;
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t length) {
     static EnvelopeFixture fixture;
     BeaconIdentity beacon;
-    beacon_frame::v9::Beacon body;
+    beacon_frame::v10::Beacon body;
     DataIdentity data;
     uint8_t epoch[secure::epochBytes], payload[64];
     const bool signedBeacon = fixture.client.inspectSpan(bytes, length, beacon, body) &&
@@ -21,7 +21,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* bytes, size_t length) {
         changed[length - 1] ^= 1;
         if (signedBeacon) {
             uint8_t canonical[secure::maxPacket];
-            const auto size = beacon_frame::v9::encode(body, canonical, sizeof(canonical));
+            const auto size = beacon_frame::v10::encode(body, canonical, sizeof(canonical));
             FUZZ_CHECK(size == bytes[26] && !std::memcmp(canonical, bytes + kHeaderSize, size));
             FUZZ_CHECK(!fixture.client.verifySpan(changed, length, epoch));
         } else FUZZ_CHECK(!fixture.gateway.openSpanData(changed, length, data, payload));

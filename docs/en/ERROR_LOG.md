@@ -48,7 +48,6 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-243 | A power cut early in a sector erase could make the Client refuse its sample store at each start. Found by reading and a host model. | Cut the power during an erase on a board (B6) |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -85,6 +84,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B3, B1 | ERR-199, ERR-210 | A late receive start does not count as an unanswered poll, one just before the slot does. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
 | B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
+| B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
@@ -95,12 +95,8 @@ around and checked on the host. `superseded` means that the affected board or
 wire version left the tree (ADR-018, ADR-056).
 
 The regression tests of ERR-033 to ERR-038 and of ERR-063 left the tree with the
-older images in `3907ad0`. The fixes are in the present source, and the tests
-are in the tag `v0.2.0-alpha.7`. Three of these errors are closed on that older
-evidence only, until H31 ports the tests to wire v8
-([TD18](ASSURANCE.md#known-gaps)): ERR-035 passed on wire v3 and ERR-063 on
-wire v5, both in `0f961f8:logs/test/iteration-048-native.log`. ERR-038 passed on
-wire v3 in iteration 020.1.
+older images in `3907ad0` and are still in the tag `v0.2.0-alpha.7`. Iteration 093
+wrote them again for wire v9, in `test_runtime`, `test_display` and `test_wire_v9_pair`.
 
 Wire v8 (ADR-111) ended ERR-053, ERR-059, ERR-077, ERR-092, ERR-093, ERR-102 and
 ERR-121: it has no Request, Grant, retry round or SF trial. The slower release
@@ -143,10 +139,10 @@ of a high SF is part of the results for wire v7 in the
 | ERR-032 | Native runtime fixture stopped draining serial too early | closed |
 | ERR-033 | v3 Client OLED can stay dark before synchronization | bench |
 | ERR-034 | v3 OLED page numbers skip when the radio defers a repaint | bench |
-| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX (no test since wire v7, H31) | closed |
+| ERR-035 | Gateway opened a retry receive slot after a failed bitmap TX | closed |
 | ERR-036 | Client OLED froze after loss of gateway beacons | bench |
 | ERR-037 | Gateway OLED starvation and persistent display fault | bench |
-| ERR-038 | Old title characters could trigger OLED redraws (no test since wire v7, H31) | closed |
+| ERR-038 | Old title characters could trigger OLED redraws | closed |
 | ERR-041 | v3 used service time for on-air completion | bench |
 | ERR-042 | Iteration 021 validation setup | closed |
 | ERR-043 | Documentation audit verification setup | closed |
@@ -169,7 +165,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-060 | Documentation verification launcher and log path | closed |
 | ERR-061 | DATA SF stalls when the Request margin is optimistic | bench |
 | ERR-062 | Simulator test expected the former stalled behavior | closed |
-| ERR-063 | Frame timing status suppresses otherwise usable primary loss (no test since wire v7, H31) | closed |
+| ERR-063 | Frame timing status suppresses otherwise usable primary loss | closed |
 | ERR-064 | Intermittent complete loss never opens the recovery trial | bench |
 | ERR-065 | An extra display-math block violates the bilingual layout check | closed |
 | ERR-066 | Failed normal upshifts keep holding airtime | closed |
@@ -1197,12 +1193,57 @@ does not fit into the RAM margin.
 
 Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
 
+Correction, 2026-12-29: the count is of repeat offers, not of records that were offered exactly twice. There were 14 repeat offers among 10,671 distinct records.
+
 ## ERR-243 — A cut sector erase could keep a Client off
 
-Severity LOW. Flash queue of the Client. Status OPEN. Iteration 092, found by reading and a host model.
+Severity LOW. Flash queue of the Client. Status FIXED — UNVERIFIED. Iteration 092, found by reading and a host model. Fixed in iteration 093.
 
 If the power fails early in the erase of the oldest sector, its commit word can still be intact while bits of its serial number already read 1. If the damaged serial is at least the newest valid one, other than `UINT32_MAX`,
 the store refuses to open, and the Client starts with `delivery_store_unavailable` and the radio off. In a host model with random single bits
 the store was refused in 0 to 34 % of such cuts, depending on the share of changed bits ([log](../../logs/test/iteration-092-record-filter-and-store.md)). How the flash of the board looks after a cut erase is NOT MEASURED.
 
-Next: Measure it on a board before the rule changes, because a looser rule can skip a damaged newest record without a message.
+Fix, iteration 093: the check at the start stays as strict as it was. `FlashRecordStore::commit` now writes 0 over the commit word of the oldest
+sector before it erases the sector. A cut erase then leaves a sector without a commit, and the start skips it. The flash can clear bits without an
+erase, and the partition is not encrypted. This costs one more write of 4 B for each record after the first 64. Its time is NOT MEASURED.
+
+Check: `a_cut_erase_never_blocks_or_changes_the_store` cuts the erase after every byte from both ends, after every byte of a first pass that programs
+zeros, with every single bit changed, and after each eighth bit in a random order. The two accepted records stay, no other appears, and the next one is stored.
+It failed before the fix, at the fifth byte, and passes after it ([log](../../logs/test/iteration-093-store-and-display.md)).
+Bits that read differently each time after a cut are not in this model.
+
+## ERR-244 — Unconfirmed Clients left their backoff together
+
+Severity MEDIUM. Client link. Status CLOSED — VERIFIED. Iteration 093, in the firmware since wire v9.
+
+A Client whose boot is not confirmed pauses after each attempt. It drew the random wait of 0 to 7 frames for an open slot while this pause still ran, so the
+wait was over when the pause ended. Clients with the same history then sent in the same frame and lost their packets again. It showed as a gap between
+firmware and model: with 128 Clients at 1 % the ages of the firmware were 6 to 8 % higher over 2 h (`HOST_SM`). Without the first hours both agreed within 1 % ([log](../../logs/test/iteration-093-development.md)).
+
+Fix: `MulticlientLink::planOpen` draws the wait only after the pause (commit `c307916`). In a cold start of 128 Clients the data of the first hour are 7 % younger, and about 3 % above the model remain without a found cause (`HOST_SM`, 16 seeds, reported by the author of the fix).
+
+Check: `the_random_wait_begins_after_the_backoff` in `test_span_evidence`. With the repair taken out all 16 trials sent in one frame and the test failed. It passes with the repair (macOS arm64). It shows that the wait starts after the pause and that the first packets spread over more than two frames in 16 trials, not that two Clients never send together. NOT MEASURED on a board.
+
+## ERR-245 — The calendar could send a sample from its near future
+
+Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 093, in the calendars of studies 6 and 7.
+
+In a frame without a sync, `fixedAnchor()` advanced the queue of the Client to the end of a sync that was not sent. The Client could then choose a sample that was taken up to
+the length of one Beacon after the start of its packet. In a 4 h run of `64-1-jam5`, seed 1, this happened five times, by up to 0.39 s. Without it the normalized age of the dense calendar went from
+0.67540 to 0.67577, 0.06 % (`MODEL`). The fault favored the calendar. The archived results of study 6 stay as they are.
+
+Fix: `fixedAnchor()` no longer moves the queue (commit `d08e27b`). `data()` takes the samples up to the start of the packet, and the engine stops if a packet carries a later sample.
+The last tuning stage of the dense calendar ran again.
+
+Check: `test_a_calendar_sends_no_sample_from_the_future`. Its run had such samples before the repair, as its author notes. It was not run again for this entry.
+
+## ERR-246 — The engine moved the turns after a Beacon that was not sent
+
+Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 093, found by the final audit after the confirming run of study 7.
+
+The cursor of the turns in a list moved when the Gateway built a table, also if the limit then deferred its Beacon. The firmware moves it only after a complete Beacon. The engine also kept the cursor when a session ended.
+
+Fix: the engine keeps the new cursor only when the Beacon goes out, and resets it with the session (commit `f93d98f`). The rule and the firmware do not change.
+
+Check: on seeds 1 and 2 the age changes in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that includes 1, with means from 0.996 to 1.002 (`MODEL`).
+The confirming run of commit `2f65e7a` was not repeated, and its numbers stay as they are. No test fails without this repair.

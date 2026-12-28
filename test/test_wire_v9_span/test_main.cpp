@@ -6,7 +6,7 @@
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::test;
-namespace v9 = beacon_frame::v9;
+namespace v10 = beacon_frame::v10;
 
 namespace {
 struct Sink {
@@ -25,10 +25,10 @@ regulatory::Installation dutySite() {
     return site;
 }
 
-v9::Beacon beaconBody(const CapturedPacket& packet) {
-    v9::Beacon body;
-    TEST_ASSERT_EQUAL_UINT8(v9::kWireVersion, packet.bytes[2]);
-    TEST_ASSERT_TRUE(v9::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+v10::Beacon beaconBody(const CapturedPacket& packet) {
+    v10::Beacon body;
+    TEST_ASSERT_EQUAL_UINT8(v10::kWireVersion, packet.bytes[2]);
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
     return body;
 }
 
@@ -89,12 +89,12 @@ void full_open_feedback_delivers_the_thirty_second_reception_without_ack() {
     const auto frame = get32(packet.bytes + 16);
     unsigned received = 0;
     for (uint8_t f = 0; f < body.frames && received < 32; ++f) {
-        const auto slots = v9::frameSlots(body, f);
+        const auto slots = v10::frameSlots(body, f);
         for (uint8_t i = 0; i < std::min<uint8_t>(8, slots.open) && received < 32; ++i) {
-            const auto slot = v9::openSlotId(i, slots.open);
+            const auto slot = v10::openSlotId(i, slots.open);
             auto data = makeOpen(pair, i, session, frame + f, slot);
-            const auto at = start + uint64_t(f) * v9::kFrameUs + v9::openStartUs(slots, i, body.ceiling) +
-                (slot >= v9::kReservedOpenBase ? v9::kReservedGuardUs / 2 : v9::kClockGuardUs / 2) +
+            const auto at = start + uint64_t(f) * v10::kFrameUs + v10::openStartUs(slots, i, body.ceiling) +
+                (slot >= v10::kReservedOpenBase ? v10::kReservedGuardUs / 2 : v10::kClockGuardUs / 2) +
                 airAtSf(data.length, kControlSf);
             pair.runUntil(at);
             TEST_ASSERT_TRUE(pair.inject(0, data));
@@ -115,11 +115,11 @@ void open_packet_with_a_modified_tag_gets_no_feedback() {
     const auto first = awaitBeacon(pair, 1);
     const auto packet = pair.history[first];
     const auto body = beaconBody(packet);
-    const auto slots = v9::frameSlots(body, 0);
-    const auto slot = v9::openSlotId(0, slots.open);
+    const auto slots = v10::frameSlots(body, 0);
+    const auto slot = v10::openSlotId(0, slots.open);
     auto data = makeOpen(pair, 0, get32(packet.bytes + 12), get32(packet.bytes + 16), slot);
     data.bytes[data.length - 1] ^= 1;
-    pair.runUntil(pair.historyStarts[first] + slots.firstOpenUs + v9::kClockGuardUs / 2 +
+    pair.runUntil(pair.historyStarts[first] + slots.firstOpenUs + v10::kClockGuardUs / 2 +
                   airAtSf(data.length, kControlSf));
     TEST_ASSERT_TRUE(pair.inject(0, data));
     pair.tick();
@@ -136,9 +136,9 @@ void colliding_open_senders_get_no_ack() {
     const auto body = beaconBody(packet);
     const auto frame = get32(packet.bytes + 16);
     const auto session = get32(packet.bytes + 12);
-    const auto slots = v9::frameSlots(body, 0);
-    const auto slot = v9::openSlotId(0, slots.open);
-    const auto at = pair.historyStarts[first] + slots.firstOpenUs + v9::kClockGuardUs / 2;
+    const auto slots = v10::frameSlots(body, 0);
+    const auto slot = v10::openSlotId(0, slots.open);
+    const auto at = pair.historyStarts[first] + slots.firstOpenUs + v10::kClockGuardUs / 2;
     pair.runUntil(at);
     for (unsigned i = 0; i < 2; ++i) {
         const auto data = makeOpen(pair, i, session, frame, slot);
@@ -162,14 +162,14 @@ void gateway_restarts_only_after_the_old_span_can_end() {
     TEST_ASSERT_GREATER_THAN_UINT8(2, span.frames);
     pair.restart(0);
     const auto next = awaitBeacon(pair, 2);
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(oldStart + uint64_t(span.frames) * v9::kFrameUs, pair.historyStarts[next]);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(oldStart + uint64_t(span.frames) * v10::kFrameUs, pair.historyStarts[next]);
     TEST_ASSERT_GREATER_THAN_UINT32(get32(old.bytes + 12), get32(pair.history[next].bytes + 12));
 }
 
 class ScriptedClient {
 public:
-    explicit ScriptedClient(regulatory::Installation site = attenuatedSite())
-        : pair(1, nullptr, nullptr, 1, nullptr, kScheduleMode, site) {
+    explicit ScriptedClient(regulatory::Installation site = attenuatedSite(), uint16_t registered = 1)
+        : pair(1, nullptr, nullptr, registered, nullptr, kScheduleMode, site) {
         at(0);
         session = pair.gateway().security->newBoot(0);
         TEST_ASSERT_NOT_EQUAL(0, session);
@@ -180,12 +180,12 @@ public:
         pair.client().link->update(now, event);
     }
 
-    void hear(uint32_t frame, uint64_t start, const v9::Beacon& beacon) {
+    void hear(uint32_t frame, uint64_t start, const v10::Beacon& beacon) {
         CapturedPacket packet;
         TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
         auto event = pair.client().radio.deliver(packet);
         event.hasCompletionTime = true;
-        event.completionUs = start + v9::beaconAir(beacon);
+        event.completionUs = start + v10::beaconAir(beacon);
         at(event.completionUs, event);
     }
 
@@ -207,16 +207,57 @@ public:
 
 void link_loss_waits_three_announced_maximum_spans() {
     ScriptedClient client;
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.frames = 32;
     constexpr uint64_t start = 20000000;
     client.hear(1, start, beacon);
-    const auto received = start + v9::beaconAir(beacon);
+    const auto received = start + v10::beaconAir(beacon);
     const auto& link = *client.pair.client().link;
     TEST_ASSERT_FALSE(link.searchingForBeacon(received + 480000000));
     TEST_ASSERT_TRUE(link.searchingForBeacon(received + 480000001));
     TEST_ASSERT_FALSE(link.beaconsMissing(received + 720000000, 3, 60000000));
     TEST_ASSERT_TRUE(link.beaconsMissing(received + 720000001, 3, 60000000));
+}
+
+v10::Beacon listOf(uint8_t form, uint8_t position, uint8_t bytes, uint8_t ceiling) {
+    v10::Beacon beacon;
+    beacon.ceiling = ceiling;
+    beacon.frames = 4;
+    beacon.list.form = form;
+    beacon.list.bytes = bytes;
+    beacon.list.cycle = 2;
+    beacon.list.set(beacon.list.in, position);
+    beacon.list.sf[position] = 7;
+    TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+    return beacon;
+}
+
+// The bitmap has whole bytes, so it can name positions after the last Client.
+void a_list_member_outside_the_registry_is_never_sealed() {
+    LinkPair pair(1, nullptr, nullptr, 12, nullptr, ScheduleMode::ADAPTIVE);
+    auto& security = *pair.gateway().security;
+    const auto session = security.newBoot(0);
+    CapturedPacket packet;
+    for (const uint8_t form : {uint8_t(v10::List::FIRST), uint8_t(v10::List::TURNS)}) {
+        const uint32_t frame = 10u * form;
+        TEST_ASSERT_TRUE(security.sealSpan({session, frame}, listOf(form, 11, 2, 32), packet.bytes, packet.length));
+        TEST_ASSERT_FALSE(security.sealSpan({session, frame + 1}, listOf(form, 12, 2, 32), packet.bytes, packet.length));
+        TEST_ASSERT_FALSE(security.sealSpan({session, frame + 2}, listOf(form, 15, 2, 32), packet.bytes, packet.length));
+    }
+}
+
+// A Client computes the turns with the rest of its own payload ceiling. With another one it would send in a wrong slot.
+void a_client_refuses_turns_with_another_ceiling() {
+    for (const uint8_t form : {uint8_t(v10::List::FIRST), uint8_t(v10::List::TURNS)}) {
+        for (const uint8_t ceiling : {uint8_t(32), uint8_t(16)}) {
+            ScriptedClient client;
+            client.hear(1, 20000000, listOf(form, 0, 1, ceiling));
+            const bool accepted = form == v10::List::FIRST || ceiling == 32;
+            const auto telemetry = client.pair.client().link->telemetry();
+            TEST_ASSERT_EQUAL_UINT32(accepted ? 1 : 0, telemetry.authenticated);
+            TEST_ASSERT_EQUAL_UINT32(accepted ? 0 : 1, telemetry.authDrops);
+        }
+    }
 }
 
 void client_paces_consecutive_open_attempts() {
@@ -226,22 +267,22 @@ void client_paces_consecutive_open_attempts() {
     TEST_ASSERT_TRUE(queue.begin(QueueSettings{}, 32, 7));
     queue.serviceSpan(*node.port, 0, false);
 
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.frames = 32;
     beacon.ceiling = 32;
     constexpr uint64_t start = 20000000;
-    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v9::kFrameUs; };
+    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v10::kFrameUs; };
     const auto tryOpen = [&](uint32_t frame) {
         const auto frameStart = grid(frame);
-        const auto slots = v9::frameSlots(beacon, uint8_t(frame - 33));
+        const auto slots = v10::frameSlots(beacon, uint8_t(frame - 33));
         const auto open = frameStart + slots.firstOpenUs;
         client.at(frameStart);
         client.at(open - kLaunchUs);
-        for (auto now = open; now < frameStart + v9::kOpenEndUs; now += 2000) {
+        for (auto now = open; now < frameStart + v10::kOpenEndUs; now += 2000) {
             client.at(now);
             if (!node.radio.transmitting()) continue;
             const auto packet = node.radio.lastTx;
-            TEST_ASSERT_TRUE(v9::openSlot(packet.bytes[20]));
+            TEST_ASSERT_TRUE(v10::openSlot(packet.bytes[20]));
             TEST_ASSERT_EQUAL_UINT32(frame, get32(packet.bytes + 16));
             client.finishTx(now + airAtSf(packet.length, kControlSf));
             return true;
@@ -263,17 +304,17 @@ void client_paces_consecutive_open_attempts() {
 
 void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     ScriptedClient client;
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.frames = 16;
     beacon.ceiling = 32;
     constexpr uint64_t start = 20000000;
-    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v9::kFrameUs; };
+    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v10::kFrameUs; };
     client.hear(1, grid(1), beacon);
     beacon.count[0] = beacon.n = 1;
     beacon.entries[0] = {0, kControlSf, 32};
     client.submit();
     client.hear(17, grid(17), beacon);
-    const auto dataStart = grid(17) + v9::frameSlots(beacon, 0).firstUs + v9::kClockGuardUs / 2;
+    const auto dataStart = grid(17) + v10::frameSlots(beacon, 0).firstUs + v10::kClockGuardUs / 2;
     client.at(dataStart - kRetuneLeadUs);
     client.at(dataStart);
     auto& node = client.pair.client();
@@ -290,21 +331,21 @@ void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     TEST_ASSERT_EQUAL_UINT32(1, node.link->telemetry().accepted);
 
     client.submit();
-    const auto firstReserved = grid(49) + v9::reservedStartUs(158, beacon.ceiling);
-    client.at(grid(49));
+    const auto firstReserved = grid(50) + v10::reservedStartUs(v10::kReservedOpenBase, beacon.ceiling);
+    client.at(grid(50));  // Frame 49 has the rescue slot and no reserved one.
     client.at(firstReserved - kLaunchUs);
     uint64_t sent = firstReserved;
-    for (; sent < grid(50) && !node.radio.transmitting(); sent += 2000) client.at(sent);
+    for (; sent < grid(51) && !node.radio.transmitting(); sent += 2000) client.at(sent);
     TEST_ASSERT_TRUE(node.radio.transmitting());
     const auto blind = node.radio.lastTx;
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT8(158, blind.bytes[20]);
-    TEST_ASSERT_EQUAL_UINT32(49, get32(blind.bytes + 16));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v10::kReservedOpenBase, blind.bytes[20]);
+    TEST_ASSERT_EQUAL_UINT32(50, get32(blind.bytes + 16));
     TEST_ASSERT_EQUAL_UINT8(1, blind.bytes[27] & 1);
     client.finishTx(sent + airAtSf(blind.length, kControlSf));
     beacon.m = beacon.e = 0;
     beacon.bitmap = {};
     beacon.o = 1;
-    beacon.open[0] = {0, 0};
+    beacon.open[0] = {0, 1};
     client.at(grid(65));
     client.hear(65, grid(65), beacon);
     TEST_ASSERT_EQUAL_UINT32(boot, node.security->clientBoot());
@@ -317,20 +358,29 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     PayloadQueue queue;
     TEST_ASSERT_TRUE(queue.begin(QueueSettings{}, 32, 7));
     queue.serviceSpan(*node.port, 0, true);
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.frames = 16;
     beacon.ceiling = 32;
     constexpr uint64_t start = 20000000;
-    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v9::kFrameUs; };
+    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v10::kFrameUs; };
     const auto attempts = [&](uint32_t first, uint32_t end) {
         unsigned count = 0;
         for (auto now = grid(first); now < grid(end); now += 2000) {
             client.at(now);
             if (!node.radio.transmitting()) continue;
             const auto sent = node.radio.lastTx;
-            TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v9::kReservedOpenBase, sent.bytes[20]);
-            client.finishTx(now + airAtSf(sent.length, kControlSf));
-            now += airAtSf(sent.length, kControlSf);
+            const auto frame = get32(sent.bytes + 16);
+            const bool rescue = kScheduleMode == ScheduleMode::ADAPTIVE && v10::rescueFrame(frame);
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v10::kReservedOpenBase, sent.bytes[20]);
+            TEST_ASSERT_EQUAL_UINT8(rescue ? v10::kRescueSf : kControlSf, node.radio.sf);
+            if (rescue) {
+                TEST_ASSERT_EQUAL_UINT8(v10::kRescueSlot, sent.bytes[20]);
+                const auto start = grid(frame) + v10::reservedStartUs(v10::kRescueSlot, beacon.ceiling) + v10::rescueGuardUs(beacon.ceiling) / 2;
+                TEST_ASSERT_TRUE(now >= start && now < start + kLaunchUs);
+                TEST_ASSERT_GREATER_THAN_UINT32(97, frame);
+            }
+            now += airAtSf(sent.length, node.radio.sf);
+            client.finishTx(now);
             ++count;
         }
         return count;
@@ -348,7 +398,7 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     beacon.ackBack = 16;
     beacon.o = beacon.e = 1;
     beacon.open[0] = {0, uint8_t(get32(first.bytes + 16) - 17)};
-    beacon.echoes[0].slot = v9::kMaxSlots;
+    beacon.echoes[0].slot = v10::kMaxSlots;
     std::memcpy(beacon.echoes[0].tag, first.bytes + first.length - secure::tagBytes, beacon_frame::kTagEchoBytes);
     client.hear(33, grid(33), beacon);
     TEST_ASSERT_EQUAL_UINT32(1, node.link->telemetry().accepted);
@@ -361,12 +411,67 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     queue.submit(&value, 1);
     TEST_ASSERT_EQUAL_UINT(1, attempts(90, 97));  // Up to 480 s after the last Beacon.
     queue.submit(&value, 1);
-    TEST_ASSERT_EQUAL_UINT(0, attempts(97, 104));
+    // Then the rescue slot of each seventh frame, up to 2400 s: frame 352 is the last one that could be in time.
+    constexpr unsigned rescue = kScheduleMode == ScheduleMode::ADAPTIVE;
+    TEST_ASSERT_EQUAL_UINT(0, attempts(97, 98));
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(98, 112));  // One attempt for the record, and frame 105 has none.
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(0, attempts(113, 119));
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(119, 120));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(350, 351));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(0, attempts(351, 365));
+}
+
+// The room for the clocks grows by 1.5 ms in each frame of the span, and the packet starts in its middle. Another Client has the
+// slot before. The own slot comes once from an entry and once from each form of the list.
+void a_client_starts_in_the_middle_of_the_room_for_the_clocks() {
+    for (const uint8_t form : {v10::List::NONE, v10::List::FIRST, v10::List::TURNS}) {
+        ScriptedClient client(attenuatedSite(), 8);
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        constexpr uint64_t start = 20000000, second = start + 2 * uint64_t(v10::kFrameUs);
+        client.hear(1, start, beacon);
+        beacon.frames = 24;
+        beacon.n = 1;
+        beacon.entries[0] = {5, 7, 32};
+        const unsigned offset = form == v10::List::TURNS ? 0 : 20;
+        beacon.count[offset] = 1;
+        if (form == v10::List::NONE) {
+            beacon.n = beacon.count[offset] = 2;
+            beacon.entries[1] = {0, 10, 32};
+        } else {
+            beacon.list.form = form;
+            beacon.list.bytes = 1;
+            beacon.list.cycle = 30;
+            beacon.list.least = 24;
+            beacon.list.set(beacon.list.in, 0);
+            beacon.list.sf[0] = 10;
+            beacon.list.first[0] = uint8_t(offset);
+        }
+        client.at(second);
+        client.hear(3, second, beacon);
+        client.submit();
+        const auto frameAt = second + offset * uint64_t(v10::kFrameUs);
+        const auto air = airAtSf(beacon_frame::kDataOverhead + 32, 7);
+        const uint64_t slot = frameAt + v10::frameSlots(beacon, uint8_t(offset)).firstUs +
+            air + beacon_frame::kDataSlotGuardUs + 1500 * (offset + 1) + 750 * (offset + 1);
+        auto& radio = client.pair.client().radio;
+        client.at(slot - 200000);
+        client.at(slot - kRetuneLeadUs);
+        client.at(slot - 1);
+        TEST_ASSERT_FALSE(radio.transmitting());
+        client.at(slot);
+        TEST_ASSERT_TRUE(radio.transmitting());
+        TEST_ASSERT_EQUAL_UINT8(10, radio.sf);
+        TEST_ASSERT_EQUAL_UINT8(1, radio.lastTx.bytes[20]);
+    }
 }
 
 void a_pause_of_38_frames_keeps_the_lattice() {
     ScriptedClient client;
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.frames = 16;
     beacon.ceiling = 32;
     constexpr uint64_t start = 20000000;
@@ -375,10 +480,10 @@ void a_pause_of_38_frames_keeps_the_lattice() {
     beacon.count[0] = beacon.n = 1;
     beacon.entries[0] = {0, kControlSf, 32};
     client.submit();
-    const auto second = start + 38 * uint64_t(v9::kFrameUs);
+    const auto second = start + 38 * uint64_t(v10::kFrameUs);
     client.at(second);
     client.hear(39, second, beacon);
-    const auto dataStart = second + v9::frameSlots(beacon, 0).firstUs + v9::kClockGuardUs / 2;
+    const auto dataStart = second + v10::frameSlots(beacon, 0).firstUs + v10::kClockGuardUs / 2;
     client.at(dataStart);
     TEST_ASSERT_TRUE(client.pair.client().radio.transmitting());
     TEST_ASSERT_EQUAL_UINT32(boot, client.pair.client().security->clientBoot());
@@ -386,26 +491,26 @@ void a_pause_of_38_frames_keeps_the_lattice() {
 
 void sample_generated_during_table_time_can_use_open_time() {
     ScriptedClient client;
-    v9::Beacon beacon;
+    v10::Beacon beacon;
     beacon.ceiling = 32;
     constexpr uint64_t start = 20000000;
     client.hear(1, start, beacon);
-    const auto second = start + 2 * uint64_t(v9::kFrameUs);
+    const auto second = start + 2 * uint64_t(v10::kFrameUs);
     client.hear(3, second, beacon);
-    const auto open = second + v9::frameSlots(beacon, 0).firstOpenUs;
+    const auto open = second + v10::frameSlots(beacon, 0).firstOpenUs;
     client.at(open - 200000);
     client.submit();
     client.at(open - kLaunchUs);
-    for (auto now = open; now < second + v9::kFrameUs && !client.pair.client().radio.transmitting(); now += 2000)
+    for (auto now = open; now < second + v10::kFrameUs && !client.pair.client().radio.transmitting(); now += 2000)
         client.at(now);
     TEST_ASSERT_TRUE(client.pair.client().radio.transmitting());
-    TEST_ASSERT_TRUE(v9::openSlot(client.pair.client().radio.lastTx.bytes[20]));
+    TEST_ASSERT_TRUE(v10::openSlot(client.pair.client().radio.lastTx.bytes[20]));
 }
 
 void prints_native_state_sizes() {
-    std::printf("WIRE9_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
-               sizeof(MulticlientLink), sizeof(v9::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(18000, sizeof(MulticlientLink));
+    std::printf("WIRE10_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
+               sizeof(MulticlientLink), sizeof(v10::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(21000, sizeof(MulticlientLink));
     TEST_ASSERT_LESS_OR_EQUAL_UINT(1300, sizeof(SpanAttempts));
 }
 }  // namespace
@@ -417,10 +522,13 @@ int main() {
     RUN_TEST(open_packet_with_a_modified_tag_gets_no_feedback);
     RUN_TEST(colliding_open_senders_get_no_ack);
     RUN_TEST(gateway_restarts_only_after_the_old_span_can_end);
+    RUN_TEST(a_list_member_outside_the_registry_is_never_sealed);
+    RUN_TEST(a_client_refuses_turns_with_another_ceiling);
     RUN_TEST(client_paces_consecutive_open_attempts);
     RUN_TEST(link_loss_waits_three_announced_maximum_spans);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);
     RUN_TEST(each_record_has_one_attempt_after_a_missed_beacon);
+    RUN_TEST(a_client_starts_in_the_middle_of_the_room_for_the_clocks);
     RUN_TEST(a_pause_of_38_frames_keeps_the_lattice);
     RUN_TEST(sample_generated_during_table_time_can_use_open_time);
     RUN_TEST(prints_native_state_sizes);

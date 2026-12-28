@@ -10,7 +10,9 @@
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <limits>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -581,7 +583,7 @@ void store_failures_are_reported_never_hidden() {
 }
 
 void durable_removal_retries_at_the_frame_boundary() {
-    constexpr auto frame = beacon_frame::v9::kFrameUs;
+    constexpr auto frame = beacon_frame::v10::kFrameUs;
     constexpr uint64_t now = UINT32_MAX - frame / 2;
     for (const auto outcome : {PayloadResult::ACCEPTED, PayloadResult::NOT_ADMITTED, PayloadResult::MISSING}) {
         MemoryRecordStore store;
@@ -628,7 +630,7 @@ void durable_removal_retries_at_the_frame_boundary() {
 }
 
 void durable_ack_hands_off_inside_read_only_window() {
-    constexpr auto frame = beacon_frame::v9::kFrameUs;
+    constexpr auto frame = beacon_frame::v10::kFrameUs;
     MemoryRecordStore store;
     store.limit = 3;
     const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
@@ -1428,6 +1430,98 @@ void flash_commit_faults_recover_only_complete_snapshots() {
     }
 }
 
+// Power cut in the erase of the oldest snapshot (ERR-243). The flash can first program all bits to 0
+// and then turns them to 1 in an unknown order. Stop after every byte, at every single bit and in random orders: the Client must keep
+// exactly the accepted records, start again and accept the next one.
+void a_cut_erase_never_blocks_or_changes_the_store() {
+    constexpr unsigned sectors = kDeliverySize / kDeliverySectorSize;
+    // The serial numbers of the old and the new snapshot differ by one ring. 128 carries into the next bits.
+    for (const unsigned newest : {sectors + 6, 2 * sectors}) {
+        MemoryDeliveryFlash full;
+        {
+            FlashRecordStore store(full);
+            TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+            StoredRecord record;
+            record.stream = 99;
+            for (unsigned i = 0; i < newest; ++i) {
+                record.sequence = uint16_t(i);
+                record.size = 3;
+                record.bytes[0] = uint8_t(i);
+                TEST_ASSERT_TRUE(store.update(store.depth() == 2 ? 1 : 0, &record));
+            }
+        }
+        const size_t oldest = size_t(newest % sectors) * kDeliverySectorSize;
+        size_t used = kDeliverySectorSize;
+        while (full.bytes[oldest + used - 1] == 0xff) --used;
+        std::vector<size_t> order(used * 8);
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::mt19937 random(newest);
+        for (size_t i = order.size(); i > 1; --i) std::swap(order[i - 1], order[random() % i]);
+
+        MemoryDeliveryFlash flash;
+        const auto check = [&](const std::function<void(uint8_t*)>& cut, unsigned model, size_t step) {
+            char where[64];
+            std::snprintf(where, sizeof(where), "newest %u, model %u, step %u", newest, model, unsigned(step));
+            std::memcpy(flash.bytes.data(), full.bytes.data(), flash.bytes.size());
+            StoredRecord next;
+            next.stream = 99;
+            next.sequence = uint16_t(newest);
+            {
+                FlashRecordStore store(flash);
+                TEST_ASSERT_TRUE_MESSAGE(store.begin(1, 2, 1, 123), where);
+                flash.cutErase = cut;
+                TEST_ASSERT_FALSE_MESSAGE(store.update(1, &next), where);
+                flash.cutErase = nullptr;
+            }
+            FlashRecordStore rebooted(flash);
+            StoredRecord kept[kPayloadQueueDepth];
+            TEST_ASSERT_TRUE_MESSAGE(rebooted.begin(1, 2, 1, 123), where);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(2, rebooted.load(kept, kPayloadQueueDepth), where);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(newest - 2, kept[0].sequence, where);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(newest - 1, kept[1].sequence, where);
+            TEST_ASSERT_EQUAL_HEX8_MESSAGE(uint8_t(newest - 1), kept[1].bytes[0], where);
+            TEST_ASSERT_TRUE_MESSAGE(rebooted.update(1, &next), where);
+            if (step % 8) return;
+            FlashRecordStore later(flash);
+            TEST_ASSERT_TRUE_MESSAGE(later.begin(1, 2, 1, 123), where);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(2, later.load(kept, kPayloadQueueDepth), where);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(newest, kept[1].sequence, where);
+        };
+        for (size_t n = 0; n <= used; ++n) {
+            check([n](uint8_t* sector) { std::memset(sector, 0xff, n); }, 0, n);
+            check([n, used](uint8_t* sector) { std::memset(sector + used - n, 0xff, n); }, 1, n);
+            check([n](uint8_t* sector) { std::memset(sector, 0, n); }, 2, n);
+        }
+        for (size_t n = 0; n < order.size(); ++n) {
+            check([n](uint8_t* sector) { sector[n / 8] |= uint8_t(1u << (n % 8)); }, 3, n);
+            if (n % 8) continue;
+            check([&order, n](uint8_t* sector) {
+                for (size_t i = 0; i <= n; ++i) sector[order[i] / 8] |= uint8_t(1u << (order[i] % 8));
+            }, 4, n);
+            check([&order, n](uint8_t* sector) {  // The same after all bits were programmed to 0.
+                std::memset(sector, 0, order.size() / 8);
+                for (size_t i = 0; i <= n; ++i) sector[order[i] / 8] |= uint8_t(1u << (order[i] % 8));
+            }, 5, n);
+        }
+        // The power can also fail while the old commit word is cleared.
+        for (size_t n = 0; n < 4; ++n) {
+            flash.bytes = full.bytes;
+            FlashRecordStore store(flash);
+            TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+            StoredRecord next;
+            next.stream = 99;
+            flash.cutWrite = flash.writes + 1;
+            flash.writePrefix = n;
+            TEST_ASSERT_FALSE(store.update(1, &next));
+            flash.cutWrite = 0;
+            FlashRecordStore rebooted(flash);
+            TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+            TEST_ASSERT_EQUAL_UINT(2, rebooted.depth());
+            TEST_ASSERT_TRUE(rebooted.update(1, &next));
+        }
+    }
+}
+
 void flash_reuse_and_mode_preserve_identity() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1609,6 +1703,7 @@ int main() {
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
     RUN_TEST(record_sink_refuses_unframed_data);
     RUN_TEST(flash_commit_faults_recover_only_complete_snapshots);
+    RUN_TEST(a_cut_erase_never_blocks_or_changes_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(durable_head_survives_peer_refusal);

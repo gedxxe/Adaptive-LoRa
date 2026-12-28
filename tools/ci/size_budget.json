@@ -1,8 +1,9 @@
 {
   "comment": "Firmware resource budget checked by tools/ci/firmware_report.py. The baseline is the default build at iteration 060. Raising max_bytes needs a reason in the pull request and the build memory (docs/en/CI.md).",
   "ram": {
+    "comment": "Wire v10 adds about 5 KB for undo copies of Client states, 2 KB for the slot table, and two larger Beacon buffers.",
     "baseline_bytes": 56896,
-    "max_bytes": 61440
+    "max_bytes": 71680
   },
   "flash": {
     "baseline_bytes": 475728,

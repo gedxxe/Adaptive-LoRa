@@ -2,6 +2,7 @@
 #include <unity.h>
 #include "common/protocol/beacon_frame.h"
 #include "common/protocol/demand_schedule.h"
+#include "common/protocol/span_schedule.h"
 #include "common/radio/airtime_accountant.h"
 
 namespace bf = adaptive_lora::beacon_frame;
@@ -231,17 +232,58 @@ void link_recovers_after_a_sustained_snr_drop() {
 }
 
 // Polls a due Client whose receiver needs `error` dB more than the rule assumes.
-unsigned lossesOfPolls(ds::Link& link, ds::Client& client, uint32_t& frame, float snr, float error, unsigned polls) {
+// Every `drop`-th poll is lost at any SF.
+unsigned lossesOfPolls(ds::Link& link, ds::Client& client, uint32_t& frame, float snr, float error, unsigned polls,
+                       const ds::LinkParams& rule = ds::kLink, unsigned drop = 0, bool spare = false) {
     unsigned losses = 0;
     while (polls--) {
-        const auto sf = ds::linkSf(link, client);
-        const bool answered = snr >= ds::kLink.required[sf - phy::dataSf] + error;
+        const auto sf = ds::linkSf(link, client, rule);
         ++frame;
-        if (answered) ds::linkAnswer(link, snr, sf, client.duePolls, client.answered(), false);
+        const bool answered = snr >= rule.required[sf - phy::dataSf] + error && (!drop || frame % drop);
+        if (answered) ds::linkAnswer(link, snr, sf, client.duePolls, client.answered(), spare, rule);
         else ++losses;
         ds::poll(client, frame, uint16_t(frame), answered, true, answered ? 1 : 0);
     }
     return losses;
+}
+
+// The rule of the firmware.
+constexpr ds::LinkParams weighedRule() { return adaptive_lora::span_schedule::kLink; }
+
+void random_loss_does_not_raise_the_sf_of_a_good_link() {
+    // 6 dB of margin at SF7 and one poll in five lost at any SF, in a table with spare time.
+    ds::Link link;
+    ds::Client client;
+    uint32_t frame = 0;
+    unsigned raised = 0;
+    for (unsigned i = 0; i < 400; ++i) {
+        lossesOfPolls(link, client, frame, -1.5f, 0, 1, weighedRule(), 5, true);
+        raised += link.sf != 7;
+    }
+    TEST_ASSERT_EQUAL_UINT(0, raised);
+    TEST_ASSERT_LESS_THAN_FLOAT(1.0f, link.bias);
+}
+
+void only_spare_time_pays_for_a_margin() {
+    ds::Link full, spare;
+    ds::linkAnswer(full, -6.5f, 7, 0, true, false, weighedRule());
+    ds::linkAnswer(spare, -6.5f, 7, 0, true, true, weighedRule());
+    TEST_ASSERT_EQUAL_UINT8(7, full.sf);
+    TEST_ASSERT_EQUAL_UINT8(8, spare.sf);
+}
+
+void weighed_steps_still_correct_wrong_thresholds() {
+    for (const float error : {0.0f, 1.5f, 3.0f, 4.0f}) {
+        for (float snr = -14.9f + error; snr < -5.0f; snr += 0.25f) {
+            ds::Link link;
+            ds::Client client;
+            uint32_t frame = 0;
+            lossesOfPolls(link, client, frame, 5.0f, error, 400, weighedRule());
+            TEST_ASSERT_EQUAL_UINT8(7, link.sf);
+            lossesOfPolls(link, client, frame, snr, error, 600, weighedRule());
+            TEST_ASSERT_LESS_OR_EQUAL_UINT(120, lossesOfPolls(link, client, frame, snr, error, 300, weighedRule()));
+        }
+    }
 }
 
 void link_recovers_from_a_drop_with_wrong_thresholds() {
@@ -276,5 +318,8 @@ int main() {
     RUN_TEST(far_hint_uses_the_learned_rate);
     RUN_TEST(link_recovers_after_a_sustained_snr_drop);
     RUN_TEST(link_recovers_from_a_drop_with_wrong_thresholds);
+    RUN_TEST(random_loss_does_not_raise_the_sf_of_a_good_link);
+    RUN_TEST(only_spare_time_pays_for_a_margin);
+    RUN_TEST(weighed_steps_still_correct_wrong_thresholds);
     return UNITY_END();
 }

@@ -27,15 +27,13 @@ Client. Its one radio either sends or receives.
 2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
 3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
 
-The end of each frame is open to Clients without a slot. There are no other packets.
+The end of each frame is open to Clients without a slot. In Adaptive Mode every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result so far, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
-keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
-This holds with 64 or 128 Clients, of which one fifth report every 60 s and the others every 900 s, links with 3 dB of margin, no interference, permanent power, a queue of one reading and a transmit-time limit of 1 % or more.
-The calendar is better at a limit of 0.5 %, with readings at random times, in the mean with links that drift out of range, and when it knows all sampling
-times in advance. [Main result](#main-result)
+**Result in simulation (`MODEL`).** With 64 or 128 Clients and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
+The calendar stays younger with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or lost Beacons at tight limits and with thresholds 3 dB higher. With drifting links the comparison is open.
+Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. The calendar also has fewer very old readings nearly everywhere. [Main result](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
 > NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
@@ -51,12 +49,12 @@ times in advance. [Main result](#main-result)
 2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send only a small share of the time.
    Before each Beacon the Gateway looks for a span of at most one minute that its airtime pays for and that serves every reading known to be due.
    If there is none, it weighs the number of slots against the time to the next Beacon. A table entry can repeat if no span serves all readings without that.
-   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 20 sent Beacons at 1 % and
-   35 without a limit ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
+   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 31 sent Beacons at 1 % and
+   73 without a limit, or 21 and 35 if the Gateway takes no span back ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
-   The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
-   (`MODEL`, 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts).
+   The bound leaves out the Gateway limit. At 1 % or more, with periodic readings and continuous power, the age is 5 to 8 % above a numerical estimate of it
+   (`MODEL`, [other seeds](docs/research/README.md#cost-and-service)). With wire v9 it was 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts.
 4. **Where the schedule wins.** A map over limit and number of Clients shows where this schedule, with acknowledgments and announced
    samples, has younger data than a calendar or ALOHA without them, and where it does not.
 
@@ -72,58 +70,67 @@ In a targeted search, which was not a systematic review, we found no LoRa networ
 that is left and from announced readings.
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
+## New in wire v10
+
+Five parts were added against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
+
+| Case | What the schedule does now |
+|---|---|
+| Many Clients report every minute, and the Beacon is full | One bit for each Client names it in a list. Listed Clients share a period or take turns, and Gateway and Clients compute the same slots. |
+| Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
+| Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
+| Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
+| A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
+
 ## Frame
 
-![Spans and frames of wire v9 to scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v10 to scale](docs/research/figures/adaptive-frame.svg)
 
 A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
-With 32 B readings a frame holds up to 14, 10, 7 or 4 slots at SF7 to SF10 (calculated).
+With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
 
-Age is the time since the newest received reading was taken, divided by the
-reporting period of the Client. In steady operation 0.5 is the lowest possible mean for
-periodic readings. The [plan](tools/v9_study.py) of the study was committed before the run:
-77 cells, 40 seeds, 85 comparisons in 7 hypotheses (`MODEL`). This is the third confirming run. After the first the
-baselines were tuned again, and after the second a fault in the span rule of the adaptive schedule was corrected. Each new run used unused seeds.
+Age is the time since the newest received reading was taken, divided by the reporting period of the Client. In steady operation 0.5 is the lowest possible mean for periodic readings.
+The [plan](tools/v10_study.py) was committed before the run: 123 cases, 40 seeds, 45,040 runs, 33 tests, all supported (`MODEL`). The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, in the same cases.
 
-![Age ratio of the adaptive schedule to four designs against the limit](docs/research/figures/adaptive-results.svg)
+![Age ratio of wire v10 to a tuned calendar, ALOHA and ideal carrier sense against the limit](docs/research/figures/adaptive-results-v10.svg)
 
-The calendar gives each Client fixed slots. In ALOHA the Clients send without slots, or in its slotted form at common slot
-times. Both have no acknowledgments and send blind repeats. The table gives the age with the adaptive schedule divided by the age with the other design, for each transmit-time limit. Below 1 the adaptive
-schedule has the younger data. Bold values show where the other design is better.
+The calendar gives each Client fixed slots. In ALOHA the Clients send without slots. Both have no acknowledgments and send blind repeats, and both have their best setting for each case. The schedule has one setting for all.
+The tables give the age with the schedule divided by the age with the other design. Below 1 the schedule has the younger data, and bold values show where the other design is better.
 
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Calendar, 16 | **1.02** | **1.01** | 1.00 | 0.99 | 0.98 | 0.98 | 0.98 |
-| Calendar, 64 | **1.02** | 1.00 | 0.98 | 0.97 | 0.97 | 0.96 | 0.96 |
-| Calendar, 128 | **1.15** | 0.95 | 0.92 | 0.91 | 0.90 | 0.90 | 0.90 |
-| Better form of ALOHA, 16 | 0.93 | 0.96 | 0.98 | 0.96 | 0.97 | 0.98 | 0.98 |
-| Better form of ALOHA, 64 | 0.79 | 0.82 | 0.81 | 0.80 | 0.78 | 0.78 | 0.78 |
-| Better form of ALOHA, 128 | 0.78 | 0.67 | 0.66 | 0.64 | 0.63 | 0.63 | 0.63 |
+| Tuned calendar, 16 | **1.020** | **1.024** | **1.023** | **1.023** | **1.021** | **1.019** | **1.018** |
+| Tuned calendar, 64 | 0.990 | 0.980 | 0.972 | 0.971 | 0.969 | 0.967 | 0.966 |
+| Tuned calendar, 128 | **1.063** | 0.929 | 0.914 | 0.908 | 0.909 | 0.911 | 0.911 |
+| ALOHA, 16 | 0.937 | 0.963 | 0.985 | 0.965 | 0.990 | 0.981 | 0.980 |
+| ALOHA, 64 | 0.789 | 0.816 | 0.818 | 0.801 | 0.798 | 0.796 | 0.795 |
+| ALOHA, 128 | 0.721 | 0.639 | 0.620 | 0.608 | 0.606 | 0.607 | 0.607 |
 
-The other designs have their best setting for each cell, the adaptive schedule has one for all. The calendar also knows all links and
-reporting periods, which the adaptive schedule has to learn. It does not know the sampling times, which the Clients of the adaptive schedule
-announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
-([check after the run](docs/research/README.md#rq2-comparison-with-the-calendar-and-aloha)).
+In this table each Client reports every 60 s with a chance of 20 % and else every 900 s, links are stable with 3 dB of margin, and nothing interferes. Other conditions, with 64 and 128 Clients in the first five rows:
 
-- **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, one fifth of the Clients report every 60 s and the others every 900 s, links are stable with 3 dB of margin and no interference, the Clients have permanent power and
-  each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
-  Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
-  With 64 Clients at 1 %, lost Beacons and blockage (ratio 1.01), weak links (1.00) or a queue of eight readings as in the default firmware (1.01) take away the gain over the calendar.
-- **The gain has limits.** Tests after the study show that at 1 % the calendar has the younger data
-  if all Clients report every 60 s (ratio 1.47 with 64 Clients, 2.69 with 128), if another transmitter uses the channel 5 % of the time (1.25 and 1.29), or with 64 Clients if the links have 1.5 dB less margin
-  (1.04, and 1.02 with 128, where the interval includes 1) ([table](docs/research/README.md#where-the-result-ends)). ALOHA has no carrier sense here.
-- **It is even** with 16 Clients under the same conditions, within 2 % of the calendar. A better calendar, made after the study, is 2 to 3 % younger.
-- **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
-  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or
-  a queue of eight (1.01 to 1.09), with weak links and 16 Clients at 2 % (1.05), and with periods from 60 to 2,860 s in one network (1.06 with 64 Clients at 0.5 %, 1.04 with 128 at 0.7 %).
-- **The parts.** Without the announced times the data are 21 % older, and with 64 or 128 Clients at 1 % or more 9 to 34 % older than those of the calendar. The computed span is in the mean as good as the best constant span chosen for each cell, and
-  one constant for all cells is at least 3 % older on the tuning seeds 1 to 10. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
-  Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
-- **Against the earlier format**, wire v8, the ratio is 0.20 to 0.99. Only with random readings, 128 Clients and no limit is wire v8 younger, by 4 %.
+| Condition | Age ratio to the calendar |
+|---|---:|
+| All report every 900 s | 0.95 to 0.98 |
+| Half report every 60 s, 1 % or more | 0.83 to 0.94 |
+| Half report every 60 s, 0.5 % | **1.05 and 1.17** |
+| All 64 report every 60 s, 1 % or more | 0.82 to 0.90 |
+| All 128 report every 60 s | **1.40 to 1.63** |
+| Lost DATA, lost Beacons, or interference with 6 dB capture | 0.95 in the mean |
+| Interference without capture | **1.03** |
+| Readings at random times | **1.01** |
+| Weak links or lost Beacons with blockage, tight limits | **1.04** |
+| Reception thresholds 3 dB higher | **1.09** |
+| Links that drift | 1.02, open (0.98 to 1.07) |
+
+- **Very old readings.** The calendar has fewer of them nearly everywhere. With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
+- **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
+- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client hears every other one perfectly, 1.04.
+- **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
+- **Without a test.** 29 cases have no test against the calendar. The [report](docs/research/README.md#hypotheses) names them.
 
 [All results](docs/research/README.md#9-results)
 
@@ -142,6 +149,7 @@ open slots, next-sample hints and the correction for missed polls.
 | Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
 | Uses the announced sample time | Yes | No |
 | A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
+| Compact list | Yes, when entries cannot serve the demand | No, and no rescue slot |
 | A Client stays silent | Rarer probes | One slot in each pass |
 | Use it for | Normal operation | Baseline of a comparison |
 | Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |
@@ -156,6 +164,8 @@ open slots, next-sample hints and the correction for missed polls.
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
+
+<img src="docs/research/figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="560">
 
 ## How to start
 

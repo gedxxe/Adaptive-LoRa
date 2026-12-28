@@ -11,7 +11,7 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, check, config_check, evaluate, gateway_frames,
+from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
@@ -55,6 +55,49 @@ class AcceptanceTests(unittest.TestCase):
         edge = first + span.FRAME_US + span.frame.VERIFY_US + span.CLOCK_GUARD_US // 2
         self.assertEqual("PASS", span_launch_windows([*starts, (data, edge)], windows).status)
         self.assertEqual("FAIL", span_launch_windows([*starts, (data, edge - 40_000)], windows).status)
+
+    def test_wire10_schedule_scores_list_airtime_and_the_rescue_frame(self):
+        size = span.list_beacon_bytes(1, 2, cycle=2, clients=2)
+        air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
+        ceiling = 32
+        first = air + span.frame.VERIFY_US
+        reserved = span.RESERVED * span.reserved_us(ceiling)
+        open_us = span.slot_us(ceiling, span.OPEN_SF)
+        first_open = 1 + (span.OPEN_END_US - first - span.slot_us(ceiling, 9, offset=0) - reserved) // open_us
+        next_open = 2 + (span.OPEN_END_US - span.frame.VERIFY_US - reserved) // open_us
+        logs = {"gateway": [fields(line) for line in (
+            f"event=V10_BEACON_TX,result=sent,session=1,frame_id=7,entries=0,slots=1,frames=2,"
+            f"ceiling={ceiling},ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us={air}",
+            "event=V10_SLOT,result=unanswered,session=1,beacon_frame=7,frame_id=7,slot=0,source_id=2,sf=9,spare=0",
+            f"event=V10_OPEN,session=1,beacon_frame=7,frame_id=7,slots={first_open},authenticated=0",
+            f"event=V10_OPEN,session=1,beacon_frame=7,frame_id=8,slots={next_open},authenticated=0",
+        )], "client": []}
+        rescue = dict(event="V10_DATA_TX", result="started", source_id="2", node_id="2", session="1",
+                      frame_id="7", sequence="246", schedule_version="7", bw_khz="125", code="0",
+                      sf="10", toa_us=str(span.data_us(ceiling, 10)))
+        logs["client"].append(rescue)
+        windows = {}
+        tx = tx_events(logs, wire=10)
+        self.assertEqual("PASS", span_schedule_check(logs, tx, [2, 3], (None, None), windows,
+                                                     wire=10, adaptive=True).status)
+        self.assertEqual(("7", first, span.frame.LAUNCH_US + 1500), windows["1", "7", "0"])
+        self.assertNotIn(("1", "7", "247"), windows)
+        logs["gateway"].append(fields("event=V10_DATA_RX,result=accepted,session=1,beacon_frame=7,"
+                                      "frame_id=77,slot=246,source_id=2,client_boot=5,sf=10"))
+        self.assertEqual("PASS", span_schedule_check(logs, tx, [2, 3], (None, None), windows,
+                                                     wire=10, adaptive=True).status)
+        self.assertEqual(("7", 70 * span.FRAME_US + span.OPEN_END_US - reserved,
+                          span.frame.LAUNCH_US + reserved - span.frame.slot_us(ceiling, 10)),
+                         windows["1", "77", "246"])
+        rescue["sequence"] = "247"
+        tx = tx_events(logs, wire=10)
+        score = span_schedule_check(logs, tx, [2, 3], (None, None), wire=10, adaptive=True)
+        self.assertIn("DATA airtime or slot SF", score.detail)
+
+    def test_wire10_turn_list_can_name_more_members_than_it_serves_in_one_span(self):
+        size = span.list_beacon_bytes(64, 2, clients=64)
+        air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
+        self.assertTrue(beacon_airtime_matches(10, 64, air, 0, 8, 2, 0, 0, 0, 0))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

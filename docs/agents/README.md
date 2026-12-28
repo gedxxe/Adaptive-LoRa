@@ -28,7 +28,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`, `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_wire_v9_pair` and `test_virtual_bench`. The engine uses the same files, so the model results change too. |
 | Slot selection in the model only | [Route](#add-a-selection-rule-to-the-model) | |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `kLink` in `span_schedule.h`, `test_beacon_frame` |
-| Security, provisioning | [Wire v9](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
+| Security, provisioning | [Wire v10](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |
@@ -64,7 +64,7 @@ the payload:
 Every board of a network must agree, so this needs an ADR and a new
 `kScheduleVersion`.
 
-1. The constant in the namespace `v9` of `src/common/protocol/beacon_frame.h`, its copy in `span_schedule.h`, or its PHY and
+1. The constant in the namespace `v10` of `src/common/protocol/beacon_frame.h`, its copy in `span_schedule.h`, or its PHY and
    crypto inputs. Most others derive from it, and assertions compare the two files.
    The guard of a slot is `kDataSlotGuardUs` plus `kClockGuardUs`: change one of their parts. `kSlotGuardUs` is
    the guard of wire v7. It still sets the shortest hold after a restart and, by half, the
@@ -123,7 +123,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 
 First the pair test (B1): does a sample arrive? Then the two-board test of the schedule (B14):
 how many slots go to the one live Client in each mode, and does the board choose the slots
-that the host code chooses? The replay of wire v9 logs checks the Adaptive Mode table.
+that the host code chooses? The replay of Gateway logs checks the Adaptive Mode table.
 
 1. The owner confirms RF setup and profile (B8) and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md) from "Before powering a board"

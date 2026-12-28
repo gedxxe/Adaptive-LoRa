@@ -1,0 +1,789 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// What the Gateway learns from the slots of a span: random samples, one miss for each Beacon, dead spans, and the SF.
+#include <Arduino.h>
+#include <unity.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+#include <map>
+#include <set>
+#include "../support/link_pair.h"
+#include "common/protocol/span_schedule.h"
+
+using namespace adaptive_lora;
+using namespace adaptive_lora::test;
+namespace bf = adaptive_lora::beacon_frame;
+namespace ds = demand_schedule;
+namespace v10 = adaptive_lora::beacon_frame::v10;
+namespace ss = span_schedule;
+
+namespace adaptive_lora {
+struct MulticlientLinkTestAccess {
+    static void holdOpen(MulticlientLink& link, uint64_t until) { link.backoff_[true] = {until, 4}; link.openTries_ = 3; }
+    static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
+    static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
+    static ss::Cursor turns(const MulticlientLink& link) { return link.turns_; }
+    static uint16_t turn(const MulticlientLink& link) { return link.turn_; }
+    static ss::Cursor nextTurns(const MulticlientLink& link) { return link.nextTurns_; }
+    static bool prepared(const MulticlientLink& link) { return link.prepared_; }
+    static void startAt(MulticlientLink& link, uint32_t frame) { link.nextFrame_ = frame; }
+    static void pause(MulticlientLink& link, uint32_t frames) {
+        const auto more = frames - uint32_t(link.nextFrame_ - link.identity_.frame);
+        link.nextFrame_ += more;
+        link.nextBeacon_ += more * uint64_t(beacon_frame::v10::kFrameUs);
+    }
+    static const ds::Client& demand(const MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
+    static const ds::Link& peer(const MulticlientLink& link, uint16_t p) { return link.peers_[p].link; }
+    static bool dead(const MulticlientLink& link) { return link.deadSpan_.dead(); }
+};
+}
+
+namespace {
+regulatory::Installation limitedSite() {  // 1 % for each device.
+    auto site = attenuatedSite();
+    site.profile = regulatory::ProfileId::ID_920_923;
+    site.revision = regulatory::find(site.profile)->revision;
+    return site;
+}
+
+ds::Client announcing(uint32_t frame, uint8_t next) {
+    ds::Client c;
+    ss::slotAnswered(c, frame, 1, next, true);
+    return c;
+}
+
+void empty_slots_of_random_samples_do_not_raise_the_sf() {
+    ds::Link link;
+    link.heard = true;
+    link.sf = 7;
+    ds::Client c = announcing(100, ds::kNoHint);
+    TEST_ASSERT_TRUE(c.irregular());
+    c.rate = 0.25f;  // One sample in 4 frames. An empty slot in each of them for 11 frames is no loss.
+    for (uint32_t f = 1; f <= 11; ++f) {
+        ss::slotEmpty(c, 100 + f, uint16_t(2 + f), 100 + f);
+        TEST_ASSERT_EQUAL_UINT8(0, c.duePolls);
+        TEST_ASSERT_EQUAL_UINT8(7, ds::linkSf(link, c));
+    }
+    TEST_ASSERT_FALSE(c.silent());
+    for (uint32_t f = 12; f <= 16; ++f) ss::slotEmpty(c, 100 + f, uint16_t(2 + f), 100 + f);
+    TEST_ASSERT_EQUAL_UINT8(1, c.duePolls);
+    TEST_ASSERT_TRUE(c.silent());  // Four expected samples.
+}
+
+void only_accepted_data_tells_whether_a_client_is_irregular() {
+    ds::Client c = announcing(100, 5);
+    TEST_ASSERT_FALSE(c.irregular());
+    ss::slotAnswered(c, 101, 2, ds::kNoHint, false);  // Refused DATA of an unconfirmed boot.
+    TEST_ASSERT_FALSE(c.irregular());
+    ss::slotAnswered(c, 102, 3, ds::kNoHint, true);
+    TEST_ASSERT_TRUE(c.irregular());
+    ss::slotAnswered(c, 103, 4, 5, true);
+    TEST_ASSERT_FALSE(c.irregular());
+}
+
+// Samples after 1 and 15 frames in turn: one in 8 frames. The mean of 1 / interval would be one in 1.9.
+void rate_of_random_samples_follows_the_mean_interval() {
+    ds::Client c;
+    uint32_t frame = 100;
+    for (uint16_t record = 1; record < 200; ++record) {
+        frame += record % 2 ? 1 : 15;
+        ss::slotAnswered(c, frame, record, ds::kNoHint, true);
+        ss::recordTaken(c, frame, record, record > 1);
+    }
+    TEST_ASSERT_FLOAT_WITHIN(1.5f, 8, 1 / c.rate);
+}
+
+void announced_misses_count_once_for_each_beacon() {
+    ds::Client c = announcing(100, 1);
+    const auto delivery = c.delivery;
+    ss::slotEmpty(c, 104, 2, 104);
+    const auto once = c;
+    TEST_ASSERT_EQUAL_UINT8(1, c.duePolls);
+    TEST_ASSERT_LESS_THAN_UINT8(delivery, c.delivery);
+    ss::slotEmpty(c, 106, 2, 104);
+    ss::slotEmpty(c, 108, 2, 104);
+    TEST_ASSERT_EQUAL_UINT8(1, c.duePolls);
+    TEST_ASSERT_EQUAL_UINT8(1, c.unanswered);
+    TEST_ASSERT_EQUAL_UINT8(once.delivery, c.delivery);
+    TEST_ASSERT_EQUAL_UINT32(108, c.lastPoll);
+    ss::slotEmpty(c, 112, 3, 112);  // The next Beacon.
+    TEST_ASSERT_EQUAL_UINT8(2, c.duePolls);
+    // A Client that answered under this Beacon heard it, so each later miss is a loss of its own.
+    ss::slotAnswered(c, 120, 4, 1, true);
+    ss::slotEmpty(c, 121, 4, 120);
+    ss::slotEmpty(c, 122, 4, 120);
+    TEST_ASSERT_EQUAL_UINT8(2, c.duePolls);
+}
+
+struct Span {
+    ds::Client clients[4];
+    uint32_t sent[4]{};
+    ss::DeadSpan dead;
+    uint32_t frame = 200;
+    uint16_t turn = 10;
+
+    explicit Span(uint8_t next = 1) {
+        for (auto& c : clients) ss::slotAnswered(c, 190, 9, next, true);
+    }
+    void begin() { dead.begin(clients, sent, 4, frame); }
+    void miss(uint16_t p, uint32_t f) {
+        dead.empty(clients[p], f);
+        ss::slotEmpty(clients[p], f, turn, frame);
+        sent[p] = f;
+    }
+    void next() { frame += 8; ++turn; }
+};
+
+void a_span_that_nobody_answers_is_taken_back() {
+    Span s;
+    ds::Client before[4];
+    std::copy_n(s.clients, 4, before);
+    s.begin();
+    s.miss(0, 200);
+    s.miss(1, 200);
+    TEST_ASSERT_FALSE(s.dead.endFrame(s.clients, s.sent));
+    s.miss(2, 201);
+    // Received in an open slot of this span: this Client keeps its news.
+    ss::slotAnswered(s.clients[3], 201, s.turn, 9, true);
+    TEST_ASSERT_TRUE(s.dead.endFrame(s.clients, s.sent));
+    for (unsigned p = 0; p < 3; ++p) {
+        TEST_ASSERT_EQUAL_MEMORY(&before[p], &s.clients[p], sizeof(ds::Client));
+        TEST_ASSERT_EQUAL_UINT32(0, s.sent[p]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(201, s.clients[3].lastAnswer);
+    s.miss(0, 202);  // The table goes on. Its later misses are taken back as well.
+    TEST_ASSERT_TRUE(s.dead.endFrame(s.clients, s.sent));
+    TEST_ASSERT_EQUAL_MEMORY(&before[0], &s.clients[0], sizeof(ds::Client));
+    s.dead.answer();  // One late answer: the Beacon was heard.
+    s.miss(1, 203);
+    TEST_ASSERT_FALSE(s.dead.endFrame(s.clients, s.sent));
+    TEST_ASSERT_EQUAL_UINT8(1, s.clients[1].unanswered);
+}
+
+void the_third_dead_span_in_a_row_counts() {
+    Span s;
+    for (unsigned run = 0; run < 3; ++run) {
+        s.begin();
+        for (uint16_t p = 0; p < 4; ++p) s.miss(p, s.frame);
+        TEST_ASSERT_EQUAL(run < 2, s.dead.endFrame(s.clients, s.sent));
+        TEST_ASSERT_EQUAL_UINT8(run < 2 ? 0 : 1, s.clients[0].unanswered);
+        s.next();
+    }
+}
+
+// DATA later in the span ends the dead span, but its first slots stay taken back. So it counts as one of the two.
+void a_dead_span_with_a_later_answer_counts_in_the_row() {
+    Span s;
+    for (unsigned run = 0; run < 3; ++run) {
+        s.begin();
+        for (uint16_t p = 0; p < 3; ++p) s.miss(p, s.frame);
+        TEST_ASSERT_EQUAL(run < 2, s.dead.endFrame(s.clients, s.sent));
+        s.dead.answer();
+        ss::slotAnswered(s.clients[3], s.frame + 1, s.turn, 1, true);
+        TEST_ASSERT_FALSE(s.dead.endFrame(s.clients, s.sent));
+        TEST_ASSERT_EQUAL_UINT8(run < 2 ? 0 : 1, s.clients[0].unanswered);
+        s.next();
+    }
+}
+
+void missing_random_samples_are_no_dead_span() {
+    Span s(ds::kNoHint);
+    for (auto& c : s.clients) c.rate = 4;  // Expected for sure, but nobody announced it.
+    s.begin();
+    for (uint16_t p = 0; p < 4; ++p) s.miss(p, 200);
+    TEST_ASSERT_FALSE(s.dead.endFrame(s.clients, s.sent));
+    TEST_ASSERT_EQUAL_UINT8(1, s.clients[0].unanswered);
+}
+
+// Six Clients with a sample each 15 s. One Beacon reaches nobody. The Gateway keeps what it knew about each of them.
+void a_beacon_that_nobody_hears_changes_no_client() {
+    constexpr uint16_t kClients = 6;
+    LinkPair pair(kClients, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr,
+                  ScheduleMode::ADAPTIVE);
+    pair.tickUs = 4000;
+    pair.snrDb = 5;
+    bool lose = false;
+    pair.drop = [&](MessageType type, size_t, size_t, uint64_t) { return lose && type == MessageType::BEACON; };
+    uint64_t next[kClients];
+    for (uint16_t i = 0; i < kClients; ++i) next[i] = 20000000ull + 500000ull * i;
+    const auto step = [&] {
+        for (uint16_t i = 0; i < kClients; ++i) {
+            if (pair.now < next[i]) continue;
+            uint8_t bytes[8]{};
+            put32(bytes, i + 1u);
+            put16(bytes + 4, uint16_t(pair.now / 1000000));
+            pair.client(i).port->submit(bytes, sizeof(bytes));
+            next[i] += 15000000;
+            pair.client(i).port->setNextSampleAt(next[i]);
+        }
+        pair.tick();
+    };
+    while (pair.now < 300000000) step();
+    const auto& link = *pair.gateway().link;
+    const auto beacons = [&] {
+        return std::count_if(pair.history.begin(), pair.history.end(),
+                             [](const CapturedPacket& p) { return p.bytes[3] == uint8_t(MessageType::BEACON); });
+    };
+    // Lose exactly one Beacon.
+    const auto count = beacons();
+    lose = true;
+    while (beacons() == count) step();
+    ds::Client before[kClients];
+    ds::Link links[kClients];
+    while (pair.gateway().radio.transmitting()) step();
+    step();
+    for (uint16_t p = 0; p < kClients; ++p) {
+        before[p] = MulticlientLinkTestAccess::demand(link, p);
+        links[p] = MulticlientLinkTestAccess::peer(link, p);
+        TEST_ASSERT_TRUE(before[p].knownDue());
+        TEST_ASSERT_EQUAL_UINT8(0, before[p].unanswered);
+    }
+    bool dead = false;
+    unsigned kept = 0;
+    while (beacons() == count + 1) {
+        step();
+        dead = dead || MulticlientLinkTestAccess::dead(link);
+        if (!MulticlientLinkTestAccess::dead(link)) continue;
+        kept = 0;
+        for (uint16_t p = 0; p < kClients; ++p) {
+            const auto& now = MulticlientLinkTestAccess::demand(link, p);
+            kept += now.unanswered == 0 && now.delivery >= before[p].delivery && now.duePolls == 0;
+            TEST_ASSERT_LESS_OR_EQUAL_UINT8(links[p].sf, MulticlientLinkTestAccess::peer(link, p).sf);
+        }
+    }
+    TEST_ASSERT_TRUE(dead);
+    TEST_ASSERT_EQUAL_UINT(kClients, kept);
+}
+
+// Frames for a packet of this airtime at a share of the time, beside the longest packet and the 2 s of the watchdog.
+uint32_t gapAt(double share, uint32_t longest, uint32_t air) {
+    const double rate = (share * 3600e6 - longest - 2e6) / 3600e6;
+    return uint32_t(std::ceil(air / (rate * v10::kFrameUs)));
+}
+uint32_t beaconGap(uint32_t air) { return std::max<uint32_t>(v10::kMinFrames, gapAt(0.005, airAtSf(kRadioPacketLimit, kControlSf), air)); }
+uint32_t dataRest(uint8_t sf) { return gapAt(0.005, bf::dataAir(32, 10), bf::dataAir(32, sf)); }
+
+// Table A of the proof of the wait: 0.5 %, SF10, 128 Clients of which 4 have a period of 60 frames and the others one of 8.
+// Without the rule for overdue Clients the turns left some of them out in 300 of 300 Beacons.
+void no_client_of_a_full_turn_list_waits_longer_than_the_bound() {
+    constexpr unsigned kCount = 128, kBeacons = 300, kBound = 21;
+    static ds::Client clients[kCount];
+    static uint32_t sent[kCount];
+    static ss::Table table;
+    for (auto& client : clients) client = {}, client.lastPoll = client.lastAnswer = client.lastSample = 999;
+    std::fill(std::begin(sent), std::end(sent), 0u);
+    ss::Cursor turns{};
+    unsigned slots = 0, longest = 0, lists = 0;
+    uint32_t frame = 1000;
+    for (uint16_t turn = 1; turn <= kBeacons; ++turn) {
+        for (unsigned p = 0; p < kCount; ++p) {
+            const unsigned period = p < 4 ? 60 : 8;
+            auto& client = clients[p];
+            client.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer;
+            client.delivery = 255;
+            client.rate = 1.0f / float(period);
+            client.nextDue = frame + 1 + (period - 1 + p * 7 % period - frame % period) % period;
+        }
+        ss::Rules rules;
+        rules.turnStart = turns.start;
+        rules.turnRound = turns.round;
+        const ss::Feedback back{uint8_t(slots), 0, 0};
+        ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(10); }, dataRest,
+                    [](uint8_t) { return false; }, beaconGap, rules).build(table, frame, turn, back);
+        TEST_ASSERT_NOT_EQUAL(0, table.frames);
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        for (uint8_t sf = 7; sf <= 10; ++sf) beacon.rest.frames[sf - 7] = dataRest(sf);
+        beacon.m = back.slots;
+        beacon.ackBack = slots ? 32 : 0;
+        ss::toBeacon(table, 32, beacon);
+        TEST_ASSERT_TRUE(v10::validCalendar(beacon));  // The wire can carry each table.
+        TEST_ASSERT_EQUAL_UINT(table.slots, v10::slotCount(beacon));
+        if (table.turns) turns = {table.nextStart, table.nextRound}, ++lists;
+        slots = table.slots;
+        ss::forEachSlot(table, [&](const ss::Slot& slot, uint8_t offset) {
+            sent[slot.position] = frame + offset;
+            ss::slotAnswered(clients[slot.position], frame + offset, turn, 1, true);
+        });
+        for (const auto& client : clients) longest = std::max<unsigned>(longest, uint16_t(turn - client.lastTurn));
+        frame += std::max<uint32_t>(table.frames, beaconGap(ss::beaconAir(table.bits(), table.frames, back)));
+    }
+    std::printf("WAIT_CASE_A,beacons=%u,lists_with_turns=%u,longest=%u\n", kBeacons, lists, longest);
+    TEST_ASSERT_GREATER_THAN_UINT(100, lists);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(kBound, longest);
+}
+
+// A Gateway limit of 881 ppm: gaps above 65,535 frames still decide between two tables. 63 Clients waited too long, and one
+// with a period of 20 frames could have a repeat, which makes the Beacon larger and the gap longer.
+void a_very_long_gap_still_counts_in_full() {
+    constexpr uint8_t kCount = 64;
+    static ds::Client clients[kCount];
+    static uint32_t sent[kCount];
+    static ss::Table table;
+    std::fill(std::begin(clients), std::end(clients), ds::Client{});
+    std::fill(std::begin(sent), std::end(sent), 0u);
+    auto& last = clients[kCount - 1];
+    last.flags = ds::Client::kKnownDue | ds::Client::kSample;
+    last.rate = 1.0f / 20;
+    last.nextDue = 100000;
+    last.lastTurn = 29;
+    const auto gap = [](uint32_t air) {
+        return ds::Pacer::spacingFrames(air, 3600360000ull, 881 * 3600ull, airAtSf(kRadioPacketLimit, kControlSf) + 2000000, v10::kFrameUs);
+    };
+    ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(7); }, [](uint8_t) { return 1u; },
+                [](uint8_t) { return false; }, gap).build(table, 100000, 30, {});
+    TEST_ASSERT_EQUAL_UINT8(64, table.slots);
+    TEST_ASSERT_EQUAL_UINT8(0, table.repeats);
+    TEST_ASSERT_EQUAL_UINT32(149947, gap(ss::beaconAir(table.bits(), table.frames, {})));
+}
+
+// 120 slow random Clients ask for eight open slots in each frame. The eight faster ones still get their steady slots.
+void open_slots_leave_room_for_steady_ones() {
+    static ds::Client clients[128];
+    static uint32_t sent[128];
+    static ss::Table table;
+    std::fill(std::begin(sent), std::end(sent), 0u);
+    for (const uint8_t ceiling : {uint8_t(32), uint8_t(64)}) {
+        for (uint8_t sf = 7; sf <= 10; ++sf) {
+            for (unsigned p = 0; p < 128; ++p) {
+                clients[p] = {};
+                clients[p].flags = ds::Client::kAnswer | ds::Client::kSample | ds::Client::kIrregular;
+                clients[p].rate = p < 120 ? 1.0f / 33 : 1.0f / 8;
+                clients[p].lastTurn = 9;
+                clients[p].lastPoll = clients[p].lastAnswer = clients[p].lastSample = 999;
+            }
+            ss::Builder(clients, sent, 128, ceiling, true, [&](uint8_t) { return sf; }, [](uint8_t) { return 1u; },
+                        [](uint8_t) { return false; }, [](uint32_t) { return 1u; }).build(table, 1000, 10, {});
+            unsigned steady = 0;
+            for (unsigned i = 0; i < table.n; ++i) steady += table.entries[i].position >= 120;
+            std::printf("OPEN_ROOM,ceiling=%u,sf=%u,frames=%u,slots=%u,steady=%u\n", ceiling, sf, table.frames, table.slots, steady);
+            TEST_ASSERT_GREATER_THAN_UINT(0, steady);
+            v10::Beacon beacon;
+            beacon.ceiling = ceiling;
+            ss::toBeacon(table, ceiling, beacon);
+            TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+        }
+    }
+}
+
+// More than 62 Clients waited too long. The entries keep their 64 places and the list gives way.
+void overdue_clients_keep_64_entries_and_refuse_the_list() {
+    static ds::Client clients[128];
+    static uint32_t sent[128];
+    static ss::Table table;
+    for (unsigned p = 0; p < 128; ++p) {
+        clients[p] = {};
+        clients[p].flags = ds::Client::kKnownDue | ds::Client::kPeriod;
+        clients[p].rate = 1.0f / 8;
+        clients[p].nextDue = 100;
+        clients[p].lastPoll = 95;
+        clients[p].lastTurn = p < 80 ? 1 : 39;  // Turn 40: 80 Clients waited 39 Beacons.
+    }
+    ss::Rules rules;
+    rules.minFrames = 32;  // Room for all places. A shorter span has fewer.
+    ss::Builder builder(clients, sent, 128, 32, true, [](uint8_t) { return uint8_t(7); }, [](uint8_t) { return 1; },
+                        [](uint8_t) { return false; }, [](uint32_t) { return 1; }, rules);
+    builder.build(table, 100, 40, {});
+    TEST_ASSERT_EQUAL_UINT8(64, table.n);
+    TEST_ASSERT_EQUAL_UINT8(0, table.members);
+    TEST_ASSERT_FALSE(table.turns);
+    for (unsigned i = 0; i < 64; ++i) TEST_ASSERT_LESS_THAN_UINT8(80, table.entries[i].position);
+    v10::Beacon beacon;
+    beacon.ceiling = 32;
+    ss::toBeacon(table, 32, beacon);
+    TEST_ASSERT_EQUAL_UINT8(v10::List::NONE, beacon.list.form);
+    TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+}
+
+// The last frames before the 32-bit number ends, with lists. No span goes past the end, and the next session serves all Clients.
+void lists_end_with_the_frame_numbers_and_go_on_in_a_new_session() {
+    constexpr size_t kClients = 40;
+    static std::map<uint16_t, std::set<uint32_t>> sessions;
+    sessions.clear();
+    struct Accept { static SinkResult sink(void*, const PayloadDelivery& d) { sessions[d.source].insert(d.gatewayBoot); return SinkResult::ACCEPTED; } };
+    LinkPair pair(kClients, Accept::sink, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
+    pair.tickUs = 4000;
+    static PayloadQueue queues[kClients];
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    uint64_t next[kClients];
+    for (size_t i = 0; i < kClients; ++i) {
+        TEST_ASSERT_TRUE(queues[i].begin(newest, 32, uint32_t(7 + i)));
+        pair.client(i).queue = &queues[i];
+        next[i] = 1500000 * i;
+    }
+    pair.tick();
+    MulticlientLinkTestAccess::startAt(*pair.gateway().link, UINT32_MAX - 160);
+    const uint8_t sample[7]{1};
+    while (pair.now < 2400000000) {
+        for (size_t i = 0; i < kClients; ++i) if (pair.now >= next[i]) {
+            queues[i].submit(sample, sizeof(sample));
+            next[i] += 60000000;
+            pair.client(i).port->setNextSampleAt(next[i]);
+        }
+        pair.tick();
+    }
+    unsigned lists[2]{}, beacons[2]{};
+    uint32_t session = 0, end = 0;
+    for (const auto& packet : pair.history) {
+        if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
+        v10::Beacon body;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+        const auto frame = get32(packet.bytes + 16);
+        TEST_ASSERT_TRUE(v10::validSpan(frame, body.frames));
+        if (!session) session = get32(packet.bytes + 12);
+        const bool second = get32(packet.bytes + 12) != session;
+        if (second && !beacons[1]) TEST_ASSERT_EQUAL_UINT32(1, frame);
+        if (!second) end = frame + body.frames - 1;
+        ++beacons[second];
+        lists[second] += body.list.form != v10::List::NONE;
+    }
+    std::printf("FRAME_END,beacons=%u+%u,lists=%u+%u,last_frame_before_the_end=%lu\n", beacons[0], beacons[1], lists[0], lists[1],
+                static_cast<unsigned long>(UINT32_MAX - end));
+    TEST_ASSERT_GREATER_THAN_UINT(0, lists[0]);
+    TEST_ASSERT_GREATER_THAN_UINT(0, lists[1]);
+    TEST_ASSERT_EQUAL_UINT(kClients, sessions.size());
+    for (const auto& client : sessions) TEST_ASSERT_EQUAL_UINT(2, client.second.size());
+}
+
+// A processor that needs too long for a table with a list loses this Beacon. The next ones come in time, without a list.
+void a_slow_selection_goes_on_without_lists() {
+    LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE, limitedSite());  // Without a limit entries are enough.
+    pair.tickUs = 4000;
+    pair.tick();
+    auto& gateway = pair.gateway();
+    const auto beacons = [&] { return std::count_if(pair.history.begin(), pair.history.end(), [](const CapturedPacket& p) {
+        return p.bytes[3] == uint8_t(MessageType::BEACON); }); };
+    const auto listed = [&](unsigned count) {  // Lists in the next Beacons. Every Client always has a sample.
+        unsigned lists = 0;
+        for (const auto end = beacons() + count; beacons() < end;) {
+            const auto before = pair.history.size();
+            const auto frame = gateway.link->telemetry().frame;
+            for (uint16_t p = 0; p < 128; ++p) {
+                auto& d = MulticlientLinkTestAccess::demandOf(*gateway.link, p);
+                d.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer;
+                d.rate = 1.0f / 8;
+                d.nextDue = frame + 1 + p % 8;
+                d.unanswered = 0;
+                d.missed = 0;
+            }
+            pair.tick();
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
+            lists += body.list.form != v10::List::NONE;
+        }
+        return lists;
+    };
+    TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
+    while (MulticlientLinkTestAccess::prepared(*gateway.link) || pair.now + pair.tickUs < MulticlientLinkTestAccess::selection(*gateway.link)) pair.tick();
+    const auto late = gateway.link->telemetry().cryptoLate;
+    pair.now = MulticlientLinkTestAccess::selection(*gateway.link);
+    host_clock::set(pair.now);
+    host_clock::delayAfterNextRead(700000);  // The first read of this loop is the start of the selection.
+    gateway.link->update(pair.now, {});
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(700000, gateway.link->telemetry().worstSelectionUs);
+    TEST_ASSERT_EQUAL_UINT32(late + 1, gateway.link->telemetry().cryptoLate);
+    TEST_ASSERT_EQUAL_UINT(0, listed(32));
+    TEST_ASSERT_EQUAL_UINT32(late + 1, gateway.link->telemetry().cryptoLate);
+    TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
+}
+
+// The Clients never saw the turns of a Beacon that did not go out, so the next list begins at the same place.
+void only_a_sent_beacon_moves_the_turns() {
+    LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
+    pair.tickUs = 4000;
+    pair.tick();
+    auto& gateway = pair.gateway();
+    const auto& link = *gateway.link;
+    const auto step = [&] {
+        for (uint16_t p = 0; p < 128; ++p) {  // Every Client answers and announces nothing, so the Gateway lets them take turns.
+            auto& d = MulticlientLinkTestAccess::demandOf(*gateway.link, p);
+            d.flags = ds::Client::kSample | ds::Client::kAnswer;
+            d.rate = 1.0f / 8;
+            d.lastTurn = MulticlientLinkTestAccess::turn(link);
+            d.unanswered = 0;
+            d.missed = 0;
+        }
+        pair.tick();
+    };
+    const auto same = [](ss::Cursor a, ss::Cursor b) { return a.start == b.start && a.round == b.round; };
+    unsigned unsent = 0, sent = 0;
+    for (unsigned i = 0; i < 60 && (unsent < 3 || sent < 3); ++i) {
+        while (MulticlientLinkTestAccess::prepared(link)) step();
+        const auto before = MulticlientLinkTestAccess::turns(link);
+        const bool refuse = i % 2;
+        gateway.radio.admitFrames = !refuse;
+        const auto packets = pair.history.size();
+        while (!MulticlientLinkTestAccess::prepared(link)) step();
+        const auto next = MulticlientLinkTestAccess::nextTurns(link);
+        while (MulticlientLinkTestAccess::prepared(link) || gateway.radio.transmitting()) step();
+        step();  // The turns move with the end of the transmission.
+        TEST_ASSERT_EQUAL(refuse, pair.history.size() == packets);
+        TEST_ASSERT_TRUE(same(MulticlientLinkTestAccess::turns(link), refuse ? before : next));
+        if (!same(before, next)) ++(refuse ? unsent : sent);
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, unsent);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, sent);
+}
+
+// The Gateway restarts inside a span of 8 frames, which is longer than its wait without a transmit-time limit. The Clients
+// keep the table that they have until it ends, whatever the new session announces, and then all of them follow the new one.
+void restartInsideALongSpan(bool turns) {
+    constexpr uint16_t kClients = 6;
+    constexpr uint8_t kSpan = 8;
+    static std::map<uint16_t, std::set<uint32_t>> sessions;
+    sessions.clear();
+    struct Accept { static SinkResult sink(void*, const PayloadDelivery& d) { sessions[d.source].insert(d.gatewayBoot); return SinkResult::ACCEPTED; } };
+    LinkPair pair(kClients, Accept::sink, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE);
+    uint64_t next[kClients];
+    for (uint16_t i = 0; i < kClients; ++i) next[i] = 20000000ull + 500000ull * i;
+    const auto runTo = [&](uint64_t end) {
+        while (pair.now < end) {
+            for (uint16_t i = 0; i < kClients; ++i) {
+                if (pair.now < next[i]) continue;
+                const uint8_t sample[8]{uint8_t(i)};
+                pair.client(i).port->submit(sample, sizeof(sample));
+                next[i] += 15000000;
+                pair.client(i).port->setNextSampleAt(next[i]);
+            }
+            pair.tick();
+        }
+    };
+    runTo(150000000);
+    while (MulticlientLinkTestAccess::prepared(*pair.gateway().link)) runTo(pair.now + 1);
+    // The last Beacon of the old session is one of the test, at the next place of the lattice.
+    size_t last = pair.history.size() - 1;
+    while (pair.history[last].bytes[3] != uint8_t(MessageType::BEACON)) --last;
+    v10::Beacon body;
+    const auto& bytes = pair.history[last].bytes;
+    TEST_ASSERT_TRUE(v10::decode(bytes + kHeaderSize, bytes[26], body));
+    const auto session = get32(bytes + 12), frame = get32(bytes + 16) + body.frames;
+    const auto start = pair.historyStarts[last] + uint64_t(body.frames) * v10::kFrameUs;
+    v10::Beacon table;
+    table.ceiling = 32;
+    table.frames = kSpan;
+    if (turns) {
+        table.list.form = v10::List::TURNS;
+        table.list.bytes = 1;
+        for (uint8_t p = 0; p < kClients; ++p) table.list.set(table.list.in, p), table.list.sf[p] = 7;
+    } else for (uint8_t p = 0; p < kClients; ++p) table.entries[table.n++] = {p, 7, 32}, ++table.count[2 + p];
+    TEST_ASSERT_TRUE(v10::validCalendar(table));
+    CapturedPacket packet;
+    TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, table, packet.bytes, packet.length));
+    runTo(start - 100000);
+    pair.power(0, false);
+    runTo(start + v10::beaconAir(table));
+    for (uint16_t i = 0; i < kClients; ++i) TEST_ASSERT_TRUE(pair.inject(i + 1, packet));
+    pair.tick();
+    for (uint16_t i = 0; i < kClients; ++i) TEST_ASSERT_EQUAL_UINT32(frame, pair.client(i).link->telemetry().frame);
+    pair.allowOverlaps = true;
+    const auto first = pair.history.size();
+    pair.power(0, true);
+    const auto end = start + uint64_t(kSpan) * v10::kFrameUs;
+    runTo(end + 120000000);
+    unsigned early = 0, old = 0, data = 0;
+    std::set<std::vector<uint8_t>> headers;
+    for (size_t i = first; i < pair.history.size(); ++i) {
+        const auto& sent = pair.history[i];
+        if (sent.bytes[3] == uint8_t(MessageType::BEACON)) {
+            early += pair.historyStarts[i] < end;
+            continue;
+        }
+        ++data;
+        if (pair.historyStarts[i] < end) {
+            ++old;
+            TEST_ASSERT_EQUAL_UINT32(frame + (pair.historyStarts[i] - start) / v10::kFrameUs, get32(sent.bytes + 16));
+        }
+        headers.insert(std::vector<uint8_t>(sent.bytes, sent.bytes + kHeaderSize));
+    }
+    size_t back = 0;
+    for (const auto& client : sessions) back += client.second.size() == 2;
+    std::printf("RESTART_IN_SPAN,turns=%d,beacons_in_the_old_span=%u,data_in_the_old_span=%u,overlaps=%u,clients_back=%zu\n", turns, early, old, pair.tableOverlaps, back);
+    TEST_ASSERT_GREATER_THAN_UINT(0, early);
+    TEST_ASSERT_GREATER_THAN_UINT(0, old);
+    TEST_ASSERT_EQUAL_UINT(data, headers.size());  // No nonce twice.
+    TEST_ASSERT_EQUAL_UINT(kClients, back);
+}
+void a_restart_inside_a_long_span_with_entries() { restartInsideALongSpan(false); }
+void a_restart_inside_a_long_span_with_turns() { restartInsideALongSpan(true); }
+
+// Unconfirmed Clients with the same history leave their backoff in the same frame. The random wait of 0 to 7 frames begins
+// there and spreads them. When it began inside the backoff, all of them met again (cold start of 128 Clients, first hour).
+void the_random_wait_begins_after_the_backoff() {
+    constexpr uint32_t kHoldFrames = 12;
+    std::set<uint32_t> frames;
+    for (unsigned trial = 0; trial < 16; ++trial) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
+        at(0);
+        const auto session = pair.gateway().security->newBoot(0);
+        uint64_t start = 20000000;
+        for (const uint32_t frame : {1u, 3u}) {
+            v10::Beacon beacon;
+            beacon.ceiling = 32;
+            beacon.frames = frame == 1 ? 2 : 32;
+            CapturedPacket packet;
+            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
+            if (frame == 3) start += 2 * uint64_t(v10::kFrameUs);
+            auto event = client.radio.deliver(packet);
+            event.hasCompletionTime = true;
+            event.completionUs = start + v10::beaconAir(beacon);
+            at(event.completionUs, event);
+        }
+        const auto end = start + kHoldFrames * uint64_t(v10::kFrameUs);
+        MulticlientLinkTestAccess::holdOpen(*client.link, end);
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(sample, sizeof(sample))));
+        auto now = start + 2000000;
+        while (!client.radio.transmitting() && now < end + 20 * uint64_t(v10::kFrameUs)) at(now += 4000);
+        TEST_ASSERT_TRUE(client.radio.transmitting());
+        const auto frame = get32(client.radio.lastTx.bytes + 16);
+        TEST_ASSERT_TRUE(frame >= 3 + kHoldFrames && frame <= 3 + kHoldFrames + 8);
+        frames.insert(frame);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
+}
+
+// The Gateway sends no Beacon for 70 frames. A Client that hears nothing cannot know that, so the Gateway listens in each
+// rescue slot. The list of open receptions reaches 31 frames back: it takes later records, but does not confirm them.
+void the_gateway_hears_the_rescue_slot_in_a_pause() {
+    struct Accept { static SinkResult sink(void* n, const PayloadDelivery&) { ++*static_cast<unsigned*>(n); return SinkResult::ACCEPTED; } };
+    unsigned stored = 0;
+    LinkPair pair(1, Accept::sink, &stored, 1, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 4000;
+    PayloadQueue queue;
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+    pair.client().queue = &queue;
+    const uint8_t sample[7]{1};
+    uint64_t next = 0;
+    const auto drive = [&](uint64_t end) {
+        for (; pair.now < end; pair.tick()) {
+            if (pair.now < next) continue;
+            queue.submit(sample, sizeof(sample));
+            next += 20000000;
+        }
+    };
+    drive(120000000);
+    TEST_ASSERT_GREATER_THAN_UINT(0, stored);
+    pair.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+    drive(520000000);
+    const auto last = [&](MessageType type) {
+        auto i = pair.history.size();
+        while (pair.history[i - 1].bytes[3] != uint8_t(type)) --i;
+        return i - 1;
+    };
+    // Just after the start of a Beacon.
+    const auto old = last(MessageType::BEACON);
+    while (last(MessageType::BEACON) == old) drive(pair.now + 1);
+    const auto paused = last(MessageType::BEACON);
+    const auto first = get32(pair.history[paused].bytes + 16);
+    MulticlientLinkTestAccess::pause(*pair.gateway().link, 70);
+    const auto before = stored;
+    drive(pair.historyStarts[paused] + 70 * uint64_t(v10::kFrameUs));
+    unsigned rescues = 0, near = 0;
+    for (auto i = paused + 1; i < pair.history.size(); ++i) {
+        const auto& packet = pair.history[i];
+        TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
+        TEST_ASSERT_EQUAL_UINT8(v10::kRescueSlot, packet.bytes[20]);
+        ++rescues;
+        near += get32(packet.bytes + 16) - first < v10::kMaxFrames;
+    }
+    std::printf("RESCUE_PAUSE,packets=%u,in_reach_of_the_ack=%u\n", rescues, near);
+    TEST_ASSERT_GREATER_THAN_UINT(near, rescues);
+    TEST_ASSERT_GREATER_THAN_UINT(0, near);
+    TEST_ASSERT_EQUAL_UINT(rescues, stored - before);
+    while (last(MessageType::BEACON) == paused) drive(pair.now + 1);
+    v10::Beacon body;
+    const auto& packet = pair.history[last(MessageType::BEACON)];
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+    TEST_ASSERT_EQUAL_UINT8(near, body.o);
+}
+
+// Somebody sends one old signed Beacon to a restarted Client while the Gateway is off. The rescue slot takes this one Beacon
+// as time reference. The Client then sends a bounded number of packets, never repeats a nonce, stops after 2400 s and joins
+// the Gateway at its next Beacon.
+void one_old_beacon_costs_a_bounded_number_of_rescue_packets() {
+    struct Accept { static SinkResult sink(void* n, const PayloadDelivery&) { ++*static_cast<unsigned*>(n); return SinkResult::ACCEPTED; } };
+    unsigned stored = 0;
+    LinkPair pair(1, Accept::sink, &stored, 1, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 4000;
+    pair.runFrames(6);
+    CapturedPacket old{};
+    for (const auto& packet : pair.history) if (packet.bytes[3] == uint8_t(MessageType::BEACON)) old = packet;
+    pair.power(0, false);
+    pair.restart(1);
+    pair.runFrames(1);
+    TEST_ASSERT_TRUE(pair.inject(1, old));
+    const uint8_t sample[7]{1};
+    const auto heard = pair.now;
+    const auto before = pair.history.size();
+    // A new record each 20 s replaces the last one, so a record that was sent once does not end the attempts.
+    PayloadQueue queue;
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+    pair.client().queue = &queue;
+    uint64_t next = pair.now;
+    const auto drive = [&](uint64_t end) {
+        for (; pair.now < end; pair.tick()) {
+            if (pair.now < next) continue;
+            queue.submit(sample, sizeof(sample));
+            next += 20000000;
+        }
+    };
+    drive(heard + 2800000000);
+    unsigned rescues = 0;
+    std::set<std::vector<uint8_t>> nonces;
+    for (auto i = before; i < pair.history.size(); ++i) {
+        const auto& packet = pair.history[i];
+        TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
+        TEST_ASSERT_TRUE(nonces.insert({packet.bytes, packet.bytes + kHeaderSize}).second);
+        if (packet.bytes[20] != v10::kRescueSlot) continue;
+        ++rescues;
+        TEST_ASSERT_TRUE(v10::rescueFrame(get32(packet.bytes + 16)));
+        const auto since = pair.historyStarts[i] - heard;
+        TEST_ASSERT_TRUE(since > 470000000 && since < 2410000000);
+    }
+    std::printf("RESCUE_REPLAY,packets=%u,all=%zu\n", rescues, nonces.size());
+    TEST_ASSERT_GREATER_THAN_UINT(8, rescues);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(16, rescues);
+    // A session of the Gateway is newer than the old Beacon.
+    stored = 0;
+    pair.power(0, true);
+    drive(pair.now + 600000000);
+    TEST_ASSERT_GREATER_THAN_UINT(0, stored);
+}
+}  // namespace
+
+void setUp() { Serial.output.clear(); }
+void tearDown() {}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(empty_slots_of_random_samples_do_not_raise_the_sf);
+    RUN_TEST(only_accepted_data_tells_whether_a_client_is_irregular);
+    RUN_TEST(rate_of_random_samples_follows_the_mean_interval);
+    RUN_TEST(announced_misses_count_once_for_each_beacon);
+    RUN_TEST(a_span_that_nobody_answers_is_taken_back);
+    RUN_TEST(the_third_dead_span_in_a_row_counts);
+    RUN_TEST(a_dead_span_with_a_later_answer_counts_in_the_row);
+    RUN_TEST(missing_random_samples_are_no_dead_span);
+    RUN_TEST(no_client_of_a_full_turn_list_waits_longer_than_the_bound);
+    RUN_TEST(a_very_long_gap_still_counts_in_full);
+    RUN_TEST(open_slots_leave_room_for_steady_ones);
+    RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
+    RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
+    RUN_TEST(a_slow_selection_goes_on_without_lists);
+    RUN_TEST(only_a_sent_beacon_moves_the_turns);
+    RUN_TEST(a_restart_inside_a_long_span_with_entries);
+    RUN_TEST(a_restart_inside_a_long_span_with_turns);
+    RUN_TEST(the_random_wait_begins_after_the_backoff);
+    RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
+    RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
+    RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);
+    return UNITY_END();
+}
