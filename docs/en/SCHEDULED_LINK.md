@@ -319,19 +319,19 @@ commit takes too long for the callback:
 3. When the same measurement ID is offered again, return `DUPLICATE` only if
    its commit is confirmed, else `REFUSED`.
 
-In both delivery modes the link offers the record again in a later slot. The
-application on the Client does not submit it again. Do not return
+The link retries eligible records in later slots. The application on the Client
+submits each sample once. Do not return
 `ACCEPTED` for a record that is only in RAM: the duplicate filter then
 acknowledges every repeat, and a Gateway reset loses the record. The
 callback runs inside the DATA slot, and `worst_sink_us` reports its longest
 time.
 
-Within a frame the application sees one authenticated DATA packet at most
-once. The payload cannot change from the sealing of the DATA until its result is
-known (ERR-109). `MISSING` and `UNKNOWN` are not final: the link sends the record again after the next Beacon. Without the flash queue
-the Client keeps one record. A new sample replaces it, also while it waits for its ACK, and a Client reset loses
-it. `NOT_ADMITTED` drops a sample above the announced ceiling. A copy that is submitted later is a new record and is delivered twice. With
-record delivery the FIFO repeats the record also after a reset. The link gives
+Within a frame the Gateway passes at most one authenticated DATA packet per Client to the application.
+Once sealed, that packet carries the same bytes through transmission. Without the flash queue the Client
+normally keeps one record. A new sample can replace it while it waits for an ACK, and a Client reset
+loses it. The record can retry after `MISSING` or `UNKNOWN` until it reaches eight attempts.
+A `NOT_ADMITTED` result drops an oversized record from the RAM queue. The flash queue retains that record
+and can retry after a reset. A later submission of the same sample creates a new record. The link gives
 no order across Clients.
 
 ### Bounded queue and duplicate filter
@@ -339,7 +339,7 @@ no order across Clients.
 | Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
 |---|---|---|
 | `LATEST_VALUE` | Only the newest value matters | The new value replaces the one that was not sent yet, and in a full queue the oldest one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
-| `ORDERED` | Samples in order | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
+| `ORDERED` | Newest record first, then the oldest available | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
 
 The default firmware runs `STORE_AND_FORWARD` on the `alora_fifo` partition
@@ -374,9 +374,11 @@ can deliver newer records first. A new stream, a jump of 64 numbers or more as a
 out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Only a record whose ACK was lost and that waited in the queue for so long would be passed on again.
-The sequence has 16 bits, so a jump of more than half of its range looks like an older record. After a Gateway reset
-only the application can detect a repeat. Use the network, Client ID and
-measurement ID as its key.
+The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
+After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number
+that the Gateway still remembers. The Gateway acknowledges a sample with that number without
+delivering it. After a Gateway reset only the application can detect a repeat. Use the network,
+Client ID and measurement ID as its key.
 
 ### Separate application output
 
