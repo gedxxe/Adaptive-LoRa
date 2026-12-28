@@ -100,6 +100,7 @@ struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
+    float lossPerS = 0;  // Rate of the loss of a Beacon with its airtime.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -135,7 +136,8 @@ public:
             repeat_ = repeat;
             if (!known(table, frames, back, pause)) return;
             const auto gap = float(std::max<uint32_t>(frames, gap_(beaconAir(table.bits(), frames, back))));
-            const float value = table.slots / (gap * gap);
+            const float heard = rules_.lossPerS > 0 ? std::exp(-rules_.lossPerS * beaconAir(table.bits(), frames, back) / 1e6f) : 1.0f;
+            const float value = table.slots * heard * heard / (gap * gap);
             if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value};
         };
         for (const bool repeat : {false, true}) {

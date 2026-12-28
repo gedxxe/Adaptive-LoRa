@@ -168,6 +168,8 @@ inline void order(const Client* clients, uint16_t count, uint32_t frame, uint16_
 class Pacer {
 public:
     bool ready(uint64_t frame) const { return frame >= next_; }
+    // Frames of pace that a Beacon in this frame would take in advance.
+    uint32_t debt(uint64_t frame) const { return next_ > frame ? uint32_t(next_ - frame) : 0; }
     static constexpr uint64_t spacingFrames(uint32_t air, uint64_t window, uint64_t limit, uint32_t reserve,
                                             uint32_t periodUs = kAdaptivePeriodUs) {
         if (!air || !window || limit <= reserve) return 1;
@@ -180,7 +182,7 @@ public:
         if (!air || !window || limit <= reserve) return;
         // Round to the lattice after each transmission. One Beacon can be
         // ready after an idle interval. The rolling accountant also admits it.
-        next_ = frame + spacingFrames(air, window, limit, reserve, periodUs);
+        next_ = std::max(frame, next_) + spacingFrames(air, window, limit, reserve, periodUs);
     }
 
 private:

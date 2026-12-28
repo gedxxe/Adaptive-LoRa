@@ -90,7 +90,7 @@ const Policy& findPolicy(const Policy (&policies)[N], const std::string& name, c
 }
 
 // Sensitivity knobs of the review of iteration 092. All defaults leave the study unchanged.
-struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,jamCapture=0,jamFloor=-20,jamExponent=3.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int jamWhere=0,cal=0,lenPer=0,stagger=0,multi=1; } x;
+struct X { double fade=1,width=0.75,thr=0,dataLoss=0,jamShare=0,jamBurst=0.5,jamCapture=0,jamFloor=-20,jamExponent=3.5,syncS=0,sfExp=0,guardUs=0,anchorS=3600,tailUs=0,csma=0; int jamWhere=0,deadUndo=0,deadResend=0,deadPolls=3,oncePerBeacon=0,listen=0,cal=0,lenPer=0,stagger=0,multi=1; } x;
 enum class Traffic { PERIODIC, POISSON, BURSTY };
 enum class PeriodMix { FIXED, TWO_CLASS, LOG_UNIFORM };
 enum class Rf { HOMOGENEOUS, SF_MIX };
@@ -495,6 +495,9 @@ Scenario parseScenario(const std::string& path) {
     x.fade=real(file.take("x_fade","1"),"x_fade"); x.width=real(file.take("x_width","0.75"),"x_width"); x.thr=real(file.take("x_thr","0"),"x_thr",-20,20);
     x.dataLoss=real(file.take("x_data_loss","0"),"x_data_loss"); x.jamShare=real(file.take("x_jam","0"),"x_jam"); x.jamBurst=real(file.take("x_jam_burst","0.5"),"x_jam_burst");
     x.jamCapture=real(file.take("x_jam_capture","0"),"x_jam_capture"); x.jamFloor=real(file.take("x_jam_floor","-20"),"x_jam_floor",-60,60); x.jamExponent=real(file.take("x_jam_exponent","3.5"),"x_jam_exponent",1);
+    x.deadUndo=int(integer(file.take("x_dead_undo","0"),"x_dead_undo",0,1)); x.deadResend=int(integer(file.take("x_dead_resend","0"),"x_dead_resend",0,3));
+    x.deadPolls=int(integer(file.take("x_dead_polls","3"),"x_dead_polls",0,64)); x.oncePerBeacon=int(integer(file.take("x_once","0"),"x_once",0,1));
+    x.listen=int(integer(file.take("x_listen","0"),"x_listen",0,1)); s.v9Rules.lossPerS=float(real(file.take("x_loss_per_s","0"),"x_loss_per_s"));
     x.jamWhere=int(integer(file.take("x_jam_where","0"),"x_jam_where",0,3));
     x.syncS=real(file.take("x_sync_s","0"),"x_sync_s"); x.sfExp=real(file.take("x_sf_exp","0"),"x_sf_exp"); x.guardUs=real(file.take("x_guard_us","0"),"x_guard_us");
     x.anchorS=real(file.take("x_anchor_s","3600"),"x_anchor_s"); x.tailUs=real(file.take("x_tail_us","0"),"x_tail_us"); x.csma=real(file.take("x_csma","0"),"x_csma");

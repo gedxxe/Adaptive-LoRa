@@ -357,6 +357,11 @@ public:
         }
         return false;
     }
+    // The Gateway hears a burst at this time over the noise. A burst that destroys everything counts as strong.
+    bool busy(double at) const {
+        const double now = std::nextafter(at, kNever);
+        return x.jamWhere != 2 && jammed(at, now, kAtGateway, x.jamCapture ? x.jamCapture : 0);
+    }
     bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
         return heard(seed, frame, p, purpose, kControlSf, snr, length) &&
             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
