@@ -121,7 +121,8 @@ class ExperimentEngine(unittest.TestCase):
             ("control_loss", "control_loss=0.91"), ("control_loss", "control_loss=nan"),
             ("data_loss", "data_loss=0.91"), ("fading_db", "fading_db=-1"), ("decode_width_db", "decode_width_db=0"),
             ("threshold_shift_db", "threshold_shift_db=21"), ("length_loss", "length_loss=2"),
-            ("interference_share", "interference_share=0.91"), ("interference_burst_s", "interference_burst_s=0"),
+            ("interference_share", "interference_share=0.91"), ("interference_burst_s", "interference_burst_s=0"), ("interference_where", "interference_where=4"),
+            ("interference_capture_db", "interference_capture_db=61"), ("interference_exponent", "interference_exponent=0.9"),
             ("even_phases", "even_phases=1\ntraffic=poisson"), ("fixed_sync_s", "fixed_sync_s=60"),
             ("data_loss", "x_data_loss=0.1\ndata_loss=0.1"),
             ("clock_drift_ppm", "clock_drift_ppm=501"), ("timing_jitter_us", "timing_jitter_us=100001"),
@@ -531,6 +532,40 @@ class ExperimentEngine(unittest.TestCase):
                for phase in (0, 1)}
         self.assertLess(age[1], age[0])
 
+    def test_calendar_with_known_sampling_times_plans_slots_with_airtime(self):
+        # The same plan at a looser limit may not be older. Counted in frames it is, by 1 % at 10 %.
+        base = {"frame_format": "v8", "clients": 64, "hours": 24, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05",
+                "profile": "MODEL_DUTY", "paced_duty": 1, "tx_watchdog_reserve": 1, "fixed_repeats": 15, "fixed_link_step": 2}
+        def age(phase, ppm, **more):
+            return statistics.fmean(float(self.run_model(dict(base, fixed_phase=phase, model_duty_ppm=ppm, **more), access="FIXED_TDMA", seed=seed)[0]["aoi_norm_mean"])
+                                    for seed in range(1, 5))
+        self.assertGreater(age(1, 100000), 1.005 * age(1, 20000))
+        self.assertLess(age(2, 100000), 1.002 * age(2, 20000))
+        # Without a limit the same plan as at 5 %.
+        self.assertLess(age(2, 1000000, fixed_plan_ppm=50000), 1.001 * age(2, 50000))
+
+    def test_a_calendar_can_hold_its_clock_for_two_hours(self):
+        # A sync each hour, and 9 of 10 are lost: the share of the time with data follows the hold.
+        base = {"frame_format": "v8", "clients": 8, "hours": 24, "rf": "homogeneous:20", "fixed_dense": 1, "fixed_sync_s": 3600, "control_loss": 0.9}
+        delivered = [float(self.run_model(dict(base, fixed_hold_s=hold), access="FIXED_TDMA")[0]["app_delivery_ratio"]) for hold in (1800, 3600, 7200)]
+        self.assertLess(1.5 * delivered[0], delivered[1])
+        self.assertLess(1.5 * delivered[1], delivered[2])
+
+    def test_interference_has_a_place_and_can_lose_against_a_strong_packet(self):
+        for access, own in (("ADAPTIVE", {"frame_format": "v9"}), ("FIXED_TDMA", {"frame_format": "v8"}), ("ALOHA", {"aloha_delay_max_s": 5})):
+            def age(**more):
+                return float(self.run_model({"clients": 32, "hours": 12} | own | more, access=access,
+                                            sf="OUTER_LOOP" if access == "ADAPTIVE" else "FIXED_LINK")[0]["aoi_norm_mean"])
+            with self.subTest(access=access):
+                clear, lost = age(), age(interference_share=0.1)
+                self.assertTrue(clear < age(interference_share=0.1, interference_capture_db=6) < lost)
+                self.assertTrue(clear < age(interference_share=0.1, interference_where=1) <= lost)
+                clients = age(interference_share=0.1, interference_where=2)
+                if access == "ALOHA":  # No packets to the Clients.
+                    self.assertEqual(clients, clear)
+                elif access == "ADAPTIVE":
+                    self.assertGreater(clients, clear)
+
     def test_baseline_options_name_the_arm_that_they_need(self):
         v8 = {"frame_format": "v8"}
         for key, scenario, options in (
@@ -544,11 +579,12 @@ class ExperimentEngine(unittest.TestCase):
             ("fixed_dense", dict(v8, fixed_dense=1, v8_fixed_gated=1), {"access": "FIXED_TDMA"}),
             ("fixed_slot_weight", dict(v8, fixed_dense=1, fixed_slot_weight=1.1), {"access": "FIXED_TDMA"}),
             ("fixed_guard_us", dict(v8, fixed_guard_us=1), {"access": "ROTATION"}),
-            ("fixed_guard_us", dict(v8, fixed_guard_us=1000001), {"access": "FIXED_TDMA"}),
+            ("fixed_guard_us", dict(v8, fixed_guard_us=2000001), {"access": "FIXED_TDMA"}),
             ("fixed_hold_s", dict(v8, fixed_hold_s=60), {"access": "ROTATION"}),
-            ("fixed_hold_s", dict(v8, fixed_hold_s=3601), {"access": "FIXED_TDMA"}),
+            ("fixed_hold_s", dict(v8, fixed_hold_s=7201), {"access": "FIXED_TDMA"}),
             ("aloha_sense", dict(v8, aloha_sense=1), {"access": "FIXED_TDMA"}),
             ("aloha_sense", {"aloha_sense": 1, "aloha_slotted": 1}, {"access": "ALOHA"}),
+            ("fixed_plan_ppm", dict(v8, fixed_phase=1, fixed_plan_ppm=50000), {"access": "FIXED_TDMA"}),
             ("aloha_sends", dict(v8, aloha_sends=2), {"access": "FIXED_TDMA"}),
             ("aloha_sends", {"aloha_sends": 0}, {"access": "ALOHA"}),
             ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),
@@ -582,7 +618,8 @@ class ExperimentEngine(unittest.TestCase):
             *([{k: v for k, v in self.run_model(s, **options)[0].items() if k not in TIMING | {"scenario_hash"}} for s in (left, right)]))
         base = {"clients": 32, "hours": 6, "frame_format": "v8"}
         channel = {"data_loss": 0, "fading_db": 1, "decode_width_db": 0.75, "threshold_shift_db": 0, "length_loss": 0,
-                   "interference_share": 0, "interference_burst_s": 0.5, "even_phases": 0}
+                   "interference_share": 0, "interference_burst_s": 0.5, "interference_where": 0,
+                   "interference_capture_db": 0, "interference_floor_db": -20, "interference_exponent": 3.5, "even_phases": 0}
         same(base, base | channel | {"fixed_dense": 0, "fixed_guard_us": 0, "fixed_hold_s": 3600}, access="FIXED_TDMA")
         aloha = {"clients": 32, "hours": 6}
         same(aloha, aloha | channel | {"aloha_sense": 0}, access="ALOHA")

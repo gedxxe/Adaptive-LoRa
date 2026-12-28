@@ -256,7 +256,7 @@ private:
     // A reference that no installation has: the calendar knows each sampling time before the run. A slot goes to the sample
     // with the largest wait in periods, new samples before repeats.
     void phaseCalendar() {
-        struct Turn { double first = 0; long sample = -1; unsigned repeats = 0, frame = 0; };
+        struct Turn { double first = 0; long sample = -1; unsigned repeats = 0, frame = 0; double at = -kNever; };
         std::vector<Turn> turns(e_.s.clients);
         for (uint16_t p = 0; p < e_.s.clients; ++p) turns[p].first = e_.nodes[p].source.next();
         const auto frames = unsigned(e_.measure.end / frameS_) + 1;
@@ -275,9 +275,16 @@ private:
                     if (used[p] || waited < 0) continue;
                     const bool fresh = long(waited) > turn.sample;
                     if (!fresh && !turn.repeats) continue;
+                    // fixed_phase=2: the slots of a Client are as far apart in time as its airtime limit asks, and a repeat
+                    // keeps that distance to the next sample. Counted in frames alone, a slot can find no airtime left.
+                    const auto pace = paceOf(e_.nodes[p].air, e_.s);
+                    const double own = pace.windowUs && pace.limitUs > pace.reserveUs ? double(pace.windowUs) / double(pace.limitUs - pace.reserveUs) : 0;
+                    const double apart = e_.s.fixedPhase == 2 ? seconds(bf::dataAir(e_.s.ceiling, e_.nodes[p].config.sf)) *
+                        std::max(own, e_.s.fixedPlanPpm ? 1e6 / e_.s.fixedPlanPpm : 0) : 0;
+                    if (apart && (ready - turn.at < apart || (!fresh && ready + apart > turn.first + double(turn.sample + 1) * period))) continue;
                     if (!fresh) {  // The Client sends a repeat only with airtime that its next sample does not need.
                         const auto air = bf::dataAir(e_.s.ceiling, e_.nodes[p].config.sf);
-                        const auto rest = paceFrames(paceOf(e_.nodes[p].air, e_.s), air, periodUs_);
+                        const auto rest = paceFrames(pace, air, periodUs_);
                         if (f - turn.frame < rest || (rest > 1 && ready + double(rest - 1) * frameS_ > turn.first + double(turn.sample + 1) * period)) continue;
                     }
                     const double value = fresh ? 1e6 + waited - std::floor(waited) + 60 / period : 1e3 * turn.repeats + 60 / period;
@@ -289,6 +296,7 @@ private:
                 used[best] = true;
                 auto& turn = turns[best];
                 turn.frame = f;
+                turn.at = ready;
                 const long sample = long((ready - turn.first) / e_.nodes[best].config.period);
                 if (sample > turn.sample) turn.sample = sample, turn.repeats = e_.s.fixedRepeats;
                 else --turn.repeats;
@@ -413,10 +421,11 @@ private:
             client.hold[0] = client.hold[1] = {};
         }
         auto& anchor = node.anchor;
-        if (client.anchored && micros(packet.end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs)
+        if (client.anchored && micros(packet.end - anchor.acceptedAt) >= anchorLifeUs_)
             rotateBoot(client, node.boot);
         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
-            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) || e_.jammed(packet.start, packet.end)) return false;
+            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
+            e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_))) return false;
         const auto session = e_.gatewayRestarts + 1;
         if (session < client.floor) return false;
         const bool continuous = client.anchored && anchor.session == session;
@@ -460,7 +469,7 @@ private:
         const auto& anchor = node.anchor;
         const auto& client = clients_[p];
         if (!client.anchored || client.resetBoot != node.boot || anchor.session != e_.gatewayRestarts + 1 ||
-            frame <= anchor.lattice || micros(end - anchor.acceptedAt) >= kBeaconAnchorLifetimeUs || end - anchor.acceptedAt >= e_.s.fixedHoldS)
+            frame <= anchor.lattice || micros(end - anchor.acceptedAt) >= anchorLifeUs_ || end - anchor.acceptedAt >= e_.s.fixedHoldS)
             return false;
         const auto gap = uint64_t(frame - anchor.lattice) * periodUs_;
         const double predicted = anchor.start + seconds(gap) * (1 + e_.s.clockDrift / kUsPerSecond);
@@ -501,7 +510,7 @@ private:
         const auto at = e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs,
                                   start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= ss::kSlots].until)) return;
-        if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= kBeaconAnchorLifetimeUs) return;
+        if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= anchorLifeUs_) return;
         // Sample selection precedes the seal budget. Arrivals during that
         // budget may replace the latest-only queue head but not this packet.
         node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
@@ -558,7 +567,8 @@ private:
         if (!packet.complete || collision_ || packet.end >= e_.nextGatewayRestart() ||
             micros(start) < micros(radioFree) ||
             !receiveWindow(micros(packet.end), micros(start), air) ||
-            !heard(e_.s, e_.seed, lattice, p, DATA_RX, entry.sf, snr, (49.0 + sample.bytes) / 81) || e_.jammed(packet.start, packet.end)) return;
+            !heard(e_.s, e_.seed, lattice, p, DATA_RX, entry.sf, snr, (49.0 + sample.bytes) / 81) ||
+            e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) return;
         radioFree = packet.end + seconds(bf::kRxWorkUs + kRetuneLeadUs);
         const auto accepted = packet.end + seconds(bf::kRxWorkUs);
         if (accepted >= e_.nextGatewayRestart() || accepted >= e_.measure.end) return;
@@ -917,6 +927,7 @@ private:
     // The channel changes once in 15 s for each frame length.
     const uint32_t periodUs_ = e_.s.wireV9 || e_.s.fixedDense ? ss::kFrameUs : kAdaptivePeriodUs, fadeFrames_ = kAdaptivePeriodUs / periodUs_;
     const double frameS_ = seconds(periodUs_);
+    const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, micros(e_.s.fixedHoldS));  // Longer only for a calendar.
     std::array<Client, kPopulationLimit> clients_{};
     std::array<Peer, kPopulationLimit> peers_{};
     std::array<ds::Client, kPopulationLimit> demand_{};

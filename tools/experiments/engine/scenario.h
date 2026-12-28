@@ -124,7 +124,8 @@ struct Scenario {
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
-    bool alohaSlotted{}, fixedPhase{};
+    bool alohaSlotted{};
+    uint8_t fixedPhase{};                               // 2: each slot also has the airtime that it needs.
     bool keepSample{};                                  // The waiting sample survives a loss of power.
     double bootDelayMinS{}, bootDelayMaxS{};            // From power-on until a Beacon can be used.
     double jumpsPerDay{};
@@ -144,12 +145,13 @@ struct Scenario {
     double blockStartS{}, blockRate{}, blockMeanS{}, blockShare{}, blockDepth{};
     double controlLoss{}, clockDrift{}, jitter{}, restartsPerDay{}, captureDb{}, alohaDelayMaxS = kNever, alohaGapS = 60, fixedWeight{};
     // Sensitivity of the channel and of the sampling times.
-    double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5;
+    double fadingDb = 1, decodeWidthDb = 0.75, thresholdShiftDb{}, dataLoss{}, jamShare{}, jamBurstS = 0.5, jamCaptureDb{}, jamFloorDb = -20, jamExponent = 3.5;
+    uint8_t jamWhere{};
     bool lengthLoss{}, evenPhases{};
     // The dense calendar and its clock guard, and ALOHA with carrier sense.
     bool fixedDense{}, fixedManySlots = true;
     double fixedSyncS{}, fixedSlotWeight{}, fixedHoldS = 3600, alohaSense{};
-    uint32_t fixedGuardUs{}, fixedTailUs{};
+    uint32_t fixedGuardUs{}, fixedTailUs{}, fixedPlanPpm{};
     std::vector<double> gatewayRestarts;
     double energyTxMa{}, energyRxMa{}, energyV{};
     bool energy{};
@@ -412,6 +414,8 @@ Scenario parseScenario(const std::string& path) {
     constexpr const char* kOldNames[][2] = {
         {"x_fade", "fading_db"}, {"x_width", "decode_width_db"}, {"x_thr", "threshold_shift_db"}, {"x_len_per", "length_loss"},
         {"x_data_loss", "data_loss"}, {"x_jam", "interference_share"}, {"x_jam_burst", "interference_burst_s"},
+        {"x_jam_where", "interference_where"}, {"x_jam_capture", "interference_capture_db"}, {"x_jam_floor", "interference_floor_db"},
+        {"x_jam_exponent", "interference_exponent"},
         {"x_stagger", "even_phases"}, {"x_csma", "aloha_sense"}, {"x_cal", "fixed_dense"}, {"x_multi", "fixed_many_slots"},
         {"x_sync_s", "fixed_sync_s"}, {"x_sf_exp", "fixed_slot_weight"}, {"x_guard_us", "fixed_guard_us"},
         {"x_anchor_s", "fixed_hold_s"}, {"x_tail_us", "fixed_tail_us"}};
@@ -446,6 +450,10 @@ Scenario parseScenario(const std::string& path) {
     s.lengthLoss = integer(file.take("length_loss", "0"), "length_loss", 0, 1) != 0;
     s.jamShare = real(file.take("interference_share", "0"), "interference_share", 0, 0.9);
     s.jamBurstS = real(file.take("interference_burst_s", "0.5"), "interference_burst_s", 0.001, 3600);
+    s.jamWhere = uint8_t(integer(file.take("interference_where", "0"), "interference_where", 0, 3));
+    s.jamCaptureDb = real(file.take("interference_capture_db", "0"), "interference_capture_db", 0, 60);
+    s.jamFloorDb = real(file.take("interference_floor_db", "-20"), "interference_floor_db", -60, 60);
+    s.jamExponent = real(file.take("interference_exponent", "3.5"), "interference_exponent", 1, 10);
     s.evenPhases = integer(file.take("even_phases", "0"), "even_phases", 0, 1) != 0;
     if (s.evenPhases && s.traffic != Traffic::PERIODIC) invalid("even_phases", "requires periodic traffic");
     s.clockDrift = real(file.take("clock_drift_ppm", "0"), "clock_drift_ppm", 0, 500);
@@ -493,7 +501,9 @@ Scenario parseScenario(const std::string& path) {
     s.alohaSlotted = integer(file.take("aloha_slotted", "0"), "aloha_slotted", 0, 1) != 0;
     s.fixedRepeats = uint8_t(integer(file.take("fixed_repeats", "0"), "fixed_repeats", 0, 15));
     s.fixedWeight = real(file.take("fixed_weight", "0"), "fixed_weight", 0, 1);
-    s.fixedPhase = integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 1) != 0;
+    s.fixedPhase = uint8_t(integer(file.take("fixed_phase", "0"), "fixed_phase", 0, 2));
+    s.fixedPlanPpm = uint32_t(integer(file.take("fixed_plan_ppm", "0"), "fixed_plan_ppm", 0, 1000000));
+    if (s.fixedPlanPpm && s.fixedPhase != 2) invalid("fixed_plan_ppm", "requires fixed_phase=2");
     s.fixedDense = integer(file.take("fixed_dense", "0"), "fixed_dense", 0, 1) != 0;
     for (const char* key : {"fixed_sync_s", "fixed_slot_weight", "fixed_many_slots", "fixed_tail_us"})
         if (!s.fixedDense && file.has(key)) invalid(key, "requires fixed_dense");
@@ -501,8 +511,8 @@ Scenario parseScenario(const std::string& path) {
     s.fixedSlotWeight = real(file.take("fixed_slot_weight", "0"), "fixed_slot_weight", 0, 1);
     s.fixedManySlots = integer(file.take("fixed_many_slots", "1"), "fixed_many_slots", 0, 1) != 0;
     s.fixedTailUs = uint32_t(integer(file.take("fixed_tail_us", "0"), "fixed_tail_us", 0, 1000000));
-    s.fixedGuardUs = uint32_t(integer(file.take("fixed_guard_us", "0"), "fixed_guard_us", 0, 1000000));
-    s.fixedHoldS = real(file.take("fixed_hold_s", "3600"), "fixed_hold_s", 1, 3600);
+    s.fixedGuardUs = uint32_t(integer(file.take("fixed_guard_us", "0"), "fixed_guard_us", 0, 2000000));
+    s.fixedHoldS = real(file.take("fixed_hold_s", "3600"), "fixed_hold_s", 1, 7200);
     s.alohaSense = real(file.take("aloha_sense", "0"), "aloha_sense", 0, 1);
     s.trace = integer(file.take("trace", "0"), "trace", 0, 1) != 0;
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;

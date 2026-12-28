@@ -16,13 +16,13 @@ def middle(cell, arm):
 
 def manifest():
     table = {cell: {arm: middle(cell, arm) for arm in study.baselines_of(cell)} for cell in study.CELLS}
-    return {"design_sha256": study.design_id(), "seed_range": [1, 60], "edges": study.edges(table), "limits": [], "settings": table}
+    return {"design_sha256": study.design_id(), "baselines_sha256": "", "seed_range": [1, 60], "edges": study.edges(table), "limits": [], "settings": table}
 
 
 class PlanSeven(unittest.TestCase):
     def test_cells(self):
-        self.assertEqual(len(study.CELLS), 121)
-        self.assertEqual(len({tuple(sorted(cell.items())) for cell in study.CELLS.values()}), 121)
+        self.assertEqual(len(study.CELLS), 123)
+        self.assertEqual(len({tuple(sorted(cell.items())) for cell in study.CELLS.values()}), 123)
         self.assertEqual({cell: study.CELLS[cell] for cell in v9_study.PLANE}, {cell: v9_study.CELLS[cell] for cell in v9_study.PLANE})
         # The boundary: four loads at four limits for two Client counts.
         for clients in (64, 128):
@@ -46,7 +46,7 @@ class PlanSeven(unittest.TestCase):
         self.assertEqual(study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)), v9_study.options_for("64-1", "aloha", (9, 5, 3, 60, 0)))
         self.assertEqual(study.options_for("64-1", "sense", (9, 5, 3, 60, 0))["aloha_sense"], 1)
         self.assertEqual(study.options_for("64-1-queue8", "dense", (4, 0, 1, 0.5, 0.5, 240, 0))["newest_first"], 1)
-        self.assertNotIn("fixed_weight", study.options_for("64-1", "known-times", (7, 0, 0)))
+        self.assertNotIn("fixed_weight", study.options_for("64-1", "known-times", (7, 0, 0, 0)))
 
     def test_seeds(self):
         self.assertEqual(study.HELD_OUT_SEEDS, range(9900, 9940))
@@ -94,25 +94,29 @@ class PlanSeven(unittest.TestCase):
         few = {cell: study.CELLS[cell] for cell in ("16-05", "16-07")}
         with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(1) as pool, mock.patch.object(study, "CELLS", few):
             out = Path(temp)
-            engine = out / "engine"
-            engine.write_bytes(b"one")
-            calls = []
+            engine, calls, shift = None, [], 0
+            probes = study.PROBES | {"cells": ("16-05",)}
             def run(engine, cell, arm, seed, setting):
-                calls.append(cell)
+                calls.append((cell, setting))
                 if stop and cell == "16-07":
                     raise RuntimeError("stopped")
-                return {"age": 1 + setting[0] / 100}
-            with mock.patch.object(study, "simulate", run), mock.patch("builtins.print"):
+                return {"age": 1 + shift + setting[0] / 100}
+            with mock.patch.object(study, "simulate", run), mock.patch.object(study, "PROBES", probes), mock.patch("builtins.print"):
                 stop = True
                 with self.assertRaisesRegex(RuntimeError, "stopped"):
                     study.tune_to(pool, engine, out)
                 stop = False
                 calls.clear()
                 study.tune_to(pool, engine, out)
-                self.assertEqual(set(calls), {"16-07"})
-                study.validate_settings(study.json.loads((out / "settings.json").read_text(encoding="ascii")))
-                engine.write_bytes(b"two")
-                with self.assertRaisesRegex(SystemExit, "another engine"):
+                self.assertLessEqual({cell for cell, _ in calls[len(study.baselines_of("16-05")):]}, {"16-07"})
+                settings = study.json.loads((out / "settings.json").read_text(encoding="ascii"))
+                study.validate_settings(settings)
+                with mock.patch.object(study, "FROZEN_SETTINGS", settings):
+                    study.check_engine(engine)
+                    shift = 1  # An engine with other baselines.
+                    with self.assertRaisesRegex(ValueError, "baselines of this engine"):
+                        study.check_engine(engine)
+                with self.assertRaisesRegex(SystemExit, "other baselines"):
                     study.tune_to(pool, engine, out)
 
     def test_settings_file(self):

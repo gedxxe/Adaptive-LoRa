@@ -21,13 +21,21 @@ which the calendar or random access wins are part of the result.
 | length | 8 | Reception that falls with the packet length, 64 and 128 Clients at the same four limits. The baselines are tuned under the same switch |
 | weak spots of study 6 | 32 | poisson, weak, drift and loss at its eight anchors |
 | other changes of study 6 | 6 | log, outage and queue8 at 64 Clients, 1 % and 128 Clients, 2 % |
-| disturbances | 28 | 10 % DATA loss, 10 % Beacon loss, both, 5 % interference, thresholds 1.5 and 3 dB higher, fading of 5 dB, each at 64 and 128 Clients at 1 %, 64 at 2 % and 128 without a limit |
+| disturbances | 28 | 10 % DATA loss, 10 % Beacon loss, both, 5 % interference with capture, thresholds 1.5 and 3 dB higher, fading of 5 dB, each at 64 and 128 Clients at 1 %, 64 at 2 % and 128 without a limit |
+| worst interference | 2 | 5 % interference in which no packet survives a burst, 64 and 128 Clients at 1 % |
 | all300 | 2 | All Clients at 300 s, 64 and 128 Clients at 1 % |
 
 18 cells of study 6 are left out: log, outage and queue8 at the other six
 anchors. In study 6 the power losses moved the ratio to the calendar by at
 most 0.013. The load group replaces the log-uniform periods. The queue is
 kept at one anchor for each Client count.
+
+Interference is made of bursts of 0.5 s that all radios hear, 5 % of the time.
+In the four `cap5` cells a packet survives a burst if it is 6 dB stronger at
+its receiver. The burst comes from a random place in a disc, -20 dB over the
+noise from its edge, path loss exponent 3.5. These numbers are assumptions.
+Total loss of every packet that a burst touches (`jam5`) is pessimistic, so
+it stays in two cells as the worst case. Carrier sense does not notice bursts.
 
 The seeds, inputs, limits and model rules that this page does not name are
 those of study 6. The same limits of the evidence hold.
@@ -41,7 +49,7 @@ those of study 6. The same limits of the evidence hold.
 | no-<part> | v10 with one new part switched off, one arm for each entry of PARTS |
 | dense | Primary baseline. Free-running calendar with frames of 7.5 s, room for a sync only in frames with one, several slots of a Client in a frame. A Client sends by its own clock up to a hold time after the last sync, and each slot has a guard of 200 us for each second of that time (two clocks with 100 ppm each) |
 | calendar | The calendar of study 6: frames of 15 s, hold of one hour, no guard |
-| known-times | The calendar of study 6 that also knows each sampling time before the run. Not with random samples |
+| known-times | A calendar with the frames of study 6 that also knows each sampling time before the run. Not with random samples. Each slot is planned at a time at which the Client has airtime for it (`fixed_phase=2`). The archived rows of study 6 used `fixed_phase=1`, which was 1 % older at 10 % than at 5 % |
 | aloha, slotted | As in study 6 |
 | sense | Pure ALOHA with ideal carrier sense, all Clients hear each other |
 | sense-half | The same, each pair of Clients hears each other with probability 0.5 |
@@ -67,6 +75,9 @@ Seeds 1 to 60. Every setting runs the full 24 h. For each cell and arm:
 
 The calendar of study 6 keeps the search of study 6 (no steps 2 and 4), and
 its frozen settings where the cell is the same.
+
+The hold goes up to 7,200 s, twice the limit of the firmware, with the guard
+that belongs to it.
 
 The settings file names every winner that lies at an end of its range
 (`edges`), except ends that have no other side, such as no repeats, SF10 or
@@ -97,8 +108,12 @@ lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experimen
 lockf -k /tmp/al-heavy.lock python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
 ```
 
-A stopped tuning goes on where it stopped if the engine, the plan and the
-output folder are the same.
+A stopped tuning goes on where it stopped if the plan and the output folder
+are the same and the engine gives the same baselines. The settings depend on
+the baselines only, so a new schedule rule in the engine does not make them
+invalid. The runner compares a digest of the outcomes of all baselines in 14
+mixed cells with one seed (PROBES), for a resumed tuning and before
+exploration and confirmation.
 """
 
 import csv
@@ -135,7 +150,7 @@ DISTURBANCES = {
     "dloss": {"data_loss": 0.1},
     "bloss": {"control_loss": 0.1},
     "bdloss": {"data_loss": 0.1, "control_loss": 0.1},
-    "jam5": {"interference_share": 0.05},
+    "cap5": {"interference_share": 0.05, "interference_capture_db": 6},
     "thr15": {"threshold_shift_db": 1.5},
     "thr3": {"threshold_shift_db": 3},
     "fade5": {"fading_db": 5},
@@ -148,6 +163,7 @@ CELLS |= {name: options for name, options in study6.CELLS.items()
           if name.endswith(("-poisson", "-weak", "-drift", "-loss"))
           or name.startswith(("64-1-", "128-2-")) and name.endswith(("-log", "-outage", "-queue8"))}
 CELLS |= {f"{cell}-{name}": CELLS[cell] | change for cell in DISTURBED for name, change in DISTURBANCES.items()}
+CELLS |= {f"{cell}-jam5": CELLS[cell] | {"interference_share": 0.05} for cell in ("64-1", "128-1")}
 CELLS |= {f"{cell}-all300": CELLS[cell] | {"period_mix": "fixed:300"} for cell in ("64-1", "128-1")}
 
 SPAN = {"frame_format": "v9"}
@@ -159,7 +175,7 @@ ARMS = {
     **{f"no-{part}": ("ADAPTIVE", "OUTER_LOOP", SPAN | RULE | off) for part, (off, _) in PARTS.items()},
     "dense": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_dense": 1}),
     "calendar": study6.ARMS["calendar"],
-    "known-times": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_phase": 1}),
+    "known-times": ("FIXED_TDMA", "FIXED_LINK", FIXED | {"fixed_phase": 2}),
     "aloha": study6.ARMS["aloha"],
     "slotted": study6.ARMS["slotted"],
     "sense": ("ALOHA", "FIXED_LINK", RANDOM | {"aloha_sense": 1}),
@@ -167,7 +183,7 @@ ARMS = {
 }
 CALENDARS = ("dense", "calendar", "known-times")
 SECOND = ("calendar", "known-times", "slotted", "sense-half")  # Left out in the cells with these names.
-SHORT = tuple(f"-{name}" for name in ("length", "all300", *DISTURBANCES))
+SHORT = tuple(f"-{name}" for name in ("length", "all300", "jam5", *DISTURBANCES))
 BASELINES = (*CALENDARS, "aloha", "slotted", "sense", "sense-half")
 
 GUARD_US_PER_S = 200  # Two clocks with an error of 100 ppm each.
@@ -176,10 +192,10 @@ STEPS, ORDERS, WEIGHTS = (0, 1, 2, 3), (0, 1), (0, 0.25, 0.5, 0.75, 1)
 ALOHA_LADDER = ((7, 8, 9, 10), (0, 5, 15, 30, 60), (1, 2, 3, 4, 6, 8, 12, 16), (1, 2, 5, 20, 60, 120, 240), ORDERS)
 LADDERS = {
     # Repeats, SF steps, newest first, weight of the period, weight of the slot length, hold (s), distance of the syncs (s).
-    "dense": ((0, 1, 2, 4, 8, 15), STEPS, ORDERS, WEIGHTS, (0, 0.25, 0.5, 0.75, 1), (30, 60, 120, 240, 480, 960, 1920, 3600),
+    "dense": ((0, 1, 2, 4, 8, 15), STEPS, ORDERS, WEIGHTS, (0, 0.25, 0.5, 0.75, 1), (30, 60, 120, 240, 480, 960, 1920, 3600, 7200),
               (0, 30, 60, 120, 240)),
-    # Repeats, SF steps, newest first.
-    "known-times": ((0, 1, 2, 3, 7, 15), STEPS, ORDERS),
+    # Repeats, SF steps, newest first, largest share of the time for one Client in the plan (ppm). The last is its limit.
+    "known-times": ((0, 1, 2, 3, 7, 15), STEPS, ORDERS, (5000, 7000, 10000, 20000, 50000, 100000, 0)),
     # SF, delay bound (s), sends, gap (s), newest first.
     **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ALOHA_LADDER),
 }
@@ -187,7 +203,7 @@ LADDERS = {
 # limit allows, no delay, one send. All other ends are reported, also those that are limits of the engine.
 NATURAL = {
     "dense": ({0}, {0, 3}, {0, 1}, {0}, {0}, set(), {0}),
-    "known-times": ({0}, {0, 3}, {0, 1}),
+    "known-times": ({0}, {0, 3}, {0, 1}, {0}),
     **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), ({7, 10}, {0}, {1}, set(), {0, 1})),
 }
 STAGES = (("screen", range(1, 5), 8), ("narrow", range(1, 17), 3), ("final", study6.TUNE_SEEDS, 1))
@@ -226,8 +242,7 @@ def options_for(cell, arm, setting=None):
     if arm in CALENDARS:
         options |= {"fixed_repeats": setting[0], "fixed_link_step": setting[1]}
         newest = setting[2]
-        if arm != "known-times":
-            options["fixed_weight"] = setting[3]
+        options["fixed_plan_ppm" if arm == "known-times" else "fixed_weight"] = setting[3]
         if arm == "dense":
             slot_weight, hold, sync = setting[4:]
             options |= {"fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
@@ -260,7 +275,7 @@ def grid(cell, arm):
     if arm == "calendar":
         return list(itertools.product(range(3), range(4 if hard else 3), orders, (0, 0.5, 1)))
     if arm == "known-times":
-        return list(itertools.product((2, 7), STEPS if hard else (0, 1), orders))
+        return list(itertools.product((2, 7), STEPS if hard else (0, 1), orders, (50000, 0)))
     if arm == "dense":
         return list(itertools.product((2, 4), STEPS if hard else (0, 1), orders, (0.5, 1), (0.5,), (60, 120, 240, 480, 960), (0, 60)))
     settings = [(sf, delay, sends, gap, order) for sf in range(7, 11) for delay in (5, 15) for order in orders
@@ -349,9 +364,13 @@ class Search:
                 for arm in baselines_of(loose):
                     if arm not in LADDERS:
                         continue
-                    score = self.score(loose, arm, [table[strict][arm]], study6.TUNE_SEEDS, "carry")[0][0]
+                    setting = table[strict][arm]
+                    if arm == "known-times" and not setting[3]:  # The plan at the stricter limit.
+                        setting = (*setting[:3], min(CELLS[strict]["model_duty_ppm"], LADDERS[arm][3][-2]))
+                    settings = {setting} if valid(loose, arm, setting) else {table[strict][arm]}
+                    score, setting = self.score(loose, arm, settings, study6.TUNE_SEEDS, "carry")[0]
                     if score < logs[loose, arm]:
-                        table[loose][arm], logs[loose, arm] = table[strict][arm], score
+                        table[loose][arm], logs[loose, arm] = setting, score
 
 
 def design_id():
@@ -362,13 +381,36 @@ def design_id():
     return hashlib.sha256(json.dumps(design, sort_keys=True).encode("ascii")).hexdigest()
 
 
+# One seed of all baselines in mixed cells. Each switch of a baseline and of a cell is on somewhere.
+PROBES = {
+    "cells": ("16-05", "128-none", "64-2-all60", "64-1-length", "16-2-poisson", "64-05-drift", "64-1-loss", "64-1-queue8",
+              "128-2-outage", "64-1-bdloss", "64-1-cap5", "64-1-jam5", "64-1-thr3", "64-1-fade5"),
+    "settings": {"dense": (4, 1, 0, 0.5, 0.25, 240, 30), "calendar": (2, 0, 0, 0.5), "known-times": (7, 1, 0, 50000),
+                 **dict.fromkeys(("aloha", "slotted", "sense", "sense-half"), (9, 5, 3, 20, 0))},
+}
+
+
+def baseline_digest(engine):
+    def setting(cell, arm):
+        values = list(PROBES["settings"][arm])
+        values[2 if arm in CALENDARS else 4] = int(CELLS[cell]["queue_depth"] > 0)  # Newest first if there is a queue.
+        return tuple(values)
+    outcomes = [simulate(engine, cell, arm, 1, setting(cell, arm)) for cell in PROBES["cells"] for arm in baselines_of(cell)]
+    return hashlib.sha256(json.dumps(outcomes).encode("ascii")).hexdigest()
+
+
+def check_engine(engine):
+    if baseline_digest(engine) != FROZEN_SETTINGS["baselines_sha256"]:
+        raise ValueError("the baselines of this engine differ from those of the tuning")
+
+
 def tune_to(pool, engine, out):
     """Tunes all cells. After each cell the state is saved, so that a stopped run can go on."""
     state_file = out / "state.json"
-    identity = {"design_sha256": design_id(), "engine_sha256": hashlib.sha256(engine.read_bytes()).hexdigest()}
+    identity = {"design_sha256": design_id(), "baselines_sha256": baseline_digest(engine)}
     state = json.loads(state_file.read_text(encoding="ascii")) if state_file.exists() else identity | {"cells": {}}
     if {key: state[key] for key in identity} != identity:
-        raise SystemExit(f"{out}: started with another engine or plan. Use a new folder.")
+        raise SystemExit(f"{out}: started with other baselines or another plan. Use a new folder.")
     with (out / "tuning.csv").open("a", encoding="ascii", newline="") as stream:
         audit = csv.writer(stream)
         if not stream.tell():

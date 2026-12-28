@@ -50,7 +50,10 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `data_loss` | 0 to 0.9, extra loss of DATA packets at any SNR. In the handshake format only the first DATA round has it. | `0` |
 | `fading_db`, `decode_width_db`, `threshold_shift_db` | Standard deviation of the shadowing (0 to 20 dB), width of the decoding curve (0.01 to 20 dB), and a shift of all thresholds of the receivers (-20 to 20 dB) that no SF rule knows | `1`, `0.75`, `0` |
 | `length_loss` | `1` raises the decoding probability to the power of the packet length divided by 81 B, the length of a scheduled DATA packet with 32 B | `0` |
-| `interference_share`, `interference_burst_s` | Bursts of this length (0.001 to 3600 s) with random starts occupy this share of the time (0 to 0.9). Every radio hears them, and any overlap destroys the packet. Wire v8, wire v9 and `ALOHA` only. | `0`, `0.5` |
+| `interference_share`, `interference_burst_s` | Bursts of this length (0.001 to 3600 s) with random starts occupy this share of the time (0 to 0.9). Any overlap destroys the packet. Wire v8, wire v9 and `ALOHA` only. Carrier sense does not notice them. | `0`, `0.5` |
+| `interference_where` | Who hears the bursts: `0` all radios the same ones, `1` only the Gateway, `2` only the Clients, `3` each radio its own | `0` |
+| `interference_capture_db` | 0 to 60. A packet survives a burst if it is this many dB stronger at its receiver. The burst comes from a random place in a disc around the receiver. `0`: no packet survives. | `0` |
+| `interference_floor_db`, `interference_exponent` | Level of a burst from the edge of the disc over the noise (-60 to 60 dB), and the path loss exponent (1 to 10). Assumptions, not measurements. | `-20`, `3.5` |
 | `even_phases` | `1` spreads the first samples of the Clients evenly over the period. Periodic traffic only. | `0` |
 | `clock_drift_ppm`, `timing_jitter_us` | 0 to 500, and 0 to 100000 (standard deviation of the launch time) | `0`, `0` |
 | `gateway_restarts`, `client_restarts` | `none` or `at:<h>,<h>`, `none` or `rate:<per Client per day>` | `none` |
@@ -64,12 +67,13 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
 | `fixed_weight` | 0 to 1. A Client gets slots in proportion to its report period to the power of minus this value, 0.5 for the square root. 0 gives all Clients the same number. `FIXED_TDMA` only. | `0` |
-| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
+| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `2` also plans each slot at a time at which the Client has the airtime for it. With `1` the plan counts frames only, and a Client can lose a slot because its airtime is used up. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
+| `fixed_plan_ppm` | With `fixed_phase=2`, the largest share of the time that the plan gives to one Client, also if its limit is looser. 0 uses the limit. | `0` |
 | `fixed_dense` | `1` uses frames of 7.5 s without empty time: room for the sync only in frames with a sync, and more than one slot of a Client in a frame. `FIXED_TDMA` only, without `fixed_phase` and `v8_fixed_gated`. | `0` |
 | `fixed_sync_s` | 0 to 3600 s, the smallest distance of two syncs. An airtime limit can make it longer. `fixed_dense` only. | `0` |
 | `fixed_slot_weight` | 0 to 1. The number of slots is also in proportion to the slot length to the power of minus this value. `fixed_dense` only. | `0` |
 | `fixed_many_slots`, `fixed_tail_us` | `0` gives a Client at most one slot in a frame. Empty time at the end of a frame without a following sync, 0 to 1000000. `fixed_dense` only. | `1`, `0` |
-| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 1000000, and how long a Client sends by its clock after the last received sync, 1 to 3600 s. Two clocks with an error of 100 ppm each need a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
+| `fixed_guard_us`, `fixed_hold_s` | Empty time added to each slot, 0 to 2000000, and how long a Client sends by its clock after the last received sync, 1 to 7200 s. The firmware stops after 3600 s. Two clocks with an error of 100 ppm each need a guard of 200 us for each second of hold. The engine does not check this. `FIXED_TDMA` only. | `0`, `3600` |
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v9` (span table), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |

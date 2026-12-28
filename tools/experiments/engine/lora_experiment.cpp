@@ -332,19 +332,30 @@ public:
         ++gatewayRestarts;
     }
 
-    // External interference: bursts of s.jamBurstS, Poisson starts, busy for s.jamShare of the time, heard by all radios.
-    mutable std::vector<std::pair<double, double>> jam; mutable bool jamReady = false;
-    bool jammed(double a, double b) const {
-        if (!s.jamShare) return false;
-        if (!jamReady) {
-            Stream rng(seed, 200, 0);
+    // External interference: bursts of s.jamBurstS, Poisson starts, busy for s.jamShare of the time. s.jamWhere: 0 all radios
+    // hear the same bursts, 1 only the Gateway, 2 only the Clients, 3 each radio has its own bursts. Without s.jamCaptureDb a
+    // burst destroys each packet that it touches. With it the packet survives if it is that many dB stronger at its
+    // receiver. The burst then comes from a place drawn in a disc around the receiver, with s.jamFloorDb over the noise
+    // from its edge and the path loss exponent s.jamExponent.
+    static constexpr uint16_t kAtGateway = kPopulationLimit;
+    mutable std::array<std::vector<std::pair<double, double>>, kPopulationLimit + 1> jam;
+    bool jammed(double a, double b, uint16_t receiver, double snr) const {
+        if (!s.jamShare || (s.jamWhere == 1 && receiver != kAtGateway) || (s.jamWhere == 2 && receiver == kAtGateway)) return false;
+        const auto source = s.jamWhere == 3 ? receiver : uint16_t(0);
+        auto& bursts = jam[source];
+        if (bursts.empty()) {
+            Stream rng(seed, 200, source);
             const double gap = s.jamBurstS * (1 - s.jamShare) / s.jamShare;
-            for (double t = rng.exponential(gap); t < measure.end; ) { jam.push_back({t, t + s.jamBurstS}); t += s.jamBurstS + rng.exponential(gap); }
-            jamReady = true;
+            for (double t = rng.exponential(gap); t < measure.end; t += s.jamBurstS + rng.exponential(gap)) bursts.push_back({t, t + s.jamBurstS});
         }
-        auto it = std::upper_bound(jam.begin(), jam.end(), std::make_pair(a, kNever));
-        if (it != jam.begin() && std::prev(it)->second > a) return true;
-        return it != jam.end() && it->first < b;
+        auto it = std::upper_bound(bursts.begin(), bursts.end(), std::make_pair(a, kNever));
+        if (it != bursts.begin() && std::prev(it)->second > a) --it;
+        for (; it != bursts.end() && it->first < b; ++it) {
+            if (!s.jamCaptureDb) return true;
+            const double place = 1 - frameStream(seed, 202, receiver, uint32_t(it - bursts.begin())).unit();
+            if (snr - (s.jamFloorDb - 5 * s.jamExponent * std::log10(place)) < s.jamCaptureDb) return true;
+        }
+        return false;
     }
     bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
         return heard(s, seed, frame, p, purpose, kControlSf, snr, length) &&
@@ -1098,7 +1109,7 @@ private:
             auto& node = e_.nodes[p];
             if (signals_[p].packet.end > t) signals_[p].captured = false;  // The Gateway transmits.
             if (node.radioStop(t) <= packet.end || !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
-                e_.jammed(packet.start, packet.end)) continue;
+                e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice))) continue;
             anchorAt_[p] = packet.end;
             anchorBoot_[p] = node.boot;
             anchorSession_[p] = e_.gatewayRestarts;
@@ -1139,7 +1150,7 @@ private:
         auto& signal = signals_[event.position];
         signal = {packet, snr, event.sample.serial, e_.gatewayRestarts, captured,
                   heard(e_.s, e_.seed, lattice, event.position, DATA_RX, sf_, snr, (48.0 + event.sample.bytes) / 81)};
-        if (e_.jammed(packet.start, packet.end)) signal.captured = false;
+        if (e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) signal.captured = false;
         if (packet.complete) add({packet.end, EventKind::FINISH, event.position, node.boot, event.sample});
         return true;
     }
@@ -1201,7 +1212,7 @@ int mainCommand(int argc, char** argv) {
         invalid("fixed_phase", "requires FIXED_TDMA, periodic traffic, no fixed_weight and no v8_fixed_gated");
     if (scenario.fixedDense && (access.id != Access::FIXED_TDMA || scenario.fixedPhase || scenario.v8FixedGated))
         invalid("fixed_dense", "requires FIXED_TDMA, no fixed_phase and no v8_fixed_gated");
-    if ((scenario.fixedGuardUs || scenario.fixedHoldS < seconds(kBeaconAnchorLifetimeUs)) && access.id != Access::FIXED_TDMA)
+    if ((scenario.fixedGuardUs || scenario.fixedHoldS != seconds(kBeaconAnchorLifetimeUs)) && access.id != Access::FIXED_TDMA)
         invalid(scenario.fixedGuardUs ? "fixed_guard_us" : "fixed_hold_s", "requires FIXED_TDMA");
     if (scenario.alohaSense && (access.id != Access::ALOHA || scenario.alohaSlotted))
         invalid("aloha_sense", "requires ALOHA without aloha_slotted");

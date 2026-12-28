@@ -500,6 +500,10 @@ def require_plan():
         raise ValueError("confirmation requires the final hypotheses")
 
 
+def check_engine(engine):
+    """A plan can refuse an engine that its settings were not tuned with. The settings of this one are not bound to an engine."""
+
+
 def jobs_for(seeds):
     return list(itertools.product(CELLS, ARMS, seeds))
 
@@ -530,6 +534,11 @@ def main(study=None):
         except (OSError, ValueError, KeyError, TypeError) as error:
             parser.error(str(error))
     engine = args.engine.resolve()
+    if args.mode != "tune":
+        try:
+            study.check_engine(engine)
+        except ValueError as error:
+            parser.error(str(error))
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     with ThreadPoolExecutor(args.jobs) as pool:
