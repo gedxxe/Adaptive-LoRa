@@ -90,6 +90,7 @@ struct SpanRecord {
     uint64_t start = 0, beaconEnd = 0;
     v10::SlotMap sent, accepted;
     std::set<uint8_t> openAccepted;   // Registry positions.
+    std::set<size_t> heard;           // Nodes that received the Beacon.
 };
 
 struct Transmission {
@@ -307,6 +308,8 @@ private:
             RadioEvent event;
             if (packet.collided) event = rx.radio.error(RadioEventType::CRC_ERROR, radio_status::crcMismatch);
             else event = rx.radio.deliver(tx.radio.lastTx);
+            if (packet.frame.type == MessageType::BEACON && !packet.collided)
+                spans_[{packet.frame.bootId, packet.frame.frameId}].heard.insert(i);
             event.hasCompletionTime = true;
             event.completionUs = packet.end;
             if (i == 0) {
@@ -383,17 +386,28 @@ private:
         uint32_t first = 0;
         const auto slot = uint8_t(f.sequence);
         const bool open = v10::openSlot(slot);
-        const auto fits = [&](uint64_t at, uint32_t guard) {
+        const auto fits = [&](uint64_t at, uint32_t guard, uint32_t late = kLaunchUs + kBeaconLaunchUs) {
             // The Client measures from its reception of the Beacon, so its start can lie one tick earlier.
-            return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + kLaunchUs + kBeaconLaunchUs + s_.tickUs;
+            return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + late + s_.tickUs;
         };
         const bool rescue = s_.mode == ScheduleMode::ADAPTIVE && v10::rescueFrame(f.frameId);
         if (slot >= v10::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
             const auto* base = beaconBefore(f.bootId, f.frameId, &first);
-            if (!base || (rescue ? sf != v10::kRescueSf || slot != v10::kRescueSlot : sf != kControlSf) ||
-                !fits(base->start + uint64_t(f.frameId - first) * v10::kFrameUs + v10::reservedStartUs(slot, kDefaultPayloadCeiling),
-                      rescue ? v10::rescueGuardUs(kDefaultPayloadCeiling) : v10::kReservedGuardUs))
+            if (!base || (rescue ? sf != v10::kRescueSf || slot != v10::kRescueSlot : sf != kControlSf))
                 fail("DATA outside the reserved open slots", f, sender);
+            const auto slotAt = [&](uint32_t frame, const SpanRecord& beacon) {
+                return beacon.start + uint64_t(f.frameId - frame) * v10::kFrameUs + v10::reservedStartUs(slot, kDefaultPayloadCeiling);
+            };
+            // The Client counts from a Beacon that it received. Each Beacon starts up to kBeaconLaunchUs after its place, so by
+            // the last Beacon the packet can be early or late. It has to stay inside the slot that the Gateway counts from there.
+            const auto guard = rescue ? v10::rescueGuardUs(kDefaultPayloadCeiling) : v10::kReservedGuardUs;
+            bool counted = false;
+            for (auto it = spans_.lower_bound({f.bootId, 0}); it != spans_.end() && it->first <= std::make_pair(f.bootId, f.frameId); ++it)
+                counted = counted || (it->second.heard.count(sender) && fits(slotAt(it->first.second, it->second), guard, kLaunchUs));
+            if (!counted) fail("DATA in a reserved slot follows no received Beacon", f, sender);
+            const auto begin = slotAt(first, *base);
+            const auto end = begin + (rescue ? v10::kReservedOpen : 1) * v10::reservedSlotUs(kDefaultPayloadCeiling);
+            if (now_ < begin || now_ + airAtSf(packet.length, sf) > end) fail("DATA leaves its reserved slot", f, sender);
             ++dataTx_;
             return;
         }

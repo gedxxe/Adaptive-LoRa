@@ -318,13 +318,18 @@ public:
         // shorter table that leaves samples out has more Beacons and less time for DATA, and its queue would grow.
         float load = 0;
         steadyRate_ = steadyUs_ = 0;
+        uint32_t longest = 0;
         for (uint16_t p = 0; p < count_; ++p) if (steady(p)) {
+            longest = std::max(longest, length_[dataSf_[p] - phy::dataSf] + kClockGuardUs);
             steadyRate_ += clients_[p].rate;
             steadyUs_ += clients_[p].rate * float(length_[dataSf_[p] - phy::dataSf] + kClockGuardUs);
         }
         for (uint16_t p = 0; p < count_; ++p)
             if (clients_[p].irregular() && !clients_[p].silent() && !steady(p)) load += clients_[p].rate;
-        open_ = uint32_t(std::min(8.0f, std::ceil(rules_.open * load))) * openSlotUs(ceiling_);
+        // A frame without a Beacon keeps room for the longest steady slot. Otherwise the open slots could refuse all of them.
+        const uint32_t taken = bf::calendarUs(0, reserve_ + longest);
+        const uint32_t most = taken < kFrameUs ? (kFrameUs - taken) / openSlotUs(ceiling_) : 0;
+        open_ = std::min(uint32_t(std::min(8.0f, std::ceil(rules_.open * load))), longest ? most : 8) * openSlotUs(ceiling_);
         struct Choice {
             uint8_t frames = 0;
             bool repeat = false, pause = false;
@@ -430,7 +435,7 @@ private:
         table.frames = frames;
         beacon_ = beaconAir(most_, frames, back);
         share_ = std::max(rules_.steady, rules_.fill > 0 ? steadyRate_ * frames / (rules_.fill * kSlots) : 0.0f);
-        if (rules_.time > 0) share_ = std::max(share_, steadyUs_ / (rules_.time * float(kFrameUs - open_ - reserve_ - beacon_ / frames)));
+        if (rules_.time > 0 && steadyUs_ > 0) share_ = std::max(share_, steadyUs_ / (rules_.time * float(kFrameUs - open_ - reserve_ - beacon_ / frames)));
         std::fill(std::begin(used_), std::end(used_), 0);
         std::fill(std::begin(number_), std::end(number_), 0);
         std::fill(std::begin(has_), std::end(has_), 0);
@@ -455,7 +460,7 @@ private:
     // Frames to the next Beacon by the limit of the Gateway after one of this size.
     uint32_t gapOf(size_t bytes) {
         auto& gap = gaps_[bytes - bf::kBeaconOverhead];
-        if (!gap) gap = uint16_t(std::clamp<uint32_t>(gap_(multiclient::airAtSf(bytes, multiclient::kControlSf)), 1, UINT16_MAX));
+        if (!gap) gap = std::max<uint32_t>(1, gap_(multiclient::airAtSf(bytes, multiclient::kControlSf)));
         return gap;
     }
     // The largest Beacon that the limit allows once in so many frames, or a size without any content.
@@ -779,7 +784,7 @@ private:
     uint64_t announced_[2]{}, steady_[2]{};
     int16_t first_[multiclient::kPopulationLimit]{};  // due_ before the first slot, or kOverdue for a Client that waited too long.
     uint8_t step_[multiclient::kPopulationLimit]{};   // Frames between two slots of a Client in a table with repeats.
-    uint16_t gaps_[kRadioPacketLimit - bf::kBeaconOverhead + 1]{};  // By the content of a Beacon in bytes. 0: not computed.
+    uint32_t gaps_[kRadioPacketLimit - bf::kBeaconOverhead + 1]{};  // By the content of a Beacon in bytes. 0: not computed.
     uint32_t spacing_[phy::maxDataSf - phy::dataSf + 1]{}, length_[phy::maxDataSf - phy::dataSf + 1]{};
     uint32_t has_[multiclient::kPopulationLimit]{};  // Bit f: a slot in frame f of the span.
     int16_t due_[multiclient::kPopulationLimit]{};   // Frame offset of the next known sample. Negative: it waits already.
