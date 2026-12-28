@@ -24,7 +24,7 @@ network beforehand and cannot react. A schedule reacts, but only as often as the
 
 One signed Beacon gives the slots and spreading factors of the next 2 to 32 frames to as many as 128 registered Clients. The Gateway chooses the span using its transmit-time limit and the announced sampling times. Clients without a slot can use the open part of a frame. The next Beacon acknowledges table slots and up to 31 receptions from open slots.
 
-The design targets industrial monitoring on one channel, where readings are small and a single Gateway can be acceptable. [Section 11](#11-from-the-model-to-an-industrial-trial) describes the validation still needed. Earlier single-radio designs used fixed slots or scheduled data after a wake-up call [13]–[15], [30]. Haxhibeqiri et al. [10] used one reply to allocate a node's periodic slots under a gateway transmit limit. Here one Beacon schedules the whole network using the airtime budget and the Clients' announced sampling times. It also acknowledges the previous span.
+The design targets industrial monitoring on one channel, where readings are small and a single Gateway can be acceptable. [Section 11](#11-from-the-model-to-an-industrial-trial) describes the validation still needed. Of the single-radio designs in [Table 1](#comparison-with-earlier-designs), some use fixed slots [13], [14] and some schedule data after a wake-up call [15], [30]. Other LoRa protocols place slots by the period of each node [68]–[70], one of them for a single-channel gateway [69]. Haxhibeqiri et al. [10] allocate the periodic slots of one node with one reply, and compute how long such a schedule should last from the airtime of the gateway. Here one Beacon does this for the whole network.
 
 The earlier wire v8 format put slots only in the frame of the Beacon. At 1 % the intervening frames left empty calendar time, and a fixed calendar gave younger data in the model. Wire v9 assigns slots in those frames as well.
 
@@ -48,27 +48,32 @@ No result here has the last two classes.
 
 ### What is new
 
-1. **A TDMA schedule whose length follows the transmit-time limit.** One signed Beacon
-   holds the slots of a *span* of 2 to 32 frames of 7.5 s. The Gateway chooses the length again for
-   each Beacon: up to one minute the shortest span that its limit allows and that has a slot for every
-   sample known to be due. Above one minute it takes the table with the most slots per squared length,
-   and entries may repeat only if no span serves every known sample. The sample times come from one byte in each DATA packet. Every Client gets a
-   slot or an authenticated open-slot reception within the conditions of Proposition 3. The slot SF adapts to link observations.
-2. **What the limit costs.** For a given transmit share we calculate how many slots a Beacon can pay
-   for and which span is the shortest, prove a bound on the wait, and give a lower bound on the age for
-   schedules satisfying the channel, airtime and per-frame assumptions in Proposition 4. The numerical relaxation estimates the gap under periodic sampling in 13 cells.
-3. **When feedback pays.** We compare the schedule with a fixed calendar and with ALOHA, both without
-   feedback, with blind repeats and tuned for each scenario. The study varies the limit, the number of Clients, the loss
-   and the regularity of the samples. The result is a map of the region in which each design has
-   the younger data. Earlier work treats one source [47] or nodes that contend and pay for
-   the feedback themselves [53]. Here the Gateway pays, one packet serves all Clients, and the
-   opponent is a coordinated calendar. A second calendar, with known sampling times, shows how much of the result the announced times decide.
+The parts are known. Together they let a designer use one setting in every simulated cell, with no prior knowledge of links, reporting periods or
+sampling times. The Gateway still needs its registry of Clients and its transmit-time limit.
+
+1. **One Beacon for the whole network, sized again each time.** We know of no published LoRa design in which one gateway packet grants uplink slots to a whole
+   network over several frames, acknowledges the previous grants, and is sized again before each transmission from the
+   gateway's transmit-time budget and the next sampling times that the nodes announce. A *span* is 2 to 32 frames of 7.5 s,
+   and the times come from one byte in each DATA packet ([rule](#5-adaptive-schedule)). Against the best constant length of each cell this gives no younger data: the ratio
+   of the ages is 1.000 [1.000, 1.001]. It removes that setting. The best single length for all cells gives 3.4 % older data ([Section 9](#rq3-parts)).
+2. **What the limit costs with this packet format.** We give the shortest affordable span, a bound on the wait in Beacons under the
+   conditions of Proposition 3, and a numerical lower bound on the age under the assumptions of Proposition 4. In the periodic cells
+   evaluated at 1 % or more or without a limit the schedule is 5 to 10 % above this bound. The method is not new ([10], [71]).
+3. **When a schedule with announced samples and feedback beats a calendar without them.** We give the first comparison that we know of, in age of
+   information and by simulation, between a LoRa schedule whose gateway pays for grants and group acknowledgments
+   and a calendar with blind repeats tuned for each cell, over the limit, the number of nodes, the loss and the
+   traffic. The two do not have the same information, so the result is not the value of feedback alone. A second calendar knows the sampling times
+   beforehand, and it gives younger data than the schedule in all 14 cells of the plane with 64 or 128 Clients.
 
 The firmware and the model compile the same code for
 packet sizes, slot tables, SF and airtime account. [Section 11](#11-from-the-model-to-an-industrial-trial)
-gives the steps from here to a trial in a plant. None of them has been done yet.
+gives the steps to a trial in a plant. None has been done yet, and performance on air is NOT MEASURED.
 
-The targeted search found separate precedents for both inputs to the span rule. In the Low-Power Wireless Bus [65], the host selects the time to the next schedule using the periods and start times reported by nodes and the capacity of one schedule packet. LoRaMesher [66] sizes a LoRa mesh superframe using the manager's transmit time and a duty-cycle target. Haxhibeqiri et al. [10] assign periodic slots to one node at a time, and Nico [40] uses reserved slots and open access in a fixed 240 s cycle. The combination evaluated here uses both reported sampling times and the Gateway's transmit-time limit to size each Beacon's schedule for the whole network. The search was targeted. Its [strings, sources and gaps](../references/README.md#literature-search) are listed.
+Each input of the span rule has a precedent. The Low-Power Wireless Bus [65] sets the time to the next schedule from
+reported periods and the capacity of one schedule packet. LoRaMesher [66] and an adaptive LoRaWAN beacon [71] size a period from a transmit-time limit.
+For LoRa, [10] uses both the airtime of the gateway and the traffic period. It computes the period once, offline, for equal
+nodes with one reply each. We compute it before each Beacon, for all Clients, from their next sampling times.
+The search was targeted, with these [strings, sources and gaps](../references/README.md#literature-search).
 
 ### Design precedents
 
