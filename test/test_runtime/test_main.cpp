@@ -328,7 +328,7 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     device.runtime.setup();
     device.loops(200);
     TEST_ASSERT_EQUAL_UINT(1, loopWatchdogEnables());
-    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=9,";
+    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=10,";
     TEST_ASSERT_TRUE(device.logged(status.c_str()));
     TEST_ASSERT_TRUE(device.logged("profile=secure,loop_watchdog=1"));
     TEST_ASSERT_TRUE(device.logged("event=SCHEDULE_CONFIG,period_us=7500000,registered_count=16,max_group=64,"
@@ -1012,10 +1012,10 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
         bool slot = false;
         uint32_t at = plan.firstUs;
         for (unsigned i = 0; i < plan.count; ++i) {
-            const auto& entry = roster.entries[plan.entries[i]];
-            const auto window = beacon_frame::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
+            const beacon_frame::Entry entry{plan.slots[i].position, plan.slots[i].sf, roster.ceiling};
+            const auto window = beacon_frame::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::tableGuardUs(offset);
             slot = slot || (into >= at && into < at + window);
-            at += v9::spanSlotUs(entry);
+            at += v9::tableSlotUs(entry, offset);
         }
         for (uint8_t i = 0; i < plan.open; ++i) {
             const auto open = v9::openStartUs(plan, i, roster.ceiling);
@@ -1129,7 +1129,7 @@ void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
     TEST_ASSERT_EQUAL_UINT(beforeBeacon, Wire.writes);
 
     // The own slot: from the retune before it until the end of the packet.
-    const uint64_t slot = kLast + v9::frameSlots(beacon, 0).firstUs + v9::kClockGuardUs / 2;
+    const uint64_t slot = kLast + v9::frameSlots(beacon, 0).firstUs + v9::tableGuardUs(0) / 2;
     TEST_ASSERT_TRUE(safe(slot - kRetuneLeadUs - kOledStepBudgetUs));
     TEST_ASSERT_FALSE(safe(slot - kRetuneLeadUs - kOledStepBudgetUs + 1));
     run(slot - kRetuneLeadUs - kOledStepBudgetUs + 1);

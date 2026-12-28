@@ -174,19 +174,21 @@ inline bool decode(const uint8_t* in, size_t size, Beacon& beacon) {
 }  // namespace adaptive_lora::beacon_frame
 
 namespace adaptive_lora::beacon_frame::v9 {
-constexpr uint8_t kWireVersion = 9;
-constexpr uint16_t kScheduleVersion = 6;
+constexpr uint8_t kWireVersion = 10;
+constexpr uint16_t kScheduleVersion = 7;
 constexpr uint8_t kMaxEntries = 64;  // Table entries of one Beacon.
-constexpr uint8_t kMaxSlots = 128;   // Table slots of one span, with the repeats.
+constexpr uint8_t kListEntries = 62; // Beside a list, because 7 bits hold both numbers.
+constexpr uint8_t kPlainSlots = 128; // Table slots of one span without a list, with the repeats.
+constexpr uint8_t kMaxSlots = 216;   // And with a list.
 constexpr uint8_t kMaxFrameSlots = 32;
 constexpr uint8_t kMaxOpen = 31;
-constexpr uint8_t kOpenBase = 128;
-constexpr uint8_t kReservedOpenBase = 158;
+constexpr uint8_t kOpenBase = kMaxSlots;  // A slot number is one byte: 216 table slots, 30 open slots, 2 reserved ones.
+constexpr uint8_t kReservedOpenBase = kOpenBase + 30;
 constexpr uint8_t kReservedOpen = 2;
 constexpr uint8_t kMaxFrames = 32;
 constexpr uint8_t kMinFrames = 2;
 constexpr uint32_t kFrameUs = 7500000;
-constexpr uint32_t kClockGuardUs = 48000;
+constexpr uint32_t kClockGuardUs = 48000;  // Over the longest span. A table slot has the share since its Beacon.
 constexpr uint32_t kOpenEndUs = kFrameUs - kTailUs - kPrepareUs - kBeaconLaunchUs;
 
 struct OpenAck {
@@ -196,7 +198,7 @@ struct OpenAck {
 
 // One bit for each table slot of a span.
 struct SlotMap {
-    uint64_t words[2]{};
+    uint64_t words[4]{};
     constexpr bool has(unsigned slot) const { return slot < kMaxSlots && ((words[slot / 64] >> (slot % 64)) & 1u); }
     void set(unsigned slot) { words[slot / 64] |= uint64_t{1} << (slot % 64); }
     uint8_t count() const {
@@ -204,9 +206,45 @@ struct SlotMap {
         for (auto word : words) for (; word; word &= word - 1) ++bits;
         return bits;
     }
-    constexpr bool below(unsigned n) const {  // No bit at n or above.
-        return n >= kMaxSlots || (n >= 64 ? !(words[1] >> (n - 64)) : !words[1] && !(words[0] >> n));
+    bool below(unsigned n) const {  // No bit at n or above.
+        for (unsigned i = 0; i < 4; ++i)
+            if (words[i] & (n >= 64 * (i + 1) ? 0 : n > 64 * i ? ~uint64_t{0} << (n % 64) : ~uint64_t{0})) return false;
+        return true;
     }
+};
+
+// A compact list of Clients beside the entries: one bit for each place of the registry. In the form FIRST each member has
+// a slot in frame first[p] and in each cycle-th frame after it. In the form TURNS the members take turns through the room
+// that the entries leave (span_schedule::takeTurns()).
+struct List {
+    enum Form : uint8_t { NONE, FIRST, TURNS };
+    uint8_t form = NONE, bytes = 0;  // Bytes of the bitmap on air.
+    uint8_t cycle = 2;               // FIRST.
+    // TURNS: a slow member takes part in every rounds-th round. At least so many frames between two turns of a member.
+    // The place and the round where the turns begin.
+    uint8_t rounds = 1, least = 1, start = 0, round = 0;
+    uint64_t in[2]{}, slow[2]{};
+    uint8_t sf[kPopulationLimit]{}, first[kPopulationLimit]{};
+
+    static constexpr bool has(const uint64_t* bits, uint8_t p) { return bits[p / 64] >> (p % 64) & 1; }
+    static void set(uint64_t* bits, uint8_t p) { bits[p / 64] |= uint64_t{1} << (p % 64); }
+    bool member(uint8_t p) const { return has(in, p); }
+    unsigned members() const {
+        unsigned count = 0;
+        for (auto word : in) for (; word; word &= word - 1) ++count;
+        return count;
+    }
+    static constexpr unsigned width(unsigned cycle) { unsigned w = 0; while ((1u << w) < cycle) ++w; return w; }
+    unsigned bits() const {
+        if (form == NONE) return 0;
+        const unsigned each = 2 + (form == FIRST ? width(cycle) : rounds > 1 ? 1 : 0);
+        return 12 + 8u * bytes + (form == TURNS ? 12 : 0) + each * members();
+    }
+};
+// Frames between two DATA of one Client at SF7 to SF10 by the transmit-time limit that all Clients share. It is not on
+// air. Each side takes it from its own rules, and the turns need it.
+struct Rest {
+    uint32_t frames[phy::maxDataSf - phy::dataSf + 1]{1, 1, 1, 1};
 };
 
 // count[f] entries have their first slot in frame f. An entry with every > 0 has one more in each every-th frame after it.
@@ -218,29 +256,36 @@ struct Beacon {
     uint8_t count[kMaxFrames]{};
     OpenAck open[kMaxOpen]{};
     Echo echoes[kMaxEchoes]{};
+    List list;
+    Rest rest;
+};
+
+struct TableSlot {
+    static constexpr uint8_t kMember = UINT8_MAX;
+    uint8_t position = 0, sf = kBaseSf, entry = kMember;  // The entry, or kMember for a slot of the list.
 };
 
 struct FrameSlots {
     uint32_t firstUs = 0;
     uint32_t firstOpenUs = 0;
     uint8_t first = 0, count = 0, open = 0;  // The table slots first to first + count - 1 are in this frame.
-    uint8_t entries[kMaxFrameSlots]{};       // The entry of each of them.
+    TableSlot slots[kMaxFrameSlots]{};
 };
 
-// repeats: entries with every > 0. Only a table that has one spends a bit for each entry on it.
-constexpr size_t bodyBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e) {
+// repeats: entries with every > 0. Only a table that has one spends a bit for each entry on it. list: bits of the list.
+constexpr size_t bodyBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
     const auto openBits = o ? 8 * o + kMaxFrames : 0;
-    return (43 + 10 * n + (repeats ? n + 5 * repeats : 0) + frames + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
+    return (43 + 10 * n + (repeats ? n + 5 * repeats : 0) + frames + list + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
 }
-constexpr size_t beaconBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e) {
-    return kBeaconOverhead + v9::bodyBytes(n, repeats, frames, m, o, e);
+constexpr size_t beaconBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
+    return kBeaconOverhead + v9::bodyBytes(n, repeats, frames, m, o, e, list);
 }
-constexpr bool fits(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e) {
-    return n <= kMaxEntries && repeats <= n && frames >= kMinFrames && frames <= kMaxFrames && m <= kMaxSlots &&
-        o <= kMaxOpen && e <= kMaxEchoes && e <= m + o && v9::beaconBytes(n, repeats, frames, m, o, e) <= kRadioPacketLimit;
+constexpr bool fits(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
+    return n <= (list ? kListEntries : kMaxEntries) && repeats <= n && frames >= kMinFrames && frames <= kMaxFrames && m <= kMaxSlots &&
+        o <= kMaxOpen && e <= kMaxEchoes && e <= m + o && v9::beaconBytes(n, repeats, frames, m, o, e, list) <= kRadioPacketLimit;
 }
-constexpr uint32_t beaconAir(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e) {
-    return airAtSf(v9::beaconBytes(n, repeats, frames, m, o, e), kControlSf);
+constexpr uint32_t beaconAir(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
+    return airAtSf(v9::beaconBytes(n, repeats, frames, m, o, e, list), kControlSf);
 }
 inline unsigned repeats(const Beacon& beacon) {
     unsigned count = 0;
@@ -248,9 +293,12 @@ inline unsigned repeats(const Beacon& beacon) {
     return count;
 }
 inline uint32_t beaconAir(const Beacon& beacon) {
-    return v9::beaconAir(beacon.n, v9::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e);
+    return v9::beaconAir(beacon.n, v9::repeats(beacon), beacon.frames, beacon.m, beacon.o, beacon.e, beacon.list.bits());
 }
 constexpr uint32_t spanSlotUs(const Entry& entry) { return beacon_frame::slotUs(entry) + kClockGuardUs; }
+// Room for the clock error of both directions from the Beacon to the end of frame offset of its span.
+constexpr uint32_t tableGuardUs(uint8_t offset) { return kClockGuardUs / kMaxFrames * (offset + 1u); }
+constexpr uint32_t tableSlotUs(const Entry& entry, uint8_t offset) { return beacon_frame::slotUs(entry) + tableGuardUs(offset); }
 constexpr uint32_t openSlotUs(uint8_t ceiling) { return v9::spanSlotUs({0, kControlSf, ceiling}); }
 // A Client that missed the Beacon counts from an older one, so the reserved slots have more room (span_schedule.h).
 constexpr uint32_t kReservedGuardUs = 2 * kClockGuardUs + 2 * kBeaconLaunchUs;
@@ -266,11 +314,31 @@ constexpr uint32_t openStartUs(const FrameSlots& frame, uint8_t index, uint8_t c
 constexpr uint32_t reservedStartUs(uint8_t slot, uint8_t ceiling) {
     return kOpenEndUs - (kOpenBase + kMaxFrameSlots - slot) * reservedSlotUs(ceiling);
 }
+// In every 7th frame one SF10 slot takes the room of the two reserved ones. A Client that heard no Beacon for 480 s sends
+// there until 2400 s after its last one. The packet starts in the middle of the room, which covers the clock error of
+// that time in both directions and the launch windows of two Beacons.
+constexpr uint8_t kRescueEvery = 7;
+constexpr uint8_t kRescueSf = phy::maxDataSf;
+constexpr uint8_t kRescueSlot = kReservedOpenBase;
+constexpr uint64_t kRescueFromUs = 480000000, kRescueUntilUs = 2400000000;
+constexpr bool rescueFrame(uint32_t frame) { return frame % kRescueEvery == 0; }
+constexpr uint32_t rescueGuardUs(uint8_t ceiling) {
+    return kReservedOpen * reservedSlotUs(ceiling) - beacon_frame::slotUs({0, kRescueSf, ceiling});
+}
+constexpr bool rescueCovers(uint8_t ceiling) {
+    return rescueGuardUs(ceiling) >= 2 * (kRescueUntilUs * kClockDriftPpm / 1000000 + kBeaconLaunchUs);
+}
+static_assert(rescueCovers(1) && rescueCovers(32) && rescueCovers(64));
 constexpr bool validSpan(uint32_t frame, uint8_t frames) {
     return frame && frames >= kMinFrames && frames <= kMaxFrames && frame <= UINT32_MAX - (frames - 1u);
 }
 constexpr bool openSlot(uint8_t slot) { return slot >= kOpenBase && slot < kOpenBase + kMaxFrameSlots; }
 constexpr bool validSlot(uint8_t slot) { return slot < kMaxSlots || openSlot(slot); }
+// The slot and SF that a DATA packet can have. Whether a rescue frame has the reserved slots depends on the mode.
+constexpr bool validDataSlot(uint32_t frame, uint8_t slot, uint8_t sf) {
+    if (slot < kMaxSlots) return validDataSf(sf);
+    return openSlot(slot) && (sf == kControlSf || (sf == kRescueSf && slot == kRescueSlot && rescueFrame(frame)));
+}
 
 constexpr const char* admissionError(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,
                                      uint8_t ceiling, uint8_t maxSf) {
@@ -286,9 +354,10 @@ constexpr const char* admissionError(const regulatory::AccessRules& gateway, con
 bool valid(const Beacon& beacon);
 bool validCalendar(const Beacon& beacon);
 unsigned slotCount(const Beacon& beacon);  // Table slots of the span, with the repeats.
+int lastSlotFrame(const Beacon& beacon, uint16_t position);  // Last frame of the span with a slot of this Client, or -1.
 // Times relative to each frame. The first frame starts at the actual Beacon start.
 // Call after validating the Beacon and only for offsets in its span.
 FrameSlots frameSlots(const Beacon& beacon, uint8_t offset);
 size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity);
-bool decode(const uint8_t* in, size_t size, Beacon& beacon);
+bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest = {});
 }  // namespace adaptive_lora::beacon_frame::v9

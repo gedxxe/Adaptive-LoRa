@@ -35,6 +35,10 @@ bool spanValid(BeaconIdentity identity, const v9::Beacon& body, uint16_t populat
         !v9::validCalendar(body)) return false;
     for (unsigned i = 0; i < body.n; ++i)
         if (body.entries[i].position >= population) return false;
+    if (body.list.form != v9::List::NONE) {
+        if (body.list.bytes != (population + 7) / 8) return false;
+        for (unsigned p = population; p < 8u * body.list.bytes; ++p) if (body.list.member(uint8_t(p))) return false;
+    }
     for (unsigned i = 0; i < body.o; ++i)
         if (body.open[i].position >= population) return false;
     return true;
@@ -258,11 +262,12 @@ void SecureLink::writeHeader(MessageType type, BeaconIdentity identity, uint8_t 
     bytes[26] = size;
 }
 
-bool SecureLink::inspectSpan(const uint8_t* b, size_t length, BeaconIdentity& identity, v9::Beacon& body) const {
+bool SecureLink::inspectSpan(const uint8_t* b, size_t length, BeaconIdentity& identity, v9::Beacon& body,
+                             const v9::Rest& rest) const {
     if (isGateway() || !header(b, length, MessageType::BEACON) ||
         length != size_t(bf::kBeaconOverhead + b[26]) || b[27] || get16(b + 20) ||
         get16(b + 8) != config_.gatewayId || get16(b + 10) != kGroup ||
-        !v9::decode(b + kHeaderSize, b[26], body)) return false;
+        !v9::decode(b + kHeaderSize, b[26], body, rest)) return false;
     identity = {get32(b + 12), get32(b + 16)};
     return spanValid(identity, body, population_);
 }
@@ -317,8 +322,7 @@ bool SecureLink::protectData(bool encrypt, uint16_t client, const uint8_t* h, co
 bool SecureLink::inspectSpanData(const uint8_t* b, size_t length, DataIdentity& data) const {
     if (!isGateway() || !header(b, length, MessageType::DATA) || length != size_t(bf::kDataOverhead + b[26]) ||
         get32(b + 12) != boot_ || get16(b + 10) != config_.nodeId || !peerKey(get16(b + 8)) ||
-        !v9::validSlot(b[20]) ||
-        !validDataSf(b[21]) || (v9::openSlot(b[20]) && b[21] != kControlSf) ||
+        !v9::validDataSlot(get32(b + 16), b[20], b[21]) ||
         b[26] > 64 || b[27] > (kDataConfirmed | kDataBacklog) ||
         !get32(b + kHeaderSize)) return false;
     data = {{get32(b + 12), get32(b + 16)}, get32(b + kHeaderSize), get16(b + 8),
@@ -342,8 +346,7 @@ bool SecureLink::sealSpanData(const DataIdentity& data, const uint8_t* payload, 
     length = 0;
     if (!bytes || !payload || isGateway() || !boot_ || data.boot != boot_ || !data.beacon.session ||
         data.beacon.frame <= sealedFrame_ || data.source != config_.nodeId ||
-        !v9::validSlot(data.slot) ||
-        !validDataSf(data.sf) || (v9::openSlot(data.slot) && data.sf != kControlSf) ||
+        !v9::validDataSlot(data.beacon.frame, data.slot, data.sf) ||
         data.size > 64) return false;
     // Even a failed seal consumes this nonce. The calendar never retries it.
     sealedFrame_ = data.beacon.frame;

@@ -26,7 +26,8 @@ struct DataIdentity {
     bool backlog = false;
 };
 
-// One DATA for each frame, up to 480 s after the last Beacon that the Client heard. A port token
+// One DATA for each frame, up to 480 s after the last Beacon that the Client heard, then one in every 7th until
+// 2400 s. A Client that filled the list waits for a Beacon. A port token
 // identifies the immutable record while its attempt is outstanding. All attempts of a list have the
 // same session and boot, so an entry keeps only what its acknowledgment needs.
 struct SpanAttempt {
@@ -75,7 +76,7 @@ public:
     void confirmSession(uint32_t session);
 
     bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
-                     beacon_frame::v9::Beacon& body) const;
+                     beacon_frame::v9::Beacon& body, const beacon_frame::v9::Rest& rest = {}) const;
     bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
     bool sealSpan(BeaconIdentity identity, const beacon_frame::v9::Beacon& body, uint8_t* bytes, size_t& length);
     bool inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const;

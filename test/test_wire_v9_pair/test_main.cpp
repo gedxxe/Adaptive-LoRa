@@ -18,7 +18,7 @@ struct MulticlientLinkTestAccess {
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
     static uint64_t firstSlotClose(const MulticlientLink& link) {
         const auto& entry = link.beacon_.entries[0];
-        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::kClockGuardUs;
+        return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v9::tableGuardUs(0);
     }
     static uint64_t firstSlotStart(const MulticlientLink& link) { return link.slotStart_; }
     static uint64_t reference(const MulticlientLink& link) { return link.anchorStart_; }

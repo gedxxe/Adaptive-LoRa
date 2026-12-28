@@ -144,7 +144,7 @@ void v9_span_envelope_and_open_data_authenticate() {
     TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - 2, received.frame);
     const uint8_t sample[] = {0x27, 0xa3};
     uint8_t plain[sizeof(sample)]{};
-    DataIdentity data{{session, UINT32_MAX}, boot, 2, 158, kControlSf, sizeof(sample), 0, true, true};
+    DataIdentity data{{session, UINT32_MAX}, boot, 2, v9::kReservedOpenBase, kControlSf, sizeof(sample), 0, true, true};
     TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet, length));
     DataIdentity inspected;
     packet[2] = 8;
@@ -187,13 +187,13 @@ void v9_ack_matches_the_second_attempt_and_the_stale_frame() {
     for (unsigned i = 0; i < attempts.count; ++i)
         TEST_ASSERT_EQUAL(i == 1, attempts.acknowledged(i, {2, 13}, feedback, 0));
     attempts.clear();
-    data.slot = 159;
+    data.slot = v9::kReservedOpenBase + 1;
     data.confirmed = true;
     TEST_ASSERT_TRUE(attempts.append(data, 43, 0, 3, none));
     feedback.o = 2;
     feedback.open[0] = {0, 1};
     feedback.open[1] = {0, 2};
-    TEST_ASSERT_EQUAL_INT(129, attempts.ackIndex(0, {2, 13}, feedback, 0));
+    TEST_ASSERT_EQUAL_INT(v9::kOpenBase + 1, attempts.ackIndex(0, {2, 13}, feedback, 0));
     TEST_ASSERT_TRUE(attempts.acknowledged(0, {2, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempts.acknowledged(0, {3, 13}, feedback, 0));
     TEST_ASSERT_FALSE(attempts.acknowledged(0, {2, 13}, feedback, 1));

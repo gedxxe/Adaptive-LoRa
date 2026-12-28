@@ -68,10 +68,17 @@ MulticlientLink::MulticlientLink(const DeviceConfig& config, RadioTransport& rad
                                SecureLink& security, bool adaptDataSf, ScheduleMode mode)
     : config_(config), radio_(radio), log_(log), payload_(payload), security_(security), population_(registered),
       ceiling_(payloadCeiling), adaptDataSf_(adaptDataSf), mode_(mode), gatewayRules_(rulesFor(config, true)), clientRules_(rulesFor(config, false)),
-      initialBeaconGapUs_(initialBeaconGap(gatewayRules_)) {
+      initialBeaconGapUs_(initialBeaconGap(gatewayRules_)), rest_(restFrames()) {
     valid_ = !validateConfig(config) && registered && registered == security.population() &&
         registered <= kPopulationLimit && ceiling_ && ceiling_ <= kMaxData;
     if (config.role == DeviceRole::CLIENT) boot_ = security_.clientBoot();
+}
+
+v9::Rest MulticlientLink::restFrames() const {
+    v9::Rest rest;
+    for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf)
+        rest.frames[sf - kBaseSf] = spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_, adaptDataSf_));
+    return rest;
 }
 
 MulticlientTelemetry MulticlientLink::telemetry() const {
@@ -249,6 +256,7 @@ void MulticlientLink::startSession(uint64_t now) {
     }
     deadSpan_.reset();
     turn_ = cursor_ = 0;
+    turns_ = {};
     nextFrame_ = 1;
     dataFrame_ = 0;
     nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(bf::kRestartHoldUs, initialBeaconGapUs_);
@@ -287,6 +295,7 @@ void MulticlientLink::snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_
 void MulticlientLink::selectRoster(BeaconIdentity next) {
     beacon_ = v9::Beacon();
     beacon_.ceiling = ceiling_;
+    beacon_.rest = rest_;
     if (feedback_.frame && next.frame - feedback_.frame <= UINT8_MAX) {
         beacon_.ackBack = uint8_t(next.frame - feedback_.frame);
         beacon_.m = feedback_.count;
@@ -299,9 +308,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const auto rate = [&](uint8_t p) {
         return adaptDataSf_ ? ds::linkSf(peers_[p].link, demand_[p]) : kBaseSf;
     };
-    const auto rest = [&](uint8_t sf) {
-        return spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_, adaptDataSf_));
-    };
+    const auto rest = [&](uint8_t sf) { return rest_.frames[sf - kBaseSf]; };
     const auto gap = [&](uint32_t air) {
         return fitsGatewayAir(air) ? spacing(gatewayRules_, air, kLongestBeaconAirUs + kTxTimeoutUs) : UINT32_MAX;
     };
@@ -309,22 +316,17 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const auto framesLeft = uint8_t(std::min<uint64_t>(v9::kMaxFrames, uint64_t(UINT32_MAX) - next.frame + 1));
 
     if (mode_ == ScheduleMode::ADAPTIVE) {
-        ss::Table table;
+        static ss::Table table;  // Too large for the stack of the loop task.
         ss::Rules rules;
         rules.maxFrames = framesLeft;
-        ss::Builder builder(demand_, sent_, population_, ceiling_, true, rate, rest, backlog, gap,
-                            rules);
+        rules.turnStart = turns_.start;
+        rules.turnRound = turns_.round;
+        ss::Builder builder(demand_, sent_, population_, ceiling_, true, rate, rest, backlog, gap, rules);
         builder.build(table, next.frame, uint16_t(turn_ + 1), {beacon_.m, beacon_.o, echoes});
         if (!table.frames) return;
-        beacon_.frames = table.frames;
-        beacon_.n = table.n;
-        for (unsigned i = 0; i < table.n; ++i) {
-            const auto& slot = table.entries[i];
-            beacon_.entries[i] = {slot.position, slot.sf, ceiling_};
-            beacon_.every[i] = slot.every;
-            ++beacon_.count[slot.offset];
-            spareEntries_[i] = slot.spare;
-        }
+        ss::toBeacon(table, ceiling_, beacon_);
+        for (unsigned i = 0, n = 0; i < table.n; ++i) if (!table.entries[i].group) spareEntries_[n++] = table.entries[i].spare;
+        nextTurns_ = table.turns ? ss::Cursor{table.nextStart, table.nextRound} : turns_;
         spare_ = ss::timeIsFree(table.complete, table.frames);
     } else {
         // Without open slots for the listed Clients a longer span only delays the next turn.
@@ -333,7 +335,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         selectRotation(echoes);
     }
 
-    const auto baseGap = gap(v9::beaconAir(beacon_.n, v9::repeats(beacon_), beacon_.frames, beacon_.m, beacon_.o, echoes));
+    const auto baseGap = gap(v9::beaconAir(beacon_.n, v9::repeats(beacon_), beacon_.frames, beacon_.m, beacon_.o, echoes, beacon_.list.bits()));
     for (unsigned i = 0; i < echoes; ++i) {
         const auto reserved = echoOrder[i];
         beacon_.echoes[beacon_.e] = {reserved, {}};
@@ -404,6 +406,7 @@ void MulticlientLink::beginData(uint64_t at) {
     ++turn_;
     if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap.count(), beacon_.m, beacon_.e};
     if (mode_ == ScheduleMode::ROTATION) cursor_ = (cursor_ + beacon_.n) % population_;
+    else turns_ = nextTurns_;
     for (unsigned i = 0; i < beacon_.e; ++i)
         peers_[feedback_.positions[beacon_.echoes[i].slot]].lastEcho = identity_.frame;
     feedback_ = {};
@@ -430,7 +433,7 @@ void MulticlientLink::beginFrame(uint8_t offset) {
     frameReceived_[0] = frameReceived_[1] = 0;
     openAuthenticated_ = openAccepted_ = openAcknowledged_ = 0;
     phase_ = Phase::DATA;
-    openPart_ = false;
+    openPart_ = pause_ = false;
     slot_ = frameSlots_.first;
     slotStart_ = frameStart(dataFrame_) + frameSlots_.firstUs;
     rxReady_ = answered_ = false;
@@ -446,6 +449,30 @@ void MulticlientLink::beginOpen() {
     rxReady_ = answered_ = false;
 }
 
+// After the table and after a Beacon that did not go out. A Client that heard no Beacon cannot know of the pause, so the
+// Gateway listens in each rescue slot before the next Beacon.
+void MulticlientLink::waitForBeacon(uint64_t now) {
+    phase_ = Phase::WAIT;
+    quietStart_ = clockAtLeast(now);
+    quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
+    identity_.frame = feedback_.frame;
+    if (mode_ != ScheduleMode::ADAPTIVE || !feedback_.frame || now < lastBeaconStart_) return;
+    const auto at = v9::reservedStartUs(v9::kRescueSlot, ceiling_);
+    auto offset = (quietStart_ - lastBeaconStart_) / v9::kFrameUs;
+    if (lastBeaconStart_ + offset * v9::kFrameUs + at < quietStart_ + kRetuneLeadUs) ++offset;
+    while (!v9::rescueFrame(uint32_t(feedback_.frame + offset))) ++offset;
+    const auto frame = feedback_.frame + offset;
+    if (frame >= std::min<uint64_t>(nextFrame_, UINT32_MAX)) return;
+    phase_ = Phase::DATA;
+    pause_ = openPart_ = true;
+    dataFrame_ = uint32_t(frame);
+    frameSlots_ = {};
+    frameReceived_[0] = frameReceived_[1] = 0;
+    slot_ = v9::kRescueSlot;
+    slotStart_ = frameStart(dataFrame_) + at;
+    rxReady_ = answered_ = false;
+}
+
 void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     if (phase_ == Phase::BEACON_TX) {
         if (radio_.transmitting()) return;
@@ -454,7 +481,10 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
         const auto air = v9::beaconAir(beacon_);
         if (event.type == RadioEventType::TX_DONE && at >= air && receiveWindow(at, beaconLaunch_, air, kLaunchUs))
             beginData(at);
-        else log_.event("V9_BEACON_TX", "completion_missing_or_late");
+        else {
+            log_.event("V9_BEACON_TX", "completion_missing_or_late");
+            waitForBeacon(now);
+        }
         return;
     }
     if (phase_ == Phase::DATA) {
@@ -480,7 +510,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     const auto length = sealedLength_;
     sealedLength_ = 0;
     prepared_ = false;
-    if (!length || radioSf_ != kControlSf || !launchWindow(now, start)) return;
+    if (!length || radioSf_ != kControlSf || !launchWindow(now, start)) return waitForBeacon(now);
     identity_ = {boot_, uint32_t(frame)};
     beaconLaunch_ = now;
     const auto header = logFrame(MessageType::BEACON, identity_, config_.nodeId, boot_);
@@ -492,25 +522,33 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     beaconGapUs_ = uint64_t(gap) * v9::kFrameUs;
     quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
     const auto code = tx(now, start, header, nullptr, sealedBeacon_, length);
-    if (!code) phase_ = Phase::BEACON_TX;
-    else if (code == radio_status::txLaunchExpired || code == radio_status::txAirtimeRefused) {
+    if (!code) {
+        phase_ = Phase::BEACON_TX;
+        return;
+    }
+    if (code == radio_status::txLaunchExpired || code == radio_status::txAirtimeRefused) {
         // Nothing went on air, so the next frame can carry a new Beacon.
         nextFrame_ = frame + elapsed;
         nextBeacon_ = start + elapsed * v9::kFrameUs;
-        quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
     }
+    waitForBeacon(now);
+}
+
+bool MulticlientLink::rescueSlot() const {
+    return openPart_ && slot_ == v9::kRescueSlot && hasRescue(dataFrame_);
 }
 
 uint8_t MulticlientLink::slotSf() const {
-    return openPart_ ? kControlSf : tableEntry().sf;
+    return !openPart_ ? tableSlot().sf : rescueSlot() ? v9::kRescueSf : kControlSf;
 }
 
 uint32_t MulticlientLink::slotGuard() const {
-    return openPart_ && slot_ >= v9::kReservedOpenBase ? v9::kReservedGuardUs : v9::kClockGuardUs;
+    if (!openPart_) return v9::tableGuardUs(frameOffset_);
+    if (rescueSlot()) return v9::rescueGuardUs(beacon_.ceiling);
+    return slot_ >= v9::kReservedOpenBase ? v9::kReservedGuardUs : v9::kClockGuardUs;
 }
 
-uint8_t MulticlientLink::entryIndex() const { return frameSlots_.entries[slot_ - frameSlots_.first]; }
-const bf::Entry& MulticlientLink::tableEntry() const { return beacon_.entries[entryIndex()]; }
+const v9::TableSlot& MulticlientLink::tableSlot() const { return frameSlots_.slots[slot_ - frameSlots_.first]; }
 
 void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     DataIdentity data;
@@ -520,7 +558,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         data.beacon.frame != dataFrame_ || data.sf != sf || data.slot != slot_ || data.size > ceiling_ || !data.size ||
         !receiveWindow(at, slotStart_, bf::dataAir(data.size, sf), kLaunchUs + slotGuard())) return;
     const auto position = registryPosition(data.source, config_.gatewayId);
-    if (position >= population_ || (!openPart_ && position != tableEntry().position)) return;
+    if (position >= population_ || (!openPart_ && position != tableSlot().position)) return;
     auto& peer = peers_[position];
     const auto bit = uint64_t{1} << (position % 64);
     auto& seen = frameReceived_[position / 64];
@@ -575,9 +613,11 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         else {
             ++openAccepted_;
             ack = kFeedbackEntries;
-            if (feedback_.openCount < v9::kMaxOpen) {
+            // The list of open receptions has 32 frames. A later one in a long pause gets no acknowledgment.
+            const auto offset = dataFrame_ - feedback_.frame;
+            if (feedback_.openCount < v9::kMaxOpen && offset < v9::kMaxFrames) {
                 const auto i = feedback_.openCount++;
-                feedback_.open[i] = {uint8_t(position), frameOffset_};
+                feedback_.open[i] = {uint8_t(position), uint8_t(offset)};
                 ack = v9::kMaxSlots + i;
                 ++openAcknowledged_;
             }
@@ -634,8 +674,9 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
             return;
         }
         if (!openPart_) {
-            const auto p = tableEntry().position;
-            const bool spare = spareEntries_[entryIndex()];
+            const auto p = tableSlot().position;
+            const auto entry = tableSlot().entry;
+            const bool spare = entry != v9::TableSlot::kMember && spareEntries_[entry];
             auto& demand = demand_[p];
             const bool completedInSlot = completedReceive(event) && radio_.healthy() &&
                 event.completedAt(now) >= slotStart_ && event.completedAt(now) < close;
@@ -656,25 +697,25 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
                 log_.text(line);
             }
             ++slot_;
-            slotStart_ += v9::spanSlotUs({p, sf, ceiling_});
+            slotStart_ += v9::tableSlotUs({p, sf, ceiling_}, frameOffset_);
             if (slot_ == unsigned(frameSlots_.first) + frameSlots_.count) beginOpen();
-        } else if (++openIndex_ < frameSlots_.open) {
+        } else if (pause_) {
+            waitForBeacon(now);
+        } else if (++openIndex_ < openCount()) {
             slot_ = v9::openSlotId(openIndex_, frameSlots_.open);
             slotStart_ = frameStart(dataFrame_) + v9::openStartUs(frameSlots_, openIndex_, ceiling_);
         } else {
             char line[kLogLineBytes];
             std::snprintf(line, sizeof(line), "event=V9_OPEN,session=%" PRIu32 ",beacon_frame=%" PRIu32
                 ",frame_id=%" PRIu32 ",slots=%u,authenticated=%u,accepted=%u,acknowledgeable=%u",
-                boot_, identity_.frame, dataFrame_, unsigned(frameSlots_.open), unsigned(openAuthenticated_),
+                boot_, identity_.frame, dataFrame_, unsigned(openCount()), unsigned(openAuthenticated_),
                 unsigned(openAccepted_), unsigned(openAcknowledged_));
             log_.text(line);
             if (mode_ == ScheduleMode::ADAPTIVE) deadSpan_.endFrame(demand_, sent_);
             if (frameOffset_ + 1 < beacon_.frames) beginFrame(uint8_t(frameOffset_ + 1));
             else {
-                phase_ = Phase::WAIT;
-                quietStart_ = clockAtLeast(now);
-                quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
                 reviewReachability();
+                waitForBeacon(now);
             }
         }
         rxReady_ = answered_ = false;
@@ -744,9 +785,11 @@ void MulticlientLink::acceptFeedback(BeaconIdentity next, const v9::Beacon& feed
 
 void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     if (radioSf_ != kControlSf || event.length <= 3 || event.bytes[3] != uint8_t(MessageType::BEACON)) return;
-    v9::Beacon incoming;
+    auto& incoming = incoming_;
     BeaconIdentity next;
-    if (!security_.inspectSpan(event.bytes, event.length, next, incoming) || incoming.ceiling > ceiling_) {
+    // The rest between two DATA follows from the ceiling, so the turns need the same one on both sides.
+    if (!security_.inspectSpan(event.bytes, event.length, next, incoming, rest_) || incoming.ceiling > ceiling_ ||
+        (incoming.list.form == v9::List::TURNS && incoming.ceiling != ceiling_)) {
         ++telemetry_.authDrops;
         return;
     }
@@ -804,6 +847,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     lastBeaconStart_ = start;
     beacon_ = incoming;
     spanSlots_ = uint8_t(v9::slotCount(beacon_));
+    lastOwnFrame_ = v9::lastSlotFrame(beacon_, registryPosition(config_.nodeId, config_.gatewayId));
     clientOpenAt_ = 0;
     clientPlannedFrame_ = 0;
     phase_ = Phase::WAIT;
@@ -813,23 +857,11 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     if (!continuous) clientPlannedFrame_ = next.frame;
 }
 
-bool MulticlientLink::hasOwnTableSlot(uint8_t offset) const {
-    const auto position = registryPosition(config_.nodeId, config_.gatewayId);
-    unsigned end = 0;
-    for (unsigned f = 0; f < beacon_.frames; ++f)
-        for (const auto first = end; end < first + beacon_.count[f]; ++end) {
-            if (beacon_.entries[end].position != position) continue;
-            const auto every = beacon_.every[end];
-            if ((every ? f + (beacon_.frames - 1u - f) / every * every : f) >= offset) return true;
-        }
-    return false;
-}
-
 void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
-    const bool stale = offset >= beacon_.frames;
-    if (stale ? (!confirmed_ || beacon_.frames <= v9::kMinFrames) :
+    const bool stale = offset >= beacon_.frames, rescue = stale && hasRescue(frame);
+    if (stale ? (!rescue && (!confirmed_ || beacon_.frames <= v9::kMinFrames)) :
         hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset)) return;
-    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, kControlSf), clientBurst(ceiling_, adaptDataSf_));
+    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v9::kRescueSf : kControlSf), clientBurst(ceiling_, adaptDataSf_));
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
     const auto candidate = payload_.candidate();
     if (!candidate) return;
@@ -840,38 +872,45 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
         openEligibleFrame_ = uint64_t(frame) + wait;
     }
     if (!stale && frame < openEligibleFrame_) return;
-    const auto slots = stale ? v9::kReservedOpen : frameSlots_.open;
+    // In a rescue frame the reserved slots are gone. A Client with the present Beacon uses the others.
+    const uint8_t slots = rescue ? 1 : stale ? v9::kReservedOpen : uint8_t(frameSlots_.open - (hasRescue(frame) ? v9::kReservedOpen : 0));
     uint8_t index;
     if (!security_.randomBelow(slots, index)) return;
-    slot_ = stale ? uint8_t(v9::kReservedOpenBase + index) : v9::openSlotId(index, slots);
+    slot_ = stale ? uint8_t(v9::kReservedOpenBase + index) : v9::openSlotId(index, frameSlots_.open);
     const auto start = stale ? v9::reservedStartUs(slot_, beacon_.ceiling) :
         v9::openStartUs(frameSlots_, index, beacon_.ceiling);
     openPart_ = true;
     staleSlot_ = stale;
     slotStart_ = frameStart(frame) + start + slotGuard() / 2;
-    if (stale && slotStart_ + kLaunchUs - lastBeaconStart_ > ss::kStaleUs) return;
+    if (stale && !rescue && slotStart_ + kLaunchUs - lastBeaconStart_ > ss::kStaleUs) return;
     if (now < slotStart_ + kLaunchUs) phase_ = Phase::CLIENT_SLOT;
 }
 
 void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
     clientPlannedFrame_ = frame;
+    const auto gap = frame - identity_.frame;
+    const auto first = frameStart(frame) + v9::reservedStartUs(v9::kReservedOpenBase, beacon_.ceiling);
+    // For the rescue slot one Beacon is enough, also before the Gateway confirmed the boot (THREAT_MODEL.md, TH8 and RR4).
+    const auto rescueAt = first + v9::rescueGuardUs(beacon_.ceiling) / 2;
+    const bool rescue = gap >= beacon_.frames && hasRescue(frame) && rescueAt > anchorAt_ + v9::kRescueFromUs &&
+        rescueAt <= anchorAt_ + v9::kRescueUntilUs;
+    if (!clientContinuous_ && !rescue) return;
     dataFrame_ = frame;
     phase_ = Phase::WAIT;
     clientOpenAt_ = 0;
-    const auto gap = frame - identity_.frame;
     if (gap >= beacon_.frames) {
-        const auto first = frameStart(frame) + v9::reservedStartUs(v9::kReservedOpenBase, beacon_.ceiling);
-        if (confirmed_ && beacon_.frames > v9::kMinFrames &&
+        if (rescue) clientOpenAt_ = first;
+        else if (!hasRescue(frame) && confirmed_ && beacon_.frames > v9::kMinFrames &&
             first - lastBeaconStart_ < ss::kStaleUs) clientOpenAt_ = first;
         return;
     }
-    const auto offset = uint8_t(gap);
+    const auto offset = frameOffset_ = uint8_t(gap);
     frameSlots_ = v9::frameSlots(beacon_, offset);
     const auto position = registryPosition(config_.nodeId, config_.gatewayId);
     auto start = frameStart(frame) + frameSlots_.firstUs;
     for (unsigned i = 0; i < frameSlots_.count; ++i) {
-        const auto& entry = beacon_.entries[frameSlots_.entries[i]];
-        if (entry.position == position) {
+        const auto& slot = frameSlots_.slots[i];
+        if (slot.position == position) {
             slot_ = uint8_t(frameSlots_.first + i);
             openPart_ = staleSlot_ = false;
             slotStart_ = start + slotGuard() / 2;
@@ -879,7 +918,7 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
             else if (payload_.pending()) telemetry_.clientIssue = ClientScheduleIssue::NO_DATA_TX;
             return;
         }
-        start += v9::spanSlotUs(entry);
+        start += v9::tableSlotUs({slot.position, slot.sf, beacon_.ceiling}, offset);
     }
     if (!hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset))
         clientOpenAt_ = frameStart(frame) + frameSlots_.firstOpenUs;
@@ -965,7 +1004,7 @@ void MulticlientLink::client(uint64_t now, const RadioEvent& event) {
     }
     const auto periods = (now - (identity_.session ? anchorAt_ : startedAt_)) / v9::kFrameUs;
     telemetry_.beaconMissedPeriods = uint32_t(std::min<uint64_t>(periods, UINT32_MAX));
-    if (anchored_ && clientContinuous_ && now >= lastBeaconStart_) {
+    if (anchored_ && now >= lastBeaconStart_) {
         const auto current = uint64_t(identity_.frame) + (now - lastBeaconStart_) / v9::kFrameUs;
         if (current <= UINT32_MAX && current != clientPlannedFrame_ && !radio_.transmitting()) {
             planClientFrame(uint32_t(current), now);

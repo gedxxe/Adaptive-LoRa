@@ -290,21 +290,21 @@ void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     TEST_ASSERT_EQUAL_UINT32(1, node.link->telemetry().accepted);
 
     client.submit();
-    const auto firstReserved = grid(49) + v9::reservedStartUs(158, beacon.ceiling);
-    client.at(grid(49));
+    const auto firstReserved = grid(50) + v9::reservedStartUs(v9::kReservedOpenBase, beacon.ceiling);
+    client.at(grid(50));  // Frame 49 has the rescue slot and no reserved one.
     client.at(firstReserved - kLaunchUs);
     uint64_t sent = firstReserved;
-    for (; sent < grid(50) && !node.radio.transmitting(); sent += 2000) client.at(sent);
+    for (; sent < grid(51) && !node.radio.transmitting(); sent += 2000) client.at(sent);
     TEST_ASSERT_TRUE(node.radio.transmitting());
     const auto blind = node.radio.lastTx;
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT8(158, blind.bytes[20]);
-    TEST_ASSERT_EQUAL_UINT32(49, get32(blind.bytes + 16));
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v9::kReservedOpenBase, blind.bytes[20]);
+    TEST_ASSERT_EQUAL_UINT32(50, get32(blind.bytes + 16));
     TEST_ASSERT_EQUAL_UINT8(1, blind.bytes[27] & 1);
     client.finishTx(sent + airAtSf(blind.length, kControlSf));
     beacon.m = beacon.e = 0;
     beacon.bitmap = {};
     beacon.o = 1;
-    beacon.open[0] = {0, 0};
+    beacon.open[0] = {0, 1};
     client.at(grid(65));
     client.hear(65, grid(65), beacon);
     TEST_ASSERT_EQUAL_UINT32(boot, node.security->clientBoot());
@@ -328,9 +328,18 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
             client.at(now);
             if (!node.radio.transmitting()) continue;
             const auto sent = node.radio.lastTx;
+            const auto frame = get32(sent.bytes + 16);
+            const bool rescue = kScheduleMode == ScheduleMode::ADAPTIVE && v9::rescueFrame(frame);
             TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v9::kReservedOpenBase, sent.bytes[20]);
-            client.finishTx(now + airAtSf(sent.length, kControlSf));
-            now += airAtSf(sent.length, kControlSf);
+            TEST_ASSERT_EQUAL_UINT8(rescue ? v9::kRescueSf : kControlSf, node.radio.sf);
+            if (rescue) {
+                TEST_ASSERT_EQUAL_UINT8(v9::kRescueSlot, sent.bytes[20]);
+                const auto start = grid(frame) + v9::reservedStartUs(v9::kRescueSlot, beacon.ceiling) + v9::rescueGuardUs(beacon.ceiling) / 2;
+                TEST_ASSERT_TRUE(now >= start && now < start + kLaunchUs);
+                TEST_ASSERT_GREATER_THAN_UINT32(97, frame);
+            }
+            now += airAtSf(sent.length, node.radio.sf);
+            client.finishTx(now);
             ++count;
         }
         return count;
@@ -361,7 +370,17 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     queue.submit(&value, 1);
     TEST_ASSERT_EQUAL_UINT(1, attempts(90, 97));  // Up to 480 s after the last Beacon.
     queue.submit(&value, 1);
-    TEST_ASSERT_EQUAL_UINT(0, attempts(97, 104));
+    // Then the rescue slot of each seventh frame, up to 2400 s: frame 352 is the last one that could be in time.
+    constexpr unsigned rescue = kScheduleMode == ScheduleMode::ADAPTIVE;
+    TEST_ASSERT_EQUAL_UINT(0, attempts(97, 98));
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(98, 112));  // One attempt for the record, and frame 105 has none.
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(0, attempts(113, 119));
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(119, 120));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(350, 351));
+    queue.submit(&value, 1);
+    TEST_ASSERT_EQUAL_UINT(0, attempts(351, 365));
 }
 
 void a_pause_of_38_frames_keeps_the_lattice() {
@@ -405,7 +424,7 @@ void sample_generated_during_table_time_can_use_open_time() {
 void prints_native_state_sizes() {
     std::printf("WIRE9_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v9::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(18000, sizeof(MulticlientLink));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(21000, sizeof(MulticlientLink));
     TEST_ASSERT_LESS_OR_EQUAL_UINT(1300, sizeof(SpanAttempts));
 }
 }  // namespace

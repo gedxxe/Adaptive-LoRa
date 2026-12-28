@@ -142,8 +142,11 @@ public:
         const auto left = uint8_t(std::min<uint64_t>(ss::kMaxFrames, uint64_t(UINT32_MAX) - frame + 1));
         ss::Rules rules;
         rules.maxFrames = left;
+        rules.turnStart = turns_.start;
+        rules.turnRound = turns_.round;
         ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap, rules);
         builder.build(expected_, frame, turn_, back);
+        if (expected_.turns) turns_ = {expected_.nextStart, expected_.nextRound};
         TEST_ASSERT_EQUAL_UINT(frames, expected_.frames);
         TEST_ASSERT_EQUAL_UINT(entries, expected_.n);
         TEST_ASSERT_EQUAL_UINT(slots, expected_.slots);
@@ -162,7 +165,7 @@ public:
         TEST_ASSERT_LESS_THAN_UINT(population_, p);
         TEST_ASSERT_TRUE(frame >= frame_ && frame - frame_ < expected_.frames);
         for (; last_ != frame; ++last_) dead_.endFrame(demand_, sent_);
-        const bool open = slot >= ss::kSlots;
+        const bool open = beacon_frame::v9::openSlot(uint8_t(slot));
         if (!open) {
             TEST_ASSERT_LESS_THAN_UINT(expected_.slots, slot);
             TEST_ASSERT_EQUAL_UINT(checked_, slot);
@@ -225,7 +228,8 @@ private:
     uint32_t sent_[multiclient::kPopulationLimit]{}, boots_[multiclient::kPopulationLimit]{}, streams_[multiclient::kPopulationLimit]{};
     bool backlog_[multiclient::kPopulationLimit]{}, echo_[multiclient::kPopulationLimit]{};
     span_schedule::Table expected_;
-    struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kSlots]{};
+    span_schedule::Cursor turns_{};
+    struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kGroupSlots]{};
     span_schedule::DeadSpan dead_;
     uint32_t frame_ = 0, last_ = 0;
     uint16_t turn_ = 0;

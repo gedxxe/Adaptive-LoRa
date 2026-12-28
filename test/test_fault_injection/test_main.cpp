@@ -633,7 +633,7 @@ void beacon_anchor_expires_after_an_hour_without_beacons() {
         const auto after = net.client().link->telemetry();
         if (silentFrames * uint64_t(kAdaptivePeriodUs) < kBeaconAnchorLifetimeUs) {
             // The check before the signature refuses each late Beacon.
-            TEST_ASSERT_EQUAL_UINT32(before.frame, after.frame);
+            TEST_ASSERT_EQUAL_UINT32(before.authenticated, after.authenticated);
         } else {
             TEST_ASSERT_TRUE(after.frame > before.frame + silentFrames);
         }

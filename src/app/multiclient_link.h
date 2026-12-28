@@ -66,14 +66,18 @@ private:
     void beginData(uint64_t at);
     void beginFrame(uint8_t offset);
     void beginOpen();
+    void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
     void receiveData(const RadioEvent& event, uint64_t now);
     void reviewReachability();
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
-    uint8_t entryIndex() const;
-    const beacon_frame::Entry& tableEntry() const;
-    bool hasOwnTableSlot(uint8_t offset) const;
+    bool rescueSlot() const;
+    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v9::rescueFrame(frame); }
+    uint8_t openCount() const { return uint8_t(frameSlots_.open - (hasRescue(dataFrame_) && frameSlots_.open)); }
+    beacon_frame::v9::Rest restFrames() const;
+    const beacon_frame::v9::TableSlot& tableSlot() const;
+    bool hasOwnTableSlot(uint8_t offset) const { return lastOwnFrame_ >= int(offset); }
 
     uint64_t beaconPaceUs() const;
     void client(uint64_t now, const RadioEvent& event);
@@ -104,6 +108,7 @@ private:
     const regulatory::AccessRules gatewayRules_;
     const regulatory::AccessRules clientRules_;
     const uint64_t initialBeaconGapUs_;
+    const beacon_frame::v9::Rest rest_;
     bool valid_ = false;
     bool started_ = false;
     uint64_t startedAt_ = 0;
@@ -120,12 +125,13 @@ private:
     uint64_t quietEnd_ = 0;
     MulticlientTelemetry telemetry_;
 
-    beacon_frame::v9::Beacon beacon_;
+    beacon_frame::v9::Beacon beacon_, incoming_;
     beacon_frame::v9::FrameSlots frameSlots_;
     uint8_t slot_ = 0, spanSlots_ = 0, frameOffset_ = 0, openIndex_ = 0;
     uint32_t dataFrame_ = 0;
     uint64_t slotStart_ = 0;
     bool openPart_ = false;
+    bool pause_ = false;  // The Gateway has no table and listens only in the rescue slot.
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
     bool spareEntries_[beacon_frame::v9::kMaxEntries]{};
@@ -141,6 +147,7 @@ private:
     bool answered_ = false;
     uint16_t turn_ = 0;
     uint16_t cursor_ = 0;
+    span_schedule::Cursor turns_{}, nextTurns_{};  // Where the turns of the next list begin, now and after the prepared Beacon.
     bool spare_ = false;
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
@@ -171,5 +178,6 @@ private:
     uint64_t clientOpenAt_ = 0;
     uint8_t openTries_ = 0;
     bool staleSlot_ = false;
+    int lastOwnFrame_ = -1;  // Of the present span.
 };
 }

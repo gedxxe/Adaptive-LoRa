@@ -4,7 +4,7 @@
 #include "demand_schedule.h"
 #include <iterator>
 
-// Wire v9: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
+// Wire v10: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
 // span has 2 to 32 of them. An entry of the table gives one slot, or a slot in every k-th frame until the span
 // ends, so a Client with a known period costs one entry for all its samples. The Gateway takes the table with the
 // most slots for the square of its span, unless one of at most 8 frames serves every known sample. The firmware
@@ -158,13 +158,11 @@ struct Table {
     uint8_t members = 0, cycle = 0;
     bool turns = false;
     uint16_t listBits = 0;
+    using List = bf::v9::List;
     struct Turn { uint8_t position, sf, offset; } walk[kGroupSlots]{};
     uint8_t walked = 0, nextStart = 0, nextRound = 0;
-    struct List {  // As the Beacon carries it.
-        uint64_t in[2]{}, slow[2]{};
-        uint8_t sf[multiclient::kPopulationLimit]{};
-        uint8_t bytes = 0, rounds = 1, least = 1, start = 0, round = 0;
-    } list;
+    List list;  // As the Beacon carries it, in the form of turns. The other form is in the entries of the group.
+    void reset() { n = repeats = frames = slots = members = cycle = walked = 0; turns = complete = false; listBits = 0; }
     unsigned bits() const { return tableBits(n - (turns ? 0 : members), repeats) + listBits; }
     bool complete = false;  // Each Client that is known to need a slot got one in time.
 };
@@ -184,35 +182,31 @@ void forEachSlot(const Table& table, Use use) {
 }
 // The turns of the members. Gateway and Client compute them from the same input: the entries and the list of the Beacon, its
 // airtime, and the frames between two DATA of one Client at each SF, which follow from the common limit.
+constexpr uint8_t kAhead = 16;  // Members that may pass one without room in this frame.
 struct Cursor { uint8_t start, round; };
-template <class Use>
-Cursor takeTurns(const Table& table, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest, uint8_t ahead, bool tight, Use use) {
-    const auto& list = table.list;
-    const auto has = [](const uint64_t* bits, uint8_t p) { return bool(bits[p / 64] >> (p % 64) & 1); };
+struct Load { uint32_t us; uint8_t slots; };  // What the entries take in a frame.
+// load(f) is called once for each frame, before use(p, f) for the turns in it. slots: table slots of the entries in the span.
+template <class LoadOf, class Use>
+Cursor takeTurns(const bf::v9::List& list, uint8_t frames, unsigned slots, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest,
+                 uint8_t ahead, bool tight, LoadOf load, Use use) {
     const uint8_t size = uint8_t(list.bytes * 8);
     uint8_t last[multiclient::kPopulationLimit]{};
     uint8_t at = list.start < size ? list.start : 0, round = list.round;
-    unsigned all = 0;
-    for (uint8_t i = 0; i < table.n; ++i)
-        for (uint8_t f = 0; f < table.frames; ++f) all += hasSlot(table.entries[i].offset, table.entries[i].every, f);
-    for (uint8_t f = 0; f < table.frames; ++f) {
-        uint32_t used = kReserved * reservedSlotUs(ceiling);
-        uint8_t number = 0;
-        for (uint8_t i = 0; i < table.n; ++i)
-            if (hasSlot(table.entries[i].offset, table.entries[i].every, f)) {
-                used += spanSlotUs({0, table.entries[i].sf, ceiling}, f, tight);
-                ++number;
-            }
+    unsigned all = slots;
+    for (uint8_t f = 0; f < frames; ++f) {
+        const Load entries = load(f);
+        uint32_t used = kReserved * reservedSlotUs(ceiling) + entries.us;
+        uint8_t number = entries.slots;
         // A member without room keeps its turn for the next frame, and up to ahead later ones may use the rest.
         unsigned passed = 0;
         Cursor held{};
         for (unsigned k = 0; k < unsigned(size) * list.rounds; ++k) {
             const auto p = at;
-            const bool turn = has(list.in, p) && !(has(list.slow, p) && (round + p) % list.rounds);
+            const bool turn = list.member(p) && !(list.has(list.slow, p) && (round + p) % list.rounds);
             if (turn && (!last[p] || f + 1u - last[p] >= std::max<uint32_t>(list.least, rest[list.sf[p] - phy::dataSf]))) {
                 const auto length = spanSlotUs({0, list.sf[p], ceiling}, f, tight);
                 // The slots of a list spread over the span if the feedback has no room for more.
-                if (number == kFrameSlots || all >= unsigned(kGroupSlots) * (f + 1u) / table.frames) break;
+                if (number == kFrameSlots || all >= unsigned(kGroupSlots) * (f + 1u) / frames) break;
                 if (bf::calendarUs(f ? 0 : beaconUs, used + length) > kFrameUs) {
                     if (!passed) held = {at, round};
                     if (++passed > ahead) break;
@@ -230,19 +224,56 @@ Cursor takeTurns(const Table& table, uint32_t beaconUs, uint8_t ceiling, const u
     }
     return {at, round};
 }
+template <class Use>
+Cursor takeTurns(const Table& table, uint32_t beaconUs, uint8_t ceiling, const uint32_t* rest, uint8_t ahead, bool tight, Use use) {
+    unsigned slots = 0;
+    for (uint8_t i = 0; i < table.n; ++i)
+        for (uint8_t f = 0; f < table.frames; ++f) slots += hasSlot(table.entries[i].offset, table.entries[i].every, f);
+    return takeTurns(table.list, table.frames, slots, beaconUs, ceiling, rest, ahead, tight, [&](uint8_t f) {
+        Load load{};
+        for (uint8_t i = 0; i < table.n; ++i)
+            if (hasSlot(table.entries[i].offset, table.entries[i].every, f)) {
+                load.us += spanSlotUs({0, table.entries[i].sf, ceiling}, f, tight);
+                ++load.slots;
+            }
+        return load;
+    }, use);
+}
+// The table and the list as the Beacon carries them.
+inline void toBeacon(const Table& table, uint8_t ceiling, bf::v9::Beacon& beacon) {
+    beacon.frames = table.frames;
+    beacon.n = 0;
+    beacon.list = {};
+    if (table.turns) beacon.list = table.list;
+    for (uint8_t i = 0; i < table.n; ++i) {
+        const auto& slot = table.entries[i];
+        if (slot.group) {
+            beacon.list.form = bf::v9::List::FIRST;
+            beacon.list.cycle = table.cycle;
+            beacon.list.set(beacon.list.in, slot.position);
+            beacon.list.sf[slot.position] = slot.sf;
+            beacon.list.first[slot.position] = slot.offset;
+        } else {
+            beacon.entries[beacon.n] = {slot.position, slot.sf, ceiling};
+            beacon.every[beacon.n++] = slot.every;
+            ++beacon.count[slot.offset];
+        }
+    }
+    beacon.list.bytes = table.list.bytes;
+}
 enum class Order : uint8_t { INDEX, REQUEST };  // REQUEST is a reference: known samples by time, then the others in turn.
 struct Rules {
     uint8_t minFrames = kMinFrames, maxFrames = kMaxFrames;
     Order order = Order::INDEX;
     bool repeat = true;
     // The compact list. 1: members with a common period, 2: members that take turns, 3: both.
-    uint8_t group = 0;
+    uint8_t group = 3;
     uint8_t turnMax = 32, turnMin = 4;      // Longest period of a member that takes turns, least frames between its turns.
-    uint8_t ahead = 16;                     // Members that may pass one without room in this frame.
+    uint8_t ahead = kAhead;
     uint8_t quiet = 6;                      // A Client without announcements takes turns until it missed so many samples.
     float load = 0.8f;                       // Members take turns if the best other table serves a smaller share of the samples.
     float margin = 1.2f;                    // Turns are blind, so their value must be so many times larger.
-    bool tight = false;                     // Room for the clock error since the Beacon, not over the longest span.
+    bool tight = true;                      // Room for the clock error since the Beacon, not over the longest span.
     uint8_t turnStart = 0, turnRound = 0;   // Where the last span ended.
     float steady = 0.15f; // Expected samples of an irregular Client between two of its steady slots. 0: no steady slots.
     float steadyMax = 32; // Longest mean period in frames that gets steady slots.
@@ -264,7 +295,7 @@ public:
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
-        table = Table();
+        table.reset();
         frame_ = frame;
         turn_ = turn;
         for (uint16_t p = 0; p < count_; ++p) dataSf_[p] = sf_(uint8_t(p));
@@ -378,7 +409,8 @@ private:
         for (most_ = tableBits(kEntries, kEntries); most_ >= tableBits(1, 0) && !allowed(most_);) most_ -= 8;
         if (most_ < tableBits(1, 0)) return false;
         while (most_ < tableBits(kEntries, kEntries) && allowed(most_ + 1u)) ++most_;
-        table = Table();
+        table.reset();
+        table.list.bytes = uint8_t((count_ + 7) / 8);
         in_[0] = in_[1] = 0;
         table.frames = frames;
         beacon_ = beaconAir(most_, frames, back);
@@ -392,14 +424,15 @@ private:
 
     static unsigned listed(const Table& table) { return table.n - (table.turns ? 0u : table.members); }  // Entries outside the list.
     bool fits(const Table& table, bool repeats) const {
-        return listed(table) < kEntries && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
+        // The length of the table and the sign of a list share 7 bits.
+        return listed(table) < (table.members ? bf::v9::kListEntries : kEntries) && tableBits(listed(table) + 1u, table.repeats + repeats) + table.listBits <= most_;
     }
     bool full(const Table& table) const { return !fits(table, false); }
 
     // The list: form 2, frames of the cycle 5, bytes of the bitmap 5, and the bitmap. The length n of the table has free
     // codes that announce a list, so other Beacons do not grow.
     unsigned listHead() const { return 12 + 8 * ((count_ + 7u) / 8); }
-    static constexpr unsigned width(unsigned cycle) { unsigned w = 0; while ((1u << w) < cycle) ++w; return w; }
+    static constexpr unsigned width(unsigned cycle) { return Table::List::width(cycle); }
     bool member(uint8_t p) const { return in_[p / 64] >> (p % 64) & 1; }
     uint8_t step(uint8_t p) const {
         return uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
@@ -424,7 +457,8 @@ private:
     // One entry: a slot in the frame offset, and with every > 0 in each every-th frame after it.
     bool put(Table& table, uint8_t offset, uint8_t p, uint8_t every = 0, bool spare = false, bool group = false) {
         const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
-        if (group ? tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
+        // Overdue Clients come first. If they need more entries than a list leaves, there is no list.
+        if (group ? listed(table) > bf::v9::kListEntries || tableBits(listed(table), table.repeats) + table.listBits + bits > most_ : !fits(table, every > 0)) return false;
         const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
         const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
         if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
@@ -551,9 +585,9 @@ private:
         uint8_t last[multiclient::kPopulationLimit]{};  // Frame of the last turn plus one.
         for (uint8_t i = 0; i < 2; ++i) table.list.in[i] = in_[i], table.list.slow[i] = slow_[i];
         for (uint16_t p = 0; p < count_; ++p) table.list.sf[p] = dataSf_[p];
-        table.list.bytes = uint8_t((count_ + 7) / 8);
+        table.list.form = Table::List::TURNS;
         table.list.rounds = rounds_;
-        table.list.least = random_ ? rules_.turnMin / 2 : rules_.turnMin;
+        table.list.least = uint8_t(std::max(1, random_ ? rules_.turnMin / 2 : rules_.turnMin));
         table.list.start = rules_.turnStart;
         table.list.round = rules_.turnRound;
         const auto next = takeTurns(table, beaconUs, ceiling_, spacing_, rules_.ahead, rules_.tight, [&](uint8_t p, uint8_t f) {

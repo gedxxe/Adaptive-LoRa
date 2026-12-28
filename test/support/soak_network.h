@@ -387,11 +387,12 @@ private:
             // The Client measures from its reception of the Beacon, so its start can lie one tick earlier.
             return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + kLaunchUs + kBeaconLaunchUs + s_.tickUs;
         };
+        const bool rescue = s_.mode == ScheduleMode::ADAPTIVE && v9::rescueFrame(f.frameId);
         if (slot >= v9::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
             const auto* base = beaconBefore(f.bootId, f.frameId, &first);
-            if (!base || sf != kControlSf ||
+            if (!base || (rescue ? sf != v9::kRescueSf || slot != v9::kRescueSlot : sf != kControlSf) ||
                 !fits(base->start + uint64_t(f.frameId - first) * v9::kFrameUs + v9::reservedStartUs(slot, kDefaultPayloadCeiling),
-                      v9::kReservedGuardUs))
+                      rescue ? v9::rescueGuardUs(kDefaultPayloadCeiling) : v9::kReservedGuardUs))
                 fail("DATA outside the reserved open slots", f, sender);
             ++dataTx_;
             return;
@@ -411,13 +412,13 @@ private:
             return;
         }
         if (slot < slots.first || slot >= slots.first + slots.count) fail("DATA slot is outside its frame", f, sender);
-        const auto& entry = span->roster.entries[slots.entries[slot - slots.first]];
+        const auto& entry = slots.slots[slot - slots.first];
         if (registeredId(entry.position, 1) != f.sourceId || sf != entry.sf ||
-            f.payloadLength > entry.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
+            f.payloadLength > span->roster.ceiling || packet.length != size_t(bf::kDataOverhead + f.payloadLength))
             fail("DATA identity, size or SF differs from the order", f, sender);
         auto start = frameAt + slots.firstUs;
-        for (unsigned i = 0; i + slots.first < slot; ++i) start += v9::spanSlotUs(span->roster.entries[slots.entries[i]]);
-        if (!fits(start, v9::kClockGuardUs) || span->sent.has(slot))
+        for (unsigned i = 0; i + slots.first < slot; ++i) start += v9::tableSlotUs({slots.slots[i].position, slots.slots[i].sf, span->roster.ceiling}, offset);
+        if (!fits(start, v9::tableGuardUs(offset)) || span->sent.has(slot))
             fail("DATA outside its launch window or duplicate slot", f, sender);
         span->sent.set(slot);
         ++dataTx_;
