@@ -151,7 +151,9 @@ public:
         others(table);
         older(table);
         if (!best.pause) probe(table);
-        std::stable_sort(table.entries, table.entries + table.n, [](const Slot& a, const Slot& b) { return a.offset < b.offset; });
+        // By frame, equal ones in their order. std::stable_sort would take memory from the heap on the board.
+        for (uint8_t i = 1; i < table.n; ++i)
+            for (uint8_t k = i; k && table.entries[k].offset < table.entries[k - 1].offset; --k) std::swap(table.entries[k], table.entries[k - 1]);
     }
 
 private:
