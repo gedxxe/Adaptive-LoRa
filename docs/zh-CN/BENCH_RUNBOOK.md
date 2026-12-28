@@ -528,7 +528,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 - 启动后的最初几个时隙可能无应答，因为客户端从第一个 Beacon 只取得时间，且可能仍在等待空口时间。计算比例时不计前十个 Beacon。
 - `result=application_refused` 表示网关应用未取走样本。默认固件中原因是日志队列已满。
   统计丢失前先查 `log_dropped`。
-- `frame_id` 在每个网关会话中重新开始。按 `session`、`frame_id`、时隙、客户端 ID 和客户端启动号匹配各行。
+- `frame_id` 在每个网关会话中重新开始。按 `session`、`frame_id`、时隙、客户端 ID 和客户端启动号匹配各行。客户端的 `V9_ACK` 没有 `session`，`V9_DATA_TX` 只在 `result=airtime_wait` 时带有它。其他行的会话号是最近一条 `V9_BEACON_RX` 的 `boot_id`。
 - 仅凭缺少一行不能判断原因。排除采集首尾不完整的跨度。
 
 <a name="score-a-hardware-acceptance-run"></a>

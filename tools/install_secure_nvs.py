@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Check and install one wire-v7 NVS image into the alora_nvs partition of a Heltec board.
+"""Check and install one NVS image with role and credentials into the alora_nvs partition of a Heltec board.
 
 The firmware keeps its role record and credentials in the dedicated alora_nvs
 partition, which the Arduino core never formats at startup (ERR-023). Upload
@@ -172,7 +172,7 @@ def nvs_blob(data, namespace, key):
 
 
 def credential_record(data):
-    """The live wire-v7 credential record in an NVS image, or None."""
+    """The live credential record in an NVS image, or None."""
     record = nvs_blob(data, b"alora_sec", b"v7")
     if not record or len(record) < RECORD_PREFIX_BYTES:
         return None

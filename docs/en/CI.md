@@ -56,6 +56,12 @@ Nightly repeats the advisory query and adds:
 | Fuzzing, 900 s per target with the inputs of earlier nights | `sh tools/ci/fuzz/run.sh .ci/fuzz 900 console` |
 | Two clean builds compared byte for byte | `sh tools/ci/reproducible_build.sh heltec_wifi_lora_32_V3_secure ci-logs` |
 
+The `HOST_SM` job runs the link code of the Gateway and ten Clients in both modes for 160 frames and ten seeds. The native
+suite checks mixed reporting, 30 % DATA loss and a small airtime budget with one seed. The nightly job adds 10 and 30 % Beacon loss,
+10 % DATA loss, restarts of the Gateway and of two Clients, stalls of 8, 24, 40 and 120 ms and a blockage of 10 frames. In each run it checks
+the radio contract, the frame reservation and airtime of every packet, the bound on the wait and that a delivered sample is one
+that the Client generated. No tool reads the `HOSTEXP` rows that it prints.
+
 A crash file from a fuzz job replays without libFuzzer:
 `sh tools/ci/fuzz/build.sh --replay OUT`, then `OUT/fuzz_console FILE`.
 

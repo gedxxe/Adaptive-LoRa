@@ -174,8 +174,6 @@ its packet airtime plus the 2 s watchdog reserve. Errors are
 `schedule_invalid_network`, `schedule_gateway_frame_exceeds_access_rule`
 or `schedule_client_frame_exceeds_access_rule`.
 
-<a name="control-plane-options"></a>
-
 ## Beacon pacing
 
 A Beacon with airtime $`T_B`$ is allowed once in

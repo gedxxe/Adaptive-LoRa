@@ -18,36 +18,41 @@ packets go missing and equipment restarts, does one such Gateway still get
 timely readings over the weakest links? We want to answer it with real hardware
 at an industrial site.
 
-Adaptive-LoRa is a radio network for meters and sensors. One Gateway collects
-short readings from up to 128 boards, called Clients, over LoRa, a slow
-long-range radio. The Gateway is the same low-cost ESP32-S3 board as a Client. It
-has one radio, which either sends or receives, on one channel.
+**Idea.** Many sensor boards, here called Clients, share one radio channel. If two of them send at once, both packets can be lost. So the Gateway
+gives each Client its own short time to send, a *slot*. This is time division, TDMA. The Gateway is the same low-cost ESP32-S3 board as a
+Client. Its one radio either sends or receives.
 
-The Gateway sends one signed Beacon and with it the slots of a *span* of 2 to 32 frames of
-7.5 s. The Beacon says which Clients may send, when, and at which spreading factor (SF), and it
-acknowledges the readings of the span before, at most 31 of them from open slots. Each Client answers with one encrypted packet
-that holds a reading and says when the next one will be ready. The end of each frame is open to
-Clients without a slot. There are no other packets.
+1. The Gateway sends one signed packet, the *Beacon*. It lists who may send in the next 15 to 240 s, when, and at which spreading factor (SF).
+   A higher SF reaches farther and takes longer. The Beacon also acknowledges the readings that arrived since the one before.
+2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
+3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
+
+The end of each frame is open to Clients without a slot. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-The repository holds the ESP32-S3 firmware, the simulation models, the
-recorded runs and the research report.
+**Result so far, in simulation (`MODEL`).** The newest readings at the Gateway are 2 to 10 % younger than with a fixed calendar, where each Client
+keeps the same slots and nothing is acknowledged. They are 19 to 37 % younger than with ALOHA, where Clients send without a schedule. Both were tuned for each case.
+This holds with 64 or 128 Clients, periodic readings, stable links, permanent power, a queue of one reading and a transmit-time limit of 1 % or more.
+The calendar is better at a limit of 0.5 %, with readings at random times, in the mean with links that drift out of range, and when it knows all sampling
+times in advance. [Main result](#main-result)
 
-> **Status: research prototype.** All results come from calculation, models
-> and host tests. Range, radio timing, energy and delivery on air are NOT
-> MEASURED.
+> **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
+> NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
+
+**Start.** [Test with two boards](docs/en/BENCH_RUNBOOK.md) · [Repeat the tables without a board](#how-to-start) ·
+[Research report](docs/research/README.md) · [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## What is new
 
 1. **Point-to-multipoint LoRa with one ordinary half-duplex radio** at the Gateway, up to 128 Clients and no concentrator.
    One signed Beacon schedules many frames and acknowledges them, and a Client needs one packet for each reading. Firmware
    and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
-2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send
-   only a small share of the time. Before each Beacon the Gateway considers spans that fit its airtime budget.
-   It takes a span of at most one minute that serves every known due reading if the search finds one. Otherwise it weighs
-   the number of slots against the time to the next Beacon. If no span without repeats serves all, the search also tries repeating entries.
-   The due times come from one byte in each DATA packet. For 128 Clients at a 32 B ceiling, the wait for a slot or authenticated open-slot reception is at most 20 sent Beacons at 1 % and 35 without a limit, under the [conditions of Proposition 3](docs/research/README.md#bound-on-the-wait).
+2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send only a small share of the time.
+   Before each Beacon the Gateway looks for a span of at most one minute that its airtime pays for and that serves every reading known to be due.
+   If there is none, it weighs the number of slots against the time to the next Beacon. A table entry can repeat if no span serves all readings without that.
+   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 20 sent Beacons at 1 % and
+   35 without a limit ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
    The bound leaves out the Gateway limit. At 1 % or more the design is 5 to 10 % above it with periodic readings and continuous power
@@ -104,11 +109,14 @@ reporting periods, which the adaptive schedule has to learn. It does not know th
 announce. A calendar that knows these too, before the start, is better: with 64 or 128 Clients at 1 % or more the adaptive data are 3 to 8 % older
 ([check after the run](docs/research/README.md#rq2-when-feedback-pays)).
 
-- **It wins** with 64 or 128 Clients, periodic readings and a limit of 1 % or more: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
+- **It wins** with 64 or 128 Clients and a limit of 1 % or more if readings are periodic, links are stable, the Clients have permanent power and
+  each keeps only its newest reading: 2 to 10 % younger than the calendar, and 19 to 37 % younger than the better form of ALOHA.
   Its Clients transmit 0.57 to 0.72 times as long as those of a calendar with one repeat, and the Gateway confirms the records that it accepts. At 1 % both deliver 95 to 97 %.
-- **It is even** with 16 Clients, within 2 % of the calendar.
+  With 64 Clients at 1 %, lost Beacons and blockage (ratio 1.01), weak links (1.00) or a queue of eight readings as in the default firmware (1.01) take away the gain over the calendar.
+- **It is even** with 16 Clients under the same conditions, within 2 % of the calendar.
 - **It does not win** at 0.5 %, where the calendar is 2 % younger with 64 Clients and 13 % with 128, with readings at random times (1 to 19 %), and in the
-  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons or weak links.
+  mean with links that drift out of range (ratio 1.27 to 1.85). It also loses at 0.7 % and below with lost Beacons and blockage (1.10 to 1.17), weak links (1.04 to 1.13) or
+  a queue of eight (1.01 to 1.09), with weak links and 16 Clients at 2 % (1.05), and with periods from 60 to 2,860 s in one network (1.06 with 64 Clients at 0.5 %, 1.04 with 128 at 0.7 %).
 - **The parts.** Without the announced times the data are 21 % older, and with 64 or 128 Clients at 1 % or more 9 to 34 % older than those of the calendar. The computed span is in the mean as good as the best constant span chosen for each cell, and
   one constant for all cells is at least 3 % older. Repeats give 14 and 12 % with 128 Clients at 0.7 and 0.5 %, 1 % at 1 %, and nothing above.
   Without the open part, random readings are 1.5 times as old. The order of the slots hardly matters.
@@ -140,7 +148,7 @@ open slots, next-sample hints and the correction for missed polls.
 [Symbols and derivation](docs/research/README.md#5-adaptive-schedule) ·
 [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Rank the Clients, build the tables of all affordable spans, choose one, send the Beacon and learn from each slot." width="560">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, send the Beacon and learn from each slot." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
 
@@ -157,10 +165,12 @@ and two USB-C data cables. Follow the [setup guide](docs/en/BENCH_RUNBOOK.md) in
 3. Provision one Gateway and one Client using the same credential generation. Reset both boards, check their
    configuration and capture the first DATA deliveries and their ACKs.
 
-No board is needed to repeat the results. This command prints the tables of the
-report from the recorded runs:
+No board is needed to repeat the results. The last command prints the tables of the
+report from the recorded runs. It needs Python 3.9 or newer and no packages:
 
 ```sh
+git clone https://github.com/gedxxe/Adaptive-LoRa.git
+cd Adaptive-LoRa
 python -m tools.v9_tables
 ```
 

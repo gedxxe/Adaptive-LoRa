@@ -136,7 +136,6 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 `schedule_invalid_network`、`schedule_gateway_frame_exceeds_access_rule` 或
 `schedule_client_frame_exceeds_access_rule`。
 
-<a name="control-plane-options"></a>
 <a name="beacon-pacing"></a>
 
 ## Beacon 节拍
