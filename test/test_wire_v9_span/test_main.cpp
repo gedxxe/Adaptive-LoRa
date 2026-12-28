@@ -168,7 +168,8 @@ void gateway_restarts_only_after_the_old_span_can_end() {
 
 class ScriptedClient {
 public:
-    ScriptedClient() {
+    explicit ScriptedClient(regulatory::Installation site = attenuatedSite())
+        : pair(1, nullptr, nullptr, 1, nullptr, kScheduleMode, site) {
         at(0);
         session = pair.gateway().security->newBoot(0);
         TEST_ASSERT_NOT_EQUAL(0, session);
@@ -200,9 +201,65 @@ public:
         at(now, event);
     }
 
-    LinkPair pair{1, nullptr, nullptr};
+    LinkPair pair;
     uint32_t session = 0;
 };
+
+void link_loss_waits_three_announced_maximum_spans() {
+    ScriptedClient client;
+    v9::Beacon beacon;
+    beacon.frames = 32;
+    constexpr uint64_t start = 20000000;
+    client.hear(1, start, beacon);
+    const auto received = start + v9::beaconAir(beacon);
+    const auto& link = *client.pair.client().link;
+    TEST_ASSERT_FALSE(link.searchingForBeacon(received + 480000000));
+    TEST_ASSERT_TRUE(link.searchingForBeacon(received + 480000001));
+    TEST_ASSERT_FALSE(link.beaconsMissing(received + 720000000, 3, 60000000));
+    TEST_ASSERT_TRUE(link.beaconsMissing(received + 720000001, 3, 60000000));
+}
+
+void client_paces_consecutive_open_attempts() {
+    ScriptedClient client(dutySite());
+    auto& node = client.pair.client();
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(QueueSettings{}, 32, 7));
+    queue.serviceSpan(*node.port, 0, false);
+
+    v9::Beacon beacon;
+    beacon.frames = 32;
+    beacon.ceiling = 32;
+    constexpr uint64_t start = 20000000;
+    const auto grid = [](uint32_t frame) { return start + uint64_t(frame - 1) * v9::kFrameUs; };
+    const auto tryOpen = [&](uint32_t frame) {
+        const auto frameStart = grid(frame);
+        const auto slots = v9::frameSlots(beacon, uint8_t(frame - 33));
+        const auto open = frameStart + slots.firstOpenUs;
+        client.at(frameStart);
+        client.at(open - kLaunchUs);
+        for (auto now = open; now < frameStart + v9::kOpenEndUs; now += 2000) {
+            client.at(now);
+            if (!node.radio.transmitting()) continue;
+            const auto packet = node.radio.lastTx;
+            TEST_ASSERT_TRUE(v9::openSlot(packet.bytes[20]));
+            TEST_ASSERT_EQUAL_UINT32(frame, get32(packet.bytes + 16));
+            client.finishTx(now + airAtSf(packet.length, kControlSf));
+            return true;
+        }
+        return false;
+    };
+    client.hear(1, grid(1), beacon);
+    client.hear(33, grid(33), beacon);
+    const uint8_t first = 1, second = 2;
+    TEST_ASSERT_EQUAL(int(SubmitResult::QUEUED), int(queue.submit(&first, 1)));
+    // Frame 33 was planned when the Beacon arrived. Use the next whole frame.
+    TEST_ASSERT_TRUE(tryOpen(34));
+    TEST_ASSERT_EQUAL(int(SubmitResult::QUEUED), int(queue.submit(&second, 1)));
+    // A 32 B SF9 slot under the 1% profile requires a gap of seven frames.
+    for (uint32_t frame = 35; frame < 41; ++frame)
+        TEST_ASSERT_FALSE(tryOpen(frame));
+    TEST_ASSERT_TRUE(tryOpen(41));
+}
 
 void misses_one_long_span_and_matches_the_open_ack_after_240_seconds() {
     ScriptedClient client;
@@ -360,6 +417,8 @@ int main() {
     RUN_TEST(open_packet_with_a_modified_tag_gets_no_feedback);
     RUN_TEST(colliding_open_senders_get_no_ack);
     RUN_TEST(gateway_restarts_only_after_the_old_span_can_end);
+    RUN_TEST(client_paces_consecutive_open_attempts);
+    RUN_TEST(link_loss_waits_three_announced_maximum_spans);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);
     RUN_TEST(each_record_has_one_attempt_after_a_missed_beacon);
     RUN_TEST(a_pause_of_38_frames_keeps_the_lattice);
