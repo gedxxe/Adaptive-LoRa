@@ -56,6 +56,6 @@ def smallest(limit):
 
 
 if __name__ == "__main__":
-    for limit in (0.005, 0.007, 0.01, None):
+    for limit in (0.005, 0.007, 0.01, 0.02, None):
         c = smallest(limit)
         print(f"{'no limit' if limit is None else f'{limit:.1%}'}: C = {c}, X = {GRACE + math.ceil(CLIENTS / c)} Beacons")

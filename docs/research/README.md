@@ -656,13 +656,13 @@ If each Beacon is lost independently with probability $`\varepsilon`$, a sample 
 
 ### Bound on the wait
 
-The *wait* of a Client counts the Beacons since the last one that gave it a slot. *Group 1* holds the Clients that waited more than $`W=16`$ Beacons. Four facts of the rule are used. (a) Group 1 is placed before any other Client, the longest wait first, one slot each, in all frames of the span. (b) A member is left out only if no frame has room for it, the table is full, or its own spacing has not ended. (c) While group 1 is not empty a Beacon has at most one echo. (d) Two slots of a Client at SF10 with 32 B need a spacing of at most 28 frames at 0.5 % and 13 at 1 %, and $`2W+1=33`$.
+The *wait* of a Client counts the Beacons since the last one that gave it a slot or in whose span the Gateway received it in an open slot. *Group 1* holds the Clients that waited more than $`W=16`$ Beacons. Four facts of the rule are used. (a) Group 1 is placed before any other Client, the longest wait first, one slot each, in all frames of the span. (b) A member is left out only if no frame has room for it, the table is full, or its own spacing has not ended. (c) While group 1 is not empty a Beacon has at most one echo. (d) Two slots of a Client at SF10 with 32 B need a spacing of at most 28 frames at 0.5 % and 13 at 1 %, and $`2W+1=33`$.
 
 Let $`c(F)`$ be the entries that a Beacon for $`F`$ frames can hold, $`t(F)`$ the slots at SF10 that fit into the frames, and $`g(F)`$ the frames to the next Beacon. Let $`C`$ be the smallest $`\min(c,t)`$ over all feedback sizes and all $`F`$ that the Gateway can choose while it leaves a member of group 1 out.
 
-**Proposition 3 (exact, given (a) to (d)).** Each of $`N`$ registered Clients gets a slot within $`X=W+\lceil N/C\rceil`$ sent Beacons, for any losses, announcements and SF choices.
+**Proposition 3 (exact, given (a) to (d)).** Each of $`N`$ registered Clients gets a slot, or is received in an open slot, within $`X=W+\lceil N/C\rceil`$ sent Beacons, for any losses, announcements and SF choices.
 
-*Proof.* A Client enters group 1 at its $`(W+1)`$-th Beacon. Its last slot is then at least $`2W+1`$ frames old, so by (d) its spacing has ended. The same holds for every member. Who enters later has a shorter wait and stays behind, and who gets a slot leaves. So at most $`N-1`$ Clients are ahead, and by (a) and (b) each Beacon serves the first $`C`$ or all. The Client is served at Beacon $`W+\lceil N/C\rceil`$ at the latest. ∎
+*Proof.* A Client enters group 1 at its $`(W+1)`$-th Beacon. Its last slot or open reception is then at least $`2W+1`$ frames old, so by (d) its spacing has ended. The same holds for every member. Who enters later has a shorter wait and stays behind, and who gets a slot or is received leaves. So at most $`N-1`$ Clients are ahead, and by (a) and (b) each Beacon serves the first $`C`$ or all. The Client is served at Beacon $`W+\lceil N/C\rceil`$ at the latest, unless it was received in an open slot before. ∎
 
 $`C`$ is found by calculation. If the table is full before the frames are ($`c\le t`$), it holds only members of group 1, so $`S=c(F)`$. The Gateway takes it only if (7) is not larger for another span, and there group 1 alone gives at least $`\min(c(F)+1,c(F'),t(F'))/g(F')^2`$. This excludes the short spans with very few entries.
 
@@ -673,7 +673,7 @@ $`C`$ is found by calculation. If the table is full before the frames are ($`c\l
 | 1 % | 6 | 38 | 18, 38 min |
 | No limit | 7 | 35 | 26, 8 min |
 
-The last column is a search. The table code of the firmware built 72,000 tables from hostile states at six limits, with up to 127 idle or silent Clients while others always looked more valuable. No wait was longer than the bound. *Limits:* the bound covers slots, not deliveries. It counts Beacons. Two Beacons are at most 32 frames apart at 1 % and 38 at 0.5 %.
+The last column is a search. The table code of the firmware built 72,000 tables from hostile states at six limits, with up to 127 idle or silent Clients while others always looked more valuable. No wait was longer than the bound. *Limits:* the bound covers slots, not deliveries, and a Client that is received in open slots again and again can stay without a slot for longer. It counts Beacons. Two Beacons are at most 32 frames apart at 1 % and 38 at 0.5 %.
 
 ### Lower bound on the age
 
