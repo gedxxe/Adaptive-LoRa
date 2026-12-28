@@ -98,8 +98,16 @@ struct LinkParams {
     float gain = 0.25f, lossDb = 0.1f, spareLossDb = 0.45f, answerDb = 0.05f, maxBias = 8.0f, lowerDb = 1.5f;
     float minBias = -4.0f;
     uint8_t probeEvery = 3;
+    // Weighed steps, used if width > 0: slope of the decoding curve in dB, gain in dB, share of polls that
+    // fail for other reasons than the SF, and margin over the corrected threshold in a table with spare time.
+    float width = 0, step = 0.5f, floor = 0.2f, need = 2;
 };
 constexpr LinkParams kLink{};
+
+// Probability that the SF decodes at the corrected margin.
+inline float linkDecodes(const Link& link, uint8_t sf, const LinkParams& p) {
+    return 1 / (1 + std::exp((p.required[sf - phy::dataSf] + link.bias - link.snr) / p.width));
+}
 
 inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool sameBoot, bool spare, const LinkParams& p = kLink) {
     link.snr = link.heard ? link.snr + p.gain * (snr - link.snr) : snr;
@@ -107,9 +115,20 @@ inline void linkAnswer(Link& link, float snr, uint8_t sf, unsigned losses, bool 
     // linkSf() raises the SF after two losses. A longer run counts as two: an outage moves the
     // thresholds little, and a Client whose link weakened for good still leaves a too low SF.
     const auto counted = sameBoot ? float(std::min(losses, 2u)) : 0.0f;
-    link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    if (p.width > 0) {
+        // One gradient step of the likelihood of each poll. An answer or a loss that the margin
+        // explains moves little, so a loss at a good margin is not taken for a weak link.
+        for (unsigned i = 0; i < unsigned(counted); ++i) {
+            const float decodes = linkDecodes(link, link.sf, p), answers = (1 - p.floor) * decodes;
+            link.bias += p.step * answers * (1 - decodes) / (1 - answers);
+        }
+        link.bias = std::clamp(link.bias - p.step * (1 - linkDecodes(link, sf, p)), p.minBias, p.maxBias);
+    } else {
+        link.bias = std::clamp(link.bias + (spare ? p.spareLossDb : p.lossDb) * counted - p.answerDb, p.minBias, p.maxBias);
+    }
+    const float need = p.width > 0 && spare ? p.need : 0;  // In a full frame a longer slot takes the place of others.
     uint8_t best = phy::dataSf;
-    while (best < phy::maxDataSf && link.snr - link.bias - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
+    while (best < phy::maxDataSf && link.snr - link.bias - need - (best < sf ? p.lowerDb : 0) < p.required[best - phy::dataSf]) ++best;
     link.sf = best;
 }
 // SF of the next slot. Silence raises it only while a sample was due. A Client that

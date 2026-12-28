@@ -108,6 +108,7 @@ struct Scenario {
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
     float v8ThresholdError = 0;
+    float linkWidth = 0, linkStep = 0.5f, linkFloor = 0.2f, linkNeed = 2;  // Weighed steps of the SF rule, off at width 0.
     bool v8OuterLoop = true;
     uint16_t absentClients{};
     double absentFromS{}, absentUntilS = kNever;  // Until kNever: the Client does not return.
@@ -533,6 +534,10 @@ Scenario parseScenario(const std::string& path) {
         s.v8FixedGated = integer(file.take("v8_fixed_gated", "0"), "v8_fixed_gated", 0, 1) != 0;
         s.v8Pace = integer(file.take("v8_pacing", "1"), "v8_pacing", 0, 1) != 0;
         s.v8OuterLoop = integer(file.take("v8_outer_loop", "1"), "v8_outer_loop", 0, 1) != 0;
+        s.linkWidth = float(real(file.take("link_width", "0"), "link_width", 0, 10));
+        s.linkStep = float(real(file.take("link_step", "0.5"), "link_step", 0, 10));
+        s.linkFloor = float(real(file.take("link_floor", "0.2"), "link_floor", 0.001, 0.9));
+        s.linkNeed = float(real(file.take("link_need", "2"), "link_need", 0, 10));
         s.v8ThresholdError = float(real(file.take("v8_threshold_error", "0"), "v8_threshold_error", -kMaxDb, kMaxDb));
     }
     if (s.wireV9) {

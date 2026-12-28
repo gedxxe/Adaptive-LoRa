@@ -9,8 +9,12 @@ public:
         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
           freeRunning_(fixed_ && !env.s.v8FixedGated) {
         if (e_.s.wireV9) linkParams_ = ss::kLink;
+        linkParams_.width = e_.s.linkWidth;
+        linkParams_.step = e_.s.linkStep;
+        linkParams_.floor = e_.s.linkFloor;
+        linkParams_.need = e_.s.linkNeed;
         for (auto& threshold : linkParams_.required) threshold += e_.s.v8ThresholdError;
-        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = 0;
+        if (!e_.s.v8OuterLoop) linkParams_.lossDb = linkParams_.spareLossDb = linkParams_.answerDb = linkParams_.step = 0;
     }
 
     static bool feasible(const Scenario& s, const SfPolicy& sf, Access access, uint64_t seed) {
