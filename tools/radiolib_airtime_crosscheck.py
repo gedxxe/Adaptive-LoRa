@@ -93,7 +93,7 @@ def run(source, compiler):
         cpp = Path(folder) / "crosscheck.cpp"
         exe = Path(folder) / "crosscheck.exe"
         cpp.write_text(program, encoding="utf-8")
-        subprocess.run([compiler, "-std=c++14", "-O2", "-I", str(ROOT / "include"), str(cpp), "-o", str(exe)],
+        subprocess.run([compiler, "-std=c++17", "-O2", "-I", str(ROOT / "include"), str(cpp), "-o", str(exe)],
                        check=True)
         output = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
     rows = {}
