@@ -436,10 +436,10 @@ void a_long_span_is_not_a_lost_link() {
     Bench bench(s);
     bench.run();
     bench.report("long_span");
-    // Else the spans are short and the test shows nothing.
-    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_THAN_UINT(60, bench.beacons);
     TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
     TEST_ASSERT_TRUE(bench.delivery() > share(0.97));
+    // Else the spans are short and the test shows nothing.
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_THAN_UINT(60, bench.beacons);
 }
 
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
