@@ -189,7 +189,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
 | Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames |
 | Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
-| Open slot, reserved slot | A slot at SF9 in the free time of a frame that any Client without a slot may use; the last two of each frame, which a Client that missed the Beacon may use too |
+| Open slot, reserved slot | A slot at SF9 in the free time of a frame. Two are reserved for use after a missed Beacon. In a rescue frame one SF10 slot takes their place. [Rules](../en/SCHEDULED_LINK.md#rescue-slot) |
 | Sent Beacon | A Beacon that was completed in time. A turn in the code. |
 | Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |
 | Registry, position | The Client IDs that a Gateway serves, at most 128; the index of a Client in that list |
