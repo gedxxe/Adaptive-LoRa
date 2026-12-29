@@ -68,19 +68,19 @@ A change in `test/support/` needs every suite that includes the file.
 | `model_span_frame.py` | Wire v10 packet airtime, capacity and Beacon spacing | `test_model_span_frame.py` |
 | `independent_model/` | Independent stable-periodic age model and comparison with the archived wire-v9 study | `test_independent_model.py` |
 | `v9_study.py`, `v9_tables.py` | Plan, runner and report tables of the wire-v9 study | `test_v9_study.py`, `test_v9_tables.py` |
-| `v10_study.py` | Study plan 7 of wire v10: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py` | `test_v10_study.py` |
+| `v10_study.py`, `v10_tables.py` | Study plan 7 of wire v10: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py`. The second file prints its tables | `test_v10_study.py`, `test_v10_tables.py` |
 | `v10_joint_study.py` | Study plan 8: 40 joint scenarios that the rule had not seen, calendar tuned for each, crossed bootstrap and profile interval | `test_v10_joint_study.py` |
 | `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | `test_wait_bound.py` |
-| `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | none |
+| `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | `test_compare_bench_model.py` |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |
 | `v8_study.py`, `v8_tables.py` | Plan, runner and report tables of the wire-v8 study | `test_v8_study.py`, `test_v8_tables.py` |
 | `check_consistency.py` | Pages, records and tool limits against the source | `test_check_consistency.py` |
 | `model_multiclient.py`, `lora_airtime.py`, `radiolib_airtime_crosscheck.py` | Earlier frame model and airtime reference | `test_model_multiclient.py`, `test_lora_airtime.py` |
-| `experiments/` | Model engine of the wire-v9 study with the rules of older formats, statistics, study plans, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_engine.py`, `test_experiment_framework.py`, `test_baseline_arms.py`, `test_duty_lease.py` |
+| `experiments/` | Model engine of the studies with the rules of older formats, statistics, study plans, claim table. [Guide](../research/EXPERIMENTS.md) | `test_experiment_engine.py`, `test_experiment_framework.py`, `test_baseline_arms.py`, `test_duty_lease.py` |
 | `figures/` | Figures drawn from the code | `test_figures.py` |
 | `secure_provision.py`, `install_secure_nvs.py`, `profiles/` | Credentials, NVS images, installation. [`application-example.json`](../../tools/profiles/application-example.json) is a complete profile. | `test_secure_provision.py` |
 | `regional_profiles.py` | Regional limits with their sources | `test_regional_profiles.py` |
-| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, per-attempt join, span and timing scoring, import of records. Example captures in `fixtures/` | Same names with `test_` |
+| `capture_bench.py`, `capture_join.py`, `bench_acceptance.py`, `app_ingest.py` | Serial capture, per-attempt join, span and timing scoring, import of records. [Example captures](../../tools/fixtures/bench/README.md) | Same names with `test_` |
 | `reproducible_build.py`, `native_secure_crypto.py`, `stack_report.py` | Build hooks and stack summary | `test_reproducible_build.py`, `test_stack_report.py` |
 | `ci/` | Pins, budget, release files, OSV query, fuzz targets | `test_ci_tools.py` |
 

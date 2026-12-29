@@ -16,7 +16,7 @@
 | 已接收 | 网关应用取走样本。 | `app_accepted` |
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
-网关用 `app_discarded` 统计应用永久拒收的记录。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
+网关用 `app_discarded` 统计应用永久拒收的记录，并在 `V10_DATA_RX` 中记录 `result=application_discarded`。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
 若要求 ACK 表示记录已持久保存，写入完成后才返回 `PERSISTED`，只对已经保存的记录返回 `DUPLICATE`，其他情况返回 `REFUSED`。
 客户端从 Beacon 得知结果。`REFUSED` 让样本保留在客户端队列中，等待后续重发。
 只有应用决定放弃该记录时才返回 `DISCARDED`。此时客户端仍得到链路结果 `ACCEPTED`，并释放该队列项。
@@ -108,6 +108,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整帧数，每帧 7.5 s。1 % 限制下不超过 18 属正常。 |
 | `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V10_BEACON_TX`，`result=prepare_late`。 |
+| `result=table_refused` | `V10_BEACON_TX`：网关生成了 Beacon 无法携带的时隙表，并在不用名单的情况下重新生成一次。正常情况下不应出现（ERR-265）：请保留日志并报告。 |
 | `auth_drops` | 认证失败的报文，或启动号低于该客户端先前启动号的报文 |
 | `lower_boots`、`result=lower_boot` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
@@ -141,7 +142,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `RESTART_HOLD` | 连续第三次或更多次异常复位。推迟射频启动，控制台可用。 | 30 s 后，每多一次复位加倍，最长 15 min |
 | `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s |
 | `RADIO_RECOVERING` | 射频已重启或尚未启动 | 射频正常工作 60 s |
-| `LINK_LOST` | 客户端错过三个 Beacon 且至少 60 s 未收到 Beacon，或网关的所有客户端都达到 8 个时隙的沉默门限 | 收到经验证的 Beacon 或 DATA |
+| `LINK_LOST` | 客户端超过其掉线阈值，或网关把所有客户端标为不可达 | 收到经验证的 Beacon 或 DATA |
 | `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 DATA |
 | `OK` | 以上均不成立 | |
 
@@ -211,8 +212,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved` 或 `result=unchanged`（原来已是 `off`）。
    若需切换模式，客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能需要许多分钟，Beacon 或 DATA 丢失时更久。
-   `workload=application` 时，先停止样本来源。重启后客户端在 RAM 中保留一个样本。
-   断电时这些样本丢失。
+   `workload=application` 时，先停止样本来源。重启后客户端在 RAM 中保留一个样本，断电时该样本丢失。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
    因为网关每次复位使 `session` 加一。工具接受 0 至 4294967294。相加后超出范围，或某个值远大于至今的复位次数时，
    停止并先查明原因：本步骤不能修复已用尽的计数。然后关闭网关。
@@ -264,6 +264,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 1. 关闭旧板。其队列中的样本不会转移到新板。
 2. 在新板上[烧录固件](BENCH_RUNBOOK.md#flash-the-firmware)，并安装当前代次中同一客户端 ID 的镜像。
+   安装工具会拒绝，因为该镜像属于旧板。在两条命令中都加上 `--allow-second-board`。
 3. 在网关上按 RESET。新板的启动号从随机值开始。若它小于旧板的启动号，运行中的网关会拒绝新板的所有 DATA，`auth_drops` 随之增长。
    只有新的网关会话才能结束这种状态。有占空比限制时，按 1 % 计算，所有客户端都要等待[约 5 至 6 分钟](#recovery-procedures)才有第一个 Beacon。
 4. 确认新板有一个样本被接收：`V10_ACK` 显示 `result=accepted`。
@@ -272,7 +273,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 ### 安装工具的拒绝
 
-安装工具拒绝以下情况：镜像与 `generation.json` 不符，代次并非板上代次的后代，会话号更低，网关镜像重新登记已撤销的客户端。
+安装工具拒绝以下情况：镜像与 `generation.json` 不符，代次并非板上代次的后代，会话号更低，网关镜像重新登记已撤销的客户端，镜像已安装在另一块板上。
 下列选项可跳过检查。在测试记录中写明原因。
 
 | 选项 | 用途 |
@@ -280,6 +281,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `--allow-identity-change` | 更改板卡的角色、网络或 ID |
 | `--allow-unrelated` | 安装没有共同祖先的代次 |
 | `--allow-reinstate` | 重新登记已撤销的客户端。生成工具需要 `--reinstate ID` 和 `--previous`。 |
+| `--allow-second-board` | 安装 `installed-boards.json` 中登记给另一块板的镜像。仅限那块板已擦除或停用时。 |
 | `--legacy-image` | 安装清单出现之前生成的镜像 |
 
 <a name="if-the-installer-reports-ambiguous-data"></a>

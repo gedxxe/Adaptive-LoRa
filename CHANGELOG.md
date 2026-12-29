@@ -25,16 +25,29 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - Gateway and Clients must run the same scheduling mode, because only an Adaptive Gateway hears the rescue slot.
 - The log events `V9_*` are now `V10_*`.
 - The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
+- Under joint disturbances (Plan 8), the tuned dense calendar has younger data. The prespecified ratio is 1.637 [1.380, 1.941]. Over all 40 scenarios the ratio is 1.664 [1.469, 1.884], with 2 schedule wins, 34 losses and 4 open by simultaneous intervals. [Results](docs/research/README.md#joint-disturbances-plan-8)
+- In the earlier Plan 7 model the data are 3 to 9 % younger than with a tuned calendar in the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s), for 64 Clients at 1 % or more and for 128 at the tested limits from 0.7 %. The calendar is younger in 40 of 123 cells and has less time with readings older than two periods in 93 of 123 cells ([results](docs/research/README.md#9-results)).
+- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B. Both are of commit `f840f63`, before the repairs below.
+- The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
+- Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
+
+### Repairs of iteration 094, checked by host tests only
+
 - That wait also begins only in a frame that has an open slot (ERR-248).
 - A Beacon no longer waits one frame for transmit time that comes back before its launch (ERR-249).
 - A Gateway that hears no Client restarts its radio once an hour and keeps its session (ERR-261).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).
-- Under joint disturbances (Plan 8), the tuned dense calendar has younger data. The prespecified ratio is 1.637 [1.380, 1.941]. Over all 40 scenarios the ratio is 1.664 [1.469, 1.884], with 2 schedule wins, 34 losses and 4 open by simultaneous intervals. [Results](docs/research/README.md#joint-disturbances-plan-8)
-- In the earlier Plan 7 model the data are 3 to 9 % younger than with a tuned calendar in the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s), for 64 Clients at 1 % or more and for 128 at the tested limits from 0.7 %. The calendar is younger in 40 of 123 cells and has less time with readings older than two periods in 93 of 123 cells ([results](docs/research/README.md#9-results)).
-- Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B.
-- The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
-- Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
+- The built-in sampler no longer loses samples at some phases of the frame. It logs a sample that it could not store as `SAMPLE_LOST` (ERR-251).
+- The queue goes on with the next flash sector when it cannot write one, and logs `DELIVERY_SECTOR` (ERR-252).
+- A damaged old entry of the queue is dropped at the start and no longer keeps the radio off (ERR-253).
+- A Gateway with a damaged session number starts no session, and no longer one with the number 1 (ERR-254).
+- The image with a fixed SF can send in open and rescue slots under a transmit-time limit (ERR-255).
+- Two boards with one Client image are counted in `lower_boots` when the Gateway sees them. The installer keeps `installed-boards.json` and refuses a second board without `--allow-second-board` (ERR-256).
+- `bench_acceptance.py` no longer fails a healthy capture (ERR-257).
+- A Gateway that needs too long for its table builds simpler ones and goes on sending Beacons. `beacons_unprepared` counts the Beacons that were late (ERR-259).
+- An application can refuse a record for good with `DISCARDED`. The Client then frees the place, and the Gateway counts it in `app_discarded` (ERR-263).
+- The Gateway no longer builds a table that a Beacon cannot carry (ERR-265), and no longer takes new samples for old ones after a long gap (ERR-266).
 
 ### Wire v9
 
