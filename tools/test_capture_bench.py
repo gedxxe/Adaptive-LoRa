@@ -250,7 +250,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(self.backend.data, (self.out / "gateway.log").read_bytes())
         raw = (self.out / "client.log").read_bytes()
         self.assertEqual(b"event=A\nevent=V8_SLOT,sess,capture=cut\nevent=BOOT\n", raw)
-        self.assertEqual(["event=A", "event=BOOT"], capture_join.complete_lines(self.out / "client.log"))
+        self.assertEqual(["event=A", "event=BOOT"], capture_join.log_lines((self.out / "client.log").read_bytes())[0])
         client = record["streams"]["client"]
         self.assertEqual(hashlib.sha256(raw).hexdigest(), client["sha256"])
         [gap] = client["gaps"]
