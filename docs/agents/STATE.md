@@ -20,6 +20,37 @@ the records. Keep the row names.
 | Work on boards | Owner |
 <!-- state:end -->
 
+## Scope of iteration 095
+
+**One problem.** In [plan 8](../research/README.md#joint-disturbances-plan-8) the data of the schedule are 1.637 times as old as
+those of the tuned calendar when links drift, thresholds shift, bursts interfere and Beacons get lost together.
+Iteration 095 finds the cause, repairs the rule once, tests it on scenarios that nobody has seen, and ends with a
+report and a firmware image that are ready for the paper and for the boards. It does nothing else.
+
+The gates go in this order. Work for a later gate does not start before the supervisor has written the result of the one before into this table.
+
+| Gate | Done when | Result |
+|---|---|---|
+| G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Open |
+| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Open |
+| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open |
+| G4 Firmware | Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
+| G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
+
+G3 has three possible results, and each ends the iteration. *Better*: the interval of the headline ratio lies below 1.
+*Level*: its upper end is at most 1.05. *Worse*: anything else, then the paper says where the calendar wins. No result starts a third round of the rule.
+
+**Not in this iteration.** New modes or a new wire version, changes that make the calendar weaker, more baselines, refactoring, new tools
+that no gate needs, another total audit, changes to licence, citation or layout, hardware security, several Gateways, and any step on a board.
+H34 joins G2 only if a cause from G1 needs the same lines of code, else it stays a stated limit. H35 may be done after G3, apart from the rule.
+
+**A finding outside the scope** gets one line under [Parked](#parked), and the work goes on. Only four faults interrupt a gate: a nonce used twice,
+an accepted record lost, the transmit-time limit broken, or a fault that makes the numbers of the study wrong.
+
+### Parked
+
+Nothing yet.
+
 ## Last iteration
 
 Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
@@ -57,7 +88,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| None | | Iterations 091 to 094 came with pull requests 63 to 66. |
+| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | Not started. Iterations 091 to 094 are merged with pull requests 63 to 66. |
 
 ## Next
 
