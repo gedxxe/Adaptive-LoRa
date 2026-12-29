@@ -431,13 +431,17 @@ size_t FirmwareRuntime::syntheticBytes() const {
 }
 
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
+    return submitAt(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
+}
+
+SubmitResult FirmwareRuntime::submitAt(const uint8_t* bytes, size_t length, uint64_t sampledAt) {
     if (loadError_ || (!link_ && !durableQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
         return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
         if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
         if (nextDeliveryMode_ || (queue_->usesStore() && !safeToWriteDelivery())) return SubmitResult::BUSY;
-        return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
+        return queue_->submit(bytes, length, sampledAt);
     }
     if (nextDeliveryMode_) return SubmitResult::BUSY;
     if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
@@ -489,19 +493,44 @@ bool FirmwareRuntime::logPayload(const PayloadDelivery& packet) {
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {
-    if (!syntheticWorkload() || now < nextReport_ || nextDeliveryMode_ || rebootPending_) return;
-    nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
-    payload_.setNextSampleAt(nextReport_);
-    char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
-    static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
-                  "The synthetic sample has a fixed size");
-    const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
-        unsigned(loaded_.nodeId), unsigned(sampleSequence_));
-    // The sampler has no buffer: a refused sample is given up.
-    if (length != static_cast<int>(sizeof(sample) - 1) ||
-        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) != SubmitResult::QUEUED)
-        skipSample();
-    ++sampleSequence_;
+    if (!syntheticWorkload() || nextDeliveryMode_ || rebootPending_) return;
+    if (now >= nextReport_) {
+        if (sampleWaits_) loseSample();
+        nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
+        payload_.setNextSampleAt(nextReport_);
+        char text[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
+        static_assert(sizeof(text) - 1 == kSyntheticSampleBytes,
+                      "The synthetic sample has a fixed size");
+        std::snprintf(text, sizeof(text), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
+            unsigned(loaded_.nodeId), unsigned(sampleSequence_));
+        std::memcpy(sample_, text, sizeof(sample_));
+        ++sampleSequence_;
+        sampleWaits_ = true;
+        sampledAt_ = now;
+        sampleRetryAt_ = 0;
+    }
+    if (sampleWaits_ && now >= sampleRetryAt_) offerSample(now);
+}
+
+// No flash write is possible in some parts of a frame. The sample waits for a later loop, or it would be lost
+// each time when the interval is a whole number of frames (ERR-251).
+void FirmwareRuntime::offerSample(uint64_t now) {
+    const auto result = submitAt(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes(), sampledAt_);
+    if (result == SubmitResult::BUSY) return;
+    if (result == SubmitResult::STORE_FAILED) {
+        sampleRetryAt_ = now + v10::kFrameUs;
+        return;
+    }
+    sampleWaits_ = false;
+    if (result != SubmitResult::QUEUED) skipSample();  // The queue counts a refusal because it is full.
+}
+
+void FirmwareRuntime::loseSample() {
+    sampleWaits_ = false;
+    skipSample();
+    char line[96];
+    std::snprintf(line, sizeof(line), "event=SAMPLE_LOST,sampled_ms=%" PRIu64 ",lost=%" PRIu32, sampledAt_ / 1000, ++samplesLost_);
+    log_.text(line);
 }
 
 void FirmwareRuntime::loop() {
@@ -530,6 +559,7 @@ void FirmwareRuntime::loop() {
         command(console_.feed(static_cast<char>(Serial.read())));
     if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
+        if (sampleWaits_) loseSample();
         const int16_t code = radio_.initialized() ? radio_.stop() : 0;
         if (nextDeliveryMode_) {
             const bool saved = !code && delivery_->setEnabled(*nextDeliveryMode_);

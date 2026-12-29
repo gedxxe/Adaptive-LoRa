@@ -131,6 +131,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `evicted`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, samples dropped by the overflow rule, and age of the oldest one |
+| `sampled_ms`, `lost` | `SAMPLE_LOST`: the built-in sampler could not store a sample before the next one was due. Time of the sample since the start, and number lost since the start |
 
 ### Failure states
 

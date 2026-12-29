@@ -110,6 +110,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
+| `sampled_ms`、`lost` | `SAMPLE_LOST`：内置采样器在下一个样本到期前未能存储该样本。给出该样本的采样时间（自启动起）和自启动以来丢失的样本数 |
 
 <a name="failure-states"></a>
 

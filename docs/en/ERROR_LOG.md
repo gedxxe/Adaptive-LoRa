@@ -86,6 +86,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
+| B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1301,3 +1302,16 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 | `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
+
+## ERR-251 — The built-in sampler lost samples at some phases of the frame
+
+Severity HIGH. Firmware runtime, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The queue in flash refuses a write with `BUSY` in the parts of a frame where a sector erase could delay a radio task. The sampler offered each sample once and gave a refused one up. No line reported it.
+A sample interval of a whole number of frames meets the same part of the frame each time, so a Client could lose every sample.
+In a scan of 30 phases over the frame with one Client, 3 phases lost all samples at 60 s and at 15 s. At 10 s, 13 phases lost samples, 375 of 2,700 in total (`MODEL`, the firmware on the virtual bench).
+
+Fix: the sampler keeps one sample with its sampling time and offers it again in each loop, after a failed write once per frame. If the next sample is due first, the old one is given up, its record number is skipped and `SAMPLE_LOST` reports the time and the count. A sample that finds the queue full is refused as before and counts in `rejected_full`.
+An application that calls `submitPayload` still repeats a `BUSY` itself.
+
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. The time of a real sector erase is NOT MEASURED.

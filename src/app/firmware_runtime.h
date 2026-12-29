@@ -67,6 +67,9 @@ private:
     void showConfig(const DeviceConfig& config, const char* scope, const char* validity, uint16_t storedSchema = 0);
     void status();
     void queueSample(uint64_t now);
+    void offerSample(uint64_t now);
+    void loseSample();
+    SubmitResult submitAt(const uint8_t* bytes, size_t length, uint64_t sampledAt);
     void beginDelivery();
     void deliveryMode(bool enabled);
     bool safeToWriteDelivery() const;
@@ -97,6 +100,11 @@ private:
     uint32_t recordStream_ = 0;
     RecordNumbers records_;  // Header-only payloads use the direct port.
     uint16_t sampleSequence_ = 1;
+    // One sample of the built-in sampler that waits until it can be stored. sampledAt_ is when it was made.
+    char sample_[kSyntheticSampleBytes]{};
+    bool sampleWaits_ = false;
+    uint64_t sampledAt_ = 0, sampleRetryAt_ = 0;
+    uint32_t samplesLost_ = 0;
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;
     bool rebootStopped_ = false;
