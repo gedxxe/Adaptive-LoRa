@@ -37,6 +37,8 @@ struct Settings {
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
     std::vector<uint32_t> randomPeriods;    // Mean of random intervals for the last Clients, which announce nothing.
     std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
+    uint16_t stalled = 0;               // The receiver of this board stops at stallAt until the radio starts again.
+    uint32_t stallAt = 0;
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
@@ -50,6 +52,7 @@ struct Radio final : RadioHardware {
     uint8_t in[kRadioPacketLimit]{}, out[kRadioPacketLimit]{};
     size_t inLength = 0, outLength = 0;
     float snr = 0;
+    bool stalled = false;
 
     static uint64_t now() { return uint64_t(esp_timer_get_time()); }
     int16_t begin(const phy::RfSettings&) override { *this = Radio{}; return 0; }
@@ -181,6 +184,7 @@ public:
         for (uint64_t t = kTick; t < end; t += kTick) {
             now_ = t;
             if (reset < s_.resets.size() && t >= s_.resets[reset].first * kSecond) boot(s_.resets[reset++].second, t);
+            if (s_.stalled && t == s_.stallAt * kSecond) boards_[s_.stalled]->radio.stalled = true;
             for (uint16_t i = 1; i <= s_.live; ++i) generate(i, t);
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& board = *boards_[i];
@@ -357,7 +361,7 @@ private:
                 auto& board = *boards_[j];
                 auto& radio = board.radio;
                 if (beacon == (j == 0) || t < board.bootAt || packet.start < board.bootAt) continue;
-                const bool listened = radio.rx && !radio.flags && radio.sf == packet.sf &&
+                const bool listened = !radio.stalled && radio.rx && !radio.flags && radio.sf == packet.sf &&
                     radio.rxSince <= board.local(packet.start) + 1000;
                 const bool lost = rng_.next() / 4294967296.0 < (beacon ? s_.beaconLoss : s_.dataLoss);
                 const bool deaf = beacon && std::any_of(s_.deaf.begin(), s_.deaf.end(), [&](const auto& d) {
@@ -567,6 +571,24 @@ void a_gateway_that_hears_nobody_restarts_its_radio_once() {
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
+// The receiver of a silent Client stops after its first radio restart. The next one comes an hour later (ERR-262).
+void a_receiver_that_stops_during_an_outage_comes_back() {
+    Settings s;
+    s.registered = s.live = 2;
+    s.idleTicks = 4;
+    s.seconds = 9000;
+    s.warmup = 7200;
+    s.periods = {120};
+    s.deaf = {{1, 1800, 4000}};
+    s.stalled = 1;
+    s.stallAt = 3000;
+    Bench bench(s);
+    bench.run();
+    bench.report("stopped_receiver");
+    TEST_ASSERT_EQUAL_UINT(2, bench.restarts);
+    TEST_ASSERT_TRUE(bench.delivery(1) > share(0.9));
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -606,5 +628,6 @@ int main() {
     RUN_TEST(a_long_span_is_not_a_lost_link);
     RUN_TEST(hourly_reports_are_no_reason_for_a_radio_restart);
     RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_once);
+    RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
     return UNITY_END();
 }

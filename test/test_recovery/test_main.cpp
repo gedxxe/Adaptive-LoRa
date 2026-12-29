@@ -255,6 +255,17 @@ void silent_link_earns_one_restart_per_episode() {
     TEST_ASSERT_TRUE(s.review(3700000000ull, true, true));    // A new episode.
 }
 
+// A receiver can stop after the first restart, while the Gateway is still off (ERR-262).
+void a_client_repeats_the_restart_each_hour_of_silence() {
+    RadioSupervisor s;
+    unsigned restarts = 0;
+    for (uint64_t t = 0; t <= 5 * kSilentRepeatUs; t += 1000000)
+        if (s.review(t, true, true, true)) { s.restarted(t, true); ++restarts; }
+    TEST_ASSERT_EQUAL_UINT(6, restarts);
+    TEST_ASSERT_EQUAL_UINT32(6, s.stallRestarts());
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
+}
+
 // ---------------------------------------------------------------- runtime
 
 struct ProvisionedNvs final : ConfigStorage {
@@ -513,6 +524,7 @@ int main() {
     RUN_TEST(radio_restarts_are_bounded_then_degraded);
     RUN_TEST(radio_attempts_per_day_stay_bounded);
     RUN_TEST(silent_link_earns_one_restart_per_episode);
+    RUN_TEST(a_client_repeats_the_restart_each_hour_of_silence);
     RUN_TEST(third_watchdog_reset_holds_the_radio_and_keeps_the_console);
     RUN_TEST(power_on_boot_neither_holds_nor_writes);
     RUN_TEST(failed_radio_start_is_retried_a_bounded_number_of_times);
