@@ -31,6 +31,7 @@ struct State {
     int8_t power = 0;
     uint16_t preamble = 0;
     bool ldo = true, dioHigh = false, busyHigh = false;
+    bool busyAfterCalibration = false, endlessWait = false;
     void (*callback)() = nullptr;
     uint32_t rxTimeout = 0, rxFlags = 0, rxMask = 0, irqFlags = 0;
     size_t rxLength = 0, packetLength = 0, txLength = 0, readLength = 0, toaLength = 0;
