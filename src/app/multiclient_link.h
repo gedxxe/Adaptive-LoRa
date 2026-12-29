@@ -104,7 +104,7 @@ private:
     uint64_t frameStart(uint32_t frame) const;
     int64_t driftUs(uint64_t frames) const { return driftFrames_ ? int64_t(frames) * drift_ / int64_t(driftFrames_) : 0; }
     uint64_t rescueUntilUs() const { return beacon_frame::v10::rescueUntilUs(uint64_t(driftFrames_) * beacon_frame::v10::kFrameUs); }
-    void measureDrift(bool continuous, uint32_t session);
+    void measureDrift(BeaconIdentity next, uint64_t start, bool continuous);
     bool fitsGatewayAir(uint32_t air) const;
     int16_t tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
@@ -188,20 +188,21 @@ private:
     bool confirmed_ = false;
     bool clientContinuous_ = false;
     bool refusedBeacon_ = false;  // A signed Beacon of this session did not fit the time reference.
+    bool driftDoubt_ = false;  // A Beacon did not fit the measured clock, and there is no new measurement yet.
     bool rotateBoot_ = false;
     uint64_t anchorStart_ = 0;
     uint64_t anchorAt_ = 0;
     uint64_t lastBeaconStart_ = 0;
     uint64_t beaconGapUs_ = 0;
     // The clock of the Client against the Beacons of one session: drift_ microseconds in driftFrames_ frames, 0 frames before
-    // it is known. A later comparison replaces it if it is as long,
-    // or at least kDriftBaseUs long.
+    // it is known. A later comparison replaces it if it is as long, or at least kDriftBaseUs long. A Beacon that does not fit
+    // it ends it.
     struct DriftReference {
         uint32_t frame = 0;
         uint64_t start = 0;
     } driftOld_, driftNew_;
     int32_t drift_ = 0;
-    uint32_t driftFrames_ = 0, driftSession_ = 0;
+    uint32_t driftFrames_ = 0;
     // Backoff before the session is confirmed, for table slots and for open slots. Collisions in the open
     // slots must not cost the Client its own table slot.
     struct Backoff {

@@ -48,6 +48,8 @@ struct MulticlientLinkTestAccess {
     }
     static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
+    static uint32_t measuredFrames(const MulticlientLink& link) { return link.driftFrames_; }
+    static bool anchored(const MulticlientLink& link) { return link.anchored_; }
     // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
     static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
         link.beacon_.rescue = rule;
@@ -1167,50 +1169,60 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
     }
 }
 
-// A Client measures its clock for 2 h and then misses the Beacons for 6,960 s. One of them comes 700 ms late, inside the
-// tolerance, as a relay can do. The next ones prove its time wrong, so the time reference goes, and the clock measurement that
-// used the late Beacon must go with it (ERR-274). Else each packet of the next hours starts at a wrong time.
-void a_refuted_time_reference_takes_its_clock_measurement_with_it() {
-    for (const bool confirmed : {false, true}) {
-        LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
-        auto& client = pair.client();
-        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
-        const auto grid = [](uint32_t frame) { return 20000000 + uint64_t(frame) * v10::kFrameUs; };
-        const auto session = pair.gateway().security->newBoot(0);
-        uint64_t heard = 0;
-        const auto beacon = [&](uint32_t frame, uint32_t late = 0) {
-            v10::Beacon body;
-            body.ceiling = 32;
-            body.frames = 32;
-            body.rescue.often = true;
-            CapturedPacket packet;
-            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, body, packet.bytes, packet.length));
-            auto event = client.radio.deliver(packet);
-            event.hasCompletionTime = true;
-            event.completionUs = grid(frame) + late + v10::beaconAir(body);
-            at(event.completionUs, event);
-            if (client.link->telemetry().staleBeacons == 0) heard = event.completionUs;
-        };
-        at(0);
-        for (uint32_t i = 0; i <= 30; ++i) beacon(1 + 32 * i);
-        if (confirmed) MulticlientLinkTestAccess::confirm(*client.link);
-        beacon(961 + 928, 700000);
-        TEST_ASSERT_EQUAL_UINT(0, client.link->telemetry().staleBeacons);
-        beacon(961 + 960);
-        TEST_ASSERT_EQUAL_UINT(confirmed ? 1 : 0, client.link->telemetry().staleBeacons);
-        const auto refused = client.link->telemetry().staleBeacons;
-        client.link->radioRestarted();  // After Beacons that did not fit, the reference goes here.
-        for (uint32_t i = 1; i <= 2; ++i) beacon(961 + 960 + 32 * i);
-        TEST_ASSERT_EQUAL_UINT(refused, client.link->telemetry().staleBeacons);
-        heard = grid(961 + 960 + 64);
+// One Client on the 7.5 s grid of a Gateway. The test chooses each Beacon that it hears and how late that one starts.
+struct ClockRun {
+    static constexpr uint32_t kGap = 32;
+    LinkPair pair{1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE};
+    PairNode& client = pair.client();
+    uint32_t session = pair.gateway().security->newBoot(0);
+    uint8_t span = kGap;
+    uint32_t turn = 0;  // From this frame on the clocks differ by ppm + change.
+    int ppm = 0, change = 0;
+    unsigned sent = 0, outside = 0;
+    uint64_t last = 0;
 
+    ClockRun() { at(0); }
+    void at(uint64_t now, const RadioEvent& event = {}) {
+        host_clock::set(now);
+        client.link->update(now, event);
+        Serial.output.clear();
+    }
+    uint64_t grid(uint32_t frame) const {
+        const int64_t after = frame > turn ? frame - turn : 0;
+        return uint64_t(20000000 + int64_t(frame * uint64_t(v10::kFrameUs)) + (int64_t(frame) * ppm + after * change) * int64_t(v10::kFrameUs) / 1000000);
+    }
+    unsigned refused() const { return client.link->telemetry().staleBeacons; }
+    uint32_t measured() const { return MulticlientLinkTestAccess::measuredFrames(*client.link); }
+    void beacon(uint32_t frame, uint32_t late = 0) {
+        v10::Beacon body;
+        body.ceiling = 32;
+        body.frames = span;
+        body.rescue.often = true;
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, body, packet.bytes, packet.length));
+        const auto end = grid(frame) + late + v10::beaconAir(body);
+        at(end - 1000);  // The loop also runs without an event, so the time reference can expire before this Beacon.
+        auto event = client.radio.deliver(packet);
+        event.hasCompletionTime = true;
+        event.completionUs = end;
+        at(end, event);
+    }
+    // Beacons of 7,200 s. The Client then knows its clock well enough for 4 h.
+    uint32_t measure(bool confirmed) {
+        for (uint32_t i = 0; i <= 30; ++i) beacon(1 + kGap * i);
+        TEST_ASSERT_EQUAL_UINT(960, measured());
+        if (confirmed) MulticlientLinkTestAccess::confirm(*client.link);
+        return 1 + kGap * 30;
+    }
+    // No Beacon after this frame. Counts the rescue packets, and those that start outside the room that the Gateway listens to.
+    void silence(uint32_t frame) {
+        const auto heard = grid(frame);
         PayloadQueue queue;
         QueueSettings newest;
         newest.policy = QueuePolicy::LATEST_VALUE;
         TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
         const uint8_t sample[7]{1};
-        unsigned sent = 0;
-        uint64_t last = 0, next = heard + 1000000;
+        auto next = heard + 1000000;
         for (auto now = next; now < heard + v10::kRescueLongUs + 600000000; now += 4000) {
             if (now >= next) queue.submit(sample, sizeof(sample)), next += 20000000;
             queue.serviceSpan(*client.port, now, true);
@@ -1219,7 +1231,7 @@ void a_refuted_time_reference_takes_its_clock_measurement_with_it() {
             const auto& packet = client.radio.lastTx;
             if (packet.bytes[20] == v10::kRescueSlot && client.radio.sf == v10::kRescueSf) {
                 const auto opens = grid(get32(packet.bytes + 16)) + v10::reservedStartUs(v10::kRescueSlot, 32);
-                TEST_ASSERT_TRUE(now >= opens && now < opens + v10::rescueGuardUs(32) + kLaunchUs);
+                outside += !(now >= opens && now < opens + v10::rescueGuardUs(32) + kLaunchUs);
                 last = now - heard;
                 ++sent;
             }
@@ -1229,10 +1241,138 @@ void a_refuted_time_reference_takes_its_clock_measurement_with_it() {
             done.completionUs = now;
             at(now, done);
         }
-        std::printf("RESCUE_REFUTED,confirmed=%d,packets=%u,last_s=%u\n", confirmed, sent, unsigned(last / 1000000));
-        TEST_ASSERT_GREATER_THAN_UINT(8, sent);
-        TEST_ASSERT_TRUE(last < v10::kRescueUntilUs + 10000000);
     }
+    void expect(const char* name, bool measuredClock) const {
+        std::printf("RESCUE_CLOCK_CHECK,case=%s,packets=%u,outside=%u,last_s=%u\n", name, sent, outside, unsigned(last / 1000000));
+        TEST_ASSERT_GREATER_THAN_UINT(8, sent);
+        TEST_ASSERT_EQUAL_UINT(0, outside);
+        TEST_ASSERT_EQUAL(measuredClock, last > 13800000000);
+        TEST_ASSERT_TRUE(measuredClock || last < v10::kRescueUntilUs + 10000000);
+    }
+};
+
+// A Client measures its clock for 2 h and then misses the Beacons for 6,960 s. One of them comes 700 ms late, inside the
+// tolerance, as a relay can do. The next ones prove its time wrong, so the time reference goes, and the clock measurement that
+// used the late Beacon must go with it (ERR-274). Else each packet of the next hours starts at a wrong time.
+void a_refuted_time_reference_takes_its_clock_measurement_with_it() {
+    for (const bool confirmed : {false, true}) {
+        ClockRun run;
+        const auto late = run.measure(confirmed) + 928;
+        run.beacon(late, 700000);
+        TEST_ASSERT_EQUAL_UINT(0, run.refused());
+        run.beacon(late + 32);
+        TEST_ASSERT_EQUAL_UINT(confirmed ? 1 : 0, run.refused());
+        run.client.link->radioRestarted();  // After Beacons that did not fit, the reference goes here.
+        for (uint32_t i = 2; i <= 3; ++i) run.beacon(late + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(confirmed ? 1 : 0, run.refused());
+        run.silence(late + 96);
+        run.expect("refuted", false);
+    }
+}
+
+// The same late Beacon, and then none until the time reference expires. No Beacon was ever refused, but the first one after
+// that does not start where the late one and the measurement put it (ERR-274).
+void a_beacon_after_the_expiry_ends_a_wrong_clock_measurement() {
+    for (const bool confirmed : {false, true}) {
+        ClockRun run;
+        const auto late = run.measure(confirmed) + 928;
+        run.beacon(late, 700000);
+        for (uint32_t i = 0; i <= 2; ++i) run.beacon(late + 2000 + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(0, run.refused());
+        run.silence(late + 2064);
+        run.expect("expired", false);
+    }
+}
+
+// The Client refuses the true Beacons after a late one until the tolerance has grown over its delay. The radio does not
+// restart in between. The Beacon that it then accepts must not leave it with a wrong clock (ERR-274). In the first run the
+// late Beacon ends the measurement, in the second it begins the next one on a new time reference.
+void a_beacon_in_the_grown_tolerance_leaves_no_wrong_clock_measurement() {
+    for (const bool ends : {true, false}) {
+        ClockRun run;
+        for (uint32_t i = 0; i <= (ends ? 30 : 4); ++i) run.beacon(1 + 32 * i);
+        const auto late = ends ? 961 + 928 : 129 + 2000;
+        const auto delay = ends ? 500000 : 380000;
+        const auto accepted = late + (ends ? 632 : 480);
+        run.beacon(late, delay);
+        if (!ends) run.beacon(late + 32, delay);
+        MulticlientLinkTestAccess::confirm(*run.client.link);
+        for (uint32_t i = 2; i <= 4; ++i) run.beacon(late + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(3, run.refused());
+        for (uint32_t i = 0; i <= 2; ++i) run.beacon(accepted + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(3, run.refused());
+        run.silence(accepted + 64);
+        std::printf("RESCUE_CLOCK_CHECK,case=grown_%d,packets=%u,outside=%u,last_s=%u\n", ends, run.sent, run.outside, unsigned(run.last / 1000000));
+        TEST_ASSERT_GREATER_THAN_UINT(8, run.sent);
+        TEST_ASSERT_EQUAL_UINT(0, run.outside);
+    }
+}
+
+// The honest measurement ends at two late Beacons after the expiry. The Client then refuses the true ones, or hears none, until
+// the tolerance has grown over their 500 ms. The next measurement must not begin at a late one (ERR-274). It would be wrong by
+// 500 ms in 4,500 s, and nothing would end it.
+void a_late_beacon_does_not_begin_the_next_clock_measurement() {
+    for (const bool heard : {false, true}) {
+        ClockRun run;
+        const auto late = run.measure(false) + 2000;
+        run.beacon(late, 500000);
+        TEST_ASSERT_EQUAL_UINT(0, run.measured());
+        run.beacon(late + 32, 500000);
+        MulticlientLinkTestAccess::confirm(*run.client.link);
+        for (uint32_t i = 2; heard && i <= 4; ++i) run.beacon(late + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(heard ? 3 : 0, run.refused());
+        for (uint32_t i = 0; i <= 2; ++i) run.beacon(late + 632 + 32 * i);
+        TEST_ASSERT_EQUAL_UINT(heard ? 3 : 0, run.refused());
+        run.silence(late + 696);
+        run.expect(heard ? "start_refused" : "start_hidden", false);
+        for (uint32_t i = 0; i <= 31; ++i) run.beacon(late + 3000 + 32 * i);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(960, run.measured());  // The doubt ends with the next measurement.
+    }
+}
+
+// Hours without a Beacon end the time reference, but say nothing against the measurement. The Client keeps its 4 h.
+void a_plain_expiry_keeps_the_clock_measurement() {
+    for (const bool confirmed : {false, true}) for (const int ppm : {-100, 100}) {
+        ClockRun run;
+        run.ppm = ppm;
+        const auto heard = run.measure(confirmed);
+        run.at(run.grid(heard + 2100));
+        TEST_ASSERT_FALSE(MulticlientLinkTestAccess::anchored(*run.client.link));
+        run.beacon(heard + 2101);
+        TEST_ASSERT_EQUAL_UINT(960, run.measured());
+        run.beacon(heard + 2103);
+        run.silence(heard + 2103);
+        run.expect("honest", true);
+    }
+}
+
+// Honest Beacons start 0 to 60 ms late, and the clocks change by up to 7 ppm after the measurement. None of them may end it,
+// whatever the gap. The two Beacons of the measurement and the next one take each combination of the extreme launch times.
+void honest_beacons_never_end_the_clock_measurement() {
+    unsigned runs = 0, expired = 0;
+    for (const auto [ppm, change] : {std::pair{-100, 0}, {-100, 7}, {-93, -7}, {0, -7}, {0, 7}, {93, 7}, {100, -7}, {100, 0}}) {
+        for (const uint32_t base : {120u, 300u, 828u, 960u}) for (const uint32_t gap : {2u, 32u, 400u, 1900u, 20000u})
+            for (const unsigned launches : {0b000u, 0b001u, 0b010u, 0b011u, 0b100u, 0b101u, 0b110u, 0b111u}) {
+                ClockRun run;
+                run.ppm = ppm;
+                run.change = change;
+                run.turn = 1 + base;
+                run.span = v10::kMinFrames;
+                const auto late = [&](unsigned bit) { return launches >> bit & 1 ? kBeaconLaunchUs - 1 : 0; };
+                run.beacon(1, late(0));
+                for (uint32_t i = 120; i < base; i += 120) run.beacon(1 + i);
+                run.beacon(1 + base, late(1));
+                TEST_ASSERT_EQUAL_UINT(base, run.measured());
+                run.beacon(1 + base + gap, late(2));
+                TEST_ASSERT_GREATER_OR_EQUAL_UINT(base, run.measured());
+                run.beacon(1 + base + gap + 32, late(0));
+                TEST_ASSERT_GREATER_OR_EQUAL_UINT(base, run.measured());
+                TEST_ASSERT_EQUAL_UINT(0, run.refused());
+                ++runs;
+                expired += gap > 1930;
+            }
+    }
+    std::printf("RESCUE_CLOCK_HONEST,runs=%u,expired=%u\n", runs, expired);
 }
 
 // Somebody sends one old signed Beacon to a restarted Client while the Gateway is off. The rescue slot takes this one Beacon
@@ -1328,6 +1468,11 @@ int main() {
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);
+    RUN_TEST(a_beacon_after_the_expiry_ends_a_wrong_clock_measurement);
+    RUN_TEST(a_beacon_in_the_grown_tolerance_leaves_no_wrong_clock_measurement);
+    RUN_TEST(a_late_beacon_does_not_begin_the_next_clock_measurement);
+    RUN_TEST(a_plain_expiry_keeps_the_clock_measurement);
+    RUN_TEST(honest_beacons_never_end_the_clock_measurement);
     RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
     RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);
     return UNITY_END();
