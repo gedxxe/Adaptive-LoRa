@@ -59,9 +59,31 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "V10-joint-reversal",
+      "text": "With joint disturbances, wire v10 has older data than the dense calendar. The prespecified headline comparison reverses the Plan 7 advantage.",
+      "scope": "Plan 8, 40 scenarios from 20 profiles, 24 paired evaluation seeds. Headline with length correction: 1.637 [1.380, 1.941]. All scenarios: 1.664 [1.469, 1.884]. These are the wider profile t intervals. Simultaneous intervals give 2 wins, 34 losses and 4 open. Dense calendar knows initial links and periods, with tuning per scenario. MODEL stress distribution.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-094-joint-results.json",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-094-joint-scenarios.csv",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-094-joint-runs.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V10-H1-dense-calendar",
       "text": "In groups of cells with 64 or 128 Clients the schedule of wire v10 has younger data than a dense calendar that is tuned for each cell and knows links and periods: 64 Clients in the plane, 128 at the tested limits from 0.7 % or without a limit, all Clients at 900 s, half at 60 s from 1 %, all 64 Clients at 60 s from 1 %, other payload lengths from 1 %, and 10 % lost packets or interference with capture.",
-      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 7 of 7 passed. Pooled ratios 0.856 to 0.973. The groups were cut after an exploration, so this row holds only together with V10-H2 and V10-count.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 7 of 7 passed. Pooled ratios 0.856 to 0.973. The groups were cut after an exploration, so this row holds only together with V10-H2 and V10-count. This result concerns its original scenario grid. The Plan 8 joint-disturbance comparison reverses the advantage (V10-joint-reversal).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -105,7 +127,7 @@
     {
       "id": "V10-count",
       "text": "Over all 123 cells the schedule of wire v10 has younger data than the dense calendar in 73 cells, older data in 40, and 10 are undecided.",
-      "scope": "Declared before the run. 95 % interval of each cell over 40 seeds, without a correction for the number of cells. With simultaneous intervals for 123 cells, added after the run, 69, 35 and 19. Against wire v9 117, 2 and 4, against pure ALOHA 115, 2 and 6. The cells are a design and no sample of real networks.",
+      "scope": "Declared before the run. 95 % interval of each cell over 40 seeds, without a correction for the number of cells. With simultaneous intervals for 123 cells, added after the run, 69, 35 and 19. Against wire v9 117, 2 and 4, against pure ALOHA 115, 2 and 6. The cells are a design and no sample of real networks. This result concerns its original scenario grid. The Plan 8 joint-disturbance comparison reverses the advantage (V10-joint-reversal).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -274,7 +296,7 @@
     {
       "id": "V9-H1-calendar",
       "text": "In the tested stable periodic cells the adaptive schedule gives younger data than the tuned calendar with 64 or 128 Clients at 1 % or more or without a limit, and with 128 at 0.7 %. The calendar is younger with 64 and 128 Clients at 0.5 %.",
-      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.029 to 1.076 at 1 % or more or without a limit (retuned after the run, no planned test).",
+      "scope": "Third confirming run, 40 paired seeds, Holm adjustment in the family. 13 of 13 passed. Ratio 0.90 to 0.98 at 1 % or more, 1.02 and 1.15 at 0.5 %. Against a calendar that also knows each sampling time the ratio is 1.029 to 1.076 at 1 % or more or without a limit (retuned after the run, no planned test). This result concerns its original scenario grid. The Plan 8 joint-disturbance comparison reverses the advantage (V10-joint-reversal).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

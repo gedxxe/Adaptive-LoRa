@@ -686,3 +686,5 @@ The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.75
 - With 64 or 128 Clients and at least 1 % (0.7 % for 128) the data are 3 to 9 % younger than with the dense calendar. The calendar stays younger with 16 Clients (1.021), with 128 at 0.5 % (1.063), with all 128 at 60 s (1.40 to 1.63), with random samples (1.011), with weak links or lost Beacons at tight limits (1.043) and with thresholds 3 dB higher (1.085). Drifting links are open, 1.020 [0.976, 1.067]. The calendar also has fewer very old data nearly everywhere.
 
 **Open.** The time of the search on the board.
+
+**2026-12-29 follow-up.** With joint disturbances, Plan 8 finds older data with the schedule. The prespecified age ratio is 1.637 [1.380, 1.941]. The earlier comparison above used the stable periodic mix. [Joint results](../research/README.md#joint-disturbances-plan-8)
