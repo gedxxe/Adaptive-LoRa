@@ -1326,7 +1326,8 @@ Fix: the sampler keeps one sample with its sampling time and offers it again in 
 An application that calls `submitPayload` still repeats a `BUSY` itself. After a failed write the sample waits one frame, so with an interval below 7.5 s one passing write fault still loses it, with a line.
 A waiting sample can enter the queue behind a younger one of the application or of `probe`. `oldest_age_ms` therefore takes the smallest time among the records.
 
-Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age. The time of a real sector erase is NOT MEASURED.
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, in Rotation Mode at 60 s and 20 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age.
+Rotation Mode cannot carry one sample in 10 s: without a limit it gives a Client one slot in a span of 2 frames, one record in 15 s. In 900 s the Client used 58 of 59 slots at each of 8 phases, the full queue refused 25 of 90 samples, and `SAMPLE_LOST` stayed at 0 (`HOST_SM`). The time of a real sector erase is NOT MEASURED.
 
 ## ERR-252 — One worn flash sector stopped the queue for ever
 

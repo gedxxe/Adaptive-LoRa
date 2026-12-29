@@ -624,7 +624,9 @@ void a_receiver_that_stops_during_an_outage_comes_back() {
 // The built-in sampler with the flash queue, both factory defaults. An interval of whole frames keeps its place in the
 // frame, also where no flash write is possible (ERR-251).
 void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
-    for (const uint32_t period : {60u, 10u}) for (unsigned phase = 0; phase < 8; ++phase) {
+    // Rotation Mode gives a Client one slot in a span of 2 frames, so it carries one record in 15 s and not one in 10 s.
+    const uint32_t shortest = kScheduleMode == ScheduleMode::ADAPTIVE ? 10 : 20;
+    for (const uint32_t period : {60u, shortest}) for (unsigned phase = 0; phase < 8; ++phase) {
         Settings s;
         s.registered = 2;
         s.live = 1;
