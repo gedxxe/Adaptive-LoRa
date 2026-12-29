@@ -61,6 +61,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
+| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` data are damaged logs `V10_SESSION` with `result=unavailable`, also after a reset. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
 | B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
@@ -1303,6 +1304,18 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 | `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
+
+## ERR-254 — A damaged session number made the Gateway start again at 1
+
+Severity MEDIUM. Gateway credentials. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094.
+
+The pages say that a Gateway with an unreadable session number starts no session. ESP-IDF 5.5 erases a blob with a wrong data CRC while it reads it. The Gateway tried again each second, found no entry at the third try and began with session 1. Every Client with a higher floor then refused its Beacons. No key was used twice, because each session has a new epoch.
+
+Fix: `SecureLink::allocateGatewaySession` reads a second time. If the entry is gone after that, it writes a record of 1 B in its place and starts no session, also after a reset. The installer refuses this length as unreadable. The way back is [Recover a Gateway session](OPERATIONS.md#recover-a-gateway-session). A read that fails while the entry stays is tried again and writes nothing.
+
+Check: `damaged_gateway_session_number_never_starts_again` in `test_secure_link`, with a storage that erases as ESP-IDF does. It fails without the fix with session 1.
+
+Not covered: if the header of the entry is damaged, NVS drops the entry before the firmware can see it, and the Gateway starts at 1. The same follows from a power cut between the erase and the new record. A second copy of the number would show both, but it changes the stored layout and needs an ADR.
 
 ## ERR-259 — A slow processor could stop every Beacon
 
