@@ -31,12 +31,13 @@ public:
     // Frame admission answer, standing in for the airtime accountant that
     // RadioDriver owns. The accountant itself is tested in test_radio_driver.
     bool admitFrames = true;
+    uint64_t admitFrom = 0;  // Time at which enough transmit time has come back.
     unsigned frameReservations = 0;
     uint64_t lastReservedTxUs = 0;
-    bool reserveFrame(uint64_t, uint64_t txUs, uint64_t) override {
+    bool reserveFrame(uint64_t now, uint64_t txUs, uint64_t) override {
         ++frameReservations;
         lastReservedTxUs = txUs;
-        return admitFrames;
+        return admitFrames && now >= admitFrom;
     }
 
     int16_t receive() override {

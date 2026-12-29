@@ -595,6 +595,22 @@ uint64_t runToBeacon(LinkPair& pair) {
     return pair.gateway().radio.lastTxStartedAt;
 }
 
+// The Gateway prepares a Beacon before its launch. The account refills in that time, so only the launch time counts.
+void beacon_airtime_is_checked_for_the_launch_time() {
+    for (const bool enough : {true, false}) {
+        LinkPair pair(1, nullptr, nullptr);
+        const auto start = runToBeacon(pair);
+        const auto& packet = pair.history.back();
+        v10::Beacon body;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+        const auto next = start + uint64_t(body.frames) * v10::kFrameUs;
+        const auto sent = pair.gateway().radio.successfulTxStarts;
+        pair.gateway().radio.admitFrom = enough ? next - 100000 : next + 100000;
+        pair.runUntil(next + 1000000);
+        TEST_ASSERT_EQUAL_UINT(sent + enough, pair.gateway().radio.successfulTxStarts);
+    }
+}
+
 unsigned missesAfterReceiveEvent(const RadioEvent& event, uint32_t beforeClose = 0) {
     LinkPair pair(1, nullptr, nullptr);
     const auto start = runToBeacon(pair);
@@ -995,5 +1011,6 @@ int main() {
     RUN_TEST(steady_entries_and_turns_serve_different_clients);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
+    RUN_TEST(beacon_airtime_is_checked_for_the_launch_time);
     return UNITY_END();
 }
