@@ -40,6 +40,15 @@ The gates go in this order. Work for a later gate does not start before the supe
 G3 has three possible results, and each ends the iteration. *Better*: the interval of the headline ratio lies below 1.
 *Level*: its upper end is at most 1.05. *Worse*: anything else, then the paper says where the calendar wins. No result starts a third round of the rule.
 
+**Method: root cause, five whys.** G1 starts from the measured loss and asks "why" until it reaches a decision in the rule or an assumption that we can change,
+usually about five times. Each answer needs a run that could have shown it wrong: remove the cause, and the loss must shrink by the stated amount.
+Put it back, and the loss must return. An answer without a run is a guess and is marked so. One loss can have several causes, so the chain may branch.
+The chain is also read backwards: does the root explain each step above it, and also why the schedule wins in the stable mix?
+
+G2 changes the root and not a symptom. Before the code changes, each change names the root it removes, what else depends on that code, and which earlier
+entries of the [error log](../en/ERROR_LOG.md) and decisions (ADR-113 to ADR-120) touched it. Their tests run before and after. The variants that ADR-119
+refused are not tried again without a new reason from G1. A change that helps but whose cause is not shown is not accepted.
+
 **Not in this iteration.** New modes or a new wire version, changes that make the calendar weaker, more baselines, refactoring, new tools
 that no gate needs, another total audit, changes to licence, citation or layout, hardware security, several Gateways, and any step on a board.
 H34 joins G2 only if a cause from G1 needs the same lines of code, else it stays a stated limit. H35 may be done after G3, apart from the rule.
