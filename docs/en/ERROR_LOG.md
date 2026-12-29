@@ -99,6 +99,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B11 | ERR-271 | A Client with queued samples keeps all of them over 20 resets. A board needs a fault made on purpose for a wrong read. |
 | B11 | ERR-273 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
@@ -1571,6 +1572,19 @@ Without a transmit-time limit this hit the fourth Beacon after three lost ones. 
 Fix: the time without a Beacon now also covers the launch windows, the clock error and the longest Beacon, 1.4 to 1.5 s together (`MulticlientLink::lastBeaconUs`). The states `LINK_LOST` and "searching" of a Client come later by the same time.
 
 Check: `a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage` in `test_virtual_bench`, 8 Clients with a clock error of 100 ppm and three outages of three Beacons each. There is no restart, and 21 without the fix. The same runs of the scratch bench miss no Beacon with the fix. No board has run it (B6).
+
+## ERR-271 — One wrong read at the start hid the newest snapshot of the queue
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, firmware `0.4.0-alpha.1`. Found with a fault model of the flash. Older than ERR-273.
+
+At the start the store reads the snapshots of all sectors once. One wrong bit in the commit word of the newest one made it look like a cut write, and the store took the snapshot before it without a message. An accepted sample was then lost, or an acknowledged one came back. The next change of the queue overwrote the good snapshot. The limit named in ERR-253 covers the same bit when it is wrong in the flash itself.
+One read that failed at the start closed the store, and the Client kept its radio off until a reset (`delivery_store_unavailable`).
+
+Fix: `begin` tries a failed read again, at most twice. It reads a sector again when the contents are valid and the commit word is neither the right one, zero nor blank. Only a second equal answer counts, after at most three reads.
+
+Limits: a commit word that is wrong in the flash itself is still taken as a cut write, because a power cut in the write of the word leaves the same picture. The same wrong bit in two reads in a row still hides the snapshot.
+
+Check: `a_bad_read_at_the_start_is_tried_again` in `test_delivery` spoils each bit of the word and each read of the start, at six places of the ring. It fails without the fix. `a_cut_commit_word_is_not_taken_for_a_wrong_read` keeps the behaviour after a cut. In 40,200 starts with one read fault each the fault model counted 127 lost and 94 returned samples before, and none after (`HOST_SM`). How often a read fails or is wrong on a board is NOT MEASURED.
 
 ## ERR-273 — One failed read closed the flash queue until a reset
 

@@ -33,6 +33,24 @@ bool valid(const uint8_t* image) {
     }
     return true;
 }
+constexpr uint8_t kReads = 3;
+bool readAgain(DeliveryFlash& flash, uint32_t at, uint8_t* data, size_t size) {
+    for (uint8_t i = 0; i < kReads; ++i) if (flash.read(at, data, size)) return true;
+    return false;
+}
+// Reads the snapshot in a sector at the start. Valid contents without a clear commit word are a wrong read or a
+// cut write of the word. Only a second equal answer counts as the cut write (ERR-271).
+bool readSnapshot(DeliveryFlash& flash, uint8_t slot, uint8_t* image) {
+    const auto at = uint32_t(slot) * kDeliverySectorSize;
+    if (!readAgain(flash, at, image, kSnapshot)) return false;
+    for (uint8_t i = 1; i < kReads; ++i) {
+        const uint32_t word = get32(image + kSeal);
+        if (word == kCommitted || !word || word == UINT32_MAX || !valid(image)) return true;
+        if (!readAgain(flash, at, image, kSnapshot)) return false;
+        if (get32(image + kSeal) == word) return true;
+    }
+    return true;
+}
 }
 
 bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, uint32_t generation) {
@@ -49,7 +67,7 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
     uint64_t damaged = 0;  // One bit for each sector with a commit word and wrong contents.
     bool unexpectedUncommitted = false;
     for (uint8_t slot = 0; slot < kSectors; ++slot) {
-        if (!flash_.read(uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
+        if (!readSnapshot(flash_, slot, image)) return false;
         if (get32(image + kSeal) != kCommitted) {
             const bool blank = std::all_of(image, image + sizeof(image), [](uint8_t v) { return v == 0xff; });
             const auto firstWord = get32(image);
@@ -74,12 +92,12 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
     for (uint8_t step = 1; step <= kMaxSkippedSectors + 1; ++step) {
         const uint8_t slot = (slot_ + step) % kSectors;
         if (!(damaged >> slot & 1u)) continue;
-        if (!flash_.read(uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
+        if (!readAgain(flash_, uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
         const uint32_t serial = get32(image + 4), newer = serial_ + step;
         if (newer > kSectors && fits(image, newer - kSectors)) continue;
         if ((serial != UINT32_MAX && serial >= serial_) || fits(image, newer)) return false;
     }
-    if (!flash_.read(uint32_t(slot_) * kDeliverySectorSize, image, sizeof(image)) ||
+    if (!readAgain(flash_, uint32_t(slot_) * kDeliverySectorSize, image, sizeof(image)) ||
         !valid(image) || get32(image + kSeal) != kCommitted || get32(image + 4) != serial_) return false;
     const bool scoped = get32(image + 8) == generation_ && get16(image + 12) == network_ &&
         get16(image + 14) == node_ && get16(image + 16) == gateway_;
