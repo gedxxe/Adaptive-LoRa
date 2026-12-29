@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "payload_queue.h"
 #include "common/protocol/beacon_frame.h"
+#include <algorithm>
 
 namespace adaptive_lora {
 bool PayloadPort::pending() const {
