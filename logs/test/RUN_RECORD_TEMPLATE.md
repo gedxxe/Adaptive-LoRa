@@ -71,7 +71,7 @@ Count complete frames only. Give the numerator and denominator of every ratio.
 | Airtime used in the window | `AIRTIME`, `window_used_us` | NOT MEASURED | NOT MEASURED |
 | First accepted sample after each Gateway start | `V10_SESSION` with `result=started`, then `V10_ACK` with `result=accepted` | NOT MEASURED | NOT MEASURED |
 | BOOT lines, `security_launch_late`, `radio_launch_late`, `log_dropped` | Both logs | NOT MEASURED | NOT MEASURED |
-| Beacons not ready in time, packets with a lower boot number, radio restarts | `HEALTH`: `beacons_unprepared`, `radio_restarts`. `DELIVERY`: `lower_boots` | NOT MEASURED | NOT MEASURED |
+| Beacons not ready in time, packets with a lower boot number, radio restarts | `HEALTH`: `beacons_unprepared`, `radio_restarts`. `DELIVERY`: `lower_boots`, `V10_LOWER_BOOT` | NOT MEASURED | NOT MEASURED |
 | Flash sectors that the queue skipped | `DELIVERY_SECTOR`, `skipped` | NOT MEASURED | not applicable |
 
 For a walk test add one row for each position:

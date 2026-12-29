@@ -39,13 +39,15 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - A Gateway that hears no Client restarts its radio once an hour and keeps its session (ERR-261).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
 - A radio whose transmissions fail twice in a row is restarted, also if the driver looks healthy (ERR-267).
+- A row of failed SF changes gives one log line and no longer fills the log (ERR-268).
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).
 - The built-in sampler no longer loses samples at some phases of the frame. It logs a sample that it could not store as `SAMPLE_LOST` (ERR-251).
 - The queue goes on with the next flash sector when it cannot write one, and logs `DELIVERY_SECTOR` (ERR-252).
+- One failed read after a write no longer closes the queue until a reset. The next change of the queue opens it again when the flash answers (ERR-273).
 - A damaged old entry of the queue is dropped at the start and no longer keeps the radio off (ERR-253).
 - A Gateway with a damaged session number starts no session, and no longer one with the number 1 (ERR-254).
 - The image with a fixed SF can send in open and rescue slots under a transmit-time limit (ERR-255).
-- Two boards with one Client image are counted in `lower_boots` when the Gateway sees them. The installer keeps `installed-boards.json` and refuses a second board without `--allow-second-board` (ERR-256).
+- Two boards with one Client image are counted in `lower_boots` and logged as `V10_LOWER_BOOT` when the Gateway sees them. The installer keeps `installed-boards.json` and refuses a second board without `--allow-second-board` (ERR-256).
 - `bench_acceptance.py` no longer fails a healthy capture (ERR-257).
 - A Gateway that needs too long for its table builds simpler ones and goes on sending Beacons. `beacons_unprepared` counts the Beacons that were late (ERR-259).
 - An application can refuse a record for good with `DISCARDED`. The Client then frees the place, and the Gateway counts it in `app_discarded` (ERR-263).

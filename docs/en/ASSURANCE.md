@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v10 (ADR-120). The rows for sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10. CI runs both for each change. The firmware image and the native tests in the table are of commit `f840f63`, before the repairs of iteration 094 (ERR-248 to ERR-266). No complete log is saved for the repaired state. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v10 (ADR-120). The rows for sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10. CI runs both for each change. The firmware image and the native tests in the table are of commit `f840f63`, before the repairs of iteration 094 (ERR-248 and later). No complete log is saved for the repaired state. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.

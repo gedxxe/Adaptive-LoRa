@@ -164,7 +164,7 @@ No board has run this state of the firmware. Host tests check it, with the firmw
 - **Samples.** The built-in sampler offers a sample again when the flash was busy. If the next sample is due first, it gives the old one up and `SAMPLE_LOST` reports it. A full queue still refuses new samples.
   An application on the Gateway can refuse a record for good, so that it no longer blocks the queue.
 - **Worn flash.** The queue goes past a sector that it cannot write and reports `DELIVERY_SECTOR`. A damaged old sector no longer keeps a board off.
-- **Radio restarts.** A silent Client or Gateway repeats the restart of its radio once an hour, because a receiver can stop without an error. The Gateway keeps its session and what it knows of its Clients.
+- **Radio restarts.** A silent Client or Gateway repeats the restart of its radio once an hour, because a receiver can stop without an error. Two transmissions in a row that fail also restart the radio. The Gateway keeps its session and what it knows of its Clients.
 - **Replaced boards.** There is a [procedure to replace a defective Client](docs/en/OPERATIONS.md#replace-a-defective-client-board). It includes a RESET of the Gateway.
 - **Two boards with one image.** The installer lists the board of each image in a file beside the images and refuses a second board. If two boards still share an image, the Gateway reports packets with a lower boot number in `lower_boots`. It cannot see every such case.
 
