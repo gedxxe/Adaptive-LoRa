@@ -121,7 +121,7 @@ void FirmwareRuntime::status() {
                       unsigned(v10::kMaxEntries), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? "DATA_SNR" : "FIXED_SF", scheduleModeName(kScheduleMode),
                       multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf),
-                      bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf));
+                      bf::dataAir(loaded_.payloadCeiling, phy::maxDataSf));
         log_.text(line);
     }
     if (radio_.initialized()) showAirtime();
@@ -172,11 +172,11 @@ void FirmwareRuntime::setup() {
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
         const auto gatewayRules = regulatory::accessRules(profile, true);
         const auto clientRules = regulatory::accessRules(profile, false);
-        loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
-                                        adaptDataSf ? phy::maxDataSf : phy::dataSf);
+        // Open slots use SF9 and rescue slots SF10, also in an image with table slots of a fixed SF (ERR-255).
+        loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling, phy::maxDataSf);
         if (!loadError_) {
             const auto longest = gateway ? multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) :
-                bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf);
+                bf::dataAir(loaded_.payloadCeiling, phy::maxDataSf);
             radio_.configureAirtime(gateway ? gatewayRules : clientRules, static_cast<uint64_t>(esp_timer_get_time()),
                                     longest + kTxTimeoutUs);
         }

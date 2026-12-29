@@ -285,7 +285,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 宏 | 取值 | 默认 | 作用 | 串口状态 |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`、`1` | `0` | 网关的[时隙选择](SCHEDULED_LINK.md#slot-selection)：`0` 自适应模式，`1` 轮换模式。`heltec_rotation` 构建会设置它。 | `scheduler=adaptive` 或 `rotation` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有 DATA 时隙使用 SF7，作为基线 | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有表内时隙使用 SF7，作为基线。开放时隙仍为 SF9，救援时隙仍为 SF10。 | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 

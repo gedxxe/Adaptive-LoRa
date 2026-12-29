@@ -89,6 +89,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
+| B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1344,3 +1345,22 @@ A Gateway starts with a closed store and shows `DELIVERY_MODE blocked`.
 Limit: a flipped bit in the commit word of the newest snapshot still makes it look like a cut write. The store then starts with the snapshot before it, as before this change.
 
 Check: `a_damaged_old_sector_never_stops_the_store` in `test_delivery` flips bits in each used sector, with none, one or eight dead sectors before the newest, and damages all old sectors at once. `a_damaged_queue_store_stops_only_a_client` in `test_runtime`. NOT MEASURED on a board.
+
+## ERR-255 — The image with a fixed SF could not send in open and rescue slots under a limit
+
+Severity MEDIUM. Both roles, only with `ADAPTIVE_LORA_FIXED_SF_COMPARISON`. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10. Found twice in the same audit.
+
+The airtime account of a Client had room for one DATA at SF7 and the reserve of 2 s. Open slots use SF9 and rescue slots SF10 in every image. Such a packet was larger than the full account, so under a 1 % limit it was refused for ever.
+With this image only on the Client, one Client under a default Gateway sent 0 DATA in 3,600 s, against 55 with the default image. The Gateway and the Client also computed different pauses at 30 of the 64 payload ceilings. The comparison with a fixed SF was thus too bad for the fixed SF.
+
+Fix: the account, the admission check, the reported worst airtime and the pauses always use the longest DATA, that of SF10. The default image computed them so before, and the output of `test_virtual_bench` with it is the same to the byte.
+
+Check: `test_virtual_bench` built with the option, before and after (`HOST_SM`, 1 %, seed 1):
+
+| Case | Open packets | Rescue packets heard | Delivery | Mean age in periods |
+|---|---:|---:|---:|---:|
+| `mixed`, 48 Clients | 0, then 518 | 0, then 0 | 0.717, then 0.910 | 3.25, then 0.99 |
+| `rescue`, 12 Clients | 0, then 48 | 0, then 14 | 0.892, then 0.942 | 1.67, then 0.68 |
+| `full_registry`, 128 Clients | 0, then 3,792 | 0, then 0 | 0.428, then 0.509 | 2.01, then 2.09 |
+
+`clients_without_a_beacon_use_the_rescue_slot` fails before and passes after. Two other tests of this suite set bounds for the default image and do not hold with the option: `a_long_span_is_not_a_lost_link` before and after, and `a_full_registry_shares_the_channel_by_lists` only after, with 13 lists where it asks for more than 14. CI compiles this image and does not run the suite with it. The case with the option only on the Client was not run again. NOT MEASURED on a board.
