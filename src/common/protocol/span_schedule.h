@@ -42,12 +42,14 @@ constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclie
 constexpr uint64_t kStaleUs = 2 * kAnchorUs;
 // The rule of the rescue slot for the Beacon of this frame (ADR-122). Only Clients that can use the slot count (ADR-123): a
 // Client without an answer for 4 h has no time reference any more, and one whose next sample nobody knows is not silent.
-inline bf::v10::RescueRule rescueRule(bf::v10::RescueRule last, const ds::Client* clients, uint16_t count, uint32_t frame) {
+// rescued: frame of the last DATA of each Client in a rescue slot, or 0. It is no answer (ADR-125), but the Client can still send.
+inline bf::v10::RescueRule rescueRule(bf::v10::RescueRule last, const ds::Client* clients, const uint32_t* rescued, uint16_t count,
+                                      uint32_t frame) {
     constexpr uint32_t kReach = uint32_t(bf::v10::kRescueLongUs / bf::v10::kFrameUs);
     unsigned known = 0, silent = 0;
     for (uint16_t p = 0; p < count; ++p) {
         const auto& client = clients[p];
-        if (!client.answered() || frame - client.lastAnswer > kReach) continue;
+        if (!(client.answered() && frame - client.lastAnswer <= kReach) && !(rescued[p] && frame - rescued[p] <= kReach)) continue;
         ++known;
         silent += client.silent() && (client.knownDue() || client.irregular());
     }
@@ -104,6 +106,16 @@ inline bool sampleDue(const ds::Client& client, uint32_t frame) {
 inline void slotAnswered(ds::Client& client, uint32_t frame, uint16_t turn, uint8_t next, bool told) {
     ds::poll(client, frame, turn, true, true, next, kCertain);
     if (told) client.flags = uint8_t((client.flags & ~ds::Client::kIrregular) | (next == ds::kNoHint ? ds::Client::kIrregular : 0));
+}
+// DATA in a rescue slot comes from a Client without a Beacon. It tells when the next sample comes, but it is no answer to a slot:
+// taken as one, it ends the silence, and the table gives its room to a Client that cannot hear it (ERR-280).
+inline void rescueTaken(ds::Client& client, uint32_t frame, uint8_t next) {
+    client.flags = uint8_t(client.flags & ~(ds::Client::kKnownDue | ds::Client::kIrregular));
+    if (next == ds::kNoHint) client.flags |= ds::Client::kIrregular;
+    else if (next != ds::kFarHint) {
+        client.nextDue = frame + next;
+        client.flags |= ds::Client::kKnownDue;
+    }
 }
 // begin: frame of the Beacon. A Client that did not hear it misses all its slots, so for announced samples they count once.
 inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin) {

@@ -29,7 +29,8 @@ These files support retained results:
 | 095 | [Rule of wire v11 as the firmware can run it](test/iteration-095-wire-v11.md), development runs on an earlier engine, with their [rows](test/iteration-095-wire-v11-rows.csv.gz) |
 | 095 | [Which Clients count for the rescue rule](test/iteration-095-who-counts.md), ADR-123 acceptance, default queue comparison and corrections from the earlier engine |
 | 095 | [Wire v11 after the engine agreement correction](test/iteration-095-wire-v11-agreement.md), with the [rerun rows](test/iteration-095-wire-v11-agreement-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-agreement-fresh.csv.gz). This earlier engine selects samples at launch in open and rescue slots. |
-| 095 | [Wire v11 with sample selection at launch](test/iteration-095-wire-v11-launch.md), with the [final rows](test/iteration-095-wire-v11-launch-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-launch-fresh.csv.gz). This engine also selects samples at launch in table slots. The 33 % gain over v10 holds with the newest record only. See the [report](../docs/research/README.md#wire-v11-development-results) for the default queue, the restart test and the calendar comparison. On-air performance is NOT MEASURED. |
+| 095 | [Wire v11 with sample selection at launch](test/iteration-095-wire-v11-launch.md), with the [final rows](test/iteration-095-wire-v11-launch-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-launch-fresh.csv.gz). Earlier comparison. |
+| 095 | [Final wire v11 comparison](../docs/research/README.md#wire-v11-development-results), including the default queue, the older cells and the split by Gateway airtime limit. |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

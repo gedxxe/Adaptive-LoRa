@@ -11,7 +11,7 @@ The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-
 
 In the earlier simulation of 123 cells (Plan 7) we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
 
-In 40 joint development scenarios (`MODEL`), v11 gives 33 % younger data than v10 with a one-record queue (newest only). The gain is much smaller with the default eight-record queue, and P12-L0 is older, 1.175 [1.096, 1.259]. All 21 stable Plan 7 cells are within 1 % of v10. With the one-record queue, v11 is older than the tuned calendar below a 1 % Gateway airtime limit (1.351) and younger at 1 % or above (0.915). After a Gateway restart on the host, the v11/v10 ratios across all 24 paired seeds are 1.028 [0.991, 1.090] in the first 2,400 s and 1.034 [1.003, 1.088] from 2,400 to 6,000 s. One seed still has v11 Beacon collisions. [Wire v11 development results](#wire-v11-development-results)
+In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development model results. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Wire v11 development results](#wire-v11-development-results)
 
 Plan 7 repeats its development cells on 40 new seeds. Plan 8 tests new combinations on 24 paired seeds per scenario. Performance on air is NOT MEASURED.
 
@@ -991,21 +991,21 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ### Wire v11 development results
 
-The engine selects the sample at launch in table, open and rescue slots. The runs use the modeled queue and clocks and an ideal radio. A confirming study is pending. On-air performance is NOT MEASURED. [Final engine runs](../../logs/test/iteration-095-wire-v11-launch.md)
+The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](https://github.com/gedxxe/Adaptive-LoRa/blob/0e7ed563a9ab4937ff6820968504c2529c8d60aa/logs/test/iteration-095-wire-v11-comparison.md)
 
-| Cells, newest sample only | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
-|---|---|---:|---:|
-| 40 joint cells | v10 | 38 / 2 / 0 | 0.666 [0.615, 0.728] |
-| 40 joint cells | Tuned calendar | 15 / 2 / 23 | 1.134 [1.023, 1.256] |
-| 40 joint cells | Calendar with 16 ppm guard | 8 / 1 / 31 | 1.206 [1.088, 1.342] |
-| 123 Plan 7 cells | v10 | 14 / 99 / 10 | 0.986 [0.975, 0.995] |
-| 21 stable Plan 7 cells | v10 | 0 / 21 / 0 | 1.000 [1.000, 1.001] |
+| Cells | Queue | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
+|---|---|---|---:|---:|
+| 40 joint cells | Newest only | v10 | 38 / 0 / 2 | 0.665 [0.609, 0.730] |
+| 40 joint cells | Eight records | v10 | 30 / 2 / 8 | 0.936 [0.907, 0.966] |
+| 40 joint cells | Newest only | Tuned calendar | 16 / 1 / 23 | 1.132 [1.028, 1.249] |
+| 123 Plan 7 cells | Newest only | v10 | 13 / 100 / 10 | 0.985 [0.972, 0.996] |
+| 21 stable Plan 7 cells | Newest only | v10 | 0 / 21 / 0 | 1.000 [1.000, 1.001] |
 
-The 33 % gain over v10 in the joint cells holds with just the newest sample in the queue. The v11/v10 ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients ranked by age within each arm. The gain is much smaller with the default eight-record queue. The earlier engine gave 0.937 [0.906, 0.972] over all 40 joint scenarios. On the final engine, P12-L0 is older with v11, 1.175 [1.096, 1.259] over 24 paired development seeds. With one record, v11 is older than the tuned calendar below a 1 % Gateway airtime limit, 1.351 [1.234, 1.494], and younger at 1 % or above, 0.915 [0.852, 0.981]. With the 16 ppm guard the corresponding calendar ratios are 1.433 [1.303, 1.582] and 0.978 [0.892, 1.071]. The limit split is exploratory. [Earlier queue comparison](../../logs/test/iteration-095-who-counts.md#results)
+The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010.
 
-In a separate host state-machine test after a Gateway restart, v11/v10 is 1.028 [0.991, 1.090] in the first 2,400 s and 1.034 [1.003, 1.088] from 2,400 to 6,000 s across all 24 paired seeds. One of 24 seeds still has v11 Beacon collisions. The host test uses 32 Clients, 16 of which still miss the Beacon, and observes the ages of the hearing Clients every 244 ms on each version's native grid. This is a `HOST_SM` result. At the coarser 7.5 s observation step, the grid shift changes when ages are sampled relative to the slots. The first interval includes equality. The second is above 1. In the seed with collisions, 99 of 158 v11 Beacons collide in the first window and 150 of 240 in the second.
+Against the tuned calendar with only the newest sample, the age ratio is 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit and 0.937 [0.868, 1.009] at 1 % or above. The second interval includes 1. This split is exploratory.
 
-The weak-mix engine test gives 0.641 on its three original seeds. With seeds 1 through 12 the ratio is 0.794, above the original acceptance bound of 0.750. [Weak-mix check](../../logs/test/iteration-095-wire-v11-launch.md#reproduction)
+In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. The host study uses 24 seeds and 192 restarts per case. In the earlier seed 23 fixture, the repair reduces Beacon hits from 99/158 and 150/240 to 0/159 and 0/240 in the first 2,400 s and from 2,400 to 6,000 s. [Restart decision](../en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
 The rest of this section reports the confirming studies of wire v10 and v9.
 
