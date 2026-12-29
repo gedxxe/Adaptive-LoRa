@@ -90,7 +90,8 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 128. Install only
    `gateway-1.bin` and `client-2.bin`, and keep the other images private. The profile needs
    `"interval_ms": 10000`, as in the runbook.
-2. Flash both boards with the image of the run. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
+2. Flash both boards with the image of the run. For Rotation Mode run
+   `pio run -e heltec_rotation -t upload --upload-port COMx` for each board. An upload keeps the credentials. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
    hold `V10_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
    1 %, or after about 15 s without a duty-cycle limit.
@@ -211,6 +212,11 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
    the frame grid of its Gateway session. If the start of the grid is not
    recorded, the absolute Beacon error is NOT MEASURED.
 4. Export `timing.csv` ([format](#files-for-the-scorer)).
+
+**Without a logic analyzer** only the values that the firmware measures itself can be checked. Capture 9000 s as in
+[Save the results](BENCH_RUNBOOK.md#save-the-results). In the last `SECURITY_TIMING` line of each log compare `rx_us_max`, `tx_us_max`
+and `selection_us_max` with the table, and `worst_phy_ready_us` with the row of the SF change. On a Client `tx_us_max` is the encryption of DATA and
+stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY` line of the Gateway. The start, the end and the turnaround of a packet stay NOT MEASURED.
 
 | Quantity | Limit |
 |---|---|

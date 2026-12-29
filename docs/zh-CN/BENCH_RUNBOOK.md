@@ -71,7 +71,7 @@
 
 ## 烧录固件
 
-网关和客户端使用同一镜像，由凭据决定角色。使用空口 v8 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
+网关和客户端使用同一镜像，由凭据决定角色。使用空口 v9 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
 这样的板卡若在 1 % 限制下发射过，先断电 1 h，然后立即上传。[原因](OPERATIONS.md#migrate-or-roll-back-firmware)
 
 1. 不加选项构建一次。首次构建会下载工具链。
@@ -282,6 +282,8 @@ pio device monitor --port COMx --baud 115200
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
+   即使端口未能打开，采集工具也会创建目录。重试时在两条命令中使用新的目录名。
+
 3. 客户端收到首条确认后，屏幕显示 `ACKED DATA` 和该 DATA 的 SF。
 4. 阅读两份日志。`gateway.log` 中连续三行 `V10_DATA_RX` 的 `session` 相同，`source_id=2`，`result=accepted`，
    且 `client.log` 对其中每一行都有一行 `V10_ACK`，`result=accepted`，`frame_id` 相同，`sequence` 等于时隙号时，这对板卡工作正常。
@@ -292,7 +294,7 @@ pio device monitor --port COMx --baud 115200
 这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
-请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，发出的时隙可能少于产生的样本。由应用提供样本的客户端使用 `"workload": "application"`，
+`store_failed` 表示闪存未能存入该样本，请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，发出的时隙可能少于产生的样本。由应用提供样本的客户端使用 `"workload": "application"`，
 显示 `auto_sample=0`。
 
 <a name="read-the-display"></a>

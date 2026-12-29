@@ -84,7 +84,7 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 ## Flash the firmware
 
 Gateway and Client run the same image, so also the same scheduling mode ([reason](CONFIGURATION.md#build-options)). The credentials select the role. Boards
-with an image of wire v8 or older do not understand this one, so flash both. If such a
+with an image of wire v9 or older do not understand this one, so flash both. If such a
 board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 
@@ -331,6 +331,8 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
+   A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
+
 3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V10_DATA_RX` lines in a row in `gateway.log` have the same
    `session`, `source_id=2` and `result=accepted`, and `client.log` has for each of them a
@@ -346,7 +348,7 @@ Do not score this run: it contains the resets. For the scored runs see
 
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
-change blocks the flash write: try again. `queue_full` is the normal answer of a
+change blocks the flash write, and `store_failed` that the flash did not take the sample: try again. `queue_full` is the normal answer of a
 Client with test samples, also on a working link: it makes a sample every 10 s and the table may serve it less often. A Client with an application instead of test
 samples uses `"workload": "application"` and shows `auto_sample=0`.
 
