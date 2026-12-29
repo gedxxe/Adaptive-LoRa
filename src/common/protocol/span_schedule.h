@@ -46,6 +46,7 @@ constexpr uint32_t reservedSlotUs(uint8_t ceiling) {
 
 struct Feedback {
     uint8_t slots = 0, open = 0, echoes = 0;  // Slots of the last table, open receptions, tag echoes.
+    uint8_t extra = 0;  // Further bits in front of the entries. None in wire v10.
 };
 
 // Bits: n 7, frames 5, ceiling 6, ackBack 8, slots of the last table 8, open receptions 5, echoes 3, repeats 1. An entry
@@ -55,7 +56,7 @@ struct Feedback {
 constexpr unsigned tableBits(unsigned n, unsigned repeats) { return 10 * n + (repeats ? n + 5 * repeats : 0); }
 constexpr size_t beaconBytes(unsigned bits, unsigned frames, Feedback back) {
     const unsigned open = back.open ? 8 * back.open + kMaxFrames : 0;
-    return bf::kBeaconOverhead + (43 + frames + bits + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
+    return bf::kBeaconOverhead + (43 + back.extra + frames + bits + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
 }
 constexpr uint32_t beaconAir(unsigned bits, unsigned frames, Feedback back) {
     return multiclient::airAtSf(beaconBytes(bits, frames, back), multiclient::kControlSf);
@@ -425,7 +426,7 @@ private:
     bool start(Table& table, uint8_t frames, Feedback back, bool pause) {
         // The Gateway limit and the packet limit leave most_ bits for the entries.
         constexpr int kFull = tableBits(kEntries, kEntries), kLeast = tableBits(1, 0);
-        const int fixed = 43 + frames + back.slots + (back.open ? 8 * back.open + kMaxFrames : 0);
+        const int fixed = 43 + back.extra + frames + back.slots + (back.open ? 8 * back.open + kMaxFrames : 0);
         const int bytes = int(pause ? kRadioPacketLimit : longest(frames)) - int(bf::kBeaconOverhead) - int(1 + bf::kTagEchoBytes) * back.echoes;
         const int bits = std::min(kFull, 8 * bytes - fixed);
         if (kFull - (kFull - bits + 7) / 8 * 8 < kLeast) return false;

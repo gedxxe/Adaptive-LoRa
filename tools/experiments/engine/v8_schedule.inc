@@ -57,12 +57,14 @@ private:
         uint8_t slot = 0;
         bool valid = false, confirmed = false;  // confirmed: the boot was confirmed when the packet went out.
     };
+    struct RescueRule { bool often = false; double chance = 0.125; };  // See rescueSlot().
     struct Client {
         Attempt attempt;
         std::vector<Attempt> span;
         uint32_t openFrame = 0, sentFrame = 0;
         uint64_t openSerial = 0;
         uint8_t openTries = 0, heardFrames = 0;
+        RescueRule rescue;  // From the last Beacon that it heard.
         uint32_t resetBoot = 0, boot = 0;
         size_t floor = 0;
         struct Backoff { double until = 0; uint8_t probes = 0; } hold[2];  // For table slots and for open slots.
@@ -150,6 +152,7 @@ private:
         pacer_ = {};
         peers_ = {};
         demand_ = {};
+        rescueRule_ = {};
         freshness_ = {};
         fixedGroups_.clear();
         span_ = {};
@@ -682,7 +685,8 @@ private:
             if (!std::exchange(echoed[feedback_.positions[i]], true)) echo[echoes++] = i;
         }
         const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
-        const ss::Feedback back{prior, feedback_.open, uint8_t(waiting)};
+        if (e_.s.toldRescue) setRescueRule();
+        const ss::Feedback back{prior, feedback_.open, uint8_t(waiting), uint8_t(e_.s.toldRescue ? kRescueBits : 0)};
         ++turn_;
         Span next;
         auto walkStart = walkStart_, walkRound = walkRound_;
@@ -728,6 +732,7 @@ private:
             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
             if (!next.hears[p]) continue;
             client.heardFrames = next.frames;
+            client.rescue = rescueRule_;
             auto& node = e_.nodes[p];
             bool opened = false, openAccepted = false;
             for (const auto& attempt : client.span) {
@@ -820,7 +825,7 @@ private:
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
-        const bool rescue = e_.s.partRescue && frame % rescueEvery() == 0;
+        const bool rescue = e_.s.partRescue && (frame % rescueEvery() == 0 || rescueRule_.often);
         if (rescue) rescueSlot(frame, stop);
         const auto slots = rescue ? first : first + ss::kReserved;
         start = stop - ss::kReserved * lastLength - first * length;
@@ -854,7 +859,9 @@ private:
             choice[slots - pool + std::min<unsigned>(pool - 1, unsigned(frameStream(e_.seed, OPEN_SLOT, p, lattice).unit() * pool))].push_back(uint8_t(p));
         }
         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
-            collision_ = !span_.frames || choice[i].size() > 1;
+            // A Client with an old rule sends in a frame without a rescue slot and spoils the two reserved slots.
+            if (e_.s.toldRescue && !rescue && i == first) rescueSlot(frame, stop);
+            collision_ = !span_.frames || choice[i].size() > 1 || (e_.s.toldRescue && !rescue && i >= first && !rescued_.empty());
             for (const auto p : choice[i]) {
                 const bool answered = feedback_.open < ss::kOpenAcks;
                 const auto index = kTableSlots + (answered ? feedback_.open : ss::kOpenAcks);
@@ -870,7 +877,7 @@ private:
                 }
             }
         }
-        if (rescue) sendRescue(lattice, frame, radioFree, fs);
+        if (rescue || (e_.s.toldRescue && !rescued_.empty())) sendRescue(lattice, frame, !rescue, radioFree, fs);
         collision_ = false;
     }
 
@@ -881,7 +888,19 @@ private:
     // them share the slots. After 2,400 s the room holds the clock error only if the Client has measured its clock on Beacons
     // before, to this many ppm.
     static constexpr uint32_t kRescueEvery = 7, kLateEvery = 3;
-    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400, kLateUntilS = 14400, kLateChance = 0.125, kLatePpm = 16;
+    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400, kLateUntilS = 14400, kLatePpm = 16;
+    // rescue=3: each Beacon has three bits more. One says that every frame has the rescue slot. The Gateway sets it when 10 % of
+    // the Clients that it knows are silent and clears it below 5 %. Two give the chance to send, 1/2 to 1/16, so that about
+    // two silent Clients send in one slot. A Client uses the values of the last Beacon that it heard.
+    static constexpr unsigned kRescueBits = 3, kOftenPercent = 10, kSeldomPercent = 5, kRescueLoad = 2;
+    void setRescueRule() {
+        unsigned known = 0, silent = 0;
+        for (uint16_t p = 0; p < e_.s.clients; ++p) if (peers_[p].link.heard) ++known, silent += demand_[p].silent();
+        if (known) rescueRule_.often = silent * 100 >= (rescueRule_.often ? kSeldomPercent : kOftenPercent) * known;
+        rescueRule_.chance = 0.5;
+        while (rescueRule_.chance > 1.0 / 16 && rescueRule_.chance * silent > kRescueLoad) rescueRule_.chance /= 2;
+    }
+    RescueRule rescueRule_;
     uint32_t rescueEvery() const { return e_.s.lateRescue ? kLateEvery : kRescueEvery; }
     static constexpr uint8_t kRescueSf = phy::maxDataSf;
     std::vector<uint8_t> rescued_;
@@ -910,7 +929,8 @@ private:
             if (!client.anchored || (!client.confirmed && rescueAt_ < client.hold[1].until) ||
                 node.anchor.session != e_.gatewayRestarts + 1 || since > (e_.s.lateRescue ? kLateUntilS : kRescueUntilS) ||
                 frame - node.anchor.lattice < client.heardFrames ||
-                (e_.s.lateRescue && frameStream(e_.seed, RESCUE_CHANCE, p, frame).unit() >= kLateChance)) continue;
+                (e_.s.toldRescue && frame % kLateEvery && !client.rescue.often) ||
+                (e_.s.lateRescue && frameStream(e_.seed, RESCUE_CHANCE, p, frame).unit() >= client.rescue.chance)) continue;
             node.advance(e_.s, e_.measure, rescueAt_ - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
@@ -921,8 +941,8 @@ private:
             rescued_.push_back(uint8_t(p));
         }
     }
-    void sendRescue(uint32_t lattice, uint32_t frame, double& radioFree, FrameStats& fs) {
-        collision_ = rescued_.size() > 1;
+    void sendRescue(uint32_t lattice, uint32_t frame, bool unheard, double& radioFree, FrameStats& fs) {
+        collision_ = unheard || rescued_.size() > 1;
         for (const auto p : rescued_) {
             // The list of open receptions has no place for a frame later than the longest span.
             const bool answered = feedback_.open < ss::kOpenAcks && frame - feedback_.frame < ss::kMaxFrames;

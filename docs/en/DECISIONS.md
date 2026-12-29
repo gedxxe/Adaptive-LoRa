@@ -716,3 +716,23 @@ Whether 16 ppm holds after the correction is NOT MEASURED (B3). A study must giv
 TH8: a longer time reference must not make an old Beacon valid again.
 
 **Not adopted.** An owner for each place by ID, a chance that knows the reporting period, a test for weak links by SNR or SF: no gain or a cost for the others ([search](../../logs/test/iteration-095-late-rescue.md#the-search)). A place for each Client announced in the Beacon would remove the collisions (1.165 to 1.042 at best), but it needs a new wire version.
+
+## ADR-122 — The Beacon tells the rule of the rescue slot
+
+2026-12-29. Accepted for the model, development seeds only. It needs wire v11, which the owner opened on this day and which no firmware has yet. Written by one agent, without a second reader.
+
+**Root.** ADR-121 gives every network the same rescue slot. With many silent Clients every 3rd frame is too seldom, and one chance for all is wrong for both few and many senders. A rescue slot in each frame for all networks makes the data 10 % older in `64-1-weak`.
+
+**Decision.** Each Beacon has three bits more. The end of 4 h, the start after 480 s and the clock condition of ADR-121 stay.
+
+| Bits | Meaning | Set by the Gateway |
+|---|---|---|
+| 1 | The rescue slot comes in each frame, else in every 3rd | On when 10 % of the Clients that it knows are silent, off below 5 % |
+| 2 | Chance to send in a rescue slot: 1/2, 1/4, 1/8 or 1/16 | The largest of them that lets at most two silent Clients send on average, else 1/16 |
+
+A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. It never reaches a table slot, because the rescue slot stays in the room that each frame reserves anyway.
+
+**Result (`MODEL`).** In the 40 joint scenarios the data are 0.646 [0.590, 0.715] times as old as with v10 and 0.897 [0.867, 0.931] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.001, at most 1.002.
+Against the tuned calendar it is 1.099 [1.001, 1.216], and 1.170 [1.062, 1.299] if the calendar has the same better clock. At a Gateway limit of 1.3 % and more the schedule is younger, 0.926 [0.867, 0.987], or level with the better clock, 0.989 [0.912, 1.077]. Under 1 % it stays older, 1.265 [1.118, 1.425]. [Runs](../../logs/test/iteration-095-told-rescue.md)
+
+**Refused.** Places by registry ID, leases, a shorter Beacon and fewer polls of silent Clients gave less or made other Clients older. A calendar as a second mode is 1.08 to 1.77 times as old as v10 in stable cells, and a perfect choice between the two only reaches 0.996.

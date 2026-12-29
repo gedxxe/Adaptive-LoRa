@@ -15,8 +15,8 @@ the records. Keep the row names.
 | Schedule revision | `7` |
 | Last iteration | 094 |
 | Last error entry | ERR-272 |
-| Last decision | ADR-121 |
-| Next numbers | Iteration 095, ERR-273, ADR-122 |
+| Last decision | ADR-122 |
+| Next numbers | Iteration 095, ERR-273, ADR-123 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -32,9 +32,9 @@ The gates go in this order. Work for a later gate does not start before the supe
 | Gate | Done when | Result |
 |---|---|---|
 | G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
-| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | One round. Rule frozen in the engine as `rescue=2`: 27 % younger under joint disturbances, 1.001 and at most 1.004 in the stable mix. Still 1.14 to 1.18 times as old as the calendar. No second agent has read it. ADR-121, [runs](../../logs/test/iteration-095-late-rescue.md) |
-| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. |
-| G4 Firmware | Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
+| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used, rule frozen in the engine as `rescue=3` (ADR-121, ADR-122, wire v11): 35 % younger than v10 under joint disturbances, 1.001 and at most 1.002 in the stable mix. Against the calendar 1.10 to 1.17 in all, 0.93 to 0.99 at a Gateway limit of 1.3 % and more, 1.27 to 1.34 under 1 %. No second agent has read it. [Round 1](../../logs/test/iteration-095-late-rescue.md), [round 2](../../logs/test/iteration-095-told-rescue.md) |
+| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
+| G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
 | G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
 
 G3 has three possible results, and each ends the iteration. *Better*: the interval of the headline ratio lies below 1.
@@ -49,7 +49,7 @@ G2 changes the root and not a symptom. Before the code changes, each change name
 entries of the [error log](../en/ERROR_LOG.md) and decisions (ADR-113 to ADR-120) touched it. Their tests run before and after. The variants that ADR-119
 refused are not tried again without a new reason from G1. A change that helps but whose cause is not shown is not accepted.
 
-**Not in this iteration.** New modes or a new wire version, changes that make the calendar weaker, more baselines, refactoring, new tools
+**Not in this iteration.** New modes, changes to the wire other than ADR-122 (the owner opened wire v11 on 29 December 2026 and moved the paper behind it), changes that make the calendar weaker, more baselines, refactoring, new tools
 that no gate needs, another total audit, changes to licence, citation or layout, hardware security, several Gateways, and any step on a board.
 H34 joins G2 only if a cause from G1 needs the same lines of code, else it stays a stated limit. H35 may be done after G3, apart from the rule.
 
@@ -59,7 +59,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 ### Parked
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
-- A place of its own for each weak Client, announced in the Beacon, and a shorter Beacon: at best 1.04 and 1.08 in place of 1.17. Needs a new wire version.
+- Under a Gateway limit of 1 % the calendar stays ahead. Places of their own, leases, a shorter Beacon and a second mode were tried for it and refused (ADR-122).
 
 ## Last iteration
 

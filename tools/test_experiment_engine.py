@@ -700,6 +700,20 @@ class ExperimentEngine(unittest.TestCase):
         self.assertLess(age(weak | {"rescue": 2}), 0.9 * age(weak))
         self.assertLess(age({"rescue": 2}), 1.01 * age({}))
 
+    def test_the_beacon_tells_the_rescue_rule_and_the_stable_mix_pays_nothing(self):
+        # ADR-122. As above. Many weak links: the slot comes in each frame. In the stable mix only the three bits differ.
+        base = {"frame_format": "v10", "clients": 64, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+
+        def age(change):
+            return statistics.fmean(float(self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0]["aoi_norm_mean"]) for seed in (1, 2, 3))
+        weak = {"threshold_shift_db": 6, "link_dynamics": "random_walk:1.2"}
+        late, told = (age(weak | {"rescue": rule}) for rule in (2, 3))
+        self.assertLess(told, 0.97 * late)
+        self.assertLess(age({"rescue": 3}), 1.01 * age({}))
+        with self.assertRaises(AssertionError):
+            age({"rescue": 4})
+
     def test_a_strict_limit_still_allows_the_compact_list(self):
         # Beacons at 0.5 % come more than 32 frames apart. The list needs the same pause after its span as the other tables.
         base = {"frame_format": "v9", "clients": 128, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 5000,
