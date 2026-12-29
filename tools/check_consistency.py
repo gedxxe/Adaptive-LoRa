@@ -528,6 +528,69 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
     return errors
 
 
+def check_copies(root):
+    """Rescue slot, span rules, queue, flash limit and log names have copies in the engine, the tools and the pages."""
+    def read(name):
+        return (root / name).read_text(encoding="utf-8")
+
+    def number(name, key, after=""):
+        match = re.search(rf"\b{key}\s*=\s*([0-9.]+)f?\s*[;,]", read(name).partition(after)[2] if after else read(name))
+        return float(match.group(1)) if match else None
+
+    engine, rules = "tools/experiments/engine/v8_schedule.inc", "src/common/protocol/span_schedule.h"
+    every, start, end = (number(WIRE_HEADER, key) for key in ("kRescueEvery", "kRescueFromUs", "kRescueUntilUs"))
+    queue = number("include/project_config.h", "kPayloadQueueDepth")
+    limits = {key: number(rules, key, "struct Rules {")
+              for key in ("load", "margin", "steady", "open", "turnMin", "turnMax", "quiet", "steadyMax")}
+    flash = json.loads(read("tools/ci/size_budget.json"))["flash"]["max_bytes"]
+    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits}
+    lost = [name for name, value in source.items() if value is None]
+    if lost:
+        return [f"check_copies cannot read {name} in the firmware" for name in lost]
+    errors = []
+    span = runpy.run_path(str(root / "tools/model_span_frame.py"))
+    scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))
+    drift = number("src/common/protocol/multiclient_protocol.h", "kClockDriftPpm")
+    search = "tools/experiments/bounds/wait_search.cpp"
+    for name, found, value in (
+            ("tools/model_span_frame.py: RESCUE_EVERY", span["RESCUE_EVERY"], every),
+            ("tools/model_span_frame.py: RESCUE_FROM_US", span["RESCUE_FROM_US"], start),
+            ("tools/model_span_frame.py: RESCUE_US", span["RESCUE_US"], end),
+            ("tools/model_span_frame.py: DRIFT_PPM", span["DRIFT_PPM"], drift),
+            (f"{engine}: kRescueEvery", number(engine, "kRescueEvery"), every),
+            (f"{engine}: kRescueFromS", number(engine, "kRescueFromS"), start / 1e6),
+            (f"{engine}: kRescueUntilS", number(engine, "kRescueUntilS"), end / 1e6),
+            ("tools/bench_acceptance.py: QUEUE_DEPTH", scorer["QUEUE_DEPTH"], queue),
+            *((f"{search}: {key}", number(search, rf"r\.{key}"), value) for key, value in limits.items())):
+        if found != value:
+            errors.append(f"{name} must be {value:g}, as in the firmware")
+
+    # A page writes 0.8 as 0.8 in a formula and as 80 % in a sentence.
+    times = (f"{start / 1e6:,.0f} s", f"{end / 1e6:,.0f} s")
+    words = {8: ("eight", "八")}.get(int(queue), (f"{queue:g}",) * 2)
+    algorithm = "docs/research/figures/adaptive-algorithm.tex"
+    for page, texts in (
+            (PROTOCOLS[0], (*times, f"a multiple of {every:g},")),
+            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数")),
+            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"In every {every:g}th frame",
+                      f"The limits of {limits['load'] * 100:g} % and {limits['margin']:g}",
+                      f"$`g_{{\\mathrm{{s}}}}`$ is {limits['steady']:g},", f"only where {limits['open']:g} open slots")),
+            (algorithm, (f"$S<{limits['load']:g}\\,F", f"is above {limits['margin']:g} times the best")),
+            ("docs/en/OPERATIONS.md", (f"The queue in flash holds {words[0]} records",)),
+            ("docs/zh-CN/OPERATIONS.md", (f"闪存队列可存{words[1]}条记录",)),
+            *((page, (f"{flash:,} B",)) for page in CONFIGURATIONS)):
+        text = " ".join(read(page).split())
+        errors += [f"{page}: must state \"{wanted}\", as in the source" for wanted in texts if wanted not in text]
+
+    # The tools find a line by its event name. A name that the firmware does not print finds nothing, without an error.
+    prefix = f"V{WIRE_SETTINGS['kWireVersion']}_"
+    printed = set(re.findall(rf"\b{prefix}([A-Z_]+)", read("src/app/multiclient_link.cpp")))
+    for tool in ("tools/capture_join.py", "tools/bench_acceptance.py"):
+        for name in sorted(set(re.findall(rf"(?:\bV\{{wire\}}_|\b{prefix})([A-Z_]+)", read(tool))) - printed):
+            errors.append(f"{tool}: the firmware prints no event {prefix}{name}")
+    return errors
+
+
 def check_stated_limits(root):
     """Frame timing, frame capacity, RF profiles and setting ranges state the limits of the firmware."""
     errors, times = [], {}
@@ -957,6 +1020,7 @@ def check(root):
 
     errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
     errors.extend(check_stated_limits(root))
+    errors.extend(check_copies(root))
     errors.extend(check_citation(root, firmware))
     for page in markdown_pages(root):
         text = (root / page).read_text(encoding="utf-8")

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from check_consistency import (AGENT_GUIDE, AGENT_STATE, BUILD_MEMORY, CLAUDE, CONTRACT,
-                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, cut_rows,
+                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, check_copies, commands, current_text, cut_rows,
                                check_citation, heading_slug,
                                link_targets, markdown_pages, math_errors)
 
@@ -350,6 +350,40 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("approved kReservedOpenBase must equal kOpenBase + 30",
                     "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v10 slot numbers",
                     "tools/ci/size_budget.json: RAM limit must be 71,680 B")
+
+    def test_copies_of_firmware_values_follow_the_firmware(self):
+        header, rules = "src/common/protocol/beacon_frame.h", "src/common/protocol/span_schedule.h"
+        engine, search = "tools/experiments/engine/v8_schedule.inc", "tools/experiments/bounds/wait_search.cpp"
+        self.assertEqual([], check_copies(self.root))
+        for name, old, new, *messages in (
+                (header, "kRescueEvery = 7", "kRescueEvery = 9", f"{engine}: kRescueEvery must be 9",
+                 "model_span_frame.py: RESCUE_EVERY must be 9", 'docs/en/SCHEDULED_LINK.md: must state "a multiple of 9,"',
+                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "In every 9th frame"'),
+                (header, "kRescueUntilUs = 2400000000", "kRescueUntilUs = 1800000000", f"{engine}: kRescueUntilS must be 1800",
+                 "RESCUE_US must be 1.8e+09", 'docs/zh-CN/SCHEDULED_LINK.md: must state "1,800 s"'),
+                (engine, "kRescueFromS = 480", "kRescueFromS = 240", f"{engine}: kRescueFromS must be 480"),
+                ("tools/model_span_frame.py", "RESCUE_US = 480_000_000", "RESCUE_US = 240_000_000", "RESCUE_FROM_US must be 4.8e+08"),
+                ("tools/model_span_frame.py", "DRIFT_PPM = 100", "DRIFT_PPM = 50", "DRIFT_PPM must be 100"),
+                (rules, "float load = 0.8f", "float load = 0.7f", f"{search}: load must be 0.7",
+                 'README.md: must state "The limits of 70 % and 1.2"', 'adaptive-algorithm.tex: must state "$S<0.7'),
+                (rules, "float margin = 1.2f", "float margin = 1.3f", 'adaptive-algorithm.tex: must state "is above 1.3 times'),
+                (rules, "float steady = 0.15f", "float steady = 0.2f", f"{search}: steady must be 0.2", "is 0.2,"),
+                (rules, "float open = 2.5f", "float open = 3.5f", f"{search}: open must be 3.5", '"only where 3.5 open slots"'),
+                (search, "r.turnMin = 4", "r.turnMin = 6", f"{search}: turnMin must be 4"),
+                (rules, "float margin = ", "float gain = ", "check_copies cannot read margin"),
+                ("include/project_config.h", "kPayloadQueueDepth = 8", "kPayloadQueueDepth = 16", "QUEUE_DEPTH must be 16",
+                 "docs/en/OPERATIONS.md: must state", "docs/zh-CN/OPERATIONS.md: must state"),
+                ("tools/ci/size_budget.json", '"max_bytes": 524288', '"max_bytes": 589824',
+                 *(f'{page}: must state "589,824 B"' for page in ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md"))),
+                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V10_OPENED"),
+                ("tools/bench_acceptance.py", '"V10_DATA_TX"', '"V10_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V10_DATA_SENT")):
+            with self.subTest(name=name, new=new):
+                original = self.read(name)
+                self.mutate(name, old, new)
+                failures = check_copies(self.root)
+                for message in messages:
+                    self.assertTrue(any(message in error for error in failures), f"no message: {message}\n{failures}")
+                self.write(name, original)
 
     def test_printed_period_and_entry_count_are_v10_limits(self):
         self.mutate("docs/en/BENCH_RUNBOOK.md", "period_us=7500000", "period_us=15000000")

@@ -215,7 +215,7 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
+| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot, 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
 | End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
