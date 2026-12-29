@@ -48,6 +48,7 @@ struct MulticlientLinkTestAccess {
     }
     static uint32_t session(const MulticlientLink& link) { return link.boot_; }
     static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
+    static uint32_t driftFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
     static uint32_t measuredFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static bool anchored(const MulticlientLink& link) { return link.anchored_; }
@@ -1187,6 +1188,114 @@ void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
     }
 }
 
+// The rule of ADR-122 at its borders: on from 10 % silent, off below 5 %, and the largest chance of 1/2 to 1/16 that lets at most
+// two silent Clients send on average.
+void the_rescue_rule_changes_at_its_documented_borders() {
+    TEST_ASSERT_TRUE(v10::RescueRule::next({false, 0}, 20, 2).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({false, 0}, 21, 2).often);
+    TEST_ASSERT_TRUE(v10::RescueRule::next({true, 0}, 20, 1).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({true, 0}, 21, 1).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({true, 0}, 20, 0).often);
+    const std::pair<unsigned, unsigned> chances[] = {{4, 2}, {5, 4}, {8, 4}, {9, 8}, {16, 8}, {17, 16}, {33, 16}};
+    for (const auto& c : chances) TEST_ASSERT_EQUAL_UINT8(c.second, v10::RescueRule::next({}, 64, c.first).choices());
+}
+
+// A Client counts in the rule until 4 h after its last answer, which are 1,920 frames (ADR-123).
+void the_rescue_rule_counts_a_client_for_1920_frames() {
+    ds::Client clients[1];
+    clients[0].flags = ds::Client::kAnswer | ds::Client::kKnownDue;
+    clients[0].unanswered = 2;
+    clients[0].missed = 2;
+    clients[0].lastAnswer = 100;
+    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, 1, 100 + 1920).often);
+    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, 1, 100 + 1921).often);
+}
+
+// The times of "Measured clock" in SCHEDULED_LINK.md: 3,257 s with 900 s between the Beacons, 4 h from 6,207 s on.
+void a_measured_clock_gives_the_documented_times() {
+    TEST_ASSERT_EQUAL_UINT64(2400000000, v10::rescueUntilUs(899999999));
+    TEST_ASSERT_EQUAL_UINT64(3257000000, v10::rescueUntilUs(900000000));
+    TEST_ASSERT_TRUE(v10::rescueUntilUs(6206000000) < 14400000000);
+    TEST_ASSERT_EQUAL_UINT64(14400000000, v10::rescueUntilUs(6207000000));
+}
+
+// The measured clock belongs to one session and to its last hours: one Beacon of a new session ends it, and in a long session the
+// older reference gives way to a newer one.
+void the_measured_clock_stays_inside_one_session_and_4_hours() {
+    LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+    auto& client = pair.client();
+    const auto at = [&](uint64_t now, const RadioEvent& event) { host_clock::set(now); client.link->update(now, event); };
+    at(0, {});
+    const auto beacon = [&](uint32_t session, uint32_t frame, uint64_t grid) {
+        v10::Beacon body;
+        body.ceiling = 32;
+        body.frames = 32;
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, body, packet.bytes, packet.length));
+        auto event = client.radio.deliver(packet);
+        event.hasCompletionTime = true;
+        event.completionUs = grid + v10::beaconAir(body);
+        at(event.completionUs, event);
+    };
+    const auto first = pair.gateway().security->newBoot(0);
+    uint32_t frame = 1;
+    for (; frame <= 1 + 32 * 90; frame += 32) beacon(first, frame, 20000000 + uint64_t(frame) * v10::kFrameUs);
+    const auto span = MulticlientLinkTestAccess::driftFrames(*client.link) * uint64_t(v10::kFrameUs);
+    TEST_ASSERT_TRUE(span >= v10::kDriftBaseUs && span <= 2 * v10::kDriftBaseUs);
+    const auto second = pair.gateway().security->newBoot(first);
+    beacon(second, 1, 20000000 + uint64_t(frame + 40) * v10::kFrameUs);
+    TEST_ASSERT_EQUAL_UINT32(0, MulticlientLinkTestAccess::driftFrames(*client.link));
+}
+
+// Before its first Beacon a Gateway moves its grid only for a rescue packet of an older session: the rescue slot at SF10. A table
+// DATA at SF10, or one at SF9, says nothing about the rescue grid (ADR-124).
+void only_an_old_rescue_packet_can_move_the_new_grid() {
+    LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+    auto& gateway = *pair.gateway().security;
+    auto& client = *pair.client().security;
+    const auto old = gateway.newBoot(0);
+    v10::Beacon body;
+    body.ceiling = 32;
+    CapturedPacket packet;
+    uint8_t epoch[secure::epochBytes];
+    TEST_ASSERT_TRUE(gateway.sealSpan({old, 1}, body, packet.bytes, packet.length));
+    TEST_ASSERT_TRUE(client.verifySpan(packet.bytes, packet.length, epoch));
+    client.acceptEpoch(epoch);
+    const auto boot = client.newBoot(0);
+    const uint8_t sample[2]{1, 2};
+    const auto seal = [&](uint32_t session, uint8_t slot, uint8_t sf, uint32_t at) {
+        const DataIdentity data{{session, at}, boot, 2, slot, sf, sizeof(sample), 0, false, false};
+        TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet.bytes, packet.length));
+    };
+    const auto current = gateway.newBoot(old);
+    DataIdentity seen;
+    seal(old, v10::kRescueSlot, v10::kRescueSf, 3);
+    TEST_ASSERT_TRUE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(old, 0, v10::kRescueSf, 4);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(old, v10::kRescueSlot, kControlSf, 5);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(current, v10::kRescueSlot, v10::kRescueSf, 6);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+}
+
+// After the wait for the old grid the radio is back at the control SF before the tail of the frame ahead of the first Beacon.
+void the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon() {
+    LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 1000;
+    pair.power(1, false);
+    pair.runFrames(20);
+    pair.restart(0);
+    const auto from = pair.history.size();
+    auto& radio = pair.gateway().radio;
+    while (!(radio.receiving() && radio.sf == v10::kRescueSf)) pair.tick();
+    while (radio.sf == v10::kRescueSf) pair.tick();
+    const auto back = pair.now;
+    while (pair.history.size() == from) pair.tick();
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(beacon_frame::kTailUs + beacon_frame::kPrepareUs + kRetuneLeadUs - pair.tickUs,
+                                        pair.historyStarts[from] - back);
+}
+
 void rescue_starts_after_480_seconds() {
     LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
     auto& client = pair.client();
@@ -1589,6 +1698,12 @@ int main() {
     RUN_TEST(a_restarted_gateway_listens_for_a_whole_rescue_period);
     RUN_TEST(a_stalled_gateway_still_finds_the_old_grid);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
+    RUN_TEST(the_rescue_rule_changes_at_its_documented_borders);
+    RUN_TEST(the_rescue_rule_counts_a_client_for_1920_frames);
+    RUN_TEST(a_measured_clock_gives_the_documented_times);
+    RUN_TEST(the_measured_clock_stays_inside_one_session_and_4_hours);
+    RUN_TEST(only_an_old_rescue_packet_can_move_the_new_grid);
+    RUN_TEST(the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);
