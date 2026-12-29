@@ -203,7 +203,7 @@ open slot. A packet more than 31 frames after the Beacon is delivered without an
 T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \frac{240\ \mathrm{ms}\cdot b}{60\ \mathrm{ms}+7\cdot10^{-6}\,b}\right)
 ```
 
-after its last Beacon: 3,258 s with $`b=900`$ s, and 4 h from $`b=6{,}207`$ s on. A Client that keeps no pair of 900 s stops at 2,400 s. A restart of the board or a new session clears the measurement. The 7 ppm are a budget for a crystal whose temperature changes, NOT MEASURED.
+after its last Beacon: 3,258 s with $`b=900`$ s, and 4 h from $`b=6{,}207`$ s on. A Client that keeps no pair of 900 s stops at 2,400 s. A restart of the board or a new session clears the measurement. Else it stays until the next one, also over hours without a Beacon. The 7 ppm are a budget for a crystal whose temperature changes, NOT MEASURED.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
