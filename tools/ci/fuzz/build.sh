@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 # Build the coverage-guided fuzz targets over the production parsers and
 # write their seed corpus (docs/en/CI.md).
 #

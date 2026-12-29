@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include "radio_supervisor.h"
 
 namespace adaptive_lora {
@@ -22,8 +23,9 @@ bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent) {
             nextAttempt_ = 0;
         }
         if (!silent) { silentChecked_ = false; return false; }
-        if (silentChecked_) return false;
-        silentChecked_ = true;  // One restart per silent episode.
+        if (silentChecked_ && now - silentAt_ < kSilentRepeatUs) return false;
+        silentChecked_ = true;
+        silentAt_ = now;
         pendingStall_ = true;
         return true;
     }

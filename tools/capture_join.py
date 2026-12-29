@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Join one capture directory into CSV rows for DATA.
 
 Wire v9 and v10 produce one row per logged Client TX start. Open slot IDs
@@ -23,6 +24,7 @@ SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot
                "sweep", "snr", "confirmed", "fresh", "stream", "record"}
 SPAN_OPEN_BASE = {9: MAX_SLOTS, 10: GROUP_SLOTS}
 CUT_LINE = ",capture=cut"  # capture_bench.py ends a line with it when the port closed in the middle.
+ROM_TEXT = "ESP-ROM:"  # Start of the ROM banner. After a reset it continues the line that the reset cut.
 OUTCOMES = {"received", "silent", "not_heard"}
 BENCH_PREFIX = re.compile(r"^LOG \d+ \d+ ")
 
@@ -234,10 +236,22 @@ def join(run_id, gateway_lines, client_logs):
     return join_span(run_id, gateway_lines, client_logs, wire)
 
 
-def complete_lines(path):
-    """Lines of a log. The capture can end, and a port can close, in the middle of a line."""
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
-    return [line.rstrip("\r\n") for line in lines if line.endswith("\n") and not line.rstrip("\r\n").endswith(CUT_LINE)]
+def log_lines(raw):
+    """Usable lines of a log, the lines that a reset, a closed port or the end cut, and those with damaged bytes.
+
+    A cut or damaged line is no evidence. The caller reports how many there are.
+    """
+    lines, cut, damaged = [], [], []
+    for line in raw.decode("utf-8", errors="replace").splitlines(keepends=True):
+        text = line.rstrip("\r\n")
+        before = text.partition(ROM_TEXT)[0] if ROM_TEXT in text else ""
+        if not line.endswith("\n") or text.endswith(CUT_LINE) or before.strip("\ufffd\0 "):
+            cut.append(text)
+        elif "\ufffd" in text and "=" in text:
+            damaged.append(text)
+        else:
+            lines.append(text)
+    return lines, cut, damaged
 
 
 def main(argv=None):
@@ -250,7 +264,8 @@ def main(argv=None):
         parser.exit(1, "The capture directory has no gateway.log.\n")
     clients = sorted(args.capture.glob("client*.log"), key=lambda path: (len(path.stem), path.stem))
     try:
-        rows = join(args.capture.name, complete_lines(gateway), [complete_lines(path) for path in clients])
+        logs = [log_lines(path.read_bytes()) for path in (gateway, *clients)]
+        rows = join(args.capture.name, logs[0][0], [lines for lines, _, _ in logs[1:]])
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Cannot join capture: {error}\n")
     try:
@@ -261,6 +276,9 @@ def main(argv=None):
     except OSError as error:
         parser.exit(1, f"Cannot write {args.out}: {error}\n")
     print(f"Joined {len(rows)} slots from {len(clients)} Client logs.", file=sys.stderr)
+    cut, damaged = (sum(len(log[kind]) for log in logs) for kind in (1, 2))
+    if cut or damaged:
+        print(f"Left out {cut} cut and {damaged} damaged lines.", file=sys.stderr)
     return 0
 
 

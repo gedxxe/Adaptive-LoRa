@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Independent LoRa time-on-air reference for the SX1261/2 parameter space.
 
 Written from the Semtech SX1261/2 datasheet, section 6.1.4, and AN1200.13

@@ -2,7 +2,7 @@
 
 [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/SCHEDULED_LINK.md)
 
-Wire v10, schedule revision 7, changed from v9. One half-duplex Gateway serves
+Wire v10, schedule revision 7. One half-duplex Gateway serves
 up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
 
 ## Wire format
@@ -231,7 +231,7 @@ it.
 **List.** The same search also builds tables with a list of first frames, which compete by $`S/G^2`$. If the best table leaves a known sample out and has fewer slots than 80 % of the estimated demand of the announced Clients, it tries turns, which then have to be worth 1.2 times as much. It also tries them, without this comparison, if fewer than half of the Clients that delivered before announce a sample. Irregular Clients and those silent for long are not counted there.
 Members are the announced Clients with a spacing of at most 32 frames and those without an announcement, a silent one of these until it missed six expected samples. Irregular Clients are no members. A Client that waited more than 16 Beacons gets an entry and is no member, and a table with turns that leaves one of them out is refused.
 If no table with turns has won so far, one of 32 frames with a pause after it is tried.
-If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. The time on the board is NOT MEASURED: read `selection_us_max`.
+If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. If one of these also takes longer, the next 32 tables are those of Rotation Mode, which need no search. The time on the board is NOT MEASURED: read `selection_us_max`.
 
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
 128 slots. Such an entry is placed only where 2.5 open slots for each sample expected from the slower ones stay free, at most 8 in a frame and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries do not keep this room.
@@ -337,7 +337,10 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 Only `QUEUED` uses a record number, so a new try with the same sample is
 free. The Gateway learns the report rate from these numbers. `skipSample`
 leaves a gap of one for a sample that is never sent. The built-in periodic
-sampler calls it for each refused sample. A gap grows to at most 32,000
+sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
+time, and retries while it is still current, waiting at least one frame after
+`STORE_FAILED`. It calls `skipSample` if the FIFO is full or if the
+next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
 numbers, and a number that is still in the FIFO is not used again.
 
 `payloadResult()` returns the latest link outcome. It is not a receipt for
@@ -352,14 +355,19 @@ durable storage (`app_persisted`).
 | Sink result | ACK bit | Meaning |
 |---|---|---|
 | `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
+| `DISCARDED` | Yes | The application permanently refuses the record. The Client retires it. The Gateway counts it in `app_discarded` and logs `V10_DATA_RX` with `result=application_discarded`. |
 | `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
 | `PERSISTED` | Yes | The record is in durable storage. |
-| `DUPLICATE` | Yes | An earlier copy was accepted. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
+| `DUPLICATE` | Yes | An earlier copy was handled. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
-The Beacon does not tell the Client whether a record is durable. An application
-that needs this meaning returns `PERSISTED` only after the commit. If the
-commit takes too long for the callback:
+The Beacon carries the same ACK for acceptance and permanent refusal. Both
+give the Client the link result `ACCEPTED` and count as `delivered` in its
+queue. The Gateway reports permanent refusals separately from acceptance and
+persistence. The record filter acknowledges a repeat after a lost ACK while it
+remembers the record. Its memory is cleared on Gateway reset.
+For a durable record, return `PERSISTED` only after the commit. If the commit
+takes too long for the callback:
 
 1. Copy the record to a bounded buffer and return `REFUSED`.
 2. Commit it outside the callback, with its measurement ID.

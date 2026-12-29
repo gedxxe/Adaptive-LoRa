@@ -17,7 +17,7 @@ provisioning.
 | Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
 | Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
-| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
+| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
 | Negotiated | Each span, in the signed Beacon | Wire v10 | Length of the span, Client, byte limit and SF of each table slot, members of the list |
 | Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
@@ -78,7 +78,7 @@ Rules across fields:
 | `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record | Install the image of this board again with `--replace`. If the installer refuses, see [ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data). |
 | `security_profile_mismatch` | The role record does not match the `AL08` digest | [One board alone](OPERATIONS.md#replace-or-revoke-credentials) |
 | `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
-| `delivery_store_unavailable` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
+| `delivery_store_unavailable` | Client only. Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
 | `delivery_restore_failed` | The storage is readable, but a stored sample does not fit: it is larger than the payload limit, or two samples have the same record number | Do not erase first. If the payload limit was lowered, set the former `payload-bytes` and let the queue empty. Else copy the storage as in [step 2](OPERATIONS.md#if-the-sample-store-does-not-open) and keep the board for investigation. |
 | `volatile_queue_unavailable` | With `delivery off`: the queue in RAM did not start | Press RESET. If it returns, keep the board for investigation. |
 | `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
@@ -146,7 +146,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The Adaptive image uses 70,616 B of static RAM and 491,500 B of flash (commit `f840f63`, [log](../../logs/build/iteration-093-build.log)). The Rotation image was not measured.
+The Adaptive image uses 70,816 B of static RAM and 494,344 B of flash (commit `4d06e56`, [log](../../logs/build/iteration-094-build.log)). The Rotation image was not measured.
 The copy of the Client states for the dead spans takes about 5 KB, the table 2 KB. The figure shows the image of iteration 090 with 61,288 B and 473,224 B.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
@@ -268,10 +268,10 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
-The mode
-changes only the Client: a Gateway stores the setting, but it accepts Clients of
-either mode. Missing, unreadable or inconsistent storage keeps the link off.
+in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for
+the header-only record to settle and returns `BUSY` to another submission. The mode changes only the Client: a Gateway stores the setting, but it accepts Clients of
+either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
+A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
 Check the partition table and the stored identity before trying again.
 
 `delivery on` and `delivery off` stop new samples, wait until the local
@@ -306,13 +306,13 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every DATA slot uses SF7, as a baseline | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
 Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. [Results](../research/README.md)
+are NOT MEASURED on air. Under the joint disturbances of Plan 8, the tuned fixed calendar has younger data than Adaptive Mode. The model comparison uses a separate calendar baseline from firmware Rotation Mode. [Results](../research/README.md#joint-disturbances-plan-8)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
@@ -355,7 +355,7 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
 | `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
-| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost packets, limit of 1 % (`1` or `0`), seed |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
@@ -394,8 +394,8 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Frame | 7.5 s, at most 32 table slots and 32 open slots, a 400 ms tail | `beacon_frame.h` |
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
-| Maximum table slots per span | 216 | `kMaxSlots` |
-| The same with a list | 216, with at most 62 entries beside it | `span_schedule.h` |
+| Maximum table slots per span without a compact list | 128 | `kPlainSlots` |
+| Maximum table slots per span with a compact list, beside at most 62 entries | 216 | `kMaxSlots` |
 | Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 1.5 ms for each frame since the Beacon, 48 ms at most and in open slots | `multiclient_protocol.h`, `span_schedule.h` |

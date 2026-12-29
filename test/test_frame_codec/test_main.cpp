@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Inner frame codec regressions, ported in iteration 060 from the
 // test_frame_codec suite that the tag v0.2.0-alpha.7 kept: a golden wire
 // layout, every truncation, and the refusal class of each header and payload

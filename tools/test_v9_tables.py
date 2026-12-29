@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """The report holds the tables and the verdicts of the archived confirming run of wire v9."""
 import ast
 import collections

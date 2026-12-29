@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 # cppcheck over the project firmware sources in the host configuration of
 # the native tests (docs/en/CI.md). Any warning, performance or portability
 # finding fails. A finding is fixed in the source; a false positive gets an

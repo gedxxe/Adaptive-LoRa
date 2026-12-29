@@ -1,0 +1,24 @@
+# Source of the citation data. CITATION.bib, CITATION.ris, NOTICE and both README pages repeat
+# it, and tools/check_consistency.py compares them.
+cff-version: 1.2.0
+message: "If you use this work, please cite it with the commit you used."
+type: software
+title: "Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway"
+authors:
+  - family-names: "Jayendra"
+    given-names: "I Gede Bagus"
+    alias: "gedxxe"
+    orcid: "https://orcid.org/0009-0003-5797-5538"
+version: "0.4.0-alpha.1"
+# The day on which main first had this version. There is no tagged release of it.
+# Change it together with the version.
+date-released: "2026-12-27"
+license: GPL-3.0-only
+repository-code: "https://github.com/gedxxe/Adaptive-LoRa"
+keywords:
+  - LoRa
+  - TDMA
+  - scheduling
+  - age of information
+  - duty cycle
+  - ESP32-S3

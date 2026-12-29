@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -40,9 +41,9 @@ constexpr uint64_t kRestartHoldBaseUs = 30000000;
 constexpr uint64_t kRestartHoldMaxUs = 900000000;
 constexpr uint64_t kRestartStableUs = 600000000;
 // The quiet window a history write needs while the radio runs. NVS write
-// time on the board is NOT MEASURED (ERR-008); 200 ms covers one sector
-// erase at the SPI flash data sheet's typical value.
-constexpr uint32_t kHistoryWriteBudgetUs = 200000;
+// time on the board is NOT MEASURED (ERR-008); 500 ms covers one sector
+// erase of 400 ms, the data sheet's maximum, as for the delivery store.
+constexpr uint32_t kHistoryWriteBudgetUs = 500000;
 
 // Encodes and decodes one copy with its CRC-32. Exposed for tests.
 bool encodeRestartRecord(const RestartHistory& history, uint8_t* bytes, size_t length);

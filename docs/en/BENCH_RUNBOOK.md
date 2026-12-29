@@ -84,7 +84,7 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 ## Flash the firmware
 
 Gateway and Client run the same image, so also the same scheduling mode ([reason](CONFIGURATION.md#build-options)). The credentials select the role. Boards
-with an image of wire v8 or older do not understand this one, so flash both. If such a
+with an image of wire v9 or older do not understand this one, so flash both. If such a
 board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 
@@ -232,7 +232,13 @@ If the tool refuses the board after an interrupted installation, see
 Otherwise stop and keep the board as it is. Only a board that never held
 Adaptive-LoRa credentials may be erased as in step 3 of
 [Flash the firmware](#flash-the-firmware) and set up again. The images
-contain keys. Give each board only its own image.
+contain keys.
+
+**Give each board only its own image.** Two boards with one Client image send in the same slot. The Gateway accepts one of
+them, and the other can take its ACK, delete its own sample and show `delivered`. The installer keeps the chip address of
+each image in `installed-boards.json` beside the images and refuses a second board. Keep this file private and with the
+images: a copy of the images without it is not protected. For a replacement board use `--allow-second-board`, only after
+the first board is erased or out of service.
 
 ## Migrate a board provisioned before 0.3.0
 
@@ -325,6 +331,8 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
+   A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
+
 3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V10_DATA_RX` lines in a row in `gateway.log` have the same
    `session`, `source_id=2` and `result=accepted`, and `client.log` has for each of them a
@@ -340,7 +348,7 @@ Do not score this run: it contains the resets. For the scored runs see
 
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
-change blocks the flash write: try again. `queue_full` is the normal answer of a
+change blocks the flash write, and `store_failed` that the flash did not take the sample: try again. `queue_full` is the normal answer of a
 Client with test samples, also on a working link: it makes a sample every 10 s and the table may serve it less often. A Client with an application instead of test
 samples uses `"workload": "application"` and shows `auto_sample=0`.
 
@@ -364,7 +372,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 | Symptom | Check |
 |---|---|
-| `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
+| `CREDENTIAL MISSING`, `CREDENTIAL INVALID`, `PROFILE MISMATCH` | Role and `generation` of that board. An empty board takes its own image. If it [replaces another Client board](OPERATIONS.md#replace-a-defective-client-board), press RESET on the Gateway afterwards. If the installer refuses, [replace the credentials](OPERATIONS.md#replace-or-revoke-credentials) of both boards. |
 | `RF PROFILE REFUSED`, `RF PROFILE MISSING` | Reason in `CONFIG_INVALID`. [Checks](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason follow the [error table](CONFIGURATION.md#start-errors). |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |

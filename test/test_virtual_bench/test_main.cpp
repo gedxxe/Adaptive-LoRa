@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // The complete FirmwareRuntime of one Gateway and several Clients over a modeled channel. Each board has its
 // own clock, flash and radio. The tests check what the protocol promises between boards: each record arrives
 // once, scheduled packets never overlap, no board exceeds its airtime limit and no nonce repeats. The channel
@@ -37,8 +38,14 @@ struct Settings {
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
     std::vector<uint32_t> randomPeriods;    // Mean of random intervals for the last Clients, which announce nothing.
     std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
+    int silentTx = -1;                  // From silentAt on no TX of this board completes, until its radio starts again.
+    uint32_t silentAt = 0;
+    int stalled = -1;                   // The receiver of this board stops at stallAt until the radio starts again.
+    uint32_t stallAt = 0;
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
+    bool synthetic = false;             // The sampler of the firmware makes the samples.
+    uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
 };
 
@@ -50,6 +57,7 @@ struct Radio final : RadioHardware {
     uint8_t in[kRadioPacketLimit]{}, out[kRadioPacketLimit]{};
     size_t inLength = 0, outLength = 0;
     float snr = 0;
+    bool stalled = false, silentTx = false;
 
     static uint64_t now() { return uint64_t(esp_timer_get_time()); }
     int16_t begin(const phy::RfSettings&) override { *this = Radio{}; return 0; }
@@ -69,7 +77,8 @@ struct Radio final : RadioHardware {
     int16_t startTransmit(const uint8_t* bytes, size_t length, uint64_t) override {
         std::memcpy(out, bytes, length);
         outLength = length;
-        tx = fresh = true;
+        tx = true;
+        fresh = !silentTx;
         rx = false;
         flags = 0;
         txStart = now();
@@ -155,7 +164,8 @@ public:
             config.rf.frequencyKhz = 921500;
             config.rf.txPowerDbm = -9;
             config.payloadCeiling = 32;
-            config.workload = Workload::APPLICATION;
+            config.workload = i && s_.synthetic ? Workload::SYNTHETIC : Workload::APPLICATION;
+            if (s_.synthetic) config.helloIntervalMs = s_.periods[0] * 1000;
             config.site = attenuatedSite();
             if (s_.duty) {
                 config.site = {regulatory::ProfileId::ID_920_923, 1, 30, 0, false};
@@ -163,7 +173,7 @@ public:
             } else config.rf.frequencyKhz = 915000;
             board.nvs.provision(config, s_.registered);
             if (i) board.rate = 1 + (i % 2 ? 1 : -1) * s_.driftPpm * 1e-6;
-            boot(i, i ? 1000ull * phase.below(3000) : 0);
+            boot(i, i ? 1000ull * (s_.startMs + (s_.synthetic ? 0 : phase.below(3000))) : 0);
             if (!i) continue;
             auto& source = sources_[i];
             source.period = s_.periods[(i - 1u) % s_.periods.size()] * kSecond;
@@ -181,14 +191,16 @@ public:
         for (uint64_t t = kTick; t < end; t += kTick) {
             now_ = t;
             if (reset < s_.resets.size() && t >= s_.resets[reset].first * kSecond) boot(s_.resets[reset++].second, t);
-            for (uint16_t i = 1; i <= s_.live; ++i) generate(i, t);
+            if (s_.silentTx >= 0 && t == s_.silentAt * kSecond) boards_[size_t(s_.silentTx)]->radio.silentTx = true;
+            if (s_.stalled >= 0 && t == s_.stallAt * kSecond) boards_[size_t(s_.stalled)]->radio.stalled = true;
+            for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& board = *boards_[i];
                 if (t < board.bootAt) continue;
                 if (i && !board.radio.flags && (t / kTick + i) % s_.idleTicks) continue;
                 enter(board, t);
                 board.runtime->loop();
-                scanLog(Serial.output);
+                scanLog(Serial.output, i);
             }
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& radio = boards_[i]->radio;
@@ -232,7 +244,8 @@ public:
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
-    unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0;
+    unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
+    std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
@@ -300,6 +313,14 @@ private:
         auto& bench = *static_cast<Bench*>(context);
         const auto client = uint16_t(packet.source - 1);
         TEST_ASSERT_EQUAL_UINT8(26, packet.size);
+        if (bench.s_.synthetic) {
+            unsigned id = 0, sample = 0;
+            TEST_ASSERT_EQUAL_INT(2, std::sscanf(std::string(packet.bytes, packet.bytes + packet.size).c_str(), "ID=%4X|SEQ=%4X", &id, &sample));
+            TEST_ASSERT_EQUAL_UINT(packet.source, id);
+            // The number of the record counts the samples, also those that were lost.
+            TEST_ASSERT_EQUAL_UINT(sample - 1, packet.recordSequence);
+            return bench.synthetic[client].insert(sample).second ? SinkResult::ACCEPTED : SinkResult::DUPLICATE;
+        }
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
@@ -357,7 +378,7 @@ private:
                 auto& board = *boards_[j];
                 auto& radio = board.radio;
                 if (beacon == (j == 0) || t < board.bootAt || packet.start < board.bootAt) continue;
-                const bool listened = radio.rx && !radio.flags && radio.sf == packet.sf &&
+                const bool listened = !radio.stalled && radio.rx && !radio.flags && radio.sf == packet.sf &&
                     radio.rxSince <= board.local(packet.start) + 1000;
                 const bool lost = rng_.next() / 4294967296.0 < (beacon ? s_.beaconLoss : s_.dataLoss);
                 const bool deaf = beacon && std::any_of(s_.deaf.begin(), s_.deaf.end(), [&](const auto& d) {
@@ -375,10 +396,14 @@ private:
         }
     }
 
-    void scanLog(const std::string& output) {
+    void scanLog(const std::string& output, size_t board) {
         for (const char* word : {"security_launch_late", "radio_launch_late", "completion_missing", "seal_failed"})
             if (output.find(word) != std::string::npos) ++lateOrDropped;
-        for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) ++restarts;
+        for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) {
+            ++restarts;
+            gatewayRestarts += !board;
+        }
+        sessions += output.find("event=V10_SESSION,result=started") != std::string::npos;
     }
 
     const Settings s_;
@@ -528,6 +553,142 @@ void a_long_span_is_not_a_lost_link() {
     if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_THAN_UINT(60, bench.beacons);
 }
 
+// Clients that report once an hour look unreachable between two reports, and the Gateway learns their rate slowly (ERR-261).
+void hourly_reports_are_no_reason_for_a_radio_restart() {
+    Settings s;
+    s.registered = s.live = 1;
+    s.idleTicks = 4;
+    s.seconds = 43200;
+    s.warmup = 0;
+    s.periods = {3600};
+    Bench bench(s);
+    bench.run();
+    bench.report("hourly");
+    TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
+    TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+// All Clients are silent for 3 h. The Gateway restarts its radio early, because a sample was announced, then once an hour,
+// and keeps its session (ERR-261). Afterwards the Clients deliver again.
+void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
+    Settings s;
+    s.registered = s.live = 2;
+    s.idleTicks = 4;
+    s.seconds = 16200;
+    s.warmup = 14400;
+    s.periods = {120};
+    s.deaf = {{1, 1800, 12600}, {2, 1800, 12600}};
+    Bench bench(s);
+    bench.run();
+    bench.report("nobody_heard");
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_EQUAL_UINT(3, bench.gatewayRestarts);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(3, bench.gatewayRestarts);
+    TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back at 9000 s, and the
+// Gateway hears them within an hour. Rotation Mode uses no announcement, so its first restart comes later than the stop.
+void a_gateway_receiver_that_stops_in_a_silence_comes_back() {
+    Settings s;
+    s.registered = s.live = 2;
+    s.idleTicks = 4;
+    s.seconds = 14400;
+    s.warmup = 12600;
+    s.periods = {120};
+    s.deaf = {{1, 1800, 9000}, {2, 1800, 9000}};
+    s.stalled = 0;
+    s.stallAt = 6000;
+    Bench bench(s);
+    bench.run();
+    bench.report("stopped_gateway_receiver");
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(kScheduleMode == ScheduleMode::ADAPTIVE ? 2 : 1, bench.gatewayRestarts);
+    TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+// The receiver of a silent Client stops after its first radio restart. The next one comes an hour later (ERR-262).
+void a_receiver_that_stops_during_an_outage_comes_back() {
+    Settings s;
+    s.registered = s.live = 2;
+    s.idleTicks = 4;
+    s.seconds = 9000;
+    s.warmup = 7200;
+    s.periods = {120};
+    s.deaf = {{1, 1800, 4000}};
+    s.stalled = 1;
+    s.stallAt = 3000;
+    Bench bench(s);
+    bench.run();
+    bench.report("stopped_receiver");
+    TEST_ASSERT_EQUAL_UINT(2, bench.restarts);
+    TEST_ASSERT_TRUE(bench.delivery(1) > share(0.9));
+}
+
+// Each Client loses three Beacons in a row, at another place of the time than the others. The loss limit of 60 s ends when
+// the fourth one is on air. A radio restart there would cut it (ERR-270).
+void a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage() {
+    Settings s;
+    s.registered = s.live = 8;
+    s.duty = false;
+    s.seconds = 1800;
+    s.periods = {120};
+    s.driftPpm = 100;
+    for (uint32_t i = 1; i <= s.live; ++i) for (uint32_t k = 0; k < 3; ++k) s.deaf.push_back({i, 700 + 300 * k + 2 * i, 745 + 300 * k + 2 * i});
+    Bench bench(s);
+    bench.run();
+    bench.report("restart_and_beacon");
+    TEST_ASSERT_GREATER_THAN_UINT(100, bench.beacons);  // One in 15 s.
+    TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+// The transmitter of a board stops while its receiver works, so nothing is on air and no TX completes (ERR-267).
+void a_transmitter_that_stops_comes_back() {
+    for (const int board : {0, 1}) {
+        Settings s;
+        s.registered = s.live = 2;
+        s.idleTicks = 4;
+        s.duty = false;
+        s.seconds = 2400;
+        s.warmup = 1200;
+        s.silentTx = board;
+        s.silentAt = 1000;
+        Bench bench(s);
+        bench.run();
+        bench.report(board ? "silent_client" : "silent_gateway");
+        TEST_ASSERT_EQUAL_UINT(1, bench.restarts);
+        TEST_ASSERT_EQUAL_UINT(board ? 0 : 1, bench.gatewayRestarts);
+        TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
+        TEST_ASSERT_TRUE(bench.delivery(1) > share(0.95));
+    }
+}
+
+// The built-in sampler with the flash queue, both factory defaults. An interval of whole frames keeps its place in the
+// frame, also where no flash write is possible (ERR-251).
+void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
+    // Rotation Mode gives a Client one slot in a span of 2 frames, so it carries one record in 15 s and not one in 10 s.
+    const uint32_t shortest = kScheduleMode == ScheduleMode::ADAPTIVE ? 10 : 20;
+    for (const uint32_t period : {60u, shortest}) for (unsigned phase = 0; phase < 8; ++phase) {
+        Settings s;
+        s.registered = 2;
+        s.live = 1;
+        s.duty = false;
+        s.durable = s.synthetic = true;
+        s.periods = {period};
+        s.startMs = 1000 + phase * v10::kFrameUs / 8000;
+        s.seconds = 900;
+        Bench bench(s);
+        bench.run();
+        const auto& got = bench.synthetic[1];
+        const unsigned made = (s.seconds - s.startMs / 1000 - 60) / period;  // The last minute can still be on its way.
+        char where[48];
+        std::snprintf(where, sizeof(where), "period %u s, phase %u", unsigned(period), phase);
+        for (unsigned n = 1; n <= made; ++n) TEST_ASSERT_EQUAL_UINT_MESSAGE(1, got.count(n), where);
+    }
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -565,5 +726,12 @@ int main() {
     RUN_TEST(periodic_and_random_clients_share_the_channel);
     RUN_TEST(clients_without_a_beacon_use_the_rescue_slot);
     RUN_TEST(a_long_span_is_not_a_lost_link);
+    RUN_TEST(hourly_reports_are_no_reason_for_a_radio_restart);
+    RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_each_hour);
+    RUN_TEST(a_gateway_receiver_that_stops_in_a_silence_comes_back);
+    RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
+    RUN_TEST(a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage);
+    RUN_TEST(a_transmitter_that_stops_comes_back);
+    RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     return UNITY_END();
 }

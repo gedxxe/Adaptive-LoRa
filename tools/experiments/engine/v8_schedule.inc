@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 namespace bf = adaptive_lora::beacon_frame;
 namespace ds = adaptive_lora::demand_schedule;
 namespace ss = adaptive_lora::span_schedule;
@@ -54,7 +55,7 @@ private:
         uint64_t tag = 0, serial = 0;
         uint32_t frame = 0;
         uint8_t slot = 0;
-        bool valid = false;
+        bool valid = false, confirmed = false;  // confirmed: the boot was confirmed when the packet went out.
     };
     struct Client {
         Attempt attempt;
@@ -539,7 +540,7 @@ private:
         if (measured) e_.stats.usedFromReservations += packet.duration();
         const auto last = client.attempt;
         const bool retry = sample.sends || (last.valid && last.serial == sample.serial);
-        client.attempt = {++tag_, sample.serial, frame, slot, true};
+        client.attempt = {++tag_, sample.serial, frame, slot, true, client.confirmed};
         client.sentFrame = frame;
         if (e_.s.wireV9) client.span.push_back(client.attempt);
         // Without the new options this also drops a sample that arrived during the seal budget. Study 5 ran so.
@@ -732,14 +733,15 @@ private:
             for (const auto& attempt : client.span) {
                 opened = opened || attempt.slot >= kTableSlots;
                 if (feedback_.tags[attempt.slot] != attempt.tag || !feedback_.bits[attempt.slot]) continue;
-                for (unsigned i = 0; i < echoes && !client.confirmed; ++i) {
-                    if (echo[i] != attempt.slot) continue;
+                // As SpanAttempts::acknowledged(): an attempt from before the confirmation needs its own echo.
+                if (!attempt.confirmed && std::find(echo.begin(), echo.begin() + echoes, attempt.slot) == echo.begin() + echoes) continue;
+                if (!client.confirmed) {
                     client.confirmed = true;
                     client.floor = node.anchor.session;
                     client.hold[0] = client.hold[1] = {};
                 }
-                if (client.confirmed && attempt.serial) node.finish(attempt.serial);
-                openAccepted = openAccepted || (client.confirmed && attempt.slot >= kTableSlots);
+                if (attempt.serial) node.finish(attempt.serial);
+                openAccepted = openAccepted || attempt.slot >= kTableSlots;
             }
             if (openAccepted) client.openTries = 0;
             else if (opened && client.openTries < 3) ++client.openTries;

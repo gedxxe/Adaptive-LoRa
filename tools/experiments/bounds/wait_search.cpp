@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Search for the longest wait for a table slot (Proposition 3 of the report): 128 Clients with hostile announcements run
 // through the slot tables of the firmware. Usage: wait_search PPM SFMODE BEACONS SEED [BACK]. PPM 0 means no limit,
 // SFMODE 0 SF10 for all, 1 random, 2 SF10 for the Clients that wait and SF7 for the others.

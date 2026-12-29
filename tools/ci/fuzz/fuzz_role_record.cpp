@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Coverage-guided target for the role record decoder: the bytes read from
 // the alora_v7cfg namespace at boot. Oracles: an accepted record validates,
 // re-encodes to the same 36 bytes when it is a schema 3 record, and decodes

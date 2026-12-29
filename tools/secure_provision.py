@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Generate offline, per-board NVS images for the alora_nvs partition of the firmware."""
 import argparse
 import csv

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Tables of the research report from the archived runs of the wire-v8 study (MODEL).
 
     python -m tools.v8_tables                        reproduces the published tables

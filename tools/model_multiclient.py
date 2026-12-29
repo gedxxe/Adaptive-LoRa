@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Budget one wire-v7 superframe by term and the rotation sweep for a registry.
 
 Analytical model of the published equations in docs/en/SCHEDULED_LINK.md. The

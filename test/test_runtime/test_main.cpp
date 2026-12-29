@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // FirmwareRuntime for the wire-v8 image: provisioning, status, the serial
 // console, reboot, the loop watchdog and display gating. Production classes
 // run over fake NVS and a fake SX1262 seam.
@@ -191,6 +192,65 @@ void record_numbers_count_samples_not_submit_calls() {
         const auto next = get16(record.bytes + 4);
         if (workload == Workload::APPLICATION) TEST_ASSERT_EQUAL_UINT16(held + (durable ? 1 : 21), next);
         else TEST_ASSERT_TRUE(next >= held + 19);
+    }
+}
+
+// A sample that cannot be stored yet waits with its sampling time. The next one never takes its place without a sign (ERR-251).
+void a_refused_sample_waits_and_a_lost_one_is_reported() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC);
+    config.helloIntervalMs = 60000;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    const uint64_t interval = uint64_t(config.helloIntervalMs) * 1000;
+    flash.available = false;  // Each write fails.
+    device.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    TEST_ASSERT_FALSE(device.logged("event=SAMPLE_LOST"));
+    host_clock::set(interval);
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("event=SAMPLE_LOST,sampled_ms=0,lost=1"));
+    TEST_ASSERT_TRUE(device.logged("event=DELIVERY_SECTOR,result=skipped,sector=1,skipped=2"));
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    flash.available = true;
+    host_clock::set(interval + 1000000);  // The store is tried again after one frame.
+    device.loops(80);
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    host_clock::set(interval + 8000000);
+    device.loops(80);
+    StoredRecord record{};
+    TEST_ASSERT_EQUAL_UINT(1, delivery.load(&record, 1));
+    TEST_ASSERT_EQUAL_UINT16(1, record.sequence);  // The lost sample leaves a gap.
+    TEST_ASSERT_EQUAL_MEMORY("ID=0002|SEQ=0002", record.bytes + kRecordHeaderBytes, 16);
+    TEST_ASSERT_FALSE(device.logged("lost=2"));
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("oldest_age_ms=8000"));  // From the sampling, not from the storing.
+}
+
+// A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
+void a_damaged_queue_store_stops_only_a_client() {
+    for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
+        Serial.reset();
+        host_clock::set(0);
+        MemoryDeliveryFlash flash;
+        FlashRecordStore delivery(flash);
+        StoredRecord record;
+        record.stream = 1;
+        TEST_ASSERT_TRUE(delivery.begin(1, 2, 1, 1));
+        TEST_ASSERT_TRUE(delivery.append(record));
+        flash.bytes[30] ^= 1;
+        Device device(false, &delivery);
+        device.nvs.provision(role(kind, kind == DeviceRole::CLIENT ? 2 : 1));
+        device.runtime.setup();
+        device.loops(80);
+        const bool client = kind == DeviceRole::CLIENT;
+        TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_MODE", "blocked"));
+        TEST_ASSERT_EQUAL(client, device.logged("delivery_store_unavailable"));
+        TEST_ASSERT_EQUAL(client, device.logged("mode=PROVISIONING"));
     }
 }
 
@@ -580,6 +640,22 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
 
 }
 
+// A chip that refuses each retune is tried again after 5 ms. One line for the row leaves the log to the other events (ERR-268).
+void a_row_of_failed_retunes_gives_one_log_line() {
+    host_clock::set(0);
+    Device device;
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    Serial.capacity = 4096;
+    const auto lines = [] {
+        unsigned count = 0;
+        for (size_t at = 0; (at = Serial.output.find("retune_error", at)) != std::string::npos; ++at) ++count;
+        return count;
+    };
+    device.radio.retuneCode = -707;
+    for (unsigned i = 0; i < 400; ++i) { host_clock::advance(5000); device.radio.resetTrace(); device.runtime.loop(); }
+    TEST_ASSERT_EQUAL_UINT(1, lines());
+}
 void radio_supervisor_waits_for_the_observed_beacon_pace() {
     auto config = role(DeviceRole::CLIENT, 2);
     config.rf.frequencyKhz = 921500;
@@ -621,7 +697,12 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
     TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
 
-    host_clock::set(lastAt + 3 * gap + 1);
+    // The third Beacon can come up to one launch window late.
+    host_clock::set(lastAt + 3 * gap + kBeaconLaunchUs);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+
+    host_clock::set(lastAt + 3 * gap + MulticlientLink::lastBeaconUs(3 * gap, 3) + 1);
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
@@ -676,8 +757,9 @@ void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
     const auto burst = air + kTxTimeoutUs;
     const auto refill = AirtimeAccountant::refillWindow(rule, burst);
     const auto frames = 1 + (uint64_t(air) * refill - 1) / ((rule.limitUs - burst) * beacon_frame::v10::kFrameUs);
-    const auto limit = std::max<uint64_t>(uint64_t(kLinkLostPeriods) * beacon_frame::v10::kFrameUs,
-                                         kLinkLostBeacons * std::min<uint64_t>(75000000, frames * beacon_frame::v10::kFrameUs));
+    const auto lost = std::max<uint64_t>(uint64_t(kLinkLostPeriods) * beacon_frame::v10::kFrameUs,
+                                        kLinkLostBeacons * std::min<uint64_t>(75000000, frames * beacon_frame::v10::kFrameUs));
+    const auto limit = lost + MulticlientLink::lastBeaconUs(lost, kLinkLostBeacons);
     host_clock::set(last + limit);
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
@@ -1232,7 +1314,8 @@ void display_step_over_its_budget_stops_the_display() {
 }
 
 // A slow display does not cost the next Beacon. After a Beacon without a normal end the Gateway opens no receive
-// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s, in a new session.
+// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s. The session and
+// the calendar stay (ERR-261).
 void gateway_keeps_its_beacons_and_its_display_apart() {
     namespace v10 = beacon_frame::v10;
     enum { SLOW_DISPLAY, FAILED_START, LATE_END };
@@ -1276,12 +1359,11 @@ void gateway_keeps_its_beacons_and_its_display_apart() {
         run(first + kRadioFaultUs - 100000, false);
         TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, receives > 0);
         if (fault != SLOW_DISPLAY) TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
-        const bool restarts = fault == FAILED_START;
-        const uint64_t due = first + (restarts ? kRadioFaultUs + beacon_frame::kRestartHoldUs :
-                                                 beacon.frames * uint64_t(v10::kFrameUs));
+        const uint64_t due = first + beacon.frames * uint64_t(v10::kFrameUs);
         TEST_ASSERT_UINT64_WITHIN(20000, due, run(due + 20000, true));
-        TEST_ASSERT_EQUAL_UINT32(session + restarts, get32(gateway.radio.txBytes + 12));
-        TEST_ASSERT_EQUAL_UINT32(restarts ? 1 : frame + beacon.frames, get32(gateway.radio.txBytes + 16));
+        TEST_ASSERT_EQUAL_UINT32(session, get32(gateway.radio.txBytes + 12));
+        TEST_ASSERT_EQUAL_UINT32(frame + beacon.frames, get32(gateway.radio.txBytes + 16));
+        TEST_ASSERT_EQUAL_UINT32(fault == FAILED_START, gateway.runtime.radioSupervisor().restarts());
         TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
         TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, gateway.logged("service_budget_overrun"));
     }
@@ -1322,6 +1404,8 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
+    RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
+    RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);
@@ -1337,6 +1421,7 @@ int main() {
     RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
+    RUN_TEST(a_row_of_failed_retunes_gives_one_log_line);
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
     RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
     RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);

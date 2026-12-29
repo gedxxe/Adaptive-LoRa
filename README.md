@@ -31,9 +31,12 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result in simulation (`MODEL`).** With 64 or 128 Clients and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
-The calendar stays younger with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or lost Beacons at tight limits and with thresholds 3 dB higher. With drifting links the comparison is open.
-Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. The calendar also has fewer very old readings nearly everywhere. [Main result](#main-result)
+**Results in short (`MODEL`).** We compared this schedule with a *fixed calendar*: each Client has its own slots, nobody acknowledges, and the Clients repeat blindly. The calendar is tuned for each case and knows the links and the reporting periods beforehand. The schedule has one setting and learns them.
+
+- **Under joint disturbances (Plan 8) the calendar has the younger data.** The readings of the schedule are 1.66 times as old in the mean. It wins in 2 of 40 cases.
+- **In a stable network (Plan 7) the schedule has the younger data** by 3 to 9 % in the mean. This holds with 64 or 128 Clients when radios may send at least 1 % of the time, or 0.7 % with 128.
+
+[Both results and where each design wins](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
 > NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
@@ -94,12 +97,32 @@ With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calc
 ## Main result
 
 Age is the time since the newest received reading was taken, divided by the reporting period of the Client. In steady operation 0.5 is the lowest possible mean for periodic readings.
-The [plan](tools/v10_study.py) was committed before the run: 123 cases, 40 seeds, 45,040 runs, 33 tests, all supported (`MODEL`). The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, in the same cases.
+The tables give the age with the schedule divided by the age with the other design. Below 1 the schedule has the younger data. Bold values show where the other design is better.
+
+- **The calendar has the younger data** with joint disturbances. With one change at a time it also has them with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with half or all of the Clients every minute at 0.5 %, with readings at random times, with weak links or blockage at tight limits, with interference that nothing survives, and in most cases with thresholds 3 dB higher.
+- **The schedule has the younger data** on stable links with 64 Clients at every tested limit and with 128 from 0.7 %, when a fifth of them report every minute. This also holds when all report every 15 minutes, when half of them or all 64 report every minute at 1 % or more, and with lost packets alone.
+- **Very old readings** are rarer with the calendar: it has less time with readings older than two periods in 93 of the 123 cases of Plan 7.
+
+### Joint disturbances, Plan 8
+
+Links drift, receivers need a stronger signal, bursts disturb the channel and extra Beacons are lost, all in the same run. 20 random networks with 32 to 128 Clients run twice each, without and with a loss that grows with the length of a packet: 40 cases, 24 seeds each (`MODEL`).
+
+| Schedule against the tuned calendar | Cases | Age ratio | 95 % interval |
+|---|---:|---:|---:|
+| Planned comparison: 64 or 128 Clients, loss grows with the length | 10 | **1.637** | 1.380 to 1.941 |
+| All cases | 40 | **1.664** | 1.469 to 1.884 |
+
+Case by case, with simultaneous intervals, the schedule wins 2, loses 34, and 4 are open. Its readings are older than two periods in 23.2 % of the time, those of the calendar in 21.0 %, and this difference is open.
+[Method and all cases](docs/research/README.md#joint-disturbances-plan-8)
+
+### One change at a time, Plan 7
+
+The [plan](tools/v10_study.py) was committed before the run: 123 cases, 40 seeds, 45,040 runs. Its 33 tests are all supported (`MODEL`), and 8 of them say that this calendar is better. The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, in the same cases.
+Over the 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open.
 
 ![Age ratio of wire v10 to a tuned calendar, ALOHA and ideal carrier sense against the limit](docs/research/figures/adaptive-results-v10.svg)
 
-The calendar gives each Client fixed slots. In ALOHA the Clients send without slots. Both have no acknowledgments and send blind repeats, and both have their best setting for each case. The schedule has one setting for all.
-The tables give the age with the schedule divided by the age with the other design. Below 1 the schedule has the younger data, and bold values show where the other design is better.
+In ALOHA the Clients send without slots. Like the calendar it has no acknowledgments, sends blind repeats and has its best setting for each case.
 
 | Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -126,13 +149,26 @@ In this table each Client reports every 60 s with a chance of 20 % and else ever
 | Reception thresholds 3 dB higher | **1.09** |
 | Links that drift | 1.02, open (0.98 to 1.07) |
 
-- **Very old readings.** The calendar has fewer of them nearly everywhere. With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
+- **Very old readings.** With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
 - **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
 - **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client hears every other one perfectly, 1.04.
 - **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
 - **Without a test.** 29 cases have no test against the calendar. The [report](docs/research/README.md#hypotheses) names them.
 
 [All results](docs/research/README.md#9-results)
+
+## State of the firmware
+
+No board has run this state of the firmware. Host tests check it, with the firmware compiled for a PC and a simulated radio. An audit in iteration 094 changed what an operator sees:
+
+- **Samples.** The built-in sampler offers a sample again when the flash was busy. If the next sample is due first, it gives the old one up and `SAMPLE_LOST` reports it. A full queue still refuses new samples.
+  An application on the Gateway can refuse a record for good, so that it no longer blocks the queue.
+- **Worn flash.** The queue goes past a sector that it cannot write and reports `DELIVERY_SECTOR`. A damaged old sector no longer keeps a board off.
+- **Radio restarts.** A silent Client or Gateway repeats the restart of its radio once an hour, because a receiver can stop without an error. Two transmissions in a row that fail also restart the radio. The Gateway keeps its session and what it knows of its Clients.
+- **Replaced boards.** There is a [procedure to replace a defective Client](docs/en/OPERATIONS.md#replace-a-defective-client-board). It includes a RESET of the Gateway.
+- **Two boards with one image.** The installer lists the board of each image in a file beside the images and refuses a second board. If two boards still share an image, the Gateway reports packets with a lower boot number in `lower_boots`. It cannot see every such case.
+
+[Operation](docs/en/OPERATIONS.md) · [Test status](docs/en/ASSURANCE.md#status)
 
 <a name="mode-comparison"></a>
 
@@ -178,13 +214,13 @@ and two USB-C data cables. Follow the [setup guide](docs/en/BENCH_RUNBOOK.md) in
 3. Provision one Gateway and one Client using the same credential generation. Reset both boards, check their
    configuration and capture the first DATA deliveries and their ACKs.
 
-No board is needed to repeat the results. The last command prints the tables of the
-report from the recorded runs. It needs Python 3.9 or newer and no packages:
+No board is needed to repeat the results. The last command prints the tables of
+Plan 7 from the recorded runs. It needs Python 3.9 or newer and no packages:
 
 ```sh
 git clone https://github.com/gedxxe/Adaptive-LoRa.git
 cd Adaptive-LoRa
-python -m tools.v9_tables
+python -m tools.v10_tables
 ```
 
 [All commands](docs/research/EXPERIMENTS.md)
@@ -217,12 +253,44 @@ python -m tools.v9_tables
 The report on the earlier format, wire v7, is at commit
 [`07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md).
 
-## Citation and licence
+## Citation and license
 
-Cite the repository with the commit you used:
+Author: I Gede Bagus Jayendra ([ORCID](https://orcid.org/0009-0003-5797-5538)), short form I. G. B. Jayendra.
 
-> Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks
-> with a Single-Radio Gateway, version 0.4.0-alpha.1, 2026.
-> https://github.com/gedxxe/Adaptive-LoRa
+| You used | Cite |
+|---|---|
+| The firmware, the tools or a result that you made with them | `adaptive_lora`, below |
+| A number, a figure, a proof or the design from the [report](docs/research/README.md) | `adaptive_lora_report` in [BibTeX](CITATION.bib) or [RIS](CITATION.ris) |
+| The paper | Not published. Its entry will be added here. |
 
-[GPL-3.0-only](LICENSE) · [Third-party terms](THIRD_PARTY.md) · [Security policy](SECURITY.md)
+```bibtex
+@misc{adaptive_lora,
+  author       = {Jayendra, I Gede Bagus},
+  title        = {{Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway}},
+  year         = {2026},
+  month        = dec,
+  howpublished = {Software, version 0.4.0-alpha.1},
+  url          = {https://github.com/gedxxe/Adaptive-LoRa}
+}
+```
+
+```text
+TY  - COMP
+AU  - Jayendra, I Gede Bagus
+TI  - Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway
+PY  - 2026
+DA  - 2026/12/27
+ET  - 0.4.0-alpha.1
+UR  - https://github.com/gedxxe/Adaptive-LoRa
+ER  -
+```
+
+Name the commit too, because the version number alone covers many states. `git rev-parse HEAD`
+prints it. Add `note = {Commit <hash>}` in BibTeX or `N1  - Commit <hash>` in RIS, and link
+`https://github.com/gedxxe/Adaptive-LoRa/tree/<hash>`. Other tools read [CITATION.cff](CITATION.cff).
+
+A copy or a modified version must keep the copyright and the [notices](NOTICE), under
+[GPL-3.0-only](LICENSE). The license [cannot demand a citation](https://www.gnu.org/licenses/gpl-faq.html#RequireCitation)
+in a publication. We ask for it.
+
+[Third-party terms](THIRD_PARTY.md) · [Security policy](SECURITY.md)

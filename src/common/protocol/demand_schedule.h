@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 
 #include "beacon_frame.h"
@@ -71,6 +72,13 @@ inline void poll(Client& client, uint32_t frame, uint16_t turn, bool answered, b
     if (answered || due) client.delivery = uint8_t((7 * unsigned(client.delivery) + (answered ? 259 : 0)) / 8);
     client.lastPoll = frame;
     client.lastTurn = turn;
+}
+
+// Record numbers have 16 bits. A number just below the last one is an old record of the queue, but after a long gap it is
+// a new one: at the shortest sample interval fewer frames cannot hold half of the numbers.
+constexpr uint32_t kNumberFrames = uint32_t(0x8000 * uint64_t(kMinHelloIntervalMs) * 1000 / v10::kFrameUs);
+inline bool olderRecord(const Client& client, uint32_t frame, uint16_t record) {
+    return uint16_t(record - client.record) >= 0x8000 && frame - client.lastSample < kNumberFrames;
 }
 
 // announced: the Client told the frame of its next sample. These times do not carry the delay of the slot, so

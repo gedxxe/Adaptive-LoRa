@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Checks for the analytical wait enumeration and its early-stop case."""
 from pathlib import Path
 import unittest

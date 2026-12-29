@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Sizes, slot times and capacity of a wire-v8 frame (ANALYTICAL).
 
 The same terms as src/common/protocol/beacon_frame.h. test_beacon_frame and

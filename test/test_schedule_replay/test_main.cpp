@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Replays a Gateway log through the schedule and compares every slot table.
 // The default is the example capture. For a board set
 // ADAPTIVE_LORA_REPLAY_LOG to gateway.log of an Adaptive Mode run that starts

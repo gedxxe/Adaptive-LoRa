@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include "airtime_accountant.h"
 #include "radio_hardware.h"
@@ -23,6 +24,10 @@ public:
     bool transmitting() const override { return state_ == State::TX; }
     bool receiving() const override { return state_ == State::RX; }
     bool healthy() const override { return initialized_ && state_ != State::FAULT; }
+    // Two transmissions in a row failed. One that never completes leaves the driver healthy, and a retune or the next
+    // reception ends the FAULT of a failed start, so healthy() alone does not show it (ERR-267).
+    static constexpr uint8_t kTxStalledAfter = 2;
+    bool txStalled() const { return txFailures_ >= kTxStalledAfter; }
     bool initialized() const { return initialized_; }
     bool irqPending() const { return (transmitting() || receiving()) && hardware_.irqSignalled(); }
     const char* stateName() const;
@@ -39,6 +44,7 @@ private:
     RadioHardware& hardware_;
     State state_ = State::OFF;
     bool initialized_ = false;
+    uint8_t txFailures_ = 0;    // In a row. TX_DONE and begin() clear it.
     uint8_t sf_ = phy::dataSf;  // begin() programs the base DATA SF.
     uint64_t txStartedAt_ = 0;
     uint32_t txAirUs_ = 0;      // Nominal airtime of the current TX.

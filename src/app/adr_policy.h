@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 // SF rules of wire v7, a model baseline. The firmware does not include this file
 // (ADR-111). The current rule is in common/protocol/demand_schedule.h (ADR-113).

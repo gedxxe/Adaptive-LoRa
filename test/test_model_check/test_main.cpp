@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Explore bounded sequences through the production span queue and port.
 // Check candidate identity, independent attempt outcomes, accounting and
 // durability after each step. ADAPTIVE_LORA_MODEL_DEPTH raises the bound.

@@ -90,7 +90,8 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    [new network](BENCH_RUNBOOK.md#provision-a-new-network) with `clients` 128. Install only
    `gateway-1.bin` and `client-2.bin`, and keep the other images private. The profile needs
    `"interval_ms": 10000`, as in the runbook.
-2. Flash both boards with the image of the run. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
+2. Flash both boards with the image of the run. For Rotation Mode run
+   `pio run -e heltec_rotation -t upload --upload-port COMx` for each board. An upload keeps the credentials. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
    hold `V10_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
    1 %, or after about 15 s without a duty-cycle limit.
@@ -106,7 +107,7 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    The last `V10_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V10_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<128 for i in t if i.get('event') in ('V10_DATA_RX','V10_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V10_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<216 for i in t if i.get('event') in ('V10_DATA_RX','V10_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
    ```
 
 5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
@@ -212,14 +213,20 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
    recorded, the absolute Beacon error is NOT MEASURED.
 4. Export `timing.csv` ([format](#files-for-the-scorer)).
 
+**Without a logic analyzer** only the values that the firmware measures itself can be checked. Capture 9000 s as in
+[Save the results](BENCH_RUNBOOK.md#save-the-results). In the last `SECURITY_TIMING` line of each log compare `rx_us_max`, `tx_us_max`
+and `selection_us_max` with the table, and `worst_phy_ready_us` with the row of the SF change. On a Client `tx_us_max` is the encryption of DATA and
+stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY` line of the Gateway. The start, the end and the turnaround of a packet stay NOT MEASURED.
+
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From 24 to below 84 ms after the slot start on the clock of the Client. In the two reserved open slots from 108 to below 168 ms. |
-| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 108 ms, and 276 ms in a reserved open slot. |
+| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot, 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
+| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
-| Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |
+| Signing on the Gateway, `tx_us_max` | Below 200 ms. The calendar leaves 220 ms with the change of the SF. |
+| Choice of the slots on the Gateway, `selection_us_max` | Below 400 ms. It runs before the signature and has its own time. |
 | Decryption and handover on the Gateway, `rx_us_max` and `worst_sink_us` | Below 40 ms and 20 ms |
 | Flash write of a sample, while the Client waits for its slot | Below 500 ms |
 | SF change until the receiver is ready | Below 20 ms |
@@ -389,7 +396,7 @@ Keep the original traces: the tool cannot check calibration.
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
 log, and `sequence` is 0 for a Beacon. `slot_us` is the start of the launch window: the grid point for a Beacon, the slot start plus
-24 ms for DATA, or plus 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
+half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot and 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
 are optional, and required for the measured duty cycle.
 
 ```text

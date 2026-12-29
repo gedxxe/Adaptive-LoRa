@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // The rotation selector and registry mapping: every registered position is
 // served once per sweep, groups fit the frame, and the cursor never skips.
 #include <unity.h>

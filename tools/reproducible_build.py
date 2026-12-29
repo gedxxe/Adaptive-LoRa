@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Pin compiler date and time macros to the commit time for reproducible images.
 
 GCC reads SOURCE_DATE_EPOCH for __DATE__ and __TIME__. The Arduino core and

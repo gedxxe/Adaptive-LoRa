@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include "payload_queue.h"
 
@@ -19,7 +20,7 @@ class RecordFilter {
 public:
     enum class Verdict : uint8_t { NEW, DUPLICATE, STALE };
     Verdict check(uint16_t position, uint32_t stream, uint16_t sequence) const;
-    // Records an accepted record. Call only after the application accepted it.
+    // Records an identity that the application finished handling.
     void accept(uint16_t position, uint32_t stream, uint16_t sequence);
     void clear();
 
@@ -27,7 +28,7 @@ private:
     struct Window {
         uint32_t stream = 0;   // 0 never names a stream.
         uint16_t highest = 0;
-        uint64_t seen = 0;     // Bit i: highest - i was accepted.
+        uint64_t seen = 0;     // Bit i: highest - i was handled.
     };
     static constexpr uint8_t kWindows = 4;
     Window windows_[multiclient::kPopulationLimit][kWindows]{};
@@ -39,6 +40,7 @@ struct RecordSinkCounters {
     uint32_t persisted = 0;
     uint32_t duplicates = 0;  // ACKed again without a second delivery.
     uint32_t refused = 0;     // The application refused it.
+    uint32_t discarded = 0;   // The application retired it without taking it.
     uint32_t malformed = 0;   // Shorter than the header, stream 0 or outside the registry.
     uint32_t stale = 0;       // Invalid Client position or stream.
 };

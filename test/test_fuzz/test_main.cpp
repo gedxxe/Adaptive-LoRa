@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Seeded, structure-aware fuzzing of every parser that takes bytes from the
 // radio, the serial console or flash: the inner frame codec, the roster and
 // plan readers, the wire v7 envelope, the role record decoder, the console

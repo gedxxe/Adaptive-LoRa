@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Deterministic fault injection over the production link, security, queue
 // and duplicate filter: Gateway outage and return, unreachable Clients,
 // radio stalls, prolonged interference, late events, replayed packets,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include <cstdint>
 #include "common/protocol/payload_types.h"
@@ -27,6 +28,7 @@ enum class ClientScheduleIssue : uint8_t { NONE, NO_DATA_TX, GROUP_WAIT, AIRTIME
 
 struct MulticlientTelemetry {
     uint32_t authDrops = 0;
+    uint32_t lowerBoots = 0;  // Gateway: authentic DATA with a boot number below the last one of its Client.
     uint32_t cryptoLate = 0;
     uint32_t worstCryptoTxUs = 0;
     uint32_t worstCryptoRxUs = 0;
@@ -60,12 +62,14 @@ struct MulticlientTelemetry {
     uint32_t authenticated = 0;   // Packets that passed the wire-v10 envelope.
     uint32_t persisted = 0;       // Gateway: application reported durable storage (DURABLE).
     uint32_t recordDuplicates = 0;  // Gateway: application saw an earlier copy of the record.
+    uint32_t discarded = 0;      // Gateway: application permanently refused the record.
     uint32_t worstSinkUs = 0;     // Gateway: longest receive callback.
     // Gateway: Clients silent during due DATA slots. Client: periods since
     // its last verified Beacon.
     uint16_t unreachableClients = 0;
     uint16_t firstUnreachable = 0;
     uint32_t beaconMissedPeriods = 0;
+    uint32_t beaconsUnprepared = 0;  // Gateway: Beacons that were not ready in time.
 
     LinkFreshness freshness(uint64_t now) const {
         if (!peer.seen) return LinkFreshness::WAIT;

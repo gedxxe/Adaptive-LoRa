@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Held-out wire v8 MODEL study.
 
 Run with python -m tools.v8_study ENGINE --out DIRECTORY --jobs 4.

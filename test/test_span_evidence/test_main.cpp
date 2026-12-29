@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // What the Gateway learns from the slots of a span: random samples, one miss for each Beacon, dead spans, and the SF.
 #include <Arduino.h>
 #include <unity.h>
@@ -7,6 +8,9 @@
 #include <vector>
 #include <map>
 #include <set>
+#include <string>
+#include "app/health_report.h"
+#include "../support/fault_storage.h"
 #include "../support/link_pair.h"
 #include "common/protocol/span_schedule.h"
 
@@ -20,11 +24,13 @@ namespace ss = span_schedule;
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void holdOpen(MulticlientLink& link, uint64_t until) { link.backoff_[true] = {until, 4}; link.openTries_ = 3; }
+    static void missedOnce(MulticlientLink& link) { link.openTries_ = 1; }
     static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
     static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
     static ss::Cursor turns(const MulticlientLink& link) { return link.turns_; }
     static uint16_t turn(const MulticlientLink& link) { return link.turn_; }
     static ss::Cursor nextTurns(const MulticlientLink& link) { return link.nextTurns_; }
+    static bool rotationNext(const MulticlientLink& link) { return link.rotationTables_ > 0; }
     static bool prepared(const MulticlientLink& link) { return link.prepared_; }
     static void startAt(MulticlientLink& link, uint32_t frame) { link.nextFrame_ = frame; }
     static void pause(MulticlientLink& link, uint32_t frames) {
@@ -33,6 +39,7 @@ struct MulticlientLinkTestAccess {
         link.nextBeacon_ += more * uint64_t(beacon_frame::v10::kFrameUs);
     }
     static const ds::Client& demand(const MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
+    static void nearby(MulticlientLink& link) { for (auto& p : link.peers_) p.link = {10, 0, 7, true}; }
     static const ds::Link& peer(const MulticlientLink& link, uint16_t p) { return link.peers_[p].link; }
     static bool dead(const MulticlientLink& link) { return link.deadSpan_.dead(); }
 };
@@ -489,6 +496,92 @@ void a_slow_selection_goes_on_without_lists() {
     TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
 }
 
+// The restart history and the delivery store write only where 500 ms are free. A full Gateway has such a place in each span.
+void a_full_gateway_has_room_for_a_flash_write_in_each_span() {
+    for (const auto mode : {ScheduleMode::ADAPTIVE, ScheduleMode::ROTATION}) for (const bool limited : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr, 128, nullptr, mode, limited ? limitedSite() : attenuatedSite());
+        pair.tickUs = 4000;
+        pair.tick();
+        auto& gateway = *pair.gateway().link;
+        FaultStorage history;
+        RestartGuard guard(&history);
+        unsigned least = UINT32_MAX;
+        guard.boot(6, 0);  // A watchdog reset: the clear of the count is pending.
+        unsigned beacons = 0, room = 0, slots = 0;
+        while (beacons < 40 || pair.now < kRestartStableUs + 60000000) {
+            const auto before = pair.history.size();
+            const auto frame = gateway.telemetry().frame;
+            for (uint16_t p = 0; p < 128; ++p) {
+                auto& d = MulticlientLinkTestAccess::demandOf(gateway, p);
+                d.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer;
+                d.rate = 1.0f / 2;
+                d.nextDue = frame + 1 + p % 2;
+                d.unanswered = 0;
+                d.missed = 0;
+            }
+            MulticlientLinkTestAccess::nearby(gateway);  // SF7 for all gives the densest table.
+            pair.tick();
+            const bool free = gateway.safeToRefreshDisplay(pair.now, kHistoryWriteBudgetUs);
+            room += free;
+            guard.service(pair.now, true, free);
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            if (beacons++) TEST_ASSERT_GREATER_THAN_UINT(0, room);
+            least = std::min(least, beacons > 1 ? room : least);
+            slots = std::max<unsigned>(slots, gateway.telemetry().ack.slots);
+            room = 0;
+        }
+        TEST_ASSERT_EQUAL_UINT(2, history.writes);
+        TEST_ASSERT_EQUAL_UINT(0, guard.history().consecutive);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(limited && mode == ScheduleMode::ADAPTIVE ? 200 : 25, slots);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(100, least);  // Loops of 4 ms in which the write may begin.
+    }
+}
+
+// If the entries alone also take too long, the tables of Rotation Mode follow. The Gateway never stays silent.
+// Always in Adaptive Mode: the image of Rotation Mode has only the tables without a search, which are not slowed here.
+void a_selection_that_is_always_slow_falls_back_to_rotation() {
+    for (const uint32_t slowUs : {0u, 450000u, 1300000u}) {
+        LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE);
+        pair.tickUs = 4000;
+        std::string log;
+        pair.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) log += bytes; };
+        auto& gateway = *pair.gateway().link;
+        uint64_t due = 0;
+        unsigned beacons = 0, slow = 0, rotated = 0;
+        while (beacons < 80) {
+            const auto before = pair.history.size();
+            if (beacons && !MulticlientLinkTestAccess::prepared(gateway) && pair.now >= MulticlientLinkTestAccess::selection(gateway)) {
+                const bool rotation = MulticlientLinkTestAccess::rotationNext(gateway);
+                rotated += rotation;
+                if (slowUs && !rotation) {
+                    ++slow;
+                    host_clock::delayAfterNextRead(slowUs);
+                }
+            }
+            pair.tick();
+            TEST_ASSERT_TRUE_MESSAGE(!due || pair.now < due + 3 * v10::kFrameUs, "No Beacon within three frames");
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
+            due = pair.now + uint64_t(body.frames) * v10::kFrameUs;
+            ++beacons;
+        }
+        const auto telemetry = gateway.telemetry();
+        TEST_ASSERT_EQUAL_UINT32(slow, telemetry.beaconsUnprepared);
+        unsigned lines = 0;
+        for (size_t at = 0; (at = log.find("result=prepare_late", at)) != std::string::npos; ++at) ++lines;
+        TEST_ASSERT_EQUAL(slowUs > 0, rotated > 0);
+        TEST_ASSERT_EQUAL(slowUs > 0, lines > 0);
+        TEST_ASSERT_TRUE(!slowUs || lines < slow);  // Two late ones in a row give one line.
+        HealthInputs health;
+        health.link = telemetry;
+        char line[kLogLineBytes];
+        TEST_ASSERT_TRUE(formatHealth(line, sizeof(line), health));
+        TEST_ASSERT_NOT_NULL(std::strstr(line, (",beacons_unprepared=" + std::to_string(slow)).c_str()));
+        TEST_ASSERT_EQUAL_UINT32(telemetry.session, pair.client().link->telemetry().session);
+    }
+}
+
 // The Clients never saw the turns of a Beacon that did not go out, so the next list begins at the same place.
 void only_a_sent_beacon_moves_the_turns() {
     LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
@@ -646,6 +739,53 @@ void the_random_wait_begins_after_the_backoff() {
     TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
 }
 
+// Every seventh frame gives its two reserved slots to the rescue slot. If its table is full, no open slot is left. A random wait
+// of 0 or 1 frame that began there ended in the next frame in both cases, so Clients met again.
+void the_random_wait_begins_in_a_frame_with_an_open_slot() {
+    constexpr uint32_t kFull = 7;
+    std::set<uint32_t> frames;
+    for (unsigned trial = 0; trial < 16; ++trial) {
+        LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
+        at(0);
+        const auto session = pair.gateway().security->newBoot(0);
+        uint64_t start = 20000000;
+        for (const uint32_t frame : {1u, kFull}) {
+            v10::Beacon beacon;
+            beacon.ceiling = 32;
+            beacon.frames = 2;
+            if (frame == kFull) {
+                beacon.frames = 32;
+                for (uint8_t p = 31; v10::validCalendar(beacon); --p) {  // Not the Client at position 0.
+                    TEST_ASSERT_GREATER_THAN_UINT(0, p);
+                    beacon.entries[beacon.n++] = {p, phy::maxDataSf, 32};
+                    ++beacon.count[0];
+                }
+                --beacon.n;
+                --beacon.count[0];
+                TEST_ASSERT_TRUE(v10::rescueFrame(frame));
+                TEST_ASSERT_EQUAL_UINT(v10::kReservedOpen, v10::frameSlots(beacon, 0).open);
+                start += (kFull - 1) * uint64_t(v10::kFrameUs);
+            }
+            CapturedPacket packet;
+            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
+            auto event = client.radio.deliver(packet);
+            event.hasCompletionTime = true;
+            event.completionUs = start + v10::beaconAir(beacon);
+            at(event.completionUs, event);
+        }
+        MulticlientLinkTestAccess::missedOnce(*client.link);
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(sample, sizeof(sample))));
+        auto now = start + 2000000;
+        while (!client.radio.transmitting() && now < start + 6 * uint64_t(v10::kFrameUs)) at(now += 4000);
+        TEST_ASSERT_TRUE(client.radio.transmitting());
+        frames.insert(get32(client.radio.lastTx.bytes + 16));
+    }
+    TEST_ASSERT_TRUE((frames == std::set<uint32_t>{kFull + 1, kFull + 2}));
+}
+
 // The Gateway sends no Beacon for 70 frames. A Client that hears nothing cannot know that, so the Gateway listens in each
 // rescue slot. The list of open receptions reaches 31 frames back: it takes later records, but does not confirm them.
 void the_gateway_hears_the_rescue_slot_in_a_pause() {
@@ -778,10 +918,13 @@ int main() {
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
+    RUN_TEST(a_full_gateway_has_room_for_a_flash_write_in_each_span);
+    RUN_TEST(a_selection_that_is_always_slow_falls_back_to_rotation);
     RUN_TEST(only_a_sent_beacon_moves_the_turns);
     RUN_TEST(a_restart_inside_a_long_span_with_entries);
     RUN_TEST(a_restart_inside_a_long_span_with_turns);
     RUN_TEST(the_random_wait_begins_after_the_backoff);
+    RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
     RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);

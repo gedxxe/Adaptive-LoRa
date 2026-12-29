@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include <Arduino.h>
 #include <RadioLib.h>
+#include <esp_timer.h>
 #include "radio_hardware.h"
 
 namespace adaptive_lora {
+// RadioLib 7.8.1 waits without a limit for BUSY 5 ms after a calibration (SX126x::config), while the loop watchdog is
+// off (ERR-269). In begin() a wait longer than kBusyWaitUs reads BUSY as low once. The next command has a limit of 1 s
+// of its own and then ends begin() with RADIOLIB_ERR_SPI_CMD_TIMEOUT. Two such limits in a row stay below kBusyWaitUs.
+constexpr uint32_t kBusyWaitUs = 3000000;
+class RadioHal final : public ArduinoHal {
+public:
+    using ArduinoHal::ArduinoHal;
+    void limitBusy(bool on) { limited_ = on; restartWait(); }
+    uint32_t digitalRead(uint32_t pin) override;
+    void delay(RadioLibTime_t ms) override { ArduinoHal::delay(ms); restartWait(); }
+private:
+    void restartWait() { waitSince_ = static_cast<uint64_t>(esp_timer_get_time()); }
+    uint64_t waitSince_ = 0;
+    bool limited_ = false;
+};
 // Exactly one instance in Esp32Firmware composition. RadioLib/SPI/GPIO stays
 // here; the ISR only latches a timestamp for the cooperative driver poll.
 class Sx1262Hardware final : public RadioHardware {
@@ -33,6 +50,7 @@ private:
     static void IRAM_ATTR onDio1();
     static bool irq_;
     static uint64_t irqTimeUs_;
+    RadioHal hal_;
     Module module_;
     SX1262 radio_;
 };

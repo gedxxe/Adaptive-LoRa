@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 import contextlib
 import csv
 import hashlib
 from hashlib import md5
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -17,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from esp_idf_nvs_partition_gen import nvs_partition_gen
 
-from install_secure_nvs import (ENTRY, MD5_ENTRY_PREFIX, PROFILE_BINDING_FIRMWARE, TABLE_ADDRESS, TABLE_SIZE,
+from install_secure_nvs import (BOARDS_FILE, ENTRY, MD5_ENTRY_PREFIX, PROFILE_BINDING_FIRMWARE, TABLE_ADDRESS, TABLE_SIZE,
                                 check_lineage, classify,
                                 credential_record, install, nvs_is_empty, partition_ranges, verified_manifest)
 from secure_provision import (MANIFEST, MAX_FREQUENCY_KHZ, MIN_FREQUENCY_KHZ, NVS_SIZE, board_entries, config_blob,
@@ -512,6 +514,10 @@ class InstallerFixture:
         self.flash_size = "8MB"
         self.events = []
         self.store_write = True
+        self.mac = (2, 0, 0, 0, 0, 1)
+
+    def read_mac(self):
+        return self.mac
 
     def detect_chip(self, *, port):
         self.events.append(("connect", port))
@@ -595,6 +601,52 @@ class SecureInstallTests(unittest.TestCase):
         self.fixture.events.clear()
         self.assertIn("already in alora_nvs", self.run_install(apply=True))
         self.assertEqual([], self.writes())
+
+    def test_one_image_belongs_to_one_chip(self):
+        """A second board with a Client image takes the ACKs of the first one (ERR-256)."""
+        with tempfile.TemporaryDirectory() as folder:
+            boards = Path(folder) / BOARDS_FILE
+            options = {"boards_file": boards}
+            first, second = self.fixture, InstallerFixture(self.table, self.firmware)
+            second.mac = (2, 0, 0, 0, 0, 2)
+            self.run_install(**options)
+            self.assertFalse(boards.exists(), "a check records nothing")
+            messages = [self.run_install(apply=True, **options), self.run_install(apply=True, **options)]
+            self.assertEqual(1, len(self.writes()))
+            if os.name == "posix":
+                self.assertEqual(0o600, boards.stat().st_mode & 0o777)
+            self.fixture = second
+            for holds in (b"\xff" * NVS_SIZE, self.image):
+                second.flash[TARGET] = holds
+                for apply in (False, True):
+                    with self.assertRaisesRegex(ValueError, "installed on another board") as refused:
+                        self.run_install(apply=apply, **options)
+                    messages.append(str(refused.exception))
+            self.assertEqual([], self.writes())
+            # Another image for the second board is fine, and so is an explicit replacement.
+            original, self.image = self.image, nvs_with_record(2, bytes(range(1, 17)))
+            second.flash[TARGET] = b"\xff" * NVS_SIZE
+            messages.append(self.run_install(apply=True, **options))
+            self.image, second.flash[TARGET] = original, b"\xff" * NVS_SIZE
+            messages.append(self.run_install(apply=True, allow_second_board=True, **options))
+            self.fixture = first
+            with self.assertRaisesRegex(ValueError, "installed on another board"):
+                self.run_install(apply=True, **options)
+            self.assertFalse([text for text in messages if "0200000000" in text or "02:00" in text])
+            boards.write_text("{", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "is damaged"):
+                self.run_install(apply=True, **options)
+
+    def test_an_interrupted_write_still_binds_the_image_to_the_chip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            boards = Path(folder) / BOARDS_FILE
+            self.fixture.store_write = False
+            with self.assertRaises(RuntimeError):
+                self.run_install(apply=True, boards_file=boards)
+            self.fixture = InstallerFixture(self.table, self.firmware)
+            self.fixture.mac = (2, 0, 0, 0, 0, 2)
+            with self.assertRaisesRegex(ValueError, "installed on another board"):
+                self.run_install(apply=True, boards_file=boards)
 
     def test_new_fifo_partition_is_not_a_provisioning_target(self):
         for address in (0x680000, 0x690000):

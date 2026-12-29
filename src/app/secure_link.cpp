@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include "secure_link.h"
 #include <cstring>
 #include <mbedtls/platform_util.h>
@@ -175,6 +176,17 @@ uint32_t SecureLink::allocateGatewaySession() {
     uint8_t bytes[sizeof(uint32_t)];
     const bool read = (!length && !storage_->contains(gatewaySessionKey)) || (length == sizeof(bytes) &&
         storage_->getBytes(gatewaySessionKey, bytes, sizeof(bytes)) == sizeof(bytes));
+    // NVS erases an entry with a wrong data CRC within two reads. A record of one byte then keeps the next try, also
+    // after a reset, from starting at 1. The installer refuses that length as well (ERR-254).
+    if (!read && storage_->contains(gatewaySessionKey)) storage_->getBytes(gatewaySessionKey, bytes, sizeof(bytes));
+    const bool present = storage_->contains(gatewaySessionKey);
+    if (!read && !present) sessionLost_ = true;
+    if (sessionLost_) {
+        const uint8_t lost = 0;
+        if (!present) storage_->putBytes(gatewaySessionKey, &lost, sizeof(lost));
+        storage_->end();
+        return 0;
+    }
     uint32_t stored = 0;
     if (read && length) stored = get32(bytes);
     const auto next = read && stored >= boot_ && stored != UINT32_MAX ? stored + 1 : 0;

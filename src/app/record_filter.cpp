@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include "record_filter.h"
 
 namespace adaptive_lora {
@@ -87,6 +88,10 @@ SinkResult RecordSink::handle(const PayloadDelivery& packet) {
             // The application's own durable index knew the record.
             filter_.accept(position, stream, sequence);
             ++counters_.duplicates;
+            return result;
+        case SinkResult::DISCARDED:
+            filter_.accept(position, stream, sequence);
+            ++counters_.discarded;
             return result;
         case SinkResult::REFUSED:
             break;

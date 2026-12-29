@@ -127,7 +127,7 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 | Airtime limit reached | `test_airtime_accountant`, `test_radio_driver`, `test_secure_link` |
 | Lost Beacons, clocks that differ and resets with the complete runtime | `test_virtual_bench` |
 | Queue rules | `test_model_check` runs every sequence of up to seven operations over the production span queue and port. It checks the configured bounds, token outcomes and atomic storage in six configurations |
-| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive Mode tables from a v9 Gateway log |
+| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive Mode tables from a v10 Gateway log |
 
 ## Fixed versions
 
@@ -169,7 +169,7 @@ UTC. An expired, malformed or unused entry fails the check (ADR-107).
 
 The prerelease holds the default image (`firmware.bin`, `bootloader.bin`,
 `partitions.bin`, `firmware.elf`), `release-manifest.json`, the CycloneDX file
-`sbom.cdx.json`, `partitions.csv`, `THIRD_PARTY.md`, `LICENSE`, `DEPLOY.md` and
+`sbom.cdx.json`, `partitions.csv`, `THIRD_PARTY.md`, `LICENSE`, `NOTICE`, `DEPLOY.md` and
 `SHA256SUMS`. Check its origin with
 `gh attestation verify firmware.bin --repo OWNER/REPOSITORY`. A release never
 marks a hardware check as passed.

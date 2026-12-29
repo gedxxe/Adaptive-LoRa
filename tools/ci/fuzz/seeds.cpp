@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Writes the seed corpus of each fuzz target with the production encoders,
 // and synthetic test records. Usage: seeds DIR. The target directories
 // under DIR must already exist.

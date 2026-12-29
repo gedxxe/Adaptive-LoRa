@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #ifndef ADAPTIVE_LORA_NATIVE_TEST
 #error "Fake radio hardware must never be used in firmware"
@@ -18,7 +19,7 @@ enum class HardwareCall {
 class FakeRadioHardware final : public RadioHardware {
 public:
     int16_t beginCode = 0, headerCode = 0, crcCode = 0, standbyCode = 0;
-    int16_t startRxCode = 0, startTxCode = 0, finishTxCode = 0, finishRxCode = 0, readCode = 0;
+    int16_t retuneCode = 0, startRxCode = 0, startTxCode = 0, finishTxCode = 0, finishRxCode = 0, readCode = 0;
     bool irqFlag = false, dioHigh = false, violation = false, irqTimeValid = false;
     uint64_t irqTimeUs = 0;
     uint32_t flags = 0, airtime = 12345;
@@ -67,7 +68,7 @@ public:
     }
     int16_t finishTransmit() override { record(HardwareCall::FINISH_TX); return finishTxCode; }
     int16_t finishReceive() override { record(HardwareCall::FINISH_RX); return finishRxCode; }
-    int16_t setSpreadingFactor(uint8_t) override { record(HardwareCall::RETUNE); return 0; }
+    int16_t setSpreadingFactor(uint8_t) override { record(HardwareCall::RETUNE); return retuneCode; }
     uint32_t getIrqFlags() override { record(HardwareCall::FLAGS); return flags; }
     size_t getPacketLength() override { record(HardwareCall::LENGTH); return packetLength; }
     int16_t readData(uint8_t* bytes, size_t length) override {

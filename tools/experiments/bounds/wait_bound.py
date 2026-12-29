@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Bound the wait of an eligible Client with the full wire-v9 Builder search.
 
     python -m tools.experiments.bounds.wait_bound

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Firmware module boundaries: the include graph follows the documented layers."""
 from pathlib import Path
 import re

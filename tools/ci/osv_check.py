@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Query the OSV database for every package of the CI lock files.
 
 Sends each locked PyPI name and version to https://api.osv.dev. Exits 1

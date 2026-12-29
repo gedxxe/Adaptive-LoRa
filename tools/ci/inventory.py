@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Dependency inventory and pin policy of the CI and release gates.
 
 ``check`` fails when a dependency is not pinned or when THIRD_PARTY.md

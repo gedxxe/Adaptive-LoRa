@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Resolve a CI requirements input into a hash-pinned lock for the CI runner.
 
 The CI jobs run CPython 3.11 on Linux x86_64 and install with

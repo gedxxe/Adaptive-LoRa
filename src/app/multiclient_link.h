@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include "payload_port.h"
 #include <cmath>
@@ -31,6 +32,16 @@ public:
     static constexpr uint32_t kDeliveryWriteBudgetUs = 500000;
     bool searchingForBeacon(uint64_t now) const;
     bool beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const;
+    // Beacons come on the frame grid, so such a time ends where one can be on air. It must have come to its end before the
+    // Client restarts its radio: launch windows, clock error and the longest Beacon (ERR-270).
+    static constexpr uint64_t lastBeaconUs(uint64_t limitUs, unsigned periods) {
+        return multiclient::beaconToleranceUs(limitUs) + uint64_t(periods) * multiclient::kBeaconLaunchUs +
+            multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf);
+    }
+    // Gateway: hears no Client although a receiver that works would. Either a sample that was announced after the last
+    // DATA stayed away from every Client, or no DATA came for longer than two of the longest report intervals.
+    bool unheard(uint64_t now) const;
+    static constexpr uint64_t kUnheardUs = 2 * uint64_t(kMaxHelloIntervalMs) * 1000;
     void radioRestarted();
     static constexpr uint8_t kUnreachableTurns = 8;
 
@@ -60,6 +71,7 @@ private:
     void gateway(uint64_t now, const RadioEvent& event);
     void startSession(uint64_t now);
     void prepareBeacon(uint64_t now);
+    void beaconUnprepared();
     void selectRoster(BeaconIdentity identity);
     void selectRotation(uint8_t echoReserve);
     void snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const;
@@ -68,6 +80,7 @@ private:
     void beginOpen();
     void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
+    void lowerBoot(const DataIdentity& data, uint32_t last);
     void receiveData(const RadioEvent& event, uint64_t now);
     void reviewReachability();
     uint8_t slotSf() const;
@@ -142,6 +155,8 @@ private:
     uint64_t beaconLaunch_ = 0;
     size_t sealedLength_ = 0;
     uint8_t sealedBeacon_[kRadioPacketLimit]{};
+    uint32_t heardFrame_ = 0;     // Frame of the last DATA of any Client.
+    bool missedAnnounced_ = false;
     bool prepared_ = false;
     bool rxReady_ = false;
     bool answered_ = false;
@@ -149,6 +164,9 @@ private:
     static constexpr uint32_t kSelectionBudgetUs = beacon_frame::kTailUs + beacon_frame::kPrepareUs - secure::signingBudgetUs - multiclient::kRetuneLeadUs;
     static constexpr uint8_t kPlainTables = 32;
     uint8_t plainTables_ = 0;  // So many next tables have no list.
+    uint8_t rotationTables_ = 0;  // So many next tables are those of Rotation Mode.
+    bool rotated_ = false;     // The prepared table is one of these.
+    bool unprepared_ = false;  // The last preparation came too late.
     uint16_t cursor_ = 0;
     span_schedule::Cursor turns_{}, nextTurns_{};  // Where the turns of the next list begin, now and after the prepared Beacon.
     bool spare_ = false;

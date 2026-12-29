@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Stream one board or a Gateway with up to eight Clients to a new directory.
 
 Sends status at the start, and health and status at the end, unless --no-status

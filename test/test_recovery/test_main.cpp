@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Restart and fault recovery: the persisted reset history and its backoff,
 // crash-consistent writes under injected storage faults, bounded radio
 // restarts, the runtime hooks and the timer wrap points.
@@ -12,6 +13,12 @@
 #include "../support/fake_radio_hardware.h"
 #include "../support/fault_storage.h"
 #include "../support/link_pair.h"
+
+namespace adaptive_lora {
+struct FirmwareRuntimeTestAccess {
+    static const MulticlientLink& link(const FirmwareRuntime& runtime) { return *runtime.link_; }
+};
+}  // namespace adaptive_lora
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
@@ -244,15 +251,26 @@ void radio_attempts_per_day_stay_bounded() {
     TEST_ASSERT_TRUE(restarts <= 3 + 24 * 3600 / 300 + 1);
 }
 
-void silent_link_earns_one_restart_per_episode() {
+void silent_link_earns_a_restart_per_episode_and_hour() {
     RadioSupervisor s;
     TEST_ASSERT_TRUE(s.review(0, true, true));
     s.restarted(0, true);
     for (uint64_t t = 1; t < 3600; ++t) TEST_ASSERT_FALSE(s.review(t * 1000000, true, true));
     TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
     TEST_ASSERT_EQUAL_UINT32(1, s.stallRestarts());
-    TEST_ASSERT_FALSE(s.review(3600000000ull, true, false));  // The peer came back.
-    TEST_ASSERT_TRUE(s.review(3700000000ull, true, true));    // A new episode.
+    TEST_ASSERT_FALSE(s.review(3599000000ull, true, false));  // The peer came back.
+    TEST_ASSERT_TRUE(s.review(3599500000ull, true, true));    // A new episode.
+}
+
+// A receiver can stop after the first restart, while the other side is still silent (ERR-261, ERR-262).
+void the_restart_repeats_each_hour_of_silence() {
+    RadioSupervisor s;
+    unsigned restarts = 0;
+    for (uint64_t t = 0; t <= 5 * kSilentRepeatUs; t += 1000000)
+        if (s.review(t, true, true)) { s.restarted(t, true); ++restarts; }
+    TEST_ASSERT_EQUAL_UINT(6, restarts);
+    TEST_ASSERT_EQUAL_UINT32(6, s.stallRestarts());
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
 }
 
 // ---------------------------------------------------------------- runtime
@@ -358,6 +376,58 @@ void power_on_boot_neither_holds_nor_writes() {
     hostReset().reason = 7;
 }
 
+// The write that clears the count can erase a flash sector, which takes up to 400 ms.
+void history_write_waits_for_500_ms_without_a_radio_deadline() {
+    namespace v10 = beacon_frame::v10;
+    FaultStorage history;
+    hostReset().reason = kTaskWdt;
+    host_clock::set(0);
+    Board board(&history);
+    board.runtime.setup();
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    auto config = client();
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    v10::Beacon beacon;
+    beacon.ceiling = 32;
+    beacon.frames = v10::kMaxFrames;
+    beacon.n = beacon.count[0] = 1;
+    beacon.entries[0] = {1, 7, 32};  // Another Client.
+    uint64_t at = 10000000;
+    for (uint32_t frame = 1; at < kRestartStableUs; frame += v10::kMaxFrames, at += v10::kMaxFrames * uint64_t(v10::kFrameUs)) {
+        board.runTo(at + v10::beaconAir(beacon), 10000);
+        TEST_ASSERT_TRUE(gateway.sealSpan({session, frame}, beacon, board.radio.rxBytes, board.radio.packetLength));
+        host_clock::set(at + v10::beaconAir(beacon));
+        board.radio.signal(radio_irq::rxDone);
+        board.radio.irqTimeValid = true;
+        board.radio.irqTimeUs = host_clock::value();
+        board.runtime.loop();
+        board.radio.signal(0, false);
+    }
+    const auto& link = FirmwareRuntimeTestAccess::link(board.runtime);
+    TEST_ASSERT_EQUAL_UINT32(session, link.telemetry().session);
+    board.runTo(kRestartStableUs - 10000000, 10000);
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    // The loop comes back only when less than 500 ms are left, for two frames.
+    unsigned tight = 0;
+    uint64_t t = host_clock::value();
+    for (const auto end = t + 25000000; t < end; t += 10000) {
+        host_clock::set(t);
+        if (link.safeToRefreshDisplay(t, 500000)) continue;
+        tight += t > kRestartStableUs + 1000000 && link.safeToRefreshDisplay(t, 200000);
+        board.runtime.loop();
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(0, tight);
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    board.runTo(t + v10::kFrameUs, 10000);
+    TEST_ASSERT_EQUAL_UINT(2, history.writes);
+    hostReset().reason = 7;
+}
+
 void failed_radio_start_is_retried_a_bounded_number_of_times() {
     Board board(nullptr);
     board.radio.beginCode = -2;
@@ -424,14 +494,14 @@ void health_line_fits_with_every_field_at_its_widest() {
     in.radio = RadioHealth::RECOVERING;
     in.link.unreachableClients = kPopulationLimit;
     in.link.firstUnreachable = 65534;
-    in.link.beaconMissedPeriods = UINT32_MAX;
+    in.link.beaconMissedPeriods = in.link.beaconsUnprepared = UINT32_MAX;
     char line[2 * kLogLineBytes];
     TEST_ASSERT_TRUE(formatHealth(line, sizeof(line), in));
     // Supervisor counters are absent here; leave room for three ten-digit values.
     TEST_ASSERT_TRUE_MESSAGE(std::strlen(line) + 3 * 9 + 1 < kLogLineBytes, line);
     TEST_ASSERT_NOT_NULL(std::strstr(line, "history=history_write_failed"));
     MulticlientTelemetry t;
-    t.rxPackets = t.authenticated = t.authDrops = t.accepted = t.persisted = t.refused = UINT32_MAX;
+    t.rxPackets = t.authenticated = t.authDrops = t.lowerBoots = t.accepted = t.persisted = t.refused = UINT32_MAX;
     t.duplicates = t.recordDuplicates = t.worstSinkUs = UINT32_MAX;
     TEST_ASSERT_TRUE(formatDelivery(line, sizeof(line), t, true));
     TEST_ASSERT_TRUE(std::strlen(line) + 1 < kLogLineBytes);
@@ -512,9 +582,11 @@ int main() {
     RUN_TEST(restart_history_matches_its_model_under_random_faults);
     RUN_TEST(radio_restarts_are_bounded_then_degraded);
     RUN_TEST(radio_attempts_per_day_stay_bounded);
-    RUN_TEST(silent_link_earns_one_restart_per_episode);
+    RUN_TEST(silent_link_earns_a_restart_per_episode_and_hour);
+    RUN_TEST(the_restart_repeats_each_hour_of_silence);
     RUN_TEST(third_watchdog_reset_holds_the_radio_and_keeps_the_console);
     RUN_TEST(power_on_boot_neither_holds_nor_writes);
+    RUN_TEST(history_write_waits_for_500_ms_without_a_radio_deadline);
     RUN_TEST(failed_radio_start_is_retried_a_bounded_number_of_times);
     RUN_TEST(radio_fault_while_running_restarts_the_radio);
     RUN_TEST(health_line_fits_with_every_field_at_its_widest);

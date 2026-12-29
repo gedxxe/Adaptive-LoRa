@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include <Arduino.h>
 #include <unity.h>
 #include "../support/link_pair.h"
@@ -25,6 +26,7 @@ struct MulticlientLinkTestAccess {
     static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
     static bool confirmed(const MulticlientLink& link) { return link.confirmed_; }
     static const demand_schedule::Link& dataLink(const MulticlientLink& link, uint16_t position) { return link.peers_[position].link; }
+    static void breakTurns(MulticlientLink& link) { link.turns_.start = 200; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -81,15 +83,16 @@ void search_and_display_follow_an_observed_beacon_pace() {
         TEST_ASSERT_TRUE(link.searchingForBeacon(0));
         clock.deliver(1, start);
         // Before the first gap is known, a Client counts with the longest one that the limit asks for.
-        TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 31000000));
+        TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 32000000));
         const uint32_t steps = limitedPace ? 5 : 1;
         const uint64_t gap = uint64_t(steps) * kAdaptivePeriodUs;
         const uint64_t second = start + gap;
         clock.deliver(1 + 2 * steps, second);  // A period is two frames.
         TEST_ASSERT_EQUAL_UINT32(1 + 2 * steps, link.telemetry().frame);
         TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + gap + 1));
-        TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + 2 * gap));
-        TEST_ASSERT_TRUE(link.searchingForBeacon(second + air + 2 * gap + 1));
+        const auto search = second + air + 2 * gap + MulticlientLink::lastBeaconUs(2 * gap, 2);
+        TEST_ASSERT_FALSE(link.searchingForBeacon(search));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(search + 1));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs, 1000));
         host_clock::set(second + kAdaptivePeriodUs + 2900000);
         link.update(second + kAdaptivePeriodUs + 2900000, {});
@@ -117,10 +120,14 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
         TEST_ASSERT_EQUAL_UINT32(83 + 2 * pace, link.telemetry().frame);
         const uint64_t longest = (limitedPace ? 9 : 1) * uint64_t(kAdaptivePeriodUs);
         const auto lost = std::max(floor, 3 * longest);
-        TEST_ASSERT_FALSE(link.searchingForBeacon(last + air + 2 * longest));
-        TEST_ASSERT_TRUE(link.searchingForBeacon(last + air + 2 * longest + 1));
-        TEST_ASSERT_FALSE(link.beaconsMissing(last + air + lost, 3, floor));
-        TEST_ASSERT_TRUE(link.beaconsMissing(last + air + lost + 1, 3, floor));
+        // The Beacon that is due at the end of this time can still be on air.
+        const auto search = last + air + 2 * longest + MulticlientLink::lastBeaconUs(2 * longest, 2);
+        const auto missing = last + air + lost + MulticlientLink::lastBeaconUs(lost, 3);
+        TEST_ASSERT_TRUE(missing > last + lost + kBeaconLaunchUs + airAtSf(kRadioPacketLimit, kControlSf));
+        TEST_ASSERT_FALSE(link.searchingForBeacon(search));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(search + 1));
+        TEST_ASSERT_FALSE(link.beaconsMissing(missing, 3, floor));
+        TEST_ASSERT_TRUE(link.beaconsMissing(missing + 1, 3, floor));
     }
 }
 
@@ -132,8 +139,9 @@ void beacons_are_not_missing_before_the_radio_has_listened() {
     TEST_ASSERT_TRUE(link.searchingForBeacon(released));
     host_clock::set(released);
     link.update(released, {});
-    TEST_ASSERT_FALSE(link.beaconsMissing(released + floor, 3, floor));
-    TEST_ASSERT_TRUE(link.beaconsMissing(released + floor + 1, 3, floor));
+    const auto missing = released + floor + MulticlientLink::lastBeaconUs(floor, 3);
+    TEST_ASSERT_FALSE(link.beaconsMissing(missing, 3, floor));
+    TEST_ASSERT_TRUE(link.beaconsMissing(missing + 1, 3, floor));
 }
 
 void beacon_reference_tracks_drift_but_not_launch_jitter() {
@@ -534,6 +542,53 @@ void rotation_checks_priority_past_the_first_omitted_client() {
     }
 }
 
+void a_refused_table_is_built_again_without_a_list() {
+    LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tick();  // Open a session before populating demand.
+    auto& gateway = *pair.gateway().link;
+    for (uint16_t p = 0; p < 128; ++p) {
+        auto& demand = MulticlientLinkTestAccess::demand(gateway)[p];
+        demand.flags = demand_schedule::Client::kSample | demand_schedule::Client::kAnswer;
+        demand.rate = 1.0f / 8;
+    }
+    MulticlientLinkTestAccess::breakTurns(gateway);  // A start outside the registry: no Client accepts such a list.
+    pair.runUntil(bf::kRestartHoldUs + 1000000);
+    TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
+    const auto& packet = pair.history.front();
+    v10::Beacon beacon;
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+    TEST_ASSERT_EQUAL_UINT8(v10::List::NONE, beacon.list.form);
+    TEST_ASSERT_GREATER_THAN_UINT8(0, beacon.n);
+}
+
+// A Client away for 27 h at a sample every 3 s comes back 33,000 numbers later. An old record of a queue comes soon
+// after a newer one and changes nothing (ERR-266).
+void a_long_gap_in_the_numbers_is_no_old_record() {
+    for (const uint32_t away : {13200u, 100u}) {
+        Sink sink;
+        LinkPair pair(1, Sink::deliver, &sink, 1, nullptr, ScheduleMode::ADAPTIVE);
+        auto& demand = MulticlientLinkTestAccess::demand(*pair.gateway().link)[0];
+        const auto deliver = [&](uint16_t record) {
+            uint8_t sample[8]{};
+            put32(sample, 7);
+            put16(sample + 4, record);
+            const auto calls = sink.calls;
+            const auto until = pair.now + 20 * kAdaptivePeriodUs;
+            while (pair.client().port->pending() && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
+            while (sink.calls == calls && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL_UINT(calls + 1, sink.calls);
+        };
+        deliver(10);
+        TEST_ASSERT_EQUAL_UINT16(10, demand.record);
+        demand.lastSample -= away;
+        const auto before = demand.lastSample;
+        deliver(33010);
+        TEST_ASSERT_EQUAL_UINT16(away == 13200 ? 33010 : 10, demand.record);
+        TEST_ASSERT_EQUAL(away == 13200, demand.lastSample != before);
+    }
+}
+
 void client_counts_failed_beacons_but_ignores_peer_data() {
     LinkPair pair(2, nullptr, nullptr);
     submit(pair.client());
@@ -593,6 +648,22 @@ uint64_t runToBeacon(LinkPair& pair) {
     const auto sent = pair.history.size();
     while (pair.history.size() == sent || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) pair.tick();
     return pair.gateway().radio.lastTxStartedAt;
+}
+
+// The Gateway prepares a Beacon before its launch. The account refills in that time, so only the launch time counts.
+void beacon_airtime_is_checked_for_the_launch_time() {
+    for (const bool enough : {true, false}) {
+        LinkPair pair(1, nullptr, nullptr);
+        const auto start = runToBeacon(pair);
+        const auto& packet = pair.history.back();
+        v10::Beacon body;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+        const auto next = start + uint64_t(body.frames) * v10::kFrameUs;
+        const auto sent = pair.gateway().radio.successfulTxStarts;
+        pair.gateway().radio.admitFrom = enough ? next - 100000 : next + 100000;
+        pair.runUntil(next + 1000000);
+        TEST_ASSERT_EQUAL_UINT(sent + enough, pair.gateway().radio.successfulTxStarts);
+    }
 }
 
 unsigned missesAfterReceiveEvent(const RadioEvent& event, uint32_t beforeClose = 0) {
@@ -995,5 +1066,8 @@ int main() {
     RUN_TEST(steady_entries_and_turns_serve_different_clients);
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
+    RUN_TEST(beacon_airtime_is_checked_for_the_launch_time);
+    RUN_TEST(a_refused_table_is_built_again_without_a_list);
+    RUN_TEST(a_long_gap_in_the_numbers_is_no_old_record);
     return UNITY_END();
 }

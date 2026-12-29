@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 from pathlib import Path
 import shutil
 import tempfile
 import unittest
 
 from check_consistency import (AGENT_GUIDE, AGENT_STATE, BUILD_MEMORY, CLAUDE, CONTRACT,
-                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, cut_rows, heading_slug,
+                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, check_copies, commands, current_text, cut_rows,
+                               check_citation, heading_slug,
                                link_targets, markdown_pages, math_errors)
 
 
@@ -21,7 +23,8 @@ class ConsistencyTests(unittest.TestCase):
         private = shutil.ignore_patterns("__pycache__", "*.local.h", ".env*", "paper-references")
         for folder in ("docs", "src", "include", "test", "tools", ".github"):
             shutil.copytree(source / folder, cls.root / folder, ignore=private)
-        for name in ("VERSION", "LICENSE", "platformio.ini", "partitions.csv", *(p.name for p in source.glob("*.md"))):
+        for name in ("VERSION", "LICENSE", "NOTICE", "CITATION.cff", "CITATION.bib", "CITATION.ris", "platformio.ini", "partitions.csv",
+                     *(p.name for p in source.glob("*.md"))):
             shutil.copy2(source / name, cls.root / name)
         # A link to a log needs only the file. The status table also needs the content of its logs.
         evidence = {(source / STATUS).parent.joinpath(target).resolve()
@@ -58,6 +61,33 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_current_repository_passes(self):
         self.assertEqual([], check(self.root))
+
+    # Citation
+
+    def test_citation_files_agree_with_the_source(self):
+        for name, old, new, message in (
+                ("VERSION", "0.4.0", "0.5.0", "CITATION.cff: the version is 0.5.0-alpha.1"),
+                ("CITATION.cff", 'date-released: "2026-12-27"', 'date-released: "2027-01-02"', "CITATION.bib: adaptive_lora: year must be 2027"),
+                ("CITATION.cff", 'date-released: "2026-12-27"', "", "CITATION.cff: date-released must be"),
+                ("CITATION.cff", "Adaptive-LoRa: ", "Another: ", "CITATION.ris: COMP: TI must be Another"),
+                ("CITATION.cff", 'given-names: "I Gede Bagus"', 'given-names: "Another"', "NOTICE: both copyright lines must name Another"),
+                ("CITATION.cff", "0009-0003-5797-5538", "0000-0000-0000-0000", "README.md: the ORCID must be"),
+                ("CITATION.bib", "month        = dec", "month        = nov", "adaptive_lora: month must be dec"),
+                ("CITATION.bib", "@misc{adaptive_lora_report,", "@misc{other,", "adaptive_lora_report: title must be"),
+                ("CITATION.ris", "DA  - 2026/12/27", "DA  - 2026/12/28", "COMP: DA must be 2026/12/27"),
+                ("CITATION.ris", "ET  - 0.4.0", "ET  - 0.3.0", "COMP: ET must be"),
+                ("docs/research/README.md", "# Adaptive TDMA", "# Another TDMA", "CITATION.ris: RPRT: TI must be Another"),
+                ("README.md", "year         = {2026}", "year         = {2025}", "README.md: repeat the first entry of CITATION.bib"),
+                ("README.zh-CN.md", "PY  - 2026", "PY  - 2025", "README.zh-CN.md: repeat the first entry of CITATION.ris"),
+                ("NOTICE", "       Copyright (C) 2026 I Gede Bagus Jayendra", "", "NOTICE: both copyright lines")):
+            with self.subTest(name=name, new=new):
+                original = self.read(name)
+                self.mutate(name, old, new)
+                failures = check_citation(self.root, self.read("VERSION").strip())
+                (self.root / name).write_text(original, encoding="utf-8")
+                self.assertTrue(any(message in error for error in failures), failures)
+        self.mutate("CITATION.cff", "version: \"0.4.0", "version: \"0.3.0")
+        self.expect("CITATION.cff: the version is")
 
     # Pages, links and commands
 
@@ -322,6 +352,40 @@ class ConsistencyTests(unittest.TestCase):
                     "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v10 slot numbers",
                     "tools/ci/size_budget.json: RAM limit must be 71,680 B")
 
+    def test_copies_of_firmware_values_follow_the_firmware(self):
+        header, rules = "src/common/protocol/beacon_frame.h", "src/common/protocol/span_schedule.h"
+        engine, search = "tools/experiments/engine/v8_schedule.inc", "tools/experiments/bounds/wait_search.cpp"
+        self.assertEqual([], check_copies(self.root))
+        for name, old, new, *messages in (
+                (header, "kRescueEvery = 7", "kRescueEvery = 9", f"{engine}: kRescueEvery must be 9",
+                 "model_span_frame.py: RESCUE_EVERY must be 9", 'docs/en/SCHEDULED_LINK.md: must state "a multiple of 9,"',
+                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "In every 9th frame"'),
+                (header, "kRescueUntilUs = 2400000000", "kRescueUntilUs = 1800000000", f"{engine}: kRescueUntilS must be 1800",
+                 "RESCUE_US must be 1.8e+09", 'docs/zh-CN/SCHEDULED_LINK.md: must state "1,800 s"'),
+                (engine, "kRescueFromS = 480", "kRescueFromS = 240", f"{engine}: kRescueFromS must be 480"),
+                ("tools/model_span_frame.py", "RESCUE_US = 480_000_000", "RESCUE_US = 240_000_000", "RESCUE_FROM_US must be 4.8e+08"),
+                ("tools/model_span_frame.py", "DRIFT_PPM = 100", "DRIFT_PPM = 50", "DRIFT_PPM must be 100"),
+                (rules, "float load = 0.8f", "float load = 0.7f", f"{search}: load must be 0.7",
+                 'README.md: must state "The limits of 70 % and 1.2"', 'adaptive-algorithm.tex: must state "$S<0.7'),
+                (rules, "float margin = 1.2f", "float margin = 1.3f", 'adaptive-algorithm.tex: must state "is above 1.3 times'),
+                (rules, "float steady = 0.15f", "float steady = 0.2f", f"{search}: steady must be 0.2", "is 0.2,"),
+                (rules, "float open = 2.5f", "float open = 3.5f", f"{search}: open must be 3.5", '"only where 3.5 open slots"'),
+                (search, "r.turnMin = 4", "r.turnMin = 6", f"{search}: turnMin must be 4"),
+                (rules, "float margin = ", "float gain = ", "check_copies cannot read margin"),
+                ("include/project_config.h", "kPayloadQueueDepth = 8", "kPayloadQueueDepth = 16", "QUEUE_DEPTH must be 16",
+                 "docs/en/OPERATIONS.md: must state", "docs/zh-CN/OPERATIONS.md: must state"),
+                ("tools/ci/size_budget.json", '"max_bytes": 524288', '"max_bytes": 589824',
+                 *(f'{page}: must state "589,824 B"' for page in ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md"))),
+                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V10_OPENED"),
+                ("tools/bench_acceptance.py", '"V10_DATA_TX"', '"V10_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V10_DATA_SENT")):
+            with self.subTest(name=name, new=new):
+                original = self.read(name)
+                self.mutate(name, old, new)
+                failures = check_copies(self.root)
+                for message in messages:
+                    self.assertTrue(any(message in error for error in failures), f"no message: {message}\n{failures}")
+                self.write(name, original)
+
     def test_printed_period_and_entry_count_are_v10_limits(self):
         self.mutate("docs/en/BENCH_RUNBOOK.md", "period_us=7500000", "period_us=15000000")
         self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "max_group=64", "max_group=128")
@@ -407,6 +471,17 @@ class ConsistencyTests(unittest.TestCase):
     def test_project_sources_keep_the_license_line(self):
         self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")
         self.assertTrue(any("include/radio_config.h: missing SPDX" in e for e in check(self.root)))
+
+    def test_new_sources_need_the_copyright_line(self):
+        spdx = "SPDX-License-Identifier: GPL-3.0-only"
+        line = "Copyright (C) 2026-2027 I Gede Bagus Jayendra. Attribution terms: see NOTICE"
+        for name, mark in (("src/new.cpp", "//"), ("include/new.h", "//"), ("test/new.c", "//"), ("tools/new.inc", "//"),
+                           ("tools/new.py", "#"), ("tools/new.sh", "#!/bin/sh\n#")):
+            self.write(name, f"{mark} {spdx}\n\n{mark} {line}\n")
+        self.write("src/good.h", f"// {spdx}\n// {line}\n")
+        self.write("tools/good.sh", f"#!/bin/sh\n# {spdx}\n# {line}\n")
+        failures = [error.split(":")[0] for error in check(self.root) if "missing the copyright line" in error]
+        self.assertEqual(["src/new.cpp", "include/new.h", "test/new.c", "tools/new.inc", "tools/new.py", "tools/new.sh"], failures)
 
     def test_timing_and_wire_constants_are_pinned(self):
         self.mutate("src/common/protocol/multiclient_protocol.h", "kRadioGuardUs = 80000", "kRadioGuardUs = 60000")

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Delivery semantics, the bounded Client queue, record framing and the
 // Gateway's duplicate filter. Production classes run over the host clock,
 // the PayloadPort seam and the LinkPair channel model.
@@ -12,6 +13,7 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <random>
 #include <set>
 #include <string>
@@ -137,7 +139,7 @@ void refusing_sink_never_produces_an_ack() {
 }
 
 void unknown_sink_results_never_acknowledge_data() {
-    for (const auto result : {SinkResult(4), SinkResult(UINT8_MAX)}) {
+    for (const auto result : {SinkResult(5), SinkResult(UINT8_MAX)}) {
         App app;
         app.answer = result;
         LinkPair net(1, App::sink, &app);
@@ -466,6 +468,16 @@ void not_admitted_sample_is_dropped_and_counted() {
     TEST_ASSERT_EQUAL_UINT8(2, portFirst(port));
     TEST_ASSERT_EQUAL_UINT32(1, q.counters().notAdmitted);
     assertAccounting(q);
+}
+
+// A sample of the built-in sampler can enter behind a younger one. The age is still that of the oldest (ERR-251).
+void the_age_is_that_of_the_oldest_sample() {
+    PayloadQueue q;
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED), 32, 7));
+    const uint8_t sample = 1;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(q.submit(&sample, 1, 1000000)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(q.submit(&sample, 1, 0)));
+    TEST_ASSERT_EQUAL_UINT64(8000000, q.oldestAgeUs(8000000));
 }
 
 void submitted_bytes_are_copied_at_once() {
@@ -1318,6 +1330,49 @@ void lost_ack_resend_reaches_the_application_once() {
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().recordDuplicates);
 }
 
+void discarded_flash_record_leaves_the_queue_after_a_repeated_ack() {
+    Recorded gw;
+    gw.app.answer = SinkResult::DISCARDED;
+    bool lose = false;
+    LinkPair net(1, RecordSink::deliver, &gw.records);
+    bool loggedDiscard = false;
+    net.serialCapture = [&](size_t node, const std::string& bytes) {
+        if (node == 0 && bytes.find("event=V10_DATA_RX,result=application_discarded") != std::string::npos)
+            loggedDiscard = true;
+    };
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
+    };
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 8, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 0x1234, &store));
+    runLostAckExchange(net, queue, lose);
+    TEST_ASSERT_EQUAL_UINT(0, store.depth());
+    TEST_ASSERT_TRUE(loggedDiscard);
+    TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
+    TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().discarded);
+    TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().duplicates);
+    TEST_ASSERT_EQUAL_UINT32(0, gw.records.counters().delivered);
+    const auto t = net.gateway().link->telemetry();
+    TEST_ASSERT_EQUAL_UINT32(1, t.discarded);
+    TEST_ASSERT_EQUAL_UINT32(1, t.recordDuplicates);
+    TEST_ASSERT_EQUAL_UINT32(0, t.accepted);
+    TEST_ASSERT_EQUAL_UINT32(0, t.persisted);
+    TEST_ASSERT_EQUAL_UINT32(0, t.refused);
+    char line[kLogLineBytes];
+    TEST_ASSERT_TRUE(formatDelivery(line, sizeof(line), t, true));
+    TEST_ASSERT_NOT_NULL(std::strstr(line, "app_discarded=1"));
+
+    gw.app.answer = SinkResult::ACCEPTED;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 0x43)));
+    for (unsigned i = 0; i < 20 && queue.depth(); ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_UINT(0, store.depth());
+    TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().accepted);
+}
+
 // Without the record filter the same retry is a second application delivery.
 // This is why the queue's retries need RecordSink (or an idempotent store).
 void without_record_sink_a_resent_sample_is_delivered_twice() {
@@ -1522,6 +1577,135 @@ void a_cut_erase_never_blocks_or_changes_the_store() {
     }
 }
 
+// Bad sectors cost one failed call each and never a record, also with a restart after every commit and with a
+// power cut beside them (ERR-252).
+void a_bad_sector_is_stepped_over() {
+    constexpr unsigned sectors = kDeliverySize / kDeliverySectorSize;
+    const auto mask = [](unsigned first, unsigned count) {
+        uint64_t bits = 0;
+        for (unsigned i = 0; i < count; ++i) bits |= uint64_t(1) << ((first + i) % sectors);
+        return bits;
+    };
+    for (const unsigned kind : {0u, 1u, 2u}) for (const unsigned first : {0u, 1u, 40u, 60u})
+        for (const unsigned count : {1u, unsigned(kMaxSkippedSectors)}) for (const bool restarts : {false, true}) {
+            char where[80];
+            std::snprintf(where, sizeof(where), "kind %u, first %u, count %u, restarts %u", kind, first, count, restarts);
+            MemoryDeliveryFlash flash;
+            auto store = std::make_unique<FlashRecordStore>(flash);
+            TEST_ASSERT_TRUE_MESSAGE(store->begin(1, 2, 1, 123), where);
+            const auto fail = [&] { (kind == 0 ? flash.noErase : kind == 1 ? flash.dead : flash.stuck) = mask(first, count); };
+            if (first < 2) fail();  // Bad from the factory, else after one turn of the ring.
+            StoredRecord record;
+            record.stream = 99;
+            for (unsigned i = 0; i < 3 * sectors; ++i) {
+                if (i == sectors) fail();
+                record.sequence = uint16_t(i);
+                unsigned tries = 0;
+                while (!store->update(store->depth() == 2 ? 1 : 0, &record)) {
+                    TEST_ASSERT_TRUE_MESSAGE(++tries <= count, where);
+                    TEST_ASSERT_TRUE_MESSAGE(store->healthy(), where);
+                }
+                if (!restarts && i % 7) continue;
+                if (i % 5 == 0) {  // Cut the power in the next erase.
+                    flash.cutErase = [](uint8_t* sector) { std::memset(sector, 0xff, 9); };
+                    TEST_ASSERT_FALSE_MESSAGE(store->update(1, nullptr), where);
+                    flash.cutErase = nullptr;
+                }
+                FlashRecordStore rebooted(flash);
+                StoredRecord kept[2];
+                TEST_ASSERT_TRUE_MESSAGE(rebooted.begin(1, 2, 1, 123), where);
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(i ? 2 : 1, rebooted.load(kept, 2), where);
+                TEST_ASSERT_EQUAL_UINT16_MESSAGE(i, kept[i ? 1 : 0].sequence, where);
+                if (!restarts) continue;
+                store = std::make_unique<FlashRecordStore>(flash);
+                TEST_ASSERT_TRUE_MESSAGE(store->begin(1, 2, 1, 123), where);
+            }
+            if (!restarts) TEST_ASSERT_TRUE_MESSAGE(store->skippedSectors() >= count, where);
+        }
+}
+
+// A fault of all sectors is no reason to give up: when it ends, the store goes on.
+void a_passing_fault_of_the_flash_loses_nothing() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    StoredRecord record;
+    record.stream = 99;
+    TEST_ASSERT_TRUE(store.append(record));
+    flash.dead = ~uint64_t(0);
+    for (unsigned i = 0; i < 100; ++i) TEST_ASSERT_FALSE(store.append(record));
+    TEST_ASSERT_EQUAL_UINT(100, store.skippedSectors());
+    flash.dead = 0;
+    record.sequence = 1;
+    TEST_ASSERT_TRUE(store.append(record));
+    FlashRecordStore rebooted(flash);
+    TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+    TEST_ASSERT_EQUAL_UINT(2, rebooted.depth());
+    // The change of the mode goes past bad sectors in one call, because a reboot follows.
+    TEST_ASSERT_TRUE(rebooted.update(3, nullptr));
+    flash.dead = uint64_t(0xff) << 3;
+    TEST_ASSERT_TRUE(rebooted.setEnabled(false));
+    FlashRecordStore off(flash);
+    TEST_ASSERT_TRUE(off.begin(1, 2, 1, 123));
+    TEST_ASSERT_FALSE(off.enabled());
+}
+
+// One damaged sector stops the store only if it holds the newest snapshot (ERR-253).
+void a_damaged_old_sector_never_stops_the_store() {
+    constexpr unsigned sectors = kDeliverySize / kDeliverySectorSize;
+    constexpr size_t used = ((20 + kPayloadQueueDepth * (7 + multiclient::kMaxData) + 3) & ~size_t(3)) + 4;  // Up to the commit word.
+    for (const unsigned newest : {5u, 100u, 2 * sectors}) for (const unsigned skipped : {0u, 1u, unsigned(kMaxSkippedSectors)}) {
+        MemoryDeliveryFlash full;
+        FlashRecordStore writer(full);
+        TEST_ASSERT_TRUE(writer.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 99;
+        const auto store = [&](unsigned i) {
+            record.sequence = uint16_t(i);
+            record.size = 3;
+            return writer.update(writer.depth() == 2 ? 1 : 0, &record);
+        };
+        for (unsigned i = 0; i + 1 < newest; ++i) TEST_ASSERT_TRUE(store(i));
+        // The sectors before the newest snapshot are dead and keep what they had.
+        for (unsigned i = 0; i < skipped; ++i) full.dead |= uint64_t(1) << ((newest - 1 + i) % sectors);
+        for (unsigned i = 0; i < skipped; ++i) TEST_ASSERT_FALSE(store(newest - 1));
+        TEST_ASSERT_TRUE(store(newest - 1));
+        full.dead = 0;
+        const unsigned at = (newest - 1 + skipped) % sectors;
+        MemoryDeliveryFlash flash;
+        flash.bytes = full.bytes;
+        const auto stride = [&](unsigned slot, size_t bit) {  // Each bit of the header where the newest one could be.
+            return (slot + sectors - at) % sectors > kMaxSkippedSectors + 2 ? 151 : bit < 160 ? 1 : 509;
+        };
+        for (unsigned slot = 0; slot < sectors; ++slot) for (size_t bit = 0; bit < used * 8; bit += stride(slot, bit)) {
+            const uint8_t* sector = full.bytes.data() + slot * kDeliverySectorSize;
+            if (sector[0] != 0x41) break;  // Never used.
+            char where[80];
+            std::snprintf(where, sizeof(where), "newest %u, skipped %u, slot %u, bit %u", newest, skipped, slot, unsigned(bit));
+            uint8_t* damaged = flash.bytes.data() + slot * kDeliverySectorSize;
+            damaged[bit / 8] ^= uint8_t(1u << (bit % 8));
+            FlashRecordStore reader(flash);
+            const bool started = reader.begin(1, 2, 1, 123);
+            std::memcpy(damaged, sector, kDeliverySectorSize);
+            TEST_ASSERT_EQUAL_MESSAGE(slot != at, started, where);
+            if (slot == at) continue;
+            StoredRecord kept[2];
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(2, reader.load(kept, 2), where);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(newest - 1, kept[1].sequence, where);
+        }
+        // All old sectors at once, and starts at each place of the ring after it.
+        for (unsigned slot = 0; slot < sectors; ++slot) if (slot != at) full.bytes[slot * kDeliverySectorSize + 7] ^= 0x40;
+        for (unsigned i = 0; i < 2 * sectors; ++i) {
+            FlashRecordStore reader(full);
+            if (skipped) break;
+            TEST_ASSERT_TRUE(reader.begin(1, 2, 1, 123));
+            TEST_ASSERT_EQUAL_UINT(2, reader.depth());
+            record.sequence = uint16_t(newest + i);
+            TEST_ASSERT_TRUE(reader.update(1, &record));
+        }
+    }
+}
+
 void flash_reuse_and_mode_preserve_identity() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1568,6 +1752,116 @@ void flash_unreadable_commit_blocks_further_mutation() {
     FlashRecordStore rebooted(flash);
     TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
     TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
+}
+
+// One failed read after the commit word leaves open if the snapshot counts. The store must not stay closed for it (ERR-272).
+void an_unreadable_commit_is_settled_when_the_flash_reads_again() {
+    for (const unsigned before : {0u, 1u, 62u, 63u, 64u, 200u}) for (const bool removal : {false, true}) {
+        MemoryDeliveryFlash flash;
+        FlashRecordStore store(flash);
+        TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 9;
+        record.sequence = 1;
+        TEST_ASSERT_TRUE(store.append(record));
+        for (unsigned i = 0; i < before; ++i) TEST_ASSERT_TRUE(store.update(1, &record));
+        record.sequence = 2;
+        const auto change = [&] { return removal ? store.popFront() : store.append(record); };
+        // A sector that was used before also gets one write that retires its old commit word.
+        flash.readFailAfterWrite = flash.writes + (before >= 63 ? 3 : 2);
+        TEST_ASSERT_FALSE(change());
+        TEST_ASSERT_FALSE(store.healthy());
+        TEST_ASSERT_FALSE(change());  // Still unreadable.
+        flash.readFailAfterWrite = 0;
+        TEST_ASSERT_TRUE(change());
+        TEST_ASSERT_TRUE(store.healthy());
+        TEST_ASSERT_EQUAL_UINT(1, store.skippedSectors());
+        TEST_ASSERT_EQUAL_UINT(removal ? 0 : 2, store.depth());
+        FlashRecordStore rebooted(flash);
+        TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+        TEST_ASSERT_EQUAL_UINT(removal ? 0 : 2, rebooted.depth());
+        record.sequence = 3;
+        TEST_ASSERT_TRUE(rebooted.append(record));
+    }
+}
+
+// Passes everything on and lets a test spoil the reads.
+class SpoiledReads final : public DeliveryFlash {
+public:
+    explicit SpoiledReads(DeliveryFlash& flash) : flash_(flash) {}
+    unsigned reads = 0, failFrom = 0, failures = 0;  // The first read is number 1.
+    uint32_t wrongSector = UINT32_MAX, wrongBits = 0;  // One read of this sector gets wrong bits in its commit word.
+    bool open() override { return flash_.open(); }
+    bool erase(uint32_t at) override { return flash_.erase(at); }
+    bool write(uint32_t at, const uint8_t* data, size_t size) override { return flash_.write(at, data, size); }
+    bool read(uint32_t at, uint8_t* data, size_t size) override {
+        ++reads;
+        if (failFrom && reads >= failFrom && reads < failFrom + failures) return false;
+        if (!flash_.read(at, data, size)) return false;
+        if (at == wrongSector * kDeliverySectorSize && wrongBits) {
+            put32(data + size - 4, get32(data + size - 4) ^ wrongBits);
+            wrongBits = 0;
+        }
+        return true;
+    }
+private:
+    DeliveryFlash& flash_;
+};
+
+// One bad read at the start must neither keep the radio off nor hide the newest snapshot (ERR-271).
+void a_bad_read_at_the_start_is_tried_again() {
+    for (const unsigned changes : {1u, 2u, 63u, 64u, 65u, 200u}) {
+        MemoryDeliveryFlash flash;
+        StoredRecord record, loaded;
+        record.stream = 9;
+        record.sequence = 1;
+        {
+            FlashRecordStore store(flash);
+            TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+            TEST_ASSERT_TRUE(store.append(record));
+            for (record.sequence = 2; record.sequence <= changes; ++record.sequence) TEST_ASSERT_TRUE(store.update(1, &record));
+        }
+        const auto starts = [&](SpoiledReads& spoiled) {
+            FlashRecordStore store(spoiled);
+            return store.begin(1, 2, 1, 123) && store.load(&loaded, 1) == 1 && loaded.sequence == changes;
+        };
+        for (unsigned bit = 0; bit < 32; ++bit) {
+            SpoiledReads spoiled(flash);
+            spoiled.wrongSector = (changes - 1) % 64;
+            spoiled.wrongBits = 1u << bit;
+            TEST_ASSERT_TRUE(starts(spoiled));
+        }
+        SpoiledReads clean(flash);
+        TEST_ASSERT_TRUE(starts(clean));
+        TEST_ASSERT_EQUAL_UINT(65, clean.reads);
+        for (unsigned at = 1; at <= clean.reads; ++at) for (const unsigned failures : {1u, 2u, 3u}) {
+            SpoiledReads spoiled(flash);
+            spoiled.failFrom = at;
+            spoiled.failures = failures;
+            TEST_ASSERT_EQUAL(failures < 3, starts(spoiled));
+        }
+    }
+}
+
+// A cut in the write of the commit word leaves valid contents and a mixed word. The caller heard of no success,
+// so the snapshot before it stays the newest one.
+void a_cut_commit_word_is_not_taken_for_a_wrong_read() {
+    for (const size_t prefix : {1u, 2u, 3u}) {
+        MemoryDeliveryFlash flash;
+        FlashRecordStore store(flash);
+        TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 9;
+        record.sequence = 1;
+        TEST_ASSERT_TRUE(store.append(record));
+        record.sequence = 2;
+        flash.cutWrite = flash.writes + 2;
+        flash.writePrefix = prefix;
+        TEST_ASSERT_FALSE(store.append(record));
+        FlashRecordStore rebooted(flash);
+        TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+        TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
+    }
 }
 
 void durable_head_survives_peer_refusal() {
@@ -1669,6 +1963,7 @@ int main() {
     RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
+    RUN_TEST(the_age_is_that_of_the_oldest_sample);
     RUN_TEST(submitted_bytes_are_copied_at_once);
     RUN_TEST(another_record_cannot_hide_an_outcome);
     RUN_TEST(record_header_carries_stream_and_wrapping_sequence);
@@ -1699,13 +1994,20 @@ int main() {
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
+    RUN_TEST(discarded_flash_record_leaves_the_queue_after_a_repeated_ack);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
     RUN_TEST(record_sink_refuses_unframed_data);
     RUN_TEST(flash_commit_faults_recover_only_complete_snapshots);
     RUN_TEST(a_cut_erase_never_blocks_or_changes_the_store);
+    RUN_TEST(a_bad_sector_is_stepped_over);
+    RUN_TEST(a_passing_fault_of_the_flash_loses_nothing);
+    RUN_TEST(a_damaged_old_sector_never_stops_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
+    RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
+    RUN_TEST(a_bad_read_at_the_start_is_tried_again);
+    RUN_TEST(a_cut_commit_word_is_not_taken_for_a_wrong_read);
     RUN_TEST(durable_head_survives_peer_refusal);
     RUN_TEST(resource_report_host_only);
     return UNITY_END();

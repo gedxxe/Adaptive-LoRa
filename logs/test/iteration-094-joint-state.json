@@ -1,0 +1,13 @@
+{
+ "identity": {
+  "mode": "study",
+  "design_sha256": "3390506f78c659228ecae3f29a7e381ab3e0a3fb10ea56067e79dff93f1a3566",
+  "generator_sha256": "dcec9f0cc5de62e9917748e8055b4da17f3b28b3e66c22d11c8b09d34167dcbd",
+  "engine_sha256": "8324a7db0ae11dc528768c28bccdf1dbfa041c10b91ee96484c1bd01fd0e94b4",
+  "git_commit": "9c277daa9ae27a3fd55772da3bb651595d8e0906"
+ },
+ "elapsed_s": 1002.28,
+ "sessions": 1,
+ "status": "complete",
+ "settings_sha256": "9994bc7ce60c85bc660ee039f3c708cca8f7081b5126d902d9867759b877bad5"
+}

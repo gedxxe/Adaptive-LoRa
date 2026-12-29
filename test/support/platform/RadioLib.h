@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #ifndef ADAPTIVE_LORA_NATIVE_TEST
 #error "Native RadioLib call recorder must never be used in firmware"
@@ -23,14 +24,27 @@ constexpr uint16_t RADIOLIB_SX126X_CMD_SET_TX = 0x83;
 constexpr uint8_t RADIOLIB_RADIO_MODE_TX = 1;
 struct RadioModeConfig_t { struct { const uint8_t* data; size_t len; uint8_t addr; } transmit; };
 
+using RadioLibTime_t = unsigned long;
+class ArduinoHal {
+public:
+    ArduinoHal(HostSPI&, SPISettings settings) {
+        auto& s = host_adapter::state();
+        s.spiHz = settings.hz; s.bitOrder = settings.order; s.mode = settings.mode;
+    }
+    virtual ~ArduinoHal() = default;
+    virtual uint32_t digitalRead(uint32_t pin) { return uint32_t(::digitalRead(int(pin))); }
+    virtual void delay(RadioLibTime_t ms) { host_clock::advance(1000 * uint64_t(ms)); }
+};
+
 class Module {
 public:
     static constexpr uint8_t MODE_TX = 2;
-    Module(int cs, int dio, int reset, int busy, HostSPI&, SPISettings settings) {
+    Module(ArduinoHal* hal, int cs, int dio, int reset, int busy) {
         auto& s = host_adapter::state();
         s.cs = cs; s.dio = dio; s.reset = reset; s.busy = busy;
-        s.spiHz = settings.hz; s.bitOrder = settings.order; s.mode = settings.mode;
+        radioHal = hal;
     }
+    ArduinoHal* radioHal;
     void setRfSwitchState(uint8_t mode) {
         auto& s = host_adapter::state();
         s.rfMode = mode;
@@ -46,13 +60,26 @@ public:
 };
 class SX1262 {
 public:
-    explicit SX1262(Module*) {}
+    explicit SX1262(Module* module) : module_(module) {}
+    // The two waits for BUSY at the end of SX126x::config() in 7.8.1: the first has no limit, the second has 1 s.
+    int16_t waitAfterCalibration() {
+        auto& s = host_adapter::state();
+        const auto read = [this, &s] { host_clock::advance(100); return module_->radioHal->digitalRead(uint32_t(s.busy)); };
+        module_->radioHal->delay(5);
+        s.busyHigh = s.busyAfterCalibration;
+        for (const auto from = host_clock::value(); read();)
+            if (host_clock::value() - from > 60000000) { s.endlessWait = true; return RADIOLIB_ERR_UNKNOWN; }
+        for (const auto from = host_clock::value(); read();)
+            if (host_clock::value() - from >= 1000000) return RADIOLIB_ERR_SPI_CMD_TIMEOUT;
+        return RADIOLIB_ERR_NONE;
+    }
     int16_t begin(float frequency, float bandwidth, uint8_t sf, uint8_t cr,
                   uint8_t sync, int8_t power, uint16_t preamble, float tcxo, bool ldo) {
         auto& s = host_adapter::state();
         s.frequency = frequency; s.bandwidth = bandwidth; s.sf = sf; s.cr = cr;
         s.sync = sync; s.power = power; s.preamble = preamble; s.tcxo = tcxo; s.ldo = ldo;
-        return s.record(host_adapter::BEGIN);
+        const auto code = s.record(host_adapter::BEGIN);
+        return code ? code : waitAfterCalibration();
     }
     int16_t setCurrentLimit(float limit) {
         auto& s = host_adapter::state(); s.currentLimit = limit;
@@ -100,4 +127,6 @@ public:
     uint32_t getTimeOnAir(size_t length) {
         auto& s = host_adapter::state(); s.toaLength = length; s.record(host_adapter::TOA); return s.toa;
     }
+private:
+    Module* module_;
 };

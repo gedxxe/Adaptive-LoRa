@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Draw the SVG figures of README.md, SCHEDULED_LINK.md and CONFIGURATION.md.
 
     python -m tools.figures.draw           writes the SVG files

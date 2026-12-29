@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 
 #include "demand_schedule.h"
@@ -514,7 +515,7 @@ private:
     bool room(uint8_t f, uint32_t us) const { return bf::calendarUs(f ? 0 : beacon_, used_[f] + us + reserve_) <= kFrameUs; }
     // Neither an entry nor a member finds a place in this table any more.
     bool closed(const Table& table) const {
-        return table.slots >= (cycle_ || turns_ ? kGroupSlots : kSlots) || (full(table) && (!cycle_ || !fitsMember(table)));
+        return table.slots >= cap_ || (full(table) && (!cycle_ || !fitsMember(table)));
     }
     bool fitsMember(const Table& table) const {
         return listed(table) <= bf::v10::kListEntries &&
@@ -539,14 +540,13 @@ private:
         const auto bits = uint16_t(group ? (table.members ? 0 : listHead()) + 2 + width(cycle_) : 0);
         // Overdue Clients come first. If they need more entries than a list leaves, there is no list.
         if (group ? !fitsMember(table) : !fits(table, every > 0)) return false;
-        const auto cap = cycle_ || turns_ ? kGroupSlots : kSlots;
         const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
         if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
         const uint8_t step = every ? every : kMaxFrames;
         const uint32_t open = !forced_ && clients_[p].irregular() ? open_ : 0;
         uint8_t slots = 0;
         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
-            if (number_[g] == kFrameSlots || table.slots + slots == cap) return false;
+            if (number_[g] == kFrameSlots || table.slots + slots == cap_) return false;
             if (has_[p] & near(g, rest)) return false;
             if (!room(g, slotUs(p, g) + open)) return false;
         }
@@ -590,6 +590,14 @@ private:
     // First, over all frames, the Clients that waited too long, the longest wait first, one slot each. This bounds the wait.
     // Then in each frame the silent Clients whose probe is due and the announced samples.
     bool known(Table& table, uint8_t frames, Feedback back, bool pause) {
+        cap_ = cycle_ || turns_ ? kGroupSlots : kSlots;
+        if (!fill(table, frames, back, pause)) return false;
+        if (turns_ || table.members) return true;
+        // The Beacon carries more than kSlots only with a list, and no Client entered it.
+        cap_ = kSlots;
+        return table.slots <= kSlots || fill(table, frames, back, pause);
+    }
+    bool fill(Table& table, uint8_t frames, Feedback back, bool pause) {
         if (!start(table, frames, back, pause)) return false;
         bool left = false;
         uint16_t n = 0;
@@ -776,6 +784,7 @@ private:
     uint16_t most_ = 0;  // Bits for the entries.
     bool repeat_ = false, turns_ = false, random_ = false;
     uint8_t cycle_ = 0, rounds_ = 1;
+    uint8_t cap_ = kSlots;  // Most table slots of the span.
     float gain_ = 0;
     uint64_t in_[2]{}, slow_[2]{};
     uint8_t number_[kMaxFrames]{};

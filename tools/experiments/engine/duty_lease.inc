@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Included by lora_experiment.cpp inside namespace experiment.
 namespace {
 constexpr unsigned kJoinSlots = 4;

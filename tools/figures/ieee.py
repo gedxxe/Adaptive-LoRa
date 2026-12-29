@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Drawing library for the figures of the documents, in the style of an IEEE paper.
 
 Times text, white background, thin black lines and one fixed set of soft colours. A

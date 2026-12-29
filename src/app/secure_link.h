@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include "config_storage.h"
 #include "common/config/device_config.h"
@@ -104,6 +105,7 @@ private:
     uint32_t sealedFrame_ = 0;
     uint32_t generationTag_ = 0;
     bool floorPersisted_ = true;
+    bool sessionLost_ = false;  // Gateway: NVS erased the damaged session number.
     bool profileBound_ = false;
     uint16_t population_ = 0;
     secure::Crypto crypto_;

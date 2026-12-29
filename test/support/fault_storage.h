@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #ifndef ADAPTIVE_LORA_NATIVE_TEST
 #error "Fault-injecting storage must never be used in firmware"
@@ -28,8 +29,10 @@ public:
     unsigned cutWrite = 0, readFailAfterWrite = 0;
     size_t writePrefix = 0, erasePrefix = kDeliverySectorSize;
     std::function<void(uint8_t*)> cutErase;  // Leaves the sector as a power cut in the erase would.
+    uint64_t noErase = 0, dead = 0, stuck = 0;  // Sectors: erase fails, no change at all, first byte stays 0.
+    bool off = false;  // After a power cut nothing changes until the next start opens the partition.
 
-    bool open() override { return available; }
+    bool open() override { off = false; return available; }
     bool read(uint32_t at, uint8_t* data, size_t size) override {
         if (!available || (readFailAfterWrite && writes >= readFailAfterWrite) || at + size > bytes.size()) return false;
         std::memcpy(data, bytes.data() + at, size);
@@ -38,7 +41,8 @@ public:
     bool erase(uint32_t at) override {
         if (at % kDeliverySectorSize || at + kDeliverySectorSize > bytes.size()) return false;
         ++erases;
-        if (cutErase) { cutErase(bytes.data() + at); return false; }
+        if (off || ((noErase | dead) >> (at / kDeliverySectorSize) & 1u)) return false;
+        if (cutErase) { cutErase(bytes.data() + at); off = true; return false; }
         std::memset(bytes.data() + at, 0xff, erasePrefix);
         return erasePrefix == kDeliverySectorSize;
     }
@@ -46,7 +50,10 @@ public:
         if (at + size > bytes.size() || at % 4 || size % 4) return false;
         if (size < writePrefix && writes + 1 == cutWrite) return false;
         const bool cut = ++writes == cutWrite;
+        if (off || (dead >> (at / kDeliverySectorSize) & 1u)) return false;
+        off = cut && writePrefix < size;
         for (size_t i = 0; i < (cut ? writePrefix : size); ++i) bytes[at + i] &= data[i];
+        if (stuck >> (at / kDeliverySectorSize) & 1u) bytes[at / kDeliverySectorSize * kDeliverySectorSize] = 0;
         return !cut;
     }
 };

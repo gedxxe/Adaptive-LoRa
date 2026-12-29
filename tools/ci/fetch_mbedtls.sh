@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 # Download the pinned Mbed TLS release that the native tests compile
 # (tools/native_secure_crypto.py) and verify its SHA-256 before use.
 # Usage: tools/ci/fetch_mbedtls.sh DEST ; then set

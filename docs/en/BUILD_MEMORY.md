@@ -497,3 +497,56 @@ The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTI
 **Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. At `672f2f1` the author of the firmware reports 31 of 31 native suites in each mode and one build of the default image: 70,616 B of RAM and 491,456 B of flash. RAM is 9,176 B above the old RAM limit of CI, which is raised to 71,680 B: the copy of the Client states for the undo takes about 5 KB, the table 2 KB, the rest is mostly the larger Beacon, held twice. A second reader fuzzed the Beacon decoder for 190 s with ASan and UBSan without a report. No log of these runs is saved. After the last repairs, at `f840f63`, all 31 suites pass with 567 cases in each mode, the long soak passes for seeds 41 to 48, and the image has 491,500 B of flash and the same RAM ([build](../../logs/build/iteration-093-build.log), [Adaptive](../../logs/test/iteration-093-native.log), [Rotation](../../logs/test/iteration-093-native-rotation.log), [soak](../../logs/test/iteration-093-long-soak.log)). No board was used. Nothing on air was measured.
 
 **Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. A second session audited the rule, and a third one the firmware at `d705b9a`. It found no fault that blocks the merge and four guards without a test, which `672f2f1` adds. A later audit found three faults in cases outside plan 7 or without a known effect on it, and wrong or loose statements in the pages. The pages are corrected. No person reviewed the change.
+
+## Iteration 094 agreement of firmware and model
+
+2026-12-29. Branch `gedxxe/094-g1` from `main` at `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10, PHY and NVS schema unchanged. This first part covers the comparison of firmware and engine.
+
+**Ages with independent draws**, on the code of `5a90093`, before the repairs. Virtual boards (`HOST_SM`) against the engine (`MODEL`). Welch intervals of the ratio of the means, simultaneous 95 % for the six rows.
+
+| Case | Window (h) | Runs FW/engine | FW age | Engine age | FW/engine [95 % CI] | Delivery FW/engine |
+|---|---:|---:|---:|---:|---:|---:|
+| `128-60` | 0–1 | 60/60 | 4.4893 | 4.4264 | 1.0142 [0.9966, 1.0322] | 0.3050/0.3041 |
+| `128-60` | 1–3 | 16/16 | 1.0681 | 1.0626 | 1.0052 [0.9985, 1.0119] | 0.8932/0.8948 |
+| `64-60` | 0–1 | 20/512 | 1.7146 | 1.6858 | 1.0171 [0.9797, 1.0559] | 0.7872/0.7843 |
+| `96-60` | 0–1 | 20/512 | 3.0383 | 3.0065 | 1.0106 [0.9804, 1.0416] | 0.5302/0.5314 |
+| `128-90` | 0–1 | 20/512 | 2.7422 | 2.7428 | 0.9998 [0.9838, 1.0160] | 0.3972/0.4002 |
+| `128-60none` | 0–1 | 8/128 | 0.9922 | 0.9869 | 1.0054 [0.9955, 1.0153] | 0.8674/0.8663 |
+
+All six intervals include 1. The first row leaves both equality and 3 % open.
+
+**Event agreement.** With common draws and each named difference matched, both programs send the same packets in `128-60` ([log](../../logs/test/iteration-094-event-agreement.md)). Found and repaired: ERR-248 and ERR-249 in the firmware, ERR-250 in the engine. Plan 7 was not repeated.
+
+**Checks**, macOS arm64, at `f706814`. `pio test -e native` with `-O2`: `test_span_evidence` 22 cases, `test_wire_v9_pair` 32, `test_wire_v9_span` 15, `test_beacon_frame_v9` 10, `test_schedule_replay` 2, `test_virtual_bench` 8, all pass. Rotation Mode: `test_span_evidence` and `test_wire_v9_pair`, 54 cases pass. No log of these runs is saved. The other native suites and the firmware image were not run. No board was used. Nothing on air was measured.
+
+### Joint scenarios, audit and repairs of iteration 094
+
+2026-12-29. Branch `claude/094-model-gap` from `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10 and schedule revision 7 unchanged. No board was used. Nothing on air was measured.
+
+**Plan 8 (`MODEL`).** 40 scenarios that the rule had not seen, each with link drift, raised thresholds, interference and extra Beacon loss together. The data of the schedule are older than those of the tuned calendar: ratio 1.664 [1.469, 1.884], and 1.637 [1.380, 1.941] in the prespecified comparison. 2 wins, 34 losses, 4 open. The gain of plan 7 holds for its own scenarios and does not extend to joint disturbances ([results](../research/README.md#joint-disturbances-plan-8)). The rule was not changed after the study.
+
+**Audit.** Six readers went through the timing, the scheduler, the storage and restarts, the constants, the life of a network and the bench tools. They found no path that uses a nonce twice. The findings and their repairs:
+
+| Entry | Fault |
+|---|---|
+| ERR-251 | The built-in sampler lost samples at some phases of the frame |
+| ERR-252, ERR-253 | One worn or damaged flash sector stopped the queue or the radio |
+| ERR-254 | A damaged session number of the Gateway |
+| ERR-255 | The airtime reserve of the image with fixed SF7 was too small |
+| ERR-256 | Two boards with one Client image lose data without a sign |
+| ERR-257, ERR-258 | The bench scorer failed a healthy capture, and pages did not follow wire v10 |
+| ERR-259, ERR-260 | A slow table search could stop all Beacons, and a flash write had too little time |
+| ERR-261, ERR-262 | A quiet Gateway restarted its radio in a loop, and a silent Client only once |
+| ERR-263, ERR-264 | Records that are refused for good filled the queue, and a replaced Client board could be refused |
+| ERR-265, ERR-266 | A table that no Beacon can carry, and new samples taken for old ones after a long gap |
+| ERR-267 to ERR-269 | A radio that no longer transmits was not restarted, failed retunes filled the log, and a radio start could wait without end |
+| ERR-270 | The radio restart of a Client cut the Beacon that would have ended its outage |
+| ERR-271, ERR-272 | One wrong or failed read of the flash hid the newest records or closed the queue |
+
+ERR-267 to ERR-272 come from a second pass that ran the complete firmware with injected faults (`HOST_SM`). In 150 runs with clock errors of 100 ppm, lost Beacons, resets, outages, stalls and wraps, 120,328 DATA were compared with a receive window that was calculated apart from the firmware. None was outside it, and none overlapped another packet except in open slots and in slots of an old session after a Gateway restart. 38 more runs with the repairs of the others gave the same for 61,931 DATA.
+
+The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265 and ERR-266 gives the same files as the engine of plan 8 (`393e2d7`) on seed 1, in the 123 cells of plan 7 and the 40 of plan 8, without the columns of computing time.
+
+**Checks.** At `4d06e56`, on macOS arm64: 31 native suites in each mode, 599/599 in Adaptive Mode ([log](../../logs/test/iteration-094-native.log)) and 599/599 in Rotation Mode ([log](../../logs/test/iteration-094-native-rotation.log)), 407/407 Python tests ([log](../../logs/test/iteration-094-python.log)), and one build of the default image: 70,816 B of static RAM and 494,344 B of flash ([log](../../logs/build/iteration-094-build.log)). The fault runs of the second pass have no saved log, their numbers come from the reports of the readers. NOT MEASURED: every repair on a board, the time of a flash erase during reception, a real power cut, a radio that fails in the ways that the tests inject.
+
+**What remains.** At a limit of 0.35 % single Clients can stay silent for hours after a fault, and a damaged NVS entry header can still start the Gateway at session 1 (ERR-254). Both need a decision on the design ([open work](../agents/STATE.md#on-the-host), [limits](OPERATIONS.md#limits-that-remain)).

@@ -32,7 +32,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |
-| Repeat a result | [Commands](../research/EXPERIMENTS.md#wire-v9) with command and expected output | Change no file. Write to `.pio/`. |
+| Repeat a result | [Commands](../research/EXPERIMENTS.md) with command and expected output | Change no file. Write to `.pio/`. |
 | Correct a number in the report | [Route](#correct-a-number-in-the-report) | |
 | Paper, experiments | [Report](../research/README.md), [reproduction](../research/EXPERIMENTS.md) | [Writing rules](VERIFY.md#writing-and-claims) |
 | New fault | The row of its part, then the [entry form](../en/ERROR_LOG.md#entry-form) | A failing test before the fix, the next number in [STATE](STATE.md) |
@@ -66,7 +66,7 @@ Every board of a network must agree, so this needs an ADR and a new
 
 1. The constant in the namespace `v10` of `src/common/protocol/beacon_frame.h`, its copy in `span_schedule.h`, or its PHY and
    crypto inputs. Most others derive from it, and assertions compare the two files.
-   The guard of a slot is `kDataSlotGuardUs` plus `kClockGuardUs`: change one of their parts. `kSlotGuardUs` is
+   The guard of a slot is `kDataSlotGuardUs` plus the clock guard, `tableGuardUs()` in a table slot and `kClockGuardUs` in an open one: change one of their parts. `kSlotGuardUs` is
    the guard of wire v7. It still sets the shortest hold after a restart and, by half, the
    80 ms receive window of `receiveWindow()`, not the slot length. An input in
    `multiclient_protocol.h` or `secure_wire.h` also changes the baselines of the model.
@@ -81,30 +81,30 @@ Every board of a network must agree, so this needs an ADR and a new
 
 ### Add a selection rule to the model
 
-The wire-v9 study is `tools/v9_study.py`. The engine takes the rule of wire v9 from
-`src/common/protocol/span_schedule.h`, which the firmware uses too. A new rule needs a switch whose
+The engine takes the rule from `src/common/protocol/span_schedule.h`, which the firmware uses too. A new rule needs a switch whose
 default leaves the firmware unchanged, such as `Order` in `Rules`.
 
 1. `src/common/protocol/span_schedule.h`: the switch, with the present rule as its default.
 2. `tools/experiments/engine/scenario.h`: the option that sets it, such as `v9_order`.
 3. A row in the [engine reference](../../tools/experiments/engine/README.md)
    and a test in `tools/test_experiment_engine.py`.
-4. `tools/v9_study.py`: a row in `ARMS` with access rule, SF policy and options. The
-   scenarios are in `CELLS`. For a held-out run write the hypothesis and its margin
-   into `HYPOTHESES`, set unused numbers in `HELD_OUT_SEEDS`, and commit both before the
-   first run. Update `tools/test_v9_study.py`.
+4. A new plan is a new file with its test and a section in
+   [STUDY_PLANS](../../tools/experiments/configs/STUDY_PLANS.md). Do not edit `tools/v9_study.py`,
+   `tools/v10_study.py`, `tools/v10_joint_study.py` or an old section, because recorded results name them.
+   Import what you can use: `v10_joint_study.py` takes the arms from `v10_study.py` and the call of the
+   engine from `v9_study.py`. Write the scenarios, the hypothesis, its margin and seeds that no plan
+   has used, and commit them before the first run.
 5. Build the engine as in its [reference](../../tools/experiments/engine/README.md#command-line).
-   Run the exploring seeds first. `--confirm` runs the held-out seeds, once and only by decision of the supervisor:
+   Explore on development seeds first. A confirming run is done once and only by decision of the supervisor. Tests:
 
    ```sh
-   python -m tools.v9_study .pio/engine/lora_experiment --out .pio/exp/v9-explore --jobs 2 --explore
    python -m unittest discover -s tools -p "test_experiment_engine.py"
-   python -m unittest discover -s tools -p "test_v9_study.py"
+   python -m unittest discover -s tools -p "test_v10*_study.py"
    ```
 
 ### Correct a number in the report
 
-1. [Repeat it](../research/EXPERIMENTS.md#wire-v9) from the
+1. [Repeat it](../research/EXPERIMENTS.md) from the
    recorded rows. That result is right, not the page. If a log itself is wrong,
    add a new one and a dated correction.
 2. `git grep -nF "VALUE" -- "*.md" "*.json" "*.tex" tools` finds the copies.
@@ -114,6 +114,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 4. Check:
 
    ```sh
+   python -m unittest discover -s tools -p "test_v10_tables.py"
    python -m unittest discover -s tools -p "test_v9_tables.py"
    python -m tools.experiments.claims --check
    python tools/check_consistency.py
@@ -162,7 +163,7 @@ One Gateway polls up to 128 registered Clients over one LoRa channel. All
 boards run the same image. A credential record selects the role.
 
 Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames (at most 16 in Rotation Mode), with a
-table of up to 64 entries and 128 table slots and the ACKs for the span before. Each Client with a record sends
+table of up to 64 entries and 128 table slots (216 slots with a compact list) and the ACKs for the span before. Each Client with a record sends
 encrypted DATA at the SF listed for its slot, the newest record first. The free time of each frame holds open
 slots at SF9 for Clients without a slot. Up to 8 frames the Gateway chooses the shortest span that
 the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the squared length. The Client accepts an ACK only for the matching
@@ -186,7 +187,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Term | Meaning |
 |---|---|
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
-| Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots. Rotation Mode uses at most 16 frames |
+| Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames |
 | Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
 | Open slot, reserved slot | A slot at SF9 in the free time of a frame that any Client without a slot may use; the last two of each frame, which a Client that missed the Beacon may use too |
 | Sent Beacon | A Beacon that was completed in time. A turn in the code. |

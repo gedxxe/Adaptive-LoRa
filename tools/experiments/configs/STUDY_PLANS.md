@@ -561,3 +561,129 @@ younger, 40 older and 10 undecided. The eight cells with drifting links are unde
 [Steps to a looser limit](../../../logs/test/iteration-093-wire-v10-limits.csv)
 
 `python -m tools.v10_tables` recomputes the tables of the report from the rows.
+
+## Iteration 094, plan 8
+
+Joint disturbances: wire v10 against the dense calendar in 40 scenarios drawn at random. Evidence class MODEL. Written by a reviewer who did not
+write the schedule rule, and committed before any tuning or evaluation. At this commit no tune, evaluation or board test of this plan was run.
+The code is [v10_joint_study.py](../../v10_joint_study.py). Its test compares the generator with the table below.
+
+Strongest objection. A reception model that depends on the packet length can test sensitivity only. Whether its curve represents an installation
+needs measured packet errors.
+
+### Scenarios
+
+20 base profiles, five in each of four strata, each with the length correction off and on. This gives 40 scenarios. The strata and both length settings
+have equal weights. This is a designed stress distribution. How often it occurs at real sites is unknown. The headline strata have 64 Clients with at least
+1 % or 128 Clients with at least 0.7 %. The other strata cover the numbers between them and stricter limits.
+
+The generator is CPython 3.11 `random.Random(83124051)`. It loops over headline in (0, 1), then capture in (0, 1), then draws five profiles. It uses `choice`
+for each tuple and `randint` with both ends for each range, in this order, once, without rejection or replacement:
+
+1. N from (64, 128) in the headline strata, else from (32, 48, 80, 96, 112, 128).
+2. Fast period from (45, 55, 70, 85, 105) s, slow period from (360, 540, 720, 840, 1080, 1260) s, share of fast Clients 15 to 85 %.
+3. Limit in ppm from (13000, 25000, 35000) for headline N = 64, (8500, 13000, 25000, 35000) for headline N = 128, (3500, 6000) for other N = 128,
+   else (3500, 6000, 8500, 13000, 25000, 35000).
+4. Threshold shift Q 1 to 16 quarter dB, link walk W 2 to 18 tenths of a dB per square root of an hour, time with bursts J 1 to 10 %, extra loss of
+   Beacons B 2 to 22 %, capture C 4 to 9 dB. Without capture C is 0 and is not drawn.
+
+Scenario `P01-L0` is profile 01 with `length_loss=0`. Both rows of a profile stay together in the analysis. 11 to 20 are the headline profiles. 01 to 05 and 11 to 15
+have no capture. The loads and limits lie around those of plan 7. Periods of 45 and 1,260 s and the limit of 0.35 % extend them. They are plausible
+loads for the model, not a trace of a site and not a rule of a regulator. All extremes at once and zero capture are stress controls.
+Experiments show varying industrial links and conditional capture, and give no basis to read these ends as percentiles of sites.
+[Factory links](https://biblio.ugent.be/publication/8531917) · [LoRa collisions](https://doi.org/10.3390/s17061193) ·
+[Other SF](https://doi.org/10.1109/LCOMM.2018.2797057)
+
+| P | N | Fast s | Slow s | Fast % | ppm | Q | W | J | B | C |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| P01 | 128 | 105 | 360 | 54 | 3500 | 14 | 9 | 4 | 2 | 0 |
+| P02 | 48 | 45 | 1260 | 25 | 6000 | 12 | 5 | 2 | 3 | 0 |
+| P03 | 96 | 55 | 1260 | 49 | 6000 | 5 | 10 | 9 | 15 | 0 |
+| P04 | 80 | 85 | 720 | 17 | 3500 | 4 | 7 | 7 | 9 | 0 |
+| P05 | 80 | 45 | 360 | 58 | 3500 | 4 | 9 | 4 | 11 | 0 |
+| P06 | 96 | 85 | 840 | 45 | 6000 | 11 | 12 | 7 | 22 | 6 |
+| P07 | 32 | 70 | 540 | 16 | 3500 | 10 | 7 | 1 | 2 | 4 |
+| P08 | 112 | 70 | 540 | 77 | 25000 | 10 | 15 | 3 | 16 | 4 |
+| P09 | 112 | 105 | 1260 | 45 | 13000 | 8 | 2 | 2 | 8 | 9 |
+| P10 | 96 | 105 | 1260 | 79 | 35000 | 1 | 10 | 4 | 7 | 5 |
+| P11 | 128 | 70 | 360 | 43 | 25000 | 2 | 15 | 2 | 18 | 0 |
+| P12 | 128 | 85 | 840 | 79 | 8500 | 6 | 2 | 3 | 4 | 0 |
+| P13 | 64 | 70 | 1260 | 73 | 35000 | 14 | 15 | 1 | 16 | 0 |
+| P14 | 128 | 70 | 1260 | 82 | 8500 | 4 | 13 | 9 | 15 | 0 |
+| P15 | 128 | 105 | 360 | 44 | 8500 | 3 | 5 | 9 | 3 | 0 |
+| P16 | 64 | 105 | 1080 | 61 | 13000 | 10 | 15 | 5 | 14 | 5 |
+| P17 | 64 | 45 | 360 | 18 | 35000 | 2 | 9 | 8 | 6 | 7 |
+| P18 | 64 | 55 | 540 | 32 | 25000 | 2 | 2 | 9 | 10 | 4 |
+| P19 | 64 | 70 | 1260 | 32 | 35000 | 12 | 10 | 5 | 21 | 4 |
+| P20 | 128 | 70 | 1080 | 30 | 8500 | 7 | 13 | 10 | 12 | 8 |
+
+### Engine and arms
+
+- The engine is that of `393e2d7`, after the repairs of ERR-246 and ERR-250. The plan first named `5a90093`. The base moved on 29 December 2026, before the preflight and before any tuning, so that the engine confirms an attempt as the firmware does. `v9_study.COMMON` holds the fixed inputs: periodic samples with random phases, 32 B, only the newest
+  sample, 24 h of which the first 4 h do not count, paced transmit time and the watchdog reserve. Links are symmetric, fading is 1 dB, clock error and
+  jitter are zero, and there is no extra DATA loss or blockage.
+- Options of a profile: `clients=N`, `period_mix=two_class:fast:slow:share`, `profile=MODEL_DUTY`, `model_duty_ppm`, `threshold_shift_db=Q/4`, `link_dynamics=random_walk:W/10`,
+  `interference_share=J/100`, `interference_burst_s=0.5`, `interference_where=0`, `interference_capture_db=C`, `control_loss=B/100`, `length_loss`. The mix of SF stays nominal. The
+  shift lowers the margin of the decoder. The calendar knows the true first SNR and the periods. Its first SF comes from the thresholds without the shift, plus a tuned step.
+- The arms are `v10` and `dense` of `v10_study.ARMS`, without a change. The schedule knows the registry, the limit and the PHY. It learns sampling times and links from packets. The dense
+  calendar has the first link and the period of each Client and a setting for each scenario. It does not know sampling times, later drift or the fate of a packet, and it repeats without
+  acknowledgement.
+- ALOHA and a calendar that learns sampling times are left to other studies. The first does not answer the question here. The second needs new state, signals and airtime in the engine.
+
+### Tuning of the calendar
+
+Each scenario has its own tuning. A setting is (repeats, SF step, weight of the period, weight of the slot length, hold in s, distance of the syncs in s). The guard is 200 µs for each second of
+the hold. The grid is (2, 4) x (0, 1, 2, 3) x (0.5, 1) x (0.5) x (60, 120, 240, 480, 960) x (0, 60), 160 settings. 24 more come from the full ladders of plan 7 without the grid: sorted by the
+SHA-256 hex digest of the setting as a compact ASCII JSON array, then by the setting, the first 24, the same for all scenarios.
+
+The score is the mean log normalized age over the same seeds. Ties go to the smaller tuple. All 184 settings run on the first 3 tuning seeds, the best 12 on the first 8, the best 4 on all 20.
+Each run is made once, always with 24 h. The winners and their hash are saved before the evaluation. A run that is missing, invalid, infeasible or not finite blocks the report. Winners
+and finalists at an end of a ladder of plan 7 are listed, and finalists outside the grid. The claim is the best setting found by this search.
+
+### Seeds, runs and time
+
+| Block | Seeds | Runs |
+|---|---|---:|
+| Preflight | 734108100 to 734108103 | 16 |
+| Tuning | 734108200 to 734108219 | 26,400 |
+| Evaluation | 734108300 to 734108323 | 1,920 |
+
+These blocks are reserved for this plan. The bootstrap uses its own seed 83124052. The maximum is 28,336 runs.
+
+The preflight times P01, P08, P11 and P20 with one seed each in this order, both length settings and both arms, with the calendar (4, 2, 0.75, 0.5, 240, 60). It shows times and feasibility
+only. Four runs at once, two under each of two locks. One supervisor counts 90 minutes, with waits for a lock and the output. The tuning starts only if 1.25 times the predicted time of the runs,
+from the longest preflight run of each arm and the number of remaining runs on four jobs, plus 5 minutes fits into the rest. The same check comes before the evaluation. At the end of the 90
+minutes all runs are cancelled, the study is marked incomplete, the rows stay and there is no verdict.
+
+A stopped run can go on with the same commit, engine and folder. The clock adds the time of all sessions. The time between them does not count and the number of sessions is
+in the result. A preflight that finds too little time may be repeated in a new folder. After the first tuning run, a new folder needs a dated note here.
+
+### Analysis
+
+- For scenario i and seed j, d is the log of the mean normalized age of v10 over that of the calendar. The primary estimate is the exponential of the mean of d over 40 x 24 rows. The mean age
+  of each arm in report periods stands next to it.
+- 95 % crossed bootstrap percentile interval with 20,000 draws of `random.Random(83124052)`. Each draw takes `choices` of five profiles in each stratum, in the order of the strata and with both
+  length settings, then `choices` of 24 seeds, one list for all profiles and arms. The replicates of the estimate are sorted, with linear interpolation at the index (B-1)p. The
+  interval holds for modeled scenarios and seeds, given the frozen settings.
+- Added by the supervisor of the iteration before the freeze: five profiles in a stratum make this bootstrap too narrow. The primary and the headline estimate also get a t interval with the
+  profile as the unit: the mean of d of each profile, the variance within the strata pooled, 16 and 8 degrees of freedom. If the two intervals disagree about a threshold, the
+  wider one on the log scale decides. If both are equally wide, the bootstrap decides.
+- Secondary, from the same draws: the ratio of the 10 headline profiles with the length correction, the ratio of ratios with and without the correction over all 20 profiles, the share of
+  time beyond two periods in each arm, and its paired difference in percentage points. These intervals have no correction for their number. The ratio of each stratum is a description.
+- Wins, losses and open results: 40 paired t intervals of d, 23 degrees of freedom, quantile 1 - 0.05/80, so that together they cover 95 %. Upper end below 1 is a win, lower end above 1 a
+  loss, else open. All 40 are published. The count describes these 40 scenarios.
+- Headline ratio with the length correction: a lower end above 0.97 contradicts the extension of the claim to joint disturbances, and above 1 it is a reversal. An upper end of at most 0.97
+  supports a gain of at least 3 %. Else the result is inconclusive at that margin. The same limits describe the primary ratio.
+
+Before the evaluation the program checks 40 different scenarios, 20 different profiles, both length settings of each, valid settings, separate seed blocks and that no scenario equals one of
+plan 7. It saves the generator, manifest, hashes, source commit, scores, rows, times, estimates and whether the run was complete.
+
+**Result, 2026-12-29.** Completed on `9c277da` in 1,002.3 s, 28,336 runs.
+The prespecified headline ratio at length correction on was 1.637
+(bootstrap 95 % interval [1.431, 1.871], wider profile t interval [1.380, 1.941]).
+The verdict was reversal. Over all 40 scenarios the ratio was 1.664
+(bootstrap [1.494, 1.851], profile t [1.469, 1.884]).
+Simultaneous intervals give 2 schedule wins, 34 losses and 4 open.
+[Results](../../../logs/test/iteration-094-joint-results.json) ·
+[Scenarios](../../../logs/test/iteration-094-joint-scenarios.csv) ·
+[Run log](../../../logs/test/iteration-094-joint-run.log)

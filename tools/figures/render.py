@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Build the LaTeX figures of docs/research/figures and render each page to its PNG file.
 
     uv run --no-project --with pymupdf==1.24.14 python tools/figures/render.py

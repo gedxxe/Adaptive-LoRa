@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Check and install one NVS image with role and credentials into the alora_nvs partition of a Heltec board.
 
 The firmware keeps its role record and credentials in the dedicated alora_nvs
@@ -7,6 +8,7 @@ the firmware first, so the board has the partition table this tool expects.
 """
 import argparse
 from hashlib import md5, sha256
+import json
 import os
 from pathlib import Path
 import re
@@ -29,6 +31,7 @@ TABLE_ADDRESS = 0x8000  # ESP32-S3 Arduino layout used by this PlatformIO enviro
 TABLE_SIZE = 0xC00
 ENTRY = struct.Struct("<HBBII16sI")
 MD5_ENTRY_PREFIX = b"\xeb\xeb" + b"\xff" * 14
+BOARDS_FILE = "installed-boards.json"  # Private, beside the images. Never print a chip address.
 NAMESPACES = (b"alora_v7cfg\0", b"alora_sec\0")
 
 
@@ -327,8 +330,35 @@ def verified_manifest(path, image):
     return manifest
 
 
+def claim_board(path, image, mac, *, record, allow_second_board=False):
+    """Refuse an image that another chip holds, and record the chip of this one (ERR-256).
+
+    Two boards with one Client image send in the same slot, and one takes the ACK of the other.
+    """
+    try:
+        boards = json.loads(path.read_text(encoding="ascii"))
+    except FileNotFoundError:
+        boards = {}
+    except ValueError as error:
+        raise ValueError(f"{path.name} is damaged. Restore it, or find out which board holds each image") from error
+    if not isinstance(boards, dict) or not all(isinstance(value, str) for value in boards.values()):
+        raise ValueError(f"{path.name} is damaged. Restore it, or find out which board holds each image")
+    key, chip = sha256(image).hexdigest(), bytes(mac).hex()
+    known = boards.get(key)
+    if known not in (None, chip) and not allow_second_board:
+        raise ValueError("this image was installed on another board. Two boards with one image lose data without a "
+                         "sign. Use --allow-second-board only if the first board is erased or out of service")
+    if record and known != chip:
+        draft = path.with_name(path.name + ".new")
+        draft.unlink(missing_ok=True)
+        with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as file:
+            json.dump(boards | {key: chip}, file, indent=2)
+        os.replace(draft, path)
+
+
 def install(esptool, port, table, firmware, image, apply, *, replace=False, migrate=False, manifest=None,
-            allow_unrelated=False, allow_reinstate=False, allow_identity_change=False):
+            allow_unrelated=False, allow_reinstate=False, allow_identity_change=False,
+            boards_file=None, allow_second_board=False):
     target_at, default_at, app_at, app_size = partition_ranges(table)
     if (len(firmware) > app_size or not firmware.startswith(b"\xe9") or b"alora_v7cfg\0" not in firmware
             or PARTITION_LABEL.encode() + b"\0" not in firmware or b"SECURE_PROFILE," not in firmware):
@@ -365,6 +395,12 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
         if session_order(image, incoming["role"]) == 0xffffffff:
             raise ValueError("the source image has exhausted session order")
         current = esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True)
+
+        def claim(record):
+            if boards_file is not None:
+                claim_board(boards_file, image, chip.read_mac(), record=record, allow_second_board=allow_second_board)
+
+        claim(record=current == image)
         if current == image:
             return f"The selected image is already in {PARTITION_LABEL}. No flash write was needed."
         state = classify(current)
@@ -385,6 +421,7 @@ def install(esptool, port, table, firmware, image, apply, *, replace=False, migr
         if not apply:
             note = {"empty": "is empty", "nvs": "holds NVS data that --replace will overwrite"}[state]
             return f"Checks passed. {PARTITION_LABEL} {note}. Re-run with --apply to install."
+        claim(record=True)  # Before the write, because an interrupted write can leave a usable record.
         esptool.write_flash(chip, [(target_at, image)])
         if esptool.read_flash(chip, target_at, NVS_SIZE, no_progress=True) != image:
             raise RuntimeError("readback differs. Keep the board in the loader and investigate")
@@ -412,6 +449,8 @@ def main():
                         help="register a Client again that the board's Gateway record revoked")
     parser.add_argument("--allow-identity-change", action="store_true",
                         help="deliberately assign a different network, role or node to a recognizable board")
+    parser.add_argument("--allow-second-board", action="store_true",
+                        help="install an image that another board got, only if that board is erased or out of service")
     args = parser.parse_args()
     esptool_dir = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")) / "packages/tool-esptoolpy"
     if not (esptool_dir / "esptool" / "__init__.py").is_file():
@@ -438,7 +477,9 @@ def main():
                       (args.build_dir / "firmware.bin").read_bytes(), image, args.apply,
                       replace=args.replace, migrate=args.from_default_nvs, manifest=manifest,
                       allow_unrelated=args.allow_unrelated, allow_reinstate=args.allow_reinstate,
-                      allow_identity_change=args.allow_identity_change))
+                      allow_identity_change=args.allow_identity_change,
+                      boards_file=path.with_name(BOARDS_FILE) if args.image else None,
+                      allow_second_board=args.allow_second_board))
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         parser.exit(1, f"Installation stopped: {error}\n")
 

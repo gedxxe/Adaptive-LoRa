@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include <unity.h>
 #include <random>
 #include "common/protocol/beacon_frame.h"
@@ -421,6 +422,64 @@ void random_valid_tables_round_trip() {
         TEST_ASSERT_FALSE(v10::decode(bytes, size - 1, decoded));
     }
 }
+
+// Random states with mixed report periods at a limit of 1 %, and much feedback in the Beacon (ERR-265).
+void every_built_table_fits_the_beacon() {
+    using namespace adaptive_lora;
+    using namespace adaptive_lora::beacon_frame;
+    namespace ss = span_schedule;
+    namespace ds = demand_schedule;
+    static ds::Client clients[kPopulationLimit];
+    static uint32_t sent[kPopulationLimit];
+    static ss::Table table;
+    std::mt19937 random(3);
+    const auto below = [&](unsigned n) { return unsigned(random() % n); };
+    const uint8_t periods[] = {2, 3, 4, 6, 8, 12, 16, 24};
+    const auto spacing = [](uint32_t air, uint32_t longest) {
+        return uint32_t(ds::Pacer::spacingFrames(air, 3600360000u, 36000000, longest + kTxTimeoutUs, v10::kFrameUs));
+    };
+    const auto rest = [&](uint8_t sf) { return spacing(bf::dataAir(32, sf), bf::dataAir(32, phy::maxDataSf)); };
+    const auto gap = [&](uint32_t air) { return spacing(air, airAtSf(kRadioPacketLimit, kControlSf)); };
+    unsigned listed = 0, full = 0;
+    for (unsigned round = 0; round < 3000; ++round) {
+        const uint32_t frame = 1000 + below(5000);
+        uint8_t mix[3], sfs[kPopulationLimit];
+        for (auto& period : mix) period = periods[below(8)];
+        const auto raised = 10 * below(4), off = below(20);
+        for (unsigned p = 0; p < kPopulationLimit; ++p) {
+            auto& c = clients[p];
+            c = ds::Client{};
+            const auto period = mix[below(3)];
+            c.rate = 1.0f / period;
+            c.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer | ds::Client::kPeriod;
+            c.lastPoll = c.lastAnswer = c.lastSample = c.lastDue = sent[p] = frame - 1 - below(24);
+            c.nextDue = frame + 1 + below(period);
+            c.lastTurn = uint16_t(4999 - below(3));
+            if (below(100) < off) {
+                c.unanswered = c.duePolls = 4;
+                c.missed = 4;
+            }
+            sfs[p] = uint8_t(below(100) < raised ? 8 + below(3) : 7);
+        }
+        v10::Beacon body;
+        body.ceiling = 32;
+        body.ackBack = 32;
+        body.m = uint8_t(below(v10::kMaxSlots + 1));
+        body.o = uint8_t(below(v10::kMaxOpen + 1));
+        for (unsigned i = 0; i < body.o; ++i) body.open[i] = {uint8_t(i), uint8_t(i)};
+        for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) body.rest.frames[sf - kBaseSf] = rest(sf);
+        ss::Builder builder(clients, sent, kPopulationLimit, 32, true, [&](uint8_t p) { return sfs[p]; }, rest,
+                            [](uint8_t) { return false; }, gap);
+        builder.build(table, frame, 5000, {body.m, body.o, 0});
+        ss::toBeacon(table, 32, body);
+        uint8_t bytes[kRadioPacketLimit - kBeaconOverhead]{};
+        TEST_ASSERT_NOT_EQUAL_MESSAGE(0, v10::encode(body, bytes, sizeof(bytes)), "The Beacon cannot carry the table");
+        listed += body.list.form != v10::List::NONE;
+        full += body.list.form == v10::List::NONE && table.slots == v10::kPlainSlots;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(0, listed);
+    TEST_ASSERT_GREATER_THAN_UINT(0, full);
+}
 }  // namespace
 
 int main() {
@@ -435,5 +494,6 @@ int main() {
     RUN_TEST(rejects_bad_fields_and_preserves_output);
     RUN_TEST(network_whose_frames_break_a_limit_is_refused);
     RUN_TEST(random_valid_tables_round_trip);
+    RUN_TEST(every_built_table_fits_the_beacon);
     return UNITY_END();
 }

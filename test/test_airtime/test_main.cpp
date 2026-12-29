@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // The LoRa airtime engine: the whole SX1262 grid against the independent
 // Python reference (tools/lora_airtime.py), the schedule revision 2 closed
 // form, known values, and property and boundary checks.

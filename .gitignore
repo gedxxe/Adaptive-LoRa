@@ -30,3 +30,6 @@ Thumbs.db
 
 # Stray ESP-IDF component manifest seen in local checkouts. The firmware does not use it.
 /src/idf_component.yml
+
+# Chip address of each installed image, from tools/install_secure_nvs.py. Private.
+installed-boards.json*

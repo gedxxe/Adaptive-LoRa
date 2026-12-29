@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Compare the current pages, records and tool limits with the source.
 
 Pages are found by discovery. A check looks for a value, a link or a number
@@ -83,6 +84,9 @@ WIRE_SETTINGS = {"kWireVersion": "10", "kScheduleVersion": "7", "kFrameUs": "750
                  "kRescueEvery": "7", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
 RAM_MAX_BYTES = 71_680
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+# The line below it in each source file. NOTICE has the terms, and check_citation() compares the name there.
+SOURCES = (".cpp", ".h", ".c", ".inc", ".py", ".sh")
+COPYRIGHT = re.compile(r"Copyright \(C\) \d{4}(?:[-, ]+\d{4})* I Gede Bagus Jayendra\. Attribution terms: see NOTICE\b")
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
     "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
@@ -528,6 +532,69 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
     return errors
 
 
+def check_copies(root):
+    """Rescue slot, span rules, queue, flash limit and log names have copies in the engine, the tools and the pages."""
+    def read(name):
+        return (root / name).read_text(encoding="utf-8")
+
+    def number(name, key, after=""):
+        match = re.search(rf"\b{key}\s*=\s*([0-9.]+)f?\s*[;,]", read(name).partition(after)[2] if after else read(name))
+        return float(match.group(1)) if match else None
+
+    engine, rules = "tools/experiments/engine/v8_schedule.inc", "src/common/protocol/span_schedule.h"
+    every, start, end = (number(WIRE_HEADER, key) for key in ("kRescueEvery", "kRescueFromUs", "kRescueUntilUs"))
+    queue = number("include/project_config.h", "kPayloadQueueDepth")
+    limits = {key: number(rules, key, "struct Rules {")
+              for key in ("load", "margin", "steady", "open", "turnMin", "turnMax", "quiet", "steadyMax")}
+    flash = json.loads(read("tools/ci/size_budget.json"))["flash"]["max_bytes"]
+    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits}
+    lost = [name for name, value in source.items() if value is None]
+    if lost:
+        return [f"check_copies cannot read {name} in the firmware" for name in lost]
+    errors = []
+    span = runpy.run_path(str(root / "tools/model_span_frame.py"))
+    scorer = runpy.run_path(str(root / "tools/bench_acceptance.py"))
+    drift = number("src/common/protocol/multiclient_protocol.h", "kClockDriftPpm")
+    search = "tools/experiments/bounds/wait_search.cpp"
+    for name, found, value in (
+            ("tools/model_span_frame.py: RESCUE_EVERY", span["RESCUE_EVERY"], every),
+            ("tools/model_span_frame.py: RESCUE_FROM_US", span["RESCUE_FROM_US"], start),
+            ("tools/model_span_frame.py: RESCUE_US", span["RESCUE_US"], end),
+            ("tools/model_span_frame.py: DRIFT_PPM", span["DRIFT_PPM"], drift),
+            (f"{engine}: kRescueEvery", number(engine, "kRescueEvery"), every),
+            (f"{engine}: kRescueFromS", number(engine, "kRescueFromS"), start / 1e6),
+            (f"{engine}: kRescueUntilS", number(engine, "kRescueUntilS"), end / 1e6),
+            ("tools/bench_acceptance.py: QUEUE_DEPTH", scorer["QUEUE_DEPTH"], queue),
+            *((f"{search}: {key}", number(search, rf"r\.{key}"), value) for key, value in limits.items())):
+        if found != value:
+            errors.append(f"{name} must be {value:g}, as in the firmware")
+
+    # A page writes 0.8 as 0.8 in a formula and as 80 % in a sentence.
+    times = (f"{start / 1e6:,.0f} s", f"{end / 1e6:,.0f} s")
+    words = {8: ("eight", "八")}.get(int(queue), (f"{queue:g}",) * 2)
+    algorithm = "docs/research/figures/adaptive-algorithm.tex"
+    for page, texts in (
+            (PROTOCOLS[0], (*times, f"a multiple of {every:g},")),
+            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数")),
+            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"In every {every:g}th frame",
+                      f"The limits of {limits['load'] * 100:g} % and {limits['margin']:g}",
+                      f"$`g_{{\\mathrm{{s}}}}`$ is {limits['steady']:g},", f"only where {limits['open']:g} open slots")),
+            (algorithm, (f"$S<{limits['load']:g}\\,F", f"is above {limits['margin']:g} times the best")),
+            ("docs/en/OPERATIONS.md", (f"The queue in flash holds {words[0]} records",)),
+            ("docs/zh-CN/OPERATIONS.md", (f"闪存队列可存{words[1]}条记录",)),
+            *((page, (f"{flash:,} B",)) for page in CONFIGURATIONS)):
+        text = " ".join(read(page).split())
+        errors += [f"{page}: must state \"{wanted}\", as in the source" for wanted in texts if wanted not in text]
+
+    # The tools find a line by its event name. A name that the firmware does not print finds nothing, without an error.
+    prefix = f"V{WIRE_SETTINGS['kWireVersion']}_"
+    printed = set(re.findall(rf"\b{prefix}([A-Z_]+)", read("src/app/multiclient_link.cpp")))
+    for tool in ("tools/capture_join.py", "tools/bench_acceptance.py"):
+        for name in sorted(set(re.findall(rf"(?:\bV\{{wire\}}_|\b{prefix})([A-Z_]+)", read(tool))) - printed):
+            errors.append(f"{tool}: the firmware prints no event {prefix}{name}")
+    return errors
+
+
 def check_stated_limits(root):
     """Frame timing, frame capacity, RF profiles and setting ranges state the limits of the firmware."""
     errors, times = [], {}
@@ -617,7 +684,7 @@ def check_stated_limits(root):
         text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
         if f"{RAM_MAX_BYTES} B" not in text:
             errors.append(f"{page}: RAM limit must be {RAM_MAX_BYTES:,} B")
-        for key in ("kMaxFrames", "kMaxEntries", "kMaxSlots"):
+        for key in ("kMaxFrames", "kMaxEntries", "kPlainSlots", "kMaxSlots"):
             if not re.search(rf"^\|[^|]+\| {WIRE_SETTINGS[key]} \| `{key}` \|$", text, re.M):
                 errors.append(f"{page}: {key} must be {WIRE_SETTINGS[key]} in the compile-time table")
         for key, limit in ranges.items():
@@ -861,6 +928,64 @@ def cut_rows(text):
             if line.startswith("|") and not before.startswith("|") and not re.fullmatch(r"\|[\s:|-]+", after)]
 
 
+CITATION = "CITATION.cff"
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def bibtex_entries(text):
+    """The fields of each entry, without the braces around a value."""
+    return {key: {name: value.strip("{}") for name, value in re.findall(r"^\s*(\w+)\s*=\s*(.*?),?$", body, re.M)}
+            for key, body in re.findall(r"^@\w+\{(\w+),\n(.*?)^\}$", text, re.M | re.S)}
+
+
+def check_citation(root, firmware):
+    """CITATION.cff has the version of the firmware, and the other citation files and the notice repeat its data."""
+    errors = []
+    source, bib, ris, notice = ((root / name).read_text(encoding="utf-8")
+                                for name in (CITATION, "CITATION.bib", "CITATION.ris", "NOTICE"))
+    # Top-level scalars only, so that the check needs no YAML package.
+    stated = dict(re.findall(r"^([\w-]+): *\"?(.*?)\"?$", source, re.M))
+    person = dict(re.findall(r"^\s+(?:- )?(family-names|given-names|orcid): *\"?(.*?)\"?$", source, re.M))
+    family, given, orcid = (person.get(key, "nothing") for key in ("family-names", "given-names", "orcid"))
+    author = f"{family}, {given}"
+    title, version, address = (stated.get(key, "") for key in ("title", "version", "repository-code"))
+    if version != firmware:
+        errors.append(f"{CITATION}: the version is {firmware}, not {version}. Change date-released with it")
+    date = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])-(\d{2})", stated.get("date-released", ""))
+    if not date:
+        return errors + [f"{CITATION}: date-released must be YYYY-MM-DD"]
+    year, month, _ = date.groups()
+    heading = re.search(r"^# (.+)$", (root / REPORT).read_text(encoding="utf-8"), re.M)
+    works = (("adaptive_lora", "COMP", "Software", title, address),
+             ("adaptive_lora_report", "RPRT", "Research report", heading[1] if heading else "", f"{address}/blob/main/{REPORT}"))
+    entries = bibtex_entries(bib)
+    records = {record.get("TY"): record for record in
+               (dict(re.findall(r"^([A-Z][A-Z0-9])  - (.*)$", part, re.M)) for part in re.split(r"^ER  -.*$", ris, flags=re.M))}
+    for key, kind, what, name, url in works:
+        for page, found, expected in (
+                (f"CITATION.bib: {key}", entries.get(key, {}),
+                 {"author": author, "title": name, "year": year, "month": MONTHS[int(month) - 1],
+                  "howpublished": f"{what}, version {version}", "url": url}),
+                (f"CITATION.ris: {kind}", records.get(kind, {}),
+                 {"AU": author, "TI": name, "PY": year, "DA": date[0].replace("-", "/"), "ET": version, "UR": url})):
+            errors += [f"{page}: {field} must be {value}, found {found.get(field, 'nothing')}"
+                       for field, value in expected.items() if found.get(field) != value]
+    for page in READMES:
+        blocks = [body.strip() for _, body in split_fences((root / page).read_text(encoding="utf-8"))[1]]
+        for name, text in (("CITATION.bib", bib), ("CITATION.ris", ris)):
+            if text.split("\n\n")[0].strip() not in blocks:
+                errors.append(f"{page}: repeat the first entry of {name} without a change")
+        if orcid not in "\n".join(split_fences((root / page).read_text(encoding="utf-8"))[0]):
+            errors.append(f"{page}: the ORCID must be {orcid}")
+    if orcid not in notice:
+        errors.append(f"NOTICE: the ORCID must be {orcid}")
+    # The heading and the lines that the additional term protects.
+    holder = f"{given} {family}"
+    if len(re.findall(rf"^ *Copyright \(C\) 2026(?:[-, ]+\d{{4}})* {re.escape(holder)}\n *{re.escape(address)}$", notice, re.M)) != 2:
+        errors.append(f"NOTICE: both copyright lines must name {holder} and {address}")
+    return errors
+
+
 def check(root):
     root = Path(root).resolve()
     errors = []
@@ -899,6 +1024,8 @@ def check(root):
 
     errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
     errors.extend(check_stated_limits(root))
+    errors.extend(check_copies(root))
+    errors.extend(check_citation(root, firmware))
     for page in markdown_pages(root):
         text = (root / page).read_text(encoding="utf-8")
         errors += [f"{page}:{number}: {problem}" for number, problem in math_errors(text)]
@@ -919,10 +1046,13 @@ def check(root):
     # Empty files are placeholders in the checker's own test tree.
     for folder in ("src", "include", "test", "tools"):
         for path in sorted((root / folder).rglob("*")):
-            if path.suffix in (".cpp", ".h", ".py") and path.is_file():
-                head = path.read_text(encoding="utf-8").splitlines()[:2]
-                if head and not any(SPDX in line for line in head):
+            if path.suffix in SOURCES and path.is_file():
+                head = path.read_text(encoding="utf-8").splitlines()[:3]
+                place = next((i for i, line in enumerate(head[:2]) if SPDX in line), None)
+                if head and place is None:
                     errors.append(f"{path.relative_to(root).as_posix()}: missing {SPDX} in the first two lines")
+                elif head and not COPYRIGHT.search("".join(head[place + 1:place + 2])):
+                    errors.append(f"{path.relative_to(root).as_posix()}: missing the copyright line below the SPDX line")
     return errors
 
 

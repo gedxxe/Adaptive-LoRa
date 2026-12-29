@@ -14,15 +14,19 @@ flash time and stack use are NOT MEASURED until the
 |---|---|---|
 | Received | The Gateway radio received a packet | `rx_packets` |
 | Authenticated | The packet has the key, slot, frame and session of its Client | `authenticated` |
-| Accepted | The Gateway application took the sample. Only then the ACK bit is set. | `app_accepted` |
+| Accepted | The Gateway application took the sample. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-A Client learns that a sample was accepted, not that it was stored. If the
-ACK must mean "stored", the application returns `PERSISTED` only after the
-write, `DUPLICATE` only for a sample that is already stored, and `REFUSED`
-otherwise.
-The Client learns it from the next Beacon that it receives. A refused sample
-stays in the Client queue and is sent again in a later slot.
+The Gateway also counts permanent application refusals in `app_discarded` and logs
+`V10_DATA_RX` with `result=application_discarded`.
+The ACK tells the Client to retire the record. It covers acceptance, an
+acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
+return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
+is already stored, and `REFUSED` otherwise.
+The Client learns the outcome from a Beacon. `REFUSED` keeps the sample in
+the Client queue for a later slot. An application uses `DISCARDED` only when
+it has decided to give up the record. The Client sees the usual
+`ACCEPTED` link result and frees the queue entry.
 [Protocol details](SCHEDULED_LINK.md#delivery-semantics)
 
 ## Connect an application
@@ -108,6 +112,8 @@ sample that the application accepted but did not store.
 | Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. From 480 to 2,400 s it may use the rescue slot at SF10, once per record, also before its boot is confirmed. | Expect a pause after a lost Beacon. The sample stays in the queue. |
 | The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame, 52.5 s apart, lose all these packets. In a host test with a sample every 20 s, two Clients delivered 0 of 72. With a sample every 120 s they delivered 30 of 32. | Do not rely on this slot when several Clients lose the Beacon together. Restore the Beacon. |
 | With the queue in flash, which is the default, a Client without a Beacon tries each of its eight records once and then sends nothing until the next Beacon. With `delivery off` it goes on with each new sample. | After a silence of several minutes check the Gateway first. The records stay in the queue. |
+| At a limit of 0.35 % a single Client can bring no new record for hours after a fault or a Gateway restart, because a Beacon comes only about every 457 s and confirms at most 6 Clients. In host tests with injected faults 1 of 128 Client phases (64 Clients) and 6 of 256 (128 Clients) were still silent at the end of a calm phase of 3 h. Without faults one Client of 128 with a link at -13 dB was silent for 18,338 s. At 1 % and without a limit no Client was silent at the end of a calm phase. | Use a limit of 1 % where the rules allow it, or fewer Clients. In two host runs the first confirmation of all 128 Clients took 2.5 to 3.6 h, so do not restart the Gateway again in this time. |
+| After a reset the Gateway has no memory of the records that it accepted before. A record that a Client sends again can then be delivered twice (ERR-242). | Remove duplicates by application measurement ID. |
 
 ## Health
 
@@ -115,7 +121,7 @@ sample that the application accepted but did not store.
 on a board with a queue, `QUEUE`. Format example, not a measurement:
 
 ```text
-event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
+event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0,beacons_unprepared=0
 ```
 
 | Field | Meaning |
@@ -126,11 +132,33 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
-| `auth_drops` | Packets that failed authentication |
+| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
+| `result=table_refused` | `V10_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
+| `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
+| `lower_boots`, `V10_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `evicted`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, samples dropped by the overflow rule, and age of the oldest one |
+| `sector`, `skipped` | `DELIVERY_SECTOR`: the queue could not write this sector of `alora_fifo` or read it back, and goes on with the next one, and the failed tries since the start. The call that met the sector gave `STORE_FAILED`, so submit again. The same sector after each restart is worn out or damaged: plan to replace the board. |
+| `sampled_ms`, `lost` | `SAMPLE_LOST`: the built-in sampler could not store a sample before the next one was due. Time of the sample since the start, and number lost since the start |
+
+### Two boards with one Client image
+
+Each Client image belongs to one board. If a second board gets the same one, both
+send in the same slots. The Gateway accepts the higher boot number, drops the
+lower one, counts it in `lower_boots` and logs `V10_LOWER_BOOT`
+with `hint=possible_twin`. A Client whose
+flash was erased gives the same sign until the Gateway starts again.
+
+The Clients cannot see it. An acknowledgment names a slot, not a board, so a
+Client can count a sample as `delivered` that the Gateway never took from it.
+No line appears if the Gateway only decodes the board with the higher number.
+So `lower_boots=0` does not prove that there is no second board.
+
+Switch off all boards with this `node_id` but one. Give the other its own
+Client image. Do not count the samples of this Client since the second board
+was started.
 
 ### Failure states
 
@@ -149,7 +177,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 Under the 1 % limit a full 237 B Beacon needs a spacing of 18 frames (135 s).
 For example, a spacing of 67.5 s gives a `LINK_LOST` threshold of 202.5 s.
 The threshold is three times the Client's observed Beacon spacing, but never below 60 s and never
-below three lengths of the last span that the Client heard.
+below three lengths of the last span that the Client heard. The Beacon that is due at the end of this
+time gets another 1.5 s to end, so the radio restart does not cut it (ERR-270).
 The firmware uses time since the last verified Beacon arrived. It caps the observed spacing at
 the full-Beacon spacing of the RF profile and uses that spacing before the Client has a
 continuous timing reference. At 1 % the threshold is at most 405 s after a span of up to 18 frames, and 720 s after the longest one of 32 frames.
@@ -157,7 +186,11 @@ continuous timing reference. At 1 % the threshold is at most 405 s after a span 
 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
-The Client restarts its radio once during silence and counts it in `stall_restarts`. It keeps the
+A Gateway that marks every Client unreachable restarts its radio when
+a sample stayed away that a Client announced after the last DATA, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
+its calendar and what it knows of the Clients stay valid. Clients that report rarely can show `LINK_LOST` at the Gateway between two reports.
+The Client restarts its radio once when it passes the threshold, then once in each hour of silence, because its receiver
+can also stop while the Gateway is off. `stall_restarts` counts the restarts of both roles. The Client keeps the
 session and time reference unless it refused a newer Beacon from that session that did not
 fit its time reference and had a valid signature. A Beacon that it accepted before cannot cause this change. One that it
 missed can, if somebody replays it late (ADR-117).
@@ -174,7 +207,7 @@ missed can, if somebody replays it late (ADR-117).
    credentials, a read error or damaged storage. Do not erase yet:
    [If the sample store does not open](#if-the-sample-store-does-not-open).
 2. Send `health`. Rising `auth_drops`: compare IDs and `generation` on both
-   boards. Rising `app_refused`: the Gateway application refuses samples.
+   boards. After a [Client board was replaced](#replace-a-defective-client-board) press RESET on the Gateway. Rising `app_refused`: the Gateway application refuses samples.
    Check `log_dropped` before you count missing log lines.
 3. Client in `LINK_LOST`: check the Gateway first, then antenna and
    distance. If the Gateway shows `LINK_LOST` too, check its antenna and
@@ -187,7 +220,8 @@ missed can, if somebody replays it late (ADR-117).
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
    `V10_SESSION` with `result=unavailable` means that the Gateway could not
-   start a session and stays silent. `result=boot_unavailable` on a Client
+   start a session and stays silent. Press RESET once, because a passing read
+   fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
    `session_floor` that falls means that the Client could not store the session
    number. It still works, but after a reset it can accept old Beacons
@@ -213,8 +247,9 @@ missed can, if somebody replays it late (ADR-117).
 | Condition | Firmware | Operator |
 |---|---|---|
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
-| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
+| Radio fault while running, or two transmissions in a row that fail | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
+| `RADIO_INIT` or `RADIO_RESTART` with `result=failed` and code -705 | The chip held BUSY high for too long. The attempt ends by itself, after about 6 s at most in the model, and the same schedule goes on (ERR-269). | Same. If it stays, cut the power for a moment. |
 | Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
 | Client silent | It gets a slot more and more rarely, and also places that no other Client needs. Every third one uses SF10. | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
@@ -316,16 +351,32 @@ of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
 So a Client that confirmed a session and a Gateway that started one are
 refused, and the whole network needs a new generation.
 
+### Replace a defective Client board
+
+This keeps the generation. Use it only if you still have the old board and it stays off for good. If it is lost or
+stolen, create a [new generation](#replace-or-revoke-credentials).
+
+1. Switch the old board off. Samples in its queue do not move to the new one.
+2. [Flash the firmware](BENCH_RUNBOOK.md#flash-the-firmware) on the new board and install the image of the same Client ID from the current generation.
+   The installer refuses it, because the image belongs to the old board. Add `--allow-second-board` to both commands.
+3. Press RESET on the Gateway. The new board starts its boot numbers at a random value. If that is lower than the number
+   of the old board, a running Gateway refuses all its DATA, and `auth_drops` rises. Only a new Gateway session ends this.
+   Under a duty-cycle limit the first Beacon then takes [about 5 to 6 min](#recovery-procedures) at 1 %, for all Clients.
+4. Confirm one accepted sample of the new board: `V10_ACK` with `result=accepted`.
+
+### Installer refusals
+
 The installer refuses an image that differs from `generation.json`, a
 generation that does not descend from the one on the board, a lower session
-number and a Gateway image that registers a revoked Client again. The
-options below override a check. Write the reason in the run record.
+number, a Gateway image that registers a revoked Client again and an image
+that was installed on another board. The options below override a check. Write the reason in the run record.
 
 | Option | Use |
 |---|---|
 | `--allow-identity-change` | Give the board another role, network or ID |
 | `--allow-unrelated` | Install a generation without a common ancestor |
 | `--allow-reinstate` | Register a revoked Client again. The generator needs `--reinstate ID` with `--previous`. |
+| `--allow-second-board` | Install an image that `installed-boards.json` lists for another board. Only if that board is erased or out of service. |
 | `--legacy-image` | Install an image made before manifests existed |
 
 ### If the installer reports ambiguous data
@@ -439,15 +490,17 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 **Create a new generation** if the Gateway was lost or stolen, or if `N` is
 too high for so many resets.
 
-1. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
+1. If the installer cannot read the session record of this Gateway, first follow the
+   [backup and erase steps](#if-the-installer-reports-ambiguous-data). It refuses every image until then.
+2. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
    and confirm it is at most 4294967294 before following
    [Replace or revoke credentials](#replace-or-revoke-credentials) from step 3
    with the chosen `--gateway-session-floor` value.
-2. Samples that wait in the Client queues cannot be sent any more. A Client
+3. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
    An empty queue needs no erase.
-3. Check that `session` on the Gateway is above `N`.
+4. Check that `session` on the Gateway is above `N`.
 
 ## Migrate or roll back firmware
 
@@ -569,6 +622,13 @@ Host analysis and compiler output, no board value.
   one. With the restart hold this is at most about 200 writes a day, less
   than two erases per flash page and day. With an assumed endurance of
   100,000 cycles that is more than 100 years. Wear was not measured.
+- The flash queue of a Client erases one 4 KiB sector for each accepted sample and up to one more
+  when samples are removed, in turn over 64 sectors. With an ASSUMED endurance of 100,000 cycles
+  that is 6.1 to 12.2 years at one sample per 60 s, and 0.8 to 1.5 years at one per 7.5 s
+  (calculated). Wear was not measured. The queue steps over a sector that fails, up to eight in
+  a row, and logs `DELIVERY_SECTOR`.
+- The display is always on and does not dim. The pages change every 5 s, but titles and
+  fault screens stay in place and can burn in. This was not measured.
 
 [Memory limits](CONFIGURATION.md#schedulability-and-memory)
 

@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v10 (ADR-120). The rows for sanitizers and Python tests are of commits with wire v9, because no log is saved for wire v10. CI runs both for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v10 (ADR-120). The firmware image, the native tests and the Python tests in the table are of commit `4d06e56`, with the repairs of iteration 094 (ERR-247 to ERR-272). The row for sanitizers is of a commit with wire v9, because no log is saved for wire v10. CI runs the sanitizers for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -16,10 +16,10 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `10` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `f840f63`: 70,616 B static RAM, 491,500 B flash, 1,064 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-093-build.log). `heltec_rotation`: size not reported. |
-| Native tests | Commit `f840f63`, macOS arm64, all 31 suites. Adaptive Mode 567/567. [Log](../../logs/test/iteration-093-native.log) Rotation Mode 567/567. [Log](../../logs/test/iteration-093-native-rotation.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `4d06e56`: 70,816 B static RAM, 494,344 B flash, 864 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-094-build.log). `heltec_rotation`: size not reported. |
+| Native tests | Commit `4d06e56`, macOS arm64, all 31 suites. Adaptive Mode 599/599. [Log](../../logs/test/iteration-094-native.log) Rotation Mode 599/599. [Log](../../logs/test/iteration-094-native-rotation.log) |
 | Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
-| Python tests | Commit `87c4ce4`, macOS arm64: 329/329. [Log](../../logs/test/iteration-091-python.log) |
+| Python tests | Commit `4d06e56`, macOS arm64: 407/407, in three parts of 66/66, 202/202 and 139/139. [Log](../../logs/test/iteration-094-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
@@ -28,7 +28,7 @@ measurement on boards or in the field.
 |---|---|
 | `ANALYTICAL` | Frame capacity, bound on the wait for a slot or an open reception, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against other access methods over a modeled channel. [Research report](../research/README.md) |
-| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
+| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). With 128 Clients at 60 s and 1 %, without loss, both send the same packets once the draws are common and the named differences are matched: seeds 1 to 4 for 1 h, seeds 1 and 2 for 3 h ([log](../../logs/test/iteration-094-event-agreement.md)). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
 | `FIELD` | None. |
 
@@ -107,7 +107,7 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R43 | A stuck or biased entropy source keeps the radio off | `secure_crypto.cpp` | `stuck_or_biased_entropy_keeps_the_radio_off` | The board's source |
 | R44 | Every parser refuses or round-trips hostile input | Codec, record, console and credential loaders | `test_fuzz`, `test_beacon_frame_v9`, `tools/ci/fuzz/` | |
 | R45 | With Adaptive Mode and a 32 B ceiling, the bound for 128 Clients is 31 sent Beacons at 1 % and 73 without a limit (21 and 35 if no span is taken back), under the assumptions of [Proposition 3](../research/README.md#bound-on-the-wait) | `span_schedule.h`, `wait_bound.py` | `firmware_follows_the_model_rule_and_the_bound_over_many_frames`, `one_live_client_among_many_gets_more_slots_in_adaptive_mode`, `no_client_of_a_full_turn_list_waits_longer_than_the_bound`, `overdue_clients_keep_64_entries_and_refuse_the_list` | B14. `test_schedule_replay` checks Adaptive Mode tables from Gateway logs. |
-| R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v9_study.py`, `tools/v8_study.py`, `tools/experiments/` | `test_v9_study.py`, `test_v8_tables.py`, `test_experiment_*.py` | |
+| R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v10_study.py`, `tools/v10_joint_study.py`, `tools/v9_study.py`, `tools/experiments/` | `test_v10_study.py`, `test_v10_joint_study.py`, `test_v9_study.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
 | R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |
 | R50 | The Gateway compares spans that fit the airtime budget. A complete table of up to 8 frames takes priority. Otherwise the Gateway scores slots against the squared time to the next Beacon. | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
@@ -140,8 +140,8 @@ NOT MEASURED.
 | F20, F23 | A Beacon is replayed, in its session or from an older one | DATA at the wrong time | Frame grid, session floor and a newer-frame check before radio recovery can drop the session | None in the log | LOW | Bound of R39. A Client without a floor sends at a growing distance until its tag is echoed. |
 | F21 | Resets in a loop | Repeated transmissions | Hold from the third reset, 30 s to 15 min | `mode=RESTART_HOLD` | MEDIUM | B11 |
 | F22 | The Gateway resets after acceptance and before storage | The sample is lost | Durable sink at the Gateway (ADR-067) | None | HIGH | One Gateway, no redundancy |
-| F24 | A crashed board is lost or stolen | An old core dump can hold keys (ERR-108) | New dumps suppressed (ADR-082), flash erase at end of use | None | MEDIUM | [Procedure](OPERATIONS.md) |
-| F25 | A Client loses its flash and starts with a lower random boot number | The Gateway refuses its DATA until the Gateway restarts | New generation, or a Gateway restart | `auth_drops` | HIGH | [Procedure](OPERATIONS.md#replace-or-revoke-credentials) |
+| F24 | A crashed board is lost or stolen | An old core dump can hold keys (ERR-108) | New dumps suppressed (ADR-082), flash erase at end of use | None | MEDIUM | [Procedure](OPERATIONS.md#migrate-or-roll-back-firmware) |
+| F25 | A Client loses its flash or its board is replaced, and it starts with a lower random boot number | The Gateway refuses its DATA until the Gateway restarts | New generation, or a Gateway restart | `lower_boots`, `auth_drops` | HIGH | [Procedure](OPERATIONS.md#replace-a-defective-client-board) |
 
 ## Known gaps
 
@@ -155,8 +155,8 @@ NOT MEASURED.
 | TD7 | LOW | Waits in serial output and NVS writes are not measured | Measure both in the slot timing run | B3 |
 | TD8 | LOW | The same image is shown only for the commits that nightly built | Repeat for the release commit | [Reproducible images](../agents/VERIFY.md#reproducible-images) |
 | TD10 | LOW | The contention baseline has no matching security and feedback | Match both before any claim across protocols | H5 |
-| TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md) |
-| TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms, clock guard 48 ms for each slot, 20 ms for the application, 400 ms at the end of the frame and the verification time are provisional | Measure | B2, B3, B10 |
+| TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md#replace-or-revoke-credentials) |
+| TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms, clock guard 1.5 to 48 ms for each slot, 20 ms for the application, 400 ms at the end of the frame and the verification time are provisional | Measure | B2, B3, B10 |
 | TD13 | LOW | No stored airtime record, so each reset costs a wait of 4 to 6 min at 1 % and the long-run share is 0.91 to 0.92 % | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
 | TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Wire v10 gives Clients that miss the Beacon a rescue slot (ADR-120). Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
 | TD15 | LOW | The Beacon check, the clock guard of the slots and the room of the rescue slot (±267 ms for 2,400 s) assume 100 ppm drift | Measure and set the bound | B10 |
