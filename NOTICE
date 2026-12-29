@@ -1,0 +1,39 @@
+Adaptive-LoRa
+Adaptive TDMA scheduling for point-to-multipoint LoRa networks with a single-radio Gateway
+
+Copyright (C) 2026 I Gede Bagus Jayendra
+https://github.com/gedxxe/Adaptive-LoRa
+Author: https://orcid.org/0009-0003-5797-5538
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3 only, as published by
+the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License in the file LICENSE for
+more details, or <https://www.gnu.org/licenses/>.
+
+Additional terms under section 7 of the GNU General Public License, version 3
+------------------------------------------------------------------------------
+
+They apply to the material of this repository whose copyright holder is named
+above. They do not apply to third-party material (THIRD_PARTY.md).
+
+1. Section 7(b) allows a term "requiring preservation of specified reasonable
+   legal notices or author attributions in that material or in the Appropriate
+   Legal Notices displayed by works containing it". You must preserve these two
+   lines in this material and in the Appropriate Legal Notices that a work
+   containing it displays:
+
+       Copyright (C) 2026 I Gede Bagus Jayendra
+       https://github.com/gedxxe/Adaptive-LoRa
+
+2. Section 7(c) allows a term "prohibiting misrepresentation of the origin of
+   that material, or requiring that modified versions of such material be marked
+   in reasonable ways as different from the original version". You must not
+   misrepresent the origin of this material, and you must mark a modified version
+   as different from the original.
+
+These terms do not require a citation in a publication, because the license does
+not allow such a term. We ask for one: CITATION.cff, CITATION.bib, CITATION.ris.

@@ -169,10 +169,40 @@ python -m tools.v9_tables
 
 ## 引用与许可
 
-引用时请注明所用的提交：
+作者：I Gede Bagus Jayendra（[ORCID](https://orcid.org/0009-0003-5797-5538)），缩写为 I. G. B. Jayendra。
 
-> Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks
-> with a Single-Radio Gateway, version 0.4.0-alpha.1, 2026.
-> https://github.com/gedxxe/Adaptive-LoRa
+| 使用的内容 | 引用条目 |
+|---|---|
+| 固件、工具，或用它们得到的结果 | 下方的 `adaptive_lora` |
+| [报告](docs/research/README.md)中的数值、图、证明或设计 | [BibTeX](CITATION.bib) 或 [RIS](CITATION.ris) 中的 `adaptive_lora_report` |
+| 论文 | 尚未发表，发表后在此添加条目。 |
 
-[GPL-3.0-only](LICENSE) · [第三方条款](THIRD_PARTY.md) · [安全策略](SECURITY.md)
+```bibtex
+@misc{adaptive_lora,
+  author       = {Jayendra, I Gede Bagus},
+  title        = {{Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway}},
+  year         = {2026},
+  month        = dec,
+  howpublished = {Software, version 0.4.0-alpha.1},
+  url          = {https://github.com/gedxxe/Adaptive-LoRa}
+}
+```
+
+```text
+TY  - COMP
+AU  - Jayendra, I Gede Bagus
+TI  - Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway
+PY  - 2026
+DA  - 2026/12/27
+ET  - 0.4.0-alpha.1
+UR  - https://github.com/gedxxe/Adaptive-LoRa
+ER  -
+```
+
+同一版本号对应多个状态，因此还须注明提交。`git rev-parse HEAD` 会输出提交哈希。在 BibTeX 中添加
+`note = {Commit <hash>}`，在 RIS 中添加 `N1  - Commit <hash>`，并给出链接
+`https://github.com/gedxxe/Adaptive-LoRa/tree/<hash>`。其他工具可读取 [CITATION.cff](CITATION.cff)。
+
+副本和修改版必须按 [GPL-3.0-only](LICENSE) 保留版权信息和[声明](NOTICE)。该许可证[不能强制要求](https://www.gnu.org/licenses/gpl-faq.html#RequireCitation)在论文中引用。我们请求您引用。
+
+[第三方条款](THIRD_PARTY.md) · [安全策略](SECURITY.md)

@@ -25,7 +25,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - Gateway and Clients must run the same scheduling mode, because only an Adaptive Gateway hears the rescue slot.
 - The log events `V9_*` are now `V10_*`.
 - The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
-- In the model the data are 3 to 9 % younger than with a tuned calendar for 64 or 128 Clients at 1 % or more (0.7 % for 128). The calendar is younger in 40 of 123 cases and has fewer very old readings nearly everywhere ([results](docs/research/README.md#9-results)).
+- In the model the data are 3 to 9 % younger than with a tuned calendar in the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s), for 64 Clients at 1 % or more and for 128 at the tested limits from 0.7 %. The calendar is younger in 40 of 123 cells and has less time with readings older than two periods in 93 of 123 cells ([results](docs/research/README.md#9-results)).
 - Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B.
 - The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.
 - Seven statements about the study of wire v9 are corrected ([list](docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)).
@@ -84,6 +84,9 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - The models, study files, logs and claims that only wire v7 used are removed. They are in Git at commit `c558ae8`.
 - The Python tools no longer need matplotlib.
+- `CITATION.cff`, `CITATION.bib` and `CITATION.ris` give the citation, and [NOTICE](NOTICE) the copyright and the terms for author
+  attribution. The license stays GPL-3.0-only. A release directory contains `NOTICE`.
+- The release manifest and `DEPLOY.md` name the wire and schedule version that the firmware runs. Before, they named wire v8 (ERR-247).
 
 ### Radio limits and records
 

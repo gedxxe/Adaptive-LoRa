@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 from check_consistency import (AGENT_GUIDE, AGENT_STATE, BUILD_MEMORY, CLAUDE, CONTRACT,
-                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, cut_rows, heading_slug,
+                               DECISIONS, ERROR_LOG, PAGES, STATUS, anchors, check, commands, current_text, cut_rows,
+                               check_citation, heading_slug,
                                link_targets, markdown_pages, math_errors)
 
 
@@ -21,7 +22,8 @@ class ConsistencyTests(unittest.TestCase):
         private = shutil.ignore_patterns("__pycache__", "*.local.h", ".env*", "paper-references")
         for folder in ("docs", "src", "include", "test", "tools", ".github"):
             shutil.copytree(source / folder, cls.root / folder, ignore=private)
-        for name in ("VERSION", "LICENSE", "platformio.ini", "partitions.csv", *(p.name for p in source.glob("*.md"))):
+        for name in ("VERSION", "LICENSE", "NOTICE", "CITATION.cff", "CITATION.bib", "CITATION.ris", "platformio.ini", "partitions.csv",
+                     *(p.name for p in source.glob("*.md"))):
             shutil.copy2(source / name, cls.root / name)
         # A link to a log needs only the file. The status table also needs the content of its logs.
         evidence = {(source / STATUS).parent.joinpath(target).resolve()
@@ -58,6 +60,33 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_current_repository_passes(self):
         self.assertEqual([], check(self.root))
+
+    # Citation
+
+    def test_citation_files_agree_with_the_source(self):
+        for name, old, new, message in (
+                ("VERSION", "0.4.0", "0.5.0", "CITATION.cff: the version is 0.5.0-alpha.1"),
+                ("CITATION.cff", 'date-released: "2026-12-27"', 'date-released: "2027-01-02"', "CITATION.bib: adaptive_lora: year must be 2027"),
+                ("CITATION.cff", 'date-released: "2026-12-27"', "", "CITATION.cff: date-released must be"),
+                ("CITATION.cff", "Adaptive-LoRa: ", "Another: ", "CITATION.ris: COMP: TI must be Another"),
+                ("CITATION.cff", 'given-names: "I Gede Bagus"', 'given-names: "Another"', "NOTICE: both copyright lines must name Another"),
+                ("CITATION.cff", "0009-0003-5797-5538", "0000-0000-0000-0000", "README.md: the ORCID must be"),
+                ("CITATION.bib", "month        = dec", "month        = nov", "adaptive_lora: month must be dec"),
+                ("CITATION.bib", "@misc{adaptive_lora_report,", "@misc{other,", "adaptive_lora_report: title must be"),
+                ("CITATION.ris", "DA  - 2026/12/27", "DA  - 2026/12/28", "COMP: DA must be 2026/12/27"),
+                ("CITATION.ris", "ET  - 0.4.0", "ET  - 0.3.0", "COMP: ET must be"),
+                ("docs/research/README.md", "# Adaptive TDMA", "# Another TDMA", "CITATION.ris: RPRT: TI must be Another"),
+                ("README.md", "year         = {2026}", "year         = {2025}", "README.md: repeat the first entry of CITATION.bib"),
+                ("README.zh-CN.md", "PY  - 2026", "PY  - 2025", "README.zh-CN.md: repeat the first entry of CITATION.ris"),
+                ("NOTICE", "       Copyright (C) 2026 I Gede Bagus Jayendra", "", "NOTICE: both copyright lines")):
+            with self.subTest(name=name, new=new):
+                original = self.read(name)
+                self.mutate(name, old, new)
+                failures = check_citation(self.root, self.read("VERSION").strip())
+                (self.root / name).write_text(original, encoding="utf-8")
+                self.assertTrue(any(message in error for error in failures), failures)
+        self.mutate("CITATION.cff", "version: \"0.4.0", "version: \"0.3.0")
+        self.expect("CITATION.cff: the version is")
 
     # Pages, links and commands
 
