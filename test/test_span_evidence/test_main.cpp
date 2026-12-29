@@ -537,9 +537,10 @@ void a_full_gateway_has_room_for_a_flash_write_in_each_span() {
 }
 
 // If the entries alone also take too long, the tables of Rotation Mode follow. The Gateway never stays silent.
+// Always in Adaptive Mode: the image of Rotation Mode has only the tables without a search, which are not slowed here.
 void a_selection_that_is_always_slow_falls_back_to_rotation() {
     for (const uint32_t slowUs : {0u, 450000u, 1300000u}) {
-        LinkPair pair(1, nullptr, nullptr, 128);
+        LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE);
         pair.tickUs = 4000;
         std::string log;
         pair.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) log += bytes; };
