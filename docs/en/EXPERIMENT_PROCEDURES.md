@@ -107,7 +107,36 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    The last `V11_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V11_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<216 for i in t if i.get('event') in ('V11_DATA_RX','V11_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python - "$HOME/alora-private/pair1-adaptive/gateway.log" <<'PYTHON'
+   import sys
+   from collections import Counter
+
+   from tools.capture_join import fields
+
+   with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
+       rows = [fields(line) for line in log if "event=V11_" in line]
+   beacons = [row for row in rows if row["event"] == "V11_BEACON_TX" and row["result"] == "sent"]
+   session = beacons[0]["session"] if beacons else None
+   beacons = [row for row in beacons if row["session"] == session][:120]
+   if len(beacons) != 120:
+       sys.exit("Need 120 Beacons from the first Gateway session")
+   last_frame = {}
+   polls = Counter()
+   for row in rows:
+       if row.get("session") != session:
+           continue
+       if row["event"] == "V11_OPEN":
+           last_frame[row["beacon_frame"]] = int(row["frame_id"])
+       if row["event"] in {"V11_DATA_RX", "V11_SLOT"} and row["source_id"] == "2" and int(row["slot"]) < 216:
+           polls[row["beacon_frame"]] += 1
+   for beacon in beacons:
+       frame = beacon["frame_id"]
+       if last_frame.get(frame) != int(frame) + int(beacon["frames"]) - 1:
+           sys.exit("Incomplete span at frame " + frame)
+   counts = [polls[beacon["frame_id"]] for beacon in beacons[20:]]
+   print(len(beacons), "Beacons, slots per Beacon", sum(counts) / len(counts),
+         "share", sum(count > 0 for count in counts) / len(counts))
+   PYTHON
    ```
 
 5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
