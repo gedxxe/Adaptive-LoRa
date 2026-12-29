@@ -539,5 +539,10 @@ All six intervals include 1. The first row leaves both equality and 3 % open.
 | ERR-261, ERR-262 | A quiet Gateway restarted its radio in a loop, and a silent Client only once |
 | ERR-263, ERR-264 | Records that are refused for good filled the queue, and a replaced Client board could be refused |
 | ERR-265, ERR-266 | A table that no Beacon can carry, and new samples taken for old ones after a long gap |
+| ERR-267 to ERR-269 | A radio that no longer transmits was not restarted, failed retunes filled the log, and a radio start could wait without end |
+| ERR-270 | The radio restart of a Client cut the Beacon that would have ended its outage |
+| ERR-271, ERR-272 | One wrong or failed read of the flash hid the newest records or closed the queue |
+
+ERR-267 to ERR-272 come from a second pass that ran the complete firmware with injected faults (`HOST_SM`). In 150 runs with clock errors of 100 ppm, lost Beacons, resets, outages, stalls and wraps, 120,328 DATA were compared with a receive window that was calculated apart from the firmware. None was outside it, and none overlapped another packet except in open slots and in slots of an old session after a Gateway restart. 38 more runs with the repairs of the others gave the same for 61,931 DATA.
 
 The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265 and ERR-266 gives the same files as the engine of plan 8 (`393e2d7`) on seed 1, in the 123 cells of plan 7 and the 40 of plan 8, without the columns of computing time.

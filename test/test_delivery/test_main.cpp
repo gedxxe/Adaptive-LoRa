@@ -1753,7 +1753,7 @@ void flash_unreadable_commit_blocks_further_mutation() {
     TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
 }
 
-// One failed read after the commit word leaves open if the snapshot counts. The store must not stay closed for it (ERR-273).
+// One failed read after the commit word leaves open if the snapshot counts. The store must not stay closed for it (ERR-272).
 void an_unreadable_commit_is_settled_when_the_flash_reads_again() {
     for (const unsigned before : {0u, 1u, 62u, 63u, 64u, 200u}) for (const bool removal : {false, true}) {
         MemoryDeliveryFlash flash;

@@ -128,7 +128,7 @@ void FlashRecordStore::skip(uint8_t slot) {
 }
 
 // The caller of the uncertain commit heard of a failure. Once the flash reads again, take the commit word back,
-// so that RAM and flash agree, and go on. Without this one wrong read stops the queue until a reset (ERR-273).
+// so that RAM and flash agree, and go on. Without this one wrong read stops the queue until a reset (ERR-272).
 bool FlashRecordStore::settle() {
     if (!uncertain_) return false;
     const auto at = uint32_t(lastSkipped_) * kDeliverySectorSize + kSeal;

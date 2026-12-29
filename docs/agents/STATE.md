@@ -14,16 +14,16 @@ the records. Keep the row names.
 | Wire version | `10` |
 | Schedule revision | `7` |
 | Last iteration | 094 |
-| Last error entry | ERR-266 |
+| Last error entry | ERR-272 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 095, ERR-267, ADR-121 |
+| Next numbers | Iteration 095, ERR-273, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
 Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
-In 40 new scenarios with several disturbances at once (plan 8, `MODEL`) the data of the schedule are older than those of the tuned calendar, 1.64 times in the prespecified comparison. An audit of firmware and tools gave the entries ERR-251 to ERR-266. The rule, the wire and the numbers of plan 7 are unchanged, and no board has run the repairs.
+In 40 new scenarios with several disturbances at once (plan 8, `MODEL`) the data of the schedule are older than those of the tuned calendar, 1.64 times in the prespecified comparison. Two audits of firmware and tools, one by reading and one with injected faults, gave the entries ERR-251 to ERR-272. The rule, the wire and the numbers of plan 7 are unchanged, and no board has run the repairs.
 [Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Scenarios, audit and repairs](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
 
 Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
