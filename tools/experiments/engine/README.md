@@ -401,7 +401,8 @@ each slot class as index zero. A matching acknowledged echo confirms the Client.
 With `rescue=3`, the initial hold uses the full airtime spacing of the longest
 Beacon, even at a limit that makes the spacing longer than 32 frames. An open
 attempt needs a sample when the Client plans the slot. The Client selects the
-record again and checks airtime at launch. For a reserved SF9 slot the 480 s
+record again and checks airtime at launch. Table attempts also read the queue
+at launch. For a reserved SF9 slot the 480 s
 limit applies to the end of the chosen launch window, measured from the start
 of the last heard Beacon. Loss of a time reference clears pending attempts.
 A Client reset also clears the open retry count. The model uses ideal radios

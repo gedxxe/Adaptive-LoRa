@@ -553,9 +553,9 @@ private:
                                   : e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= kTableSlots].until)) return;
         if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= anchorLifeUs_) return;
-        // Sample selection precedes the seal budget. Arrivals during that
-        // budget may replace the latest-only queue head but not this packet.
-        if (!open) node.advance(e_.s, e_.measure, at - seconds(secure::cryptoTxBudgetUs));
+        // Wire v11 reads the queue in launchData(), before sealing the packet.
+        // Earlier studies place sample selection before the modeled seal budget.
+        if (!open) node.advance(e_.s, e_.measure, at - (e_.s.toldRescue ? 0 : seconds(secure::cryptoTxBudgetUs)));
         auto sample = open ? open->sample : fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
         // Wire v9: another record that does not wait for its ACK.
         const auto ready = [&](const Sample& s) {

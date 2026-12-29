@@ -746,6 +746,17 @@ class ExperimentEngine(unittest.TestCase):
         # 108 ms into its clock guard, then the Gateway takes the sample.
         self.assertAlmostEqual(float(client["first_delivery_s"]), 501.632, places=3)
 
+    def test_wire_v11_table_launch_reads_the_latest_sample(self):
+        base = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0,
+                "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "tx_watchdog_reserve": 1,
+                "paced_duty": 1, "payload": "uniform:16:32", "v9_open": 0, "rf": "homogeneous:20",
+                "fading_db": 0, "rescue": 3, "period_mix": "fixed:2"}
+        _, clients, _ = self.run_model(base, access="ADAPTIVE", sf="OUTER_LOOP", seed=9)
+        # This seed has a sample between the earlier selection and launch.
+        # Both versions deliver 139 samples, so delivery count alone misses it.
+        self.assertEqual(int(clients[0]["delivered_distinct"]), 139)
+        self.assertAlmostEqual(float(clients[0]["aoi_norm_mean"]), 15.476577, places=5)
+
     def test_a_calendar_sends_no_sample_from_the_future(self):
         # The engine stops if a packet carries one. This run had some before the calendar took its samples only in data().
         self.run_model({"frame_format": "v8", "clients": 64, "hours": 24, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,

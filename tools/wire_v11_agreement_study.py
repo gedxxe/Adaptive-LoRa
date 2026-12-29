@@ -140,23 +140,38 @@ def main():
     parser.add_argument("rows", type=Path)
     parser.add_argument("--engine", type=Path)
     parser.add_argument("--before", type=Path)
+    parser.add_argument("--reuse-baselines", type=Path)
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
-    opener = gzip.open if args.rows.suffix == ".gz" else open
+    def open_rows(path, mode):
+        opener = gzip.open if path.suffix == ".gz" else open
+        return opener(path, mode, newline="")
+
     if args.engine:
         if args.mode == "agreement" and not args.before:
             parser.error("agreement requires --before")
+        baselines = {}
+        if args.reuse_baselines:
+            if args.mode != "repeat" or args.reuse_baselines.resolve() == args.rows.resolve():
+                parser.error("--reuse-baselines needs repeat mode and a separate input archive")
+            with open_rows(args.reuse_baselines, "rt") as stream:
+                for row in csv.DictReader(stream):
+                    if row["arm"] != "v11":
+                        key = row["set"], row["cell"], row["arm"], int(row["seed"])
+                        baselines[key] = tuple(row.values())
 
         def execute(job):
+            if args.reuse_baselines and job[2] != "v11":
+                return baselines[job]
             binary = args.before if job[2] == "before" else args.engine
             return run(binary.resolve(), *job)
 
-        with opener(args.rows, "wt", newline="") as stream, ThreadPoolExecutor(args.workers) as pool:
+        with open_rows(args.rows, "wt") as stream, ThreadPoolExecutor(args.workers) as pool:
             writer = csv.writer(stream)
             writer.writerow(("set", "cell", "arm", "seed", "limit_ppm", *METRICS))
             writer.writerows(pool.map(execute, jobs(args.mode)))
     rows = {}
-    with opener(args.rows, "rt", newline="") as stream:
+    with open_rows(args.rows, "rt") as stream:
         for row in csv.DictReader(stream):
             arm = rows.setdefault(row["set"], {}).setdefault(row["cell"], {}).setdefault(row["seed"], {})
             arm[row["arm"]] = {metric: float(row[metric]) for metric in METRICS} | {"limit_ppm": row["limit_ppm"]}
