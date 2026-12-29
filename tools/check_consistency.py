@@ -77,11 +77,11 @@ APPROVED_SETTINGS = {
 }
 WIRE_HEADER = "src/common/protocol/beacon_frame.h"
 WIRE_NAMESPACE = "adaptive_lora::beacon_frame::v10"
-WIRE_SETTINGS = {"kWireVersion": "10", "kScheduleVersion": "7", "kFrameUs": "7500000",
+WIRE_SETTINGS = {"kWireVersion": "11", "kScheduleVersion": "8", "kFrameUs": "7500000",
                  "kMinFrames": "2", "kMaxFrames": "32", "kMaxEntries": "64", "kListEntries": "62",
                  "kPlainSlots": "128", "kMaxSlots": "216", "kMaxFrameSlots": "32", "kClockGuardUs": "48000",
                  "kOpenBase": "kMaxSlots", "kReservedOpenBase": "kOpenBase + 30", "kReservedOpen": "2",
-                 "kRescueEvery": "7", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
+                 "kRescueEvery": "3", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
 RAM_MAX_BYTES = 71_680
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # The line below it in each source file. NOTICE has the terms, and check_citation() compares the name there.

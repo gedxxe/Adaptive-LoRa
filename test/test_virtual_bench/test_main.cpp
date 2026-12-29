@@ -403,7 +403,7 @@ private:
             ++restarts;
             gatewayRestarts += !board;
         }
-        sessions += output.find("event=V10_SESSION,result=started") != std::string::npos;
+        sessions += output.find("event=V11_SESSION,result=started") != std::string::npos;
     }
 
     const Settings s_;

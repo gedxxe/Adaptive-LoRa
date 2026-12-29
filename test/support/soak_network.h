@@ -391,10 +391,10 @@ private:
             // The Client measures from its reception of the Beacon, so its start can lie one tick earlier.
             return now_ + s_.tickUs >= at + guard / 2 && now_ < at + guard / 2 + late + s_.tickUs;
         };
-        const bool rescue = s_.mode == ScheduleMode::ADAPTIVE && v10::rescueFrame(f.frameId);
+        const bool rescue = s_.mode == ScheduleMode::ADAPTIVE && slot == v10::kRescueSlot && sf == v10::kRescueSf;
         if (slot >= v10::kReservedOpenBase) {  // Also open to a Client that missed the last Beacon.
             const auto* base = beaconBefore(f.bootId, f.frameId, &first);
-            if (!base || (rescue ? sf != v10::kRescueSf || slot != v10::kRescueSlot : sf != kControlSf))
+            if (!base || (!rescue && sf != kControlSf))
                 fail("DATA outside the reserved open slots", f, sender);
             const auto slotAt = [&](uint32_t frame, const SpanRecord& beacon) {
                 return beacon.start + uint64_t(f.frameId - frame) * v10::kFrameUs + v10::reservedStartUs(slot, kDefaultPayloadCeiling);
@@ -404,7 +404,8 @@ private:
             const auto guard = rescue ? v10::rescueGuardUs(kDefaultPayloadCeiling) : v10::kReservedGuardUs;
             bool counted = false;
             for (auto it = spans_.lower_bound({f.bootId, 0}); it != spans_.end() && it->first <= std::make_pair(f.bootId, f.frameId); ++it)
-                counted = counted || (it->second.heard.count(sender) && fits(slotAt(it->first.second, it->second), guard, kLaunchUs));
+                counted = counted || (it->second.heard.count(sender) &&
+                    (s_.mode != ScheduleMode::ADAPTIVE || v10::rescueFrame(f.frameId, it->second.roster.rescue) == rescue) && fits(slotAt(it->first.second, it->second), guard, kLaunchUs));
             if (!counted) fail("DATA in a reserved slot follows no received Beacon", f, sender);
             const auto begin = slotAt(first, *base);
             const auto end = begin + (rescue ? v10::kReservedOpen : 1) * v10::reservedSlotUs(kDefaultPayloadCeiling);
@@ -504,7 +505,7 @@ private:
             if (end == std::string::npos) end = out.size();
             const std::string line = out.substr(start, end - start);
             start = end + 1;
-            if (line.find("event=V10_") == std::string::npos) continue;
+            if (line.find("event=V11_") == std::string::npos) continue;
             if (s_.traceNode) {
                 char key1[32], key2[32];
                 std::snprintf(key1, sizeof(key1), "source_id=%u,", unsigned(s_.traceNode));

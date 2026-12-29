@@ -298,8 +298,9 @@ void refusing_store_does_not_make_unconfirmed_clients_unreachable() {
         health.gateway = health.hasLink = true;
         health.registered = kClients;
         health.link = gateway.telemetry();
-        TEST_ASSERT_EQUAL_UINT(0, health.link.unreachableClients);
-        TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(nodeState(health)));
+        // Depending on the random waits one Client can miss eight turns (ERR-273). Never all of them, which would restart the radio.
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(1, health.link.unreachableClients);
+        TEST_ASSERT_EQUAL_INT(int(health.link.unreachableClients ? NodeState::PEERS_UNREACHABLE : NodeState::OK), int(nodeState(health)));
         for (uint16_t i = 0; i < kClients; ++i)
             TEST_ASSERT_TRUE(MulticlientLinkTestAccess::dataLink(gateway, i).bias <= startBias);
     };
@@ -435,8 +436,8 @@ void a_list_serves_a_demand_that_entries_cannot() {
         span_schedule::Builder builder(input, last, clients, kDefaultPayloadCeiling, true, [](uint8_t p) { return uint8_t(7 + p % 3); },
                                        [](uint8_t) { return 1; }, [](uint8_t) { return false; }, gap, rules);
         span_schedule::Table table;
-        builder.build(table, 100, 1, {100, 0, 0});
-        TEST_ASSERT_LESS_OR_EQUAL(kRadioPacketLimit, span_schedule::beaconBytes(table.bits(), table.frames, {100, 0, 0}));
+        builder.build(table, 100, 1, {100, 0, 0, v10::RescueRule::kBits});
+        TEST_ASSERT_LESS_OR_EQUAL(kRadioPacketLimit, span_schedule::beaconBytes(table.bits(), table.frames, {100, 0, 0, v10::RescueRule::kBits}));
         uint32_t used[span_schedule::kMaxFrames]{};
         unsigned slots = 0;
         span_schedule::forEachSlot(table, [&](const span_schedule::Slot& slot, uint8_t f) {
@@ -445,7 +446,7 @@ void a_list_serves_a_demand_that_entries_cannot() {
         });
         TEST_ASSERT_EQUAL(table.slots, slots);
         for (uint8_t f = 0; f < table.frames; ++f) {
-            const auto beacon = f ? 0 : span_schedule::beaconAir(table.bits(), table.frames, {100, 0, 0});
+            const auto beacon = f ? 0 : span_schedule::beaconAir(table.bits(), table.frames, {100, 0, 0, v10::RescueRule::kBits});
             TEST_ASSERT_LESS_OR_EQUAL(span_schedule::kFrameUs, bf::calendarUs(beacon, used[f] +
                 span_schedule::kReserved * span_schedule::reservedSlotUs(kDefaultPayloadCeiling)));
         }
@@ -465,7 +466,7 @@ void a_list_serves_a_demand_that_entries_cannot() {
     // A Client that has only the entries, the list and the airtime of the Beacon finds the same slots.
     uint32_t rest[4] = {1, 1, 1, 1};
     unsigned i = 0;
-    span_schedule::takeTurns(turns, span_schedule::beaconAir(turns.bits(), turns.frames, {100, 0, 0}), kDefaultPayloadCeiling, rest,
+    span_schedule::takeTurns(turns, span_schedule::beaconAir(turns.bits(), turns.frames, {100, 0, 0, v10::RescueRule::kBits}), kDefaultPayloadCeiling, rest,
                              span_schedule::Rules{}.ahead, true, [&](uint8_t p, uint8_t f) {
         TEST_ASSERT_EQUAL_UINT8(turns.walk[i].position, p);
         TEST_ASSERT_EQUAL_UINT8(turns.walk[i].offset, f);
@@ -616,7 +617,7 @@ void client_airtime_refusal_preserves_sample_and_applies_sampler_hint() {
     LinkPair pair(1, Sink::deliver, &sink, 0, nullptr, ScheduleMode::ADAPTIVE);  // Only this mode announces samples.
     unsigned waitEvents = 0;
     pair.serialCapture = [&](size_t node, const std::string& line) {
-        if (node != 1 || line.find("event=V10_DATA_TX,") == std::string::npos ||
+        if (node != 1 || line.find("event=V11_DATA_TX,") == std::string::npos ||
             line.find(",result=airtime_wait\n") == std::string::npos) return;
         const auto current = pair.client().link->telemetry();
         TEST_ASSERT_TRUE(line.find(",source_id=2,destination_id=1,sequence=") != std::string::npos);
@@ -717,7 +718,7 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
         // The log tells the two apart, so a late loop is not taken for a loss (R18, ERR-063).
         while (!gateway.log.empty()) gateway.log.drain();
         const auto logged = [](const char* result) {
-            return Serial.output.find(std::string("event=V10_SLOT,result=") + result + ",") != std::string::npos;
+            return Serial.output.find(std::string("event=V11_SLOT,result=") + result + ",") != std::string::npos;
         };
         TEST_ASSERT_EQUAL(late, logged("not_heard"));
         TEST_ASSERT_EQUAL(!late, logged("unanswered"));

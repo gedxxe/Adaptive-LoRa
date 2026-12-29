@@ -376,8 +376,8 @@ class ConsistencyTests(unittest.TestCase):
                  "docs/en/OPERATIONS.md: must state", "docs/zh-CN/OPERATIONS.md: must state"),
                 ("tools/ci/size_budget.json", '"max_bytes": 524288', '"max_bytes": 589824',
                  *(f'{page}: must state "589,824 B"' for page in ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md"))),
-                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V10_OPENED"),
-                ("tools/bench_acceptance.py", '"V10_DATA_TX"', '"V10_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V10_DATA_SENT")):
+                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V11_OPENED"),
+                ("tools/bench_acceptance.py", '"V11_DATA_TX"', '"V11_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V11_DATA_SENT")):
             with self.subTest(name=name, new=new):
                 original = self.read(name)
                 self.mutate(name, old, new)

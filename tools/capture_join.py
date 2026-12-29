@@ -22,7 +22,7 @@ COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_
            "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
 SLOT_FIELDS = {"session", "frame_id", "slot", "slots", "source_id", "client_boot", "sf", "outcome", "next", "spare",
                "sweep", "snr", "confirmed", "fresh", "stream", "record"}
-SPAN_OPEN_BASE = {9: MAX_SLOTS, 10: GROUP_SLOTS}
+SPAN_OPEN_BASE = {9: MAX_SLOTS, 10: GROUP_SLOTS, 11: GROUP_SLOTS}
 CUT_LINE = ",capture=cut"  # capture_bench.py ends a line with it when the port closed in the middle.
 ROM_TEXT = "ESP-ROM:"  # Start of the ROM banner. After a reset it continues the line that the reset cut.
 OUTCOMES = {"received", "silent", "not_heard"}
@@ -163,6 +163,11 @@ def span_client_events(lines, wire):
     return sent, acks
 
 
+def rescue_frame(wire, beacon, frame):
+    """Whether an Adaptive Gateway has the rescue slot in this frame, by its last Beacon."""
+    return wire == 10 and frame % 7 == 0 or wire >= 11 and frame % int(beacon.get("rescue_every", RESCUE_EVERY)) == 0
+
+
 def span_open_slot_logged(wire, slot, count, rescue=False):
     base = SPAN_OPEN_BASE[wire]
     reserved = 1 if rescue else 2
@@ -202,7 +207,8 @@ def join_span(run_id, gateway_lines, client_logs, wire):
             is_open = int(slot) >= open_base
             opened = opens.get((session, frame), {}) if is_open else {}
             beacon = beacons.get((session, (reception or table).get("beacon_frame")), {})
-            rescue = wire == 10 and int(frame) % RESCUE_EVERY == 0 and (adaptive or int(tx["sf"]) == RESCUE_SF)
+            rescue = is_open and rescue_frame(wire, beacon or beacons.get((session, opened.get("beacon_frame")), {}), int(frame)) and (
+                adaptive or int(tx["sf"]) == RESCUE_SF)
             open_lost = (opened and span_open_slot_logged(wire, int(slot), int(opened["slots"]), rescue)
                          and opened.get("authenticated") == str(open_rx[session, frame]))
             outcome = "received" if reception else table.get("result", "lost_open" if open_lost else "unknown")
@@ -223,7 +229,7 @@ def join_span(run_id, gateway_lines, client_logs, wire):
 
 def capture_wire(gateway_lines, client_logs):
     versions = {int(match[1]) for lines in (gateway_lines, *client_logs) for line in lines
-                if (match := re.search(r"(?:^|[ ,])event=V(8|9|10)_", line))}
+                if (match := re.search(r"(?:^|[ ,])event=V(8|9|10|11)_", line))}
     if len(versions) > 1:
         raise ValueError("capture contains more than one wire version")
     return next(iter(versions), 8)

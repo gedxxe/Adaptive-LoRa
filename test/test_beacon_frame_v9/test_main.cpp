@@ -11,16 +11,17 @@ using adaptive_lora::kRadioPacketLimit;
 
 namespace {
 constexpr uint8_t kExample[] = {
-    0x07, 0x17, 0xc8, 0x00, 0xc4, 0xa0, 0x09, 0xff, 0xe0, 0xab, 0x40, 0x00, 0x14, 0x08,
-    0x18, 0x00, 0x00, 0x00, 0x08, 0x02, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-    0xd9, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    0x07, 0x17, 0xc8, 0x00, 0xc4, 0xb4, 0x01, 0x3f, 0xfc, 0x15, 0x68, 0x00, 0x02, 0x81,
+    0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+    0x07, 0xd9, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
 };
 // A list in the form FIRST beside one entry, and in the form TURNS. Packed by a separate Python program from the table of the layout.
 constexpr uint8_t kFirst[] = {
-    0x84, 0x67, 0xc2, 0x40, 0xc2, 0x65, 0x18, 0x50, 0x12, 0x09, 0x08, 0x04, 0x1a, 0xa5,
-    0x1e, 0x10, 0x00, 0x00, 0x00, 0xd8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    0x84, 0x67, 0xc2, 0x40, 0xc2, 0x68, 0xa3, 0x0a, 0x02, 0x41, 0x21, 0x00, 0x83, 0x54,
+    0xa3, 0xc2, 0x00, 0x00, 0x00, 0x00, 0xd8, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08,
 };
-constexpr uint8_t kTurns[] = {0x84, 0x53, 0xc0, 0x00, 0x00, 0x00, 0x24, 0x10, 0x84, 0x40, 0x90, 0x89, 0xa8, 0x70};
+constexpr uint8_t kTurns[] = {0x84, 0x53, 0xc0, 0x00, 0x00, 0x00, 0x04, 0x82, 0x10, 0x88, 0x12, 0x11, 0x35, 0x0e};
 
 void decodes_and_encodes_python_vector() {
     v10::Beacon beacon;
@@ -41,6 +42,8 @@ void decodes_and_encodes_python_vector() {
     TEST_ASSERT_EQUAL_UINT8(217, beacon.echoes[1].slot);
     TEST_ASSERT_EQUAL_UINT8(15, beacon.echoes[1].tag[7]);
     TEST_ASSERT_EQUAL_UINT(5, v10::slotCount(beacon));
+    TEST_ASSERT_TRUE(beacon.rescue.often);
+    TEST_ASSERT_EQUAL_UINT8(4, beacon.rescue.choices());
     // Frame, first slot, slots, first slot time, first open slot time, open slots.
     const uint32_t expected[][6] = {{0, 0, 2, 1098784, 2523616, 6}, {1, 2, 1, 340000, 1203488, 8}, {2, 3, 0, 340000, 543424, 9},
                                     {8, 3, 1, 340000, 1203488, 8}, {16, 4, 1, 340000, 1203488, 8}, {17, 5, 0, 340000, 543424, 9}};
@@ -139,16 +142,16 @@ void refuses_each_bad_field_of_a_list() {
         TEST_ASSERT_FALSE_MESSAGE(v10::decode(bytes, size, beacon), change.what);
         TEST_ASSERT_EQUAL_UINT8_MESSAGE(17, beacon.ceiling, change.what);
     };
-    // FIRST: header 43, entry 15, marks 8, so the list begins at bit 66, its bitmap at 78 and its members at 94.
-    for (const auto& change : {Change{66, 2, 0, "form 0"}, {66, 2, 3, "form 3"}, {66, 2, 2, "other form, wrong size"},
-                               {68, 5, 0, "cycle 1"}, {73, 5, 0, "no bitmap"}, {73, 5, 17, "bitmap of 17 bytes"}, {73, 5, 3, "longer bitmap"},
-                               {78, 16, 0, "no member"}, {78, 16, 0x4000, "one member, wrong size"}, {96, 3, 5, "first frame is the cycle"},
-                               {101, 3, 7, "first frame behind the cycle"}, {0, 7, 64, "64 entries, no list"}})
+    // FIRST: header 46, entry 15, marks 8, so the list begins at bit 69, its bitmap at 81 and its members at 97.
+    for (const auto& change : {Change{69, 2, 0, "form 0"}, {69, 2, 3, "form 3"},
+                               {71, 5, 0, "cycle 1"}, {76, 5, 0, "no bitmap"}, {76, 5, 17, "bitmap of 17 bytes"}, {76, 5, 3, "longer bitmap"},
+                               {81, 16, 0, "no member"}, {81, 16, 0x4000, "one member, wrong size"}, {99, 3, 5, "first frame is the cycle"},
+                               {104, 3, 7, "first frame behind the cycle"}, {0, 7, 64, "64 entries, no list"}})
         refused(kFirst, sizeof(kFirst), change);
-    // TURNS: header 43, entry 9, marks 7, so the list begins at bit 59, its bitmap at 71, its rounds at 87.
-    for (const auto& change : {Change{59, 2, 0, "form 0"}, {59, 2, 3, "form 3"}, {66, 5, 0, "no bitmap"}, {66, 5, 17, "bitmap of 17 bytes"},
-                               {71, 16, 0, "no member"}, {71, 16, 0x8048, "a member has an entry"}, {87, 2, 0, "one round, wrong size"},
-                               {89, 7, 16, "start behind the bitmap"}, {108, 4, 1, "padding"}})
+    // TURNS: header 46, entry 9, marks 7, so the list begins at bit 62, its bitmap at 74, its rounds at 90.
+    for (const auto& change : {Change{62, 2, 0, "form 0"}, {62, 2, 3, "form 3"}, {69, 5, 0, "no bitmap"}, {69, 5, 17, "bitmap of 17 bytes"},
+                               {74, 16, 0, "no member"}, {74, 16, 0x8048, "a member has an entry"}, {90, 2, 0, "one round, wrong size"},
+                               {92, 7, 16, "start behind the bitmap"}, {111, 1, 1, "padding"}})
         refused(kTurns, sizeof(kTurns), change);
 
     TEST_ASSERT_TRUE(v10::decode(kFirst, sizeof(kFirst), beacon));
@@ -272,7 +275,7 @@ void random_lists_round_trip_and_match_the_size_of_the_builder() {
         ++kept[list.form];
         namespace ss = adaptive_lora::span_schedule;
         TEST_ASSERT_EQUAL_UINT(size + bf::kBeaconOverhead,
-            ss::beaconBytes(ss::tableBits(data.n, v10::repeats(data)) + list.bits(), data.frames, {data.m, 0, 0}));
+            ss::beaconBytes(ss::tableBits(data.n, v10::repeats(data)) + list.bits(), data.frames, {data.m, 0, 0, v10::RescueRule::kBits}));
         v10::Beacon decoded;
         TEST_ASSERT_TRUE(v10::decode(bytes, size, decoded));
         TEST_ASSERT_EQUAL_UINT(size, v10::encode(decoded, after, sizeof(after)));
@@ -293,16 +296,47 @@ void random_lists_round_trip_and_match_the_size_of_the_builder() {
     TEST_ASSERT_GREATER_THAN_UINT(300, kept[2]);
 }
 
+void the_rescue_rule_travels_and_follows_the_silent_clients() {
+    v10::Beacon beacon;
+    beacon.ceiling = 32;
+    for (unsigned value = 0; value < 8; ++value) {
+        beacon.rescue.often = value & 4;
+        beacon.rescue.shift = uint8_t(value & 3);
+        uint8_t bytes[kRadioPacketLimit]{};
+        const auto size = v10::encode(beacon, bytes, sizeof(bytes));
+        TEST_ASSERT_GREATER_THAN_UINT(0, size);
+        v10::Beacon got;
+        TEST_ASSERT_TRUE(v10::decode(bytes, size, got));
+        TEST_ASSERT_EQUAL(beacon.rescue.often, got.rescue.often);
+        TEST_ASSERT_EQUAL_UINT8(2u << (value & 3), got.rescue.choices());
+    }
+    using Rule = v10::RescueRule;
+    TEST_ASSERT_FALSE(Rule::next({true, 3}, 0, 0).often);
+    TEST_ASSERT_FALSE(Rule::next({}, 100, 9).often);
+    TEST_ASSERT_TRUE(Rule::next({}, 100, 10).often);
+    TEST_ASSERT_TRUE(Rule::next({true, 0}, 100, 5).often);
+    TEST_ASSERT_FALSE(Rule::next({true, 0}, 100, 4).often);
+    const unsigned choices[][2] = {{0, 2}, {4, 2}, {5, 4}, {8, 4}, {9, 8}, {16, 8}, {17, 16}, {128, 16}};
+    for (const auto& row : choices) TEST_ASSERT_EQUAL_UINT8(row[1], Rule::next({}, 128, row[0]).choices());
+    TEST_ASSERT_TRUE(v10::rescueFrame(3, {}) && !v10::rescueFrame(4, {}) && v10::rescueFrame(4, {true, 0}));
+    // The packet stays in the room: launch error over the base, 7 ppm since then, and at most 4 h.
+    TEST_ASSERT_EQUAL_UINT64(v10::kRescueUntilUs, v10::rescueUntilUs(0));
+    TEST_ASSERT_EQUAL_UINT64(v10::kRescueLongUs, v10::rescueUntilUs(100 * v10::kDriftBaseUs));
+    for (uint64_t base = v10::kDriftLeastUs; base < 3 * v10::kDriftBaseUs; base += 7500000) {
+        const auto until = double(v10::rescueUntilUs(base));
+        TEST_ASSERT_TRUE(until * (60000.0 / double(base) + 7e-6) <= 240000.0 + 1);
+    }
+}
+
 void slot_numbers_of_data() {
-    TEST_ASSERT_TRUE(v10::validDataSlot(5, 215, 10));
-    TEST_ASSERT_FALSE(v10::validDataSlot(5, 215, 11));
-    TEST_ASSERT_TRUE(v10::validDataSlot(5, 216, 9));
-    TEST_ASSERT_FALSE(v10::validDataSlot(5, 216, 10));
-    TEST_ASSERT_TRUE(v10::validDataSlot(5, 247, 9));
-    TEST_ASSERT_FALSE(v10::validDataSlot(5, 248, 9));
-    TEST_ASSERT_TRUE(v10::validDataSlot(7, 246, 10));
-    TEST_ASSERT_FALSE(v10::validDataSlot(8, 246, 10));
-    TEST_ASSERT_FALSE(v10::validDataSlot(7, 247, 10));
+    TEST_ASSERT_TRUE(v10::validDataSlot(215, 10));
+    TEST_ASSERT_FALSE(v10::validDataSlot(215, 11));
+    TEST_ASSERT_TRUE(v10::validDataSlot(216, 9));
+    TEST_ASSERT_FALSE(v10::validDataSlot(216, 10));
+    TEST_ASSERT_TRUE(v10::validDataSlot(247, 9));
+    TEST_ASSERT_FALSE(v10::validDataSlot(248, 9));
+    TEST_ASSERT_TRUE(v10::validDataSlot(246, 10));
+    TEST_ASSERT_FALSE(v10::validDataSlot(247, 10));
 }
 
 void rejects_bad_fields_and_preserves_output() {
@@ -314,7 +348,7 @@ void rejects_bad_fields_and_preserves_output() {
     uint8_t bytes[sizeof(kExample)];
     // Entries, frames, ACK distance, ACK slots, open receptions, repeat flag, repeat distance, frame list, padding, echo.
     for (const auto& invalid : {std::pair<size_t, uint8_t>{0, 0x87}, {0, 0x06}, {1, 0x07}, {2, 0xc0}, {3, 0x20}, {4, 0xc5},
-                               {4, 0x44}, {5, 0x80}, {6, 0x0d}, {10, 0x00}, {14, 0x10}, {18, 0x09}, {19, 0x03}}) {
+                               {4, 0x44}, {5, 0x94}, {7, 0xbf}, {10, 0x60}, {14, 0x02}, {19, 0x20}, {20, 0x03}}) {
         std::copy(kExample, kExample + sizeof(kExample), bytes);
         bytes[invalid.first] = invalid.second;
         TEST_ASSERT_FALSE_MESSAGE(v10::decode(bytes, sizeof(bytes), beacon), "malformed byte");
@@ -470,7 +504,7 @@ void every_built_table_fits_the_beacon() {
         for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf) body.rest.frames[sf - kBaseSf] = rest(sf);
         ss::Builder builder(clients, sent, kPopulationLimit, 32, true, [&](uint8_t p) { return sfs[p]; }, rest,
                             [](uint8_t) { return false; }, gap);
-        builder.build(table, frame, 5000, {body.m, body.o, 0});
+        builder.build(table, frame, 5000, {body.m, body.o, 0, v10::RescueRule::kBits});
         ss::toBeacon(table, 32, body);
         uint8_t bytes[kRadioPacketLimit - kBeaconOverhead]{};
         TEST_ASSERT_NOT_EQUAL_MESSAGE(0, v10::encode(body, bytes, sizeof(bytes)), "The Beacon cannot carry the table");
@@ -490,6 +524,7 @@ int main() {
     RUN_TEST(a_list_has_at_most_216_slots_and_62_entries_beside_it);
     RUN_TEST(a_table_without_room_for_the_reserved_slots_is_never_encoded);
     RUN_TEST(random_lists_round_trip_and_match_the_size_of_the_builder);
+    RUN_TEST(the_rescue_rule_travels_and_follows_the_silent_clients);
     RUN_TEST(slot_numbers_of_data);
     RUN_TEST(rejects_bad_fields_and_preserves_output);
     RUN_TEST(network_whose_frames_break_a_limit_is_refused);

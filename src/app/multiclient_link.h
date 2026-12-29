@@ -86,7 +86,7 @@ private:
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
     bool rescueSlot() const;
-    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame); }
+    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame, beacon_.rescue); }
     uint8_t openCount() const { return uint8_t(frameSlots_.open - (hasRescue(dataFrame_) && frameSlots_.open)); }
     beacon_frame::v10::Rest restFrames() const;
     const beacon_frame::v10::TableSlot& tableSlot() const;
@@ -102,6 +102,9 @@ private:
     void planClientFrame(uint32_t frame, uint64_t now);
     void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
     uint64_t frameStart(uint32_t frame) const;
+    int64_t driftUs(uint64_t frames) const { return driftFrames_ ? int64_t(frames) * drift_ / int64_t(driftFrames_) : 0; }
+    uint64_t rescueUntilUs() const { return beacon_frame::v10::rescueUntilUs(uint64_t(driftFrames_) * beacon_frame::v10::kFrameUs); }
+    void measureDrift(bool continuous, uint32_t session);
     bool fitsGatewayAir(uint32_t air) const;
     int16_t tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
@@ -186,6 +189,15 @@ private:
     uint64_t anchorAt_ = 0;
     uint64_t lastBeaconStart_ = 0;
     uint64_t beaconGapUs_ = 0;
+    // The clock of the Client against the Beacons of one session: drift_ microseconds in driftFrames_ frames, 0 frames before
+    // it is known. A later comparison replaces it if it is as long,
+    // or at least kDriftBaseUs long.
+    struct DriftReference {
+        uint32_t frame = 0;
+        uint64_t start = 0;
+    } driftOld_, driftNew_;
+    int32_t drift_ = 0;
+    uint32_t driftFrames_ = 0, driftSession_ = 0;
     // Backoff before the session is confirmed, for table slots and for open slots. Collisions in the open
     // slots must not cost the Client its own table slot.
     struct Backoff {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
+#include <algorithm>
 #include "config_storage.h"
 #include "common/config/device_config.h"
 #include "common/protocol/beacon_frame.h"
@@ -51,6 +52,9 @@ struct SpanAttempts {
     int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
     bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
     void clear() { count = 0; }
+    // Without a Beacon for hours the list fills. The oldest attempt lies at least kCapacity frames back, where no Beacon can
+    // confirm an open reception any more: its list reaches kMaxFrames back from the last Beacon.
+    void dropOldest() { if (count) std::copy(entries + 1, entries + count, entries), --count; }
     static constexpr uint8_t kCapacity = 2 * beacon_frame::v10::kMaxFrames;
     SpanAttempt entries[kCapacity]{};
     uint32_t session = 0;

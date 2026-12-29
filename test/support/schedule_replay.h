@@ -119,6 +119,7 @@ public:
         : population_(population), ceiling_(ceiling), adaptiveSf_(adaptiveSf),
           gatewayRules_(gatewayRules), clientRules_(clientRules) {}
 
+    static constexpr uint8_t kExtraBits = beacon_frame::v10::RescueRule::kBits;
     void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
         TEST_ASSERT_EQUAL_UINT(expected_.slots, checked_);
         namespace ss = span_schedule;
@@ -129,7 +130,7 @@ public:
         for (unsigned p = 0; p < population_; ++p) echoes += echo_[p];
         if (turn_ > 1) dead_.endFrame(demand_, sent_);
         const auto limit = ss::echoLimit(demand_, population_, turn_);
-        const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit)} : ss::Feedback{};
+        const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit), kExtraBits} : ss::Feedback{0, 0, 0, kExtraBits};
         const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
         const auto rest = [&](uint8_t sf) {
             const auto burst = bf::dataAir(ceiling_, phy::maxDataSf) + kTxTimeoutUs;

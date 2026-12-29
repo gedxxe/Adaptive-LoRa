@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
-"""Sizes, slot times and capacity of a wire-v10 span (ANALYTICAL).
+"""Sizes, slot times and capacity of a wire-v11 span (ANALYTICAL).
 
 The same terms as src/common/protocol/span_schedule.h. tools/test_model_span_frame.py holds
 the two to the same numbers.
@@ -31,17 +31,21 @@ OPEN_END_US = FRAME_US - frame.LAUNCH_US - frame.TAIL_US - frame.PREPARE_US
 RESERVE_US = 2_000_000                           # Watchdog reserve of the airtime account.
 CLIENTS = 128                                    # Places of the registry.
 GROUP_SLOTS = 216                                # Slots of a span with a list of Clients.
-RESCUE_SF, RESCUE_EVERY = 10, 7                  # One SF10 slot in place of the reserved ones in every 7th frame.
-RESCUE_FROM_US, RESCUE_US = 480_000_000, 2_400_000_000  # Age of the last accepted Beacon that the rescue slot serves.
+RESCUE_SF, RESCUE_EVERY = 10, 3                  # One SF10 slot in place of the reserved ones in every 3rd frame, or in each.
+RESCUE_FROM_US, RESCUE_US = 480_000_000, 2_400_000_000  # Without a measured clock. Age of the last accepted Beacon that the rescue slot serves.
 DRIFT_PPM = 100
 
 
-def beacon_bytes(n, frames, m=0, o=0, e=0, repeats=0, *, wire=9):
+def header_bits(wire):
+    return 46 if wire >= 11 else 43              # Wire v11 tells the rule of the rescue slot in three bits.
+
+
+def beacon_bytes(n, frames, m=0, o=0, e=0, repeats=0, *, wire=11):
     """n entries in the table, m slots and o open receptions acknowledged, e tag echoes, repeats: entries with more slots."""
-    if not (0 <= repeats <= n <= MAX_ENTRIES and 0 <= m <= (GROUP_SLOTS if wire == 10 else MAX_SLOTS) and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
+    if not (0 <= repeats <= n <= MAX_ENTRIES and 0 <= m <= (GROUP_SLOTS if wire >= 10 else MAX_SLOTS) and MIN_FRAMES <= frames <= MAX_FRAMES and 0 <= o <= MAX_OPEN_ACKS and
             0 <= e <= min(MAX_ECHOES, m + o)):
         raise ValueError("counts")
-    size = BEACON_FIXED + math.ceil((43 + frames + 10 * n + (n + 5 * repeats if repeats else 0) + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
+    size = BEACON_FIXED + math.ceil((header_bits(wire) + frames + 10 * n + (n + 5 * repeats if repeats else 0) + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
     if size > PACKET_LIMIT:
         raise ValueError("Beacon exceeds the packet limit")
     return size
@@ -59,13 +63,13 @@ def list_bits(members, cycle=0, rounds=1, clients=CLIENTS):
     return head + 12 + members * (3 if rounds > 1 else 2)
 
 
-def list_beacon_bytes(members, frames, m=0, o=0, e=0, cycle=0, rounds=1, n=0, repeats=0, clients=CLIENTS):
+def list_beacon_bytes(members, frames, m=0, o=0, e=0, cycle=0, rounds=1, n=0, repeats=0, clients=CLIENTS, *, wire=11):
     """A Beacon with a list and n entries beside it. A list allows GROUP_SLOTS acknowledged slots."""
     if not (0 <= repeats <= n < MAX_ENTRIES - 1 and 0 <= m <= GROUP_SLOTS and MIN_FRAMES <= frames <= MAX_FRAMES and
             0 <= o <= MAX_OPEN_ACKS and 0 <= e <= min(MAX_ECHOES, m + o)):
         raise ValueError("counts")
     bits = 10 * n + (n + 5 * repeats if repeats else 0) + list_bits(members, cycle, rounds, clients)
-    size = BEACON_FIXED + math.ceil((43 + frames + bits + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
+    size = BEACON_FIXED + math.ceil((header_bits(wire) + frames + bits + m + (8 * o + MAX_FRAMES if o else 0)) / 8) + 9 * e
     if size > PACKET_LIMIT:
         raise ValueError("Beacon exceeds the packet limit")
     return size

@@ -355,7 +355,7 @@ durable storage (`app_persisted`).
 | Sink result | ACK bit | Meaning |
 |---|---|---|
 | `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
-| `DISCARDED` | Yes | The application permanently refuses the record. The Client retires it. The Gateway counts it in `app_discarded` and logs `V10_DATA_RX` with `result=application_discarded`. |
+| `DISCARDED` | Yes | The application permanently refuses the record. The Client retires it. The Gateway counts it in `app_discarded` and logs `V11_DATA_RX` with `result=application_discarded`. |
 | `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
 | `PERSISTED` | Yes | The record is in durable storage. |
 | `DUPLICATE` | Yes | An earlier copy was handled. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |

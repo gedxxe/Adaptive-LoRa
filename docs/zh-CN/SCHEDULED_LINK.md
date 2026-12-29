@@ -255,7 +255,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 | 接收端结果 | ACK 位 | 含义 |
 |---|---|---|
 | `REFUSED` | 否 | 应用没有接收记录。该记录在以后的时隙中再次到来。 |
-| `DISCARDED` | 是 | 应用永久拒收该记录。客户端移除该记录。网关用 `app_discarded` 统计，并在 `V10_DATA_RX` 中记录 `result=application_discarded`。 |
+| `DISCARDED` | 是 | 应用永久拒收该记录。客户端移除该记录。网关用 `app_discarded` 统计，并在 `V11_DATA_RX` 中记录 `result=application_discarded`。 |
 | `ACCEPTED` | 是 | 应用已接收记录。网关复位仍可能使其丢失。 |
 | `PERSISTED` | 是 | 记录已持久保存。 |
 | `DUPLICATE` | 是 | 此前已处理同一记录。若应用上一次拒收了该记录，网关此时把它计为已接收并已保存。 |

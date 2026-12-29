@@ -53,12 +53,12 @@ unsigned replaySpans(std::istream& log, uint16_t gateway) {
         } else if (name == "RF_PROFILE") {
             for (const auto& candidate : regulatory::kProfiles)
                 if (candidate.name == fields.at("profile")) profile = &candidate;
-        } else if (name == "V10_SESSION" && fields.at("result") == "started") {
+        } else if (name == "V11_SESSION" && fields.at("result") == "started") {
             begun = number(fields, "session");
-        } else if (name == "V10_BEACON_TX" && fields.at("result") == "sent") {
+        } else if (name == "V11_BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
             if (next != session) {
-                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include V10_SESSION started");
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include V11_SESSION started");
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
                 TEST_ASSERT_NOT_NULL(profile);
                 rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
@@ -68,12 +68,12 @@ unsigned replaySpans(std::istream& log, uint16_t gateway) {
             beacon = number(fields, "frame_id");
             rule->start(beacon, number(fields, "frames"), number(fields, "entries"), number(fields, "slots"));
             ++spans;
-        } else if (name == "V10_SLOT" || name == "V10_DATA_RX") {
+        } else if (name == "V11_SLOT" || name == "V11_DATA_RX") {
             TEST_ASSERT_NOT_NULL(rule);
             TEST_ASSERT_EQUAL_UINT(session, number(fields, "session"));
             TEST_ASSERT_EQUAL_UINT(beacon, number(fields, "beacon_frame"));
             SlotResult r;
-            r.valid = name == "V10_DATA_RX";
+            r.valid = name == "V11_DATA_RX";
             const auto& result = fields.at("result");
             bool spare = false, accepts = false, backlog = false;
             if (r.valid) {
@@ -166,7 +166,7 @@ void logged_slot_tables_follow_the_schedule() {
     auto log = open();
     bool v10 = false;
     for (std::string line; std::getline(log, line);) {
-        if (line.find("event=V10_BEACON_TX,") != std::string::npos) { v10 = true; break; }
+        if (line.find("event=V11_BEACON_TX,") != std::string::npos) { v10 = true; break; }
     }
     log.clear();
     log.seekg(0);

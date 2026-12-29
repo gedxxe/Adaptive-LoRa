@@ -18,7 +18,7 @@ flash time and stack use are NOT MEASURED until the
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
 The Gateway also counts permanent application refusals in `app_discarded` and logs
-`V10_DATA_RX` with `result=application_discarded`.
+`V11_DATA_RX` with `result=application_discarded`.
 The ACK tells the Client to retire the record. It covers acceptance, an
 acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
 return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
@@ -132,10 +132,10 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
-| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
-| `result=table_refused` | `V10_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
+| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V11_BEACON_TX` with `result=prepare_late`. |
+| `result=table_refused` | `V11_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
 | `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
-| `lower_boots`, `V10_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
+| `lower_boots`, `V11_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
@@ -147,7 +147,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 Each Client image belongs to one board. If a second board gets the same one, both
 send in the same slots. The Gateway accepts the higher boot number, drops the
-lower one, counts it in `lower_boots` and logs `V10_LOWER_BOOT`
+lower one, counts it in `lower_boots` and logs `V11_LOWER_BOOT`
 with `hint=possible_twin`. A Client whose
 flash was erased gives the same sign until the Gateway starts again.
 
@@ -219,7 +219,7 @@ missed can, if somebody replays it late (ADR-117).
 6. Clients stay silent after a Gateway replacement: compare `session` on the
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
-   `V10_SESSION` with `result=unavailable` means that the Gateway could not
+   `V11_SESSION` with `result=unavailable` means that the Gateway could not
    start a session and stays silent. Press RESET once, because a passing read
    fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
@@ -232,14 +232,14 @@ missed can, if somebody replays it late (ADR-117).
    which contains keys. Stop at the first failed command.
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
    Installing the credentials again does not find a storage fault. Press RESET
-   on the Client, wait for one `V10_ACK` with `result=accepted`, press RESET again
+   on the Client, wait for one `V11_ACK` with `result=accepted`, press RESET again
    and compare `session_floor` in its boot `SECURE_PROFILE` with the Gateway's
    `session`. Continue only if both are equal. If the failure returns, replace
    the board.
 7. `SESS HOLD` on the display for many minutes: the Client sends, but no Beacon
-   confirms its start. Compare `generation`, and look for `V10_DATA_RX` lines with the
+   confirms its start. Compare `generation`, and look for `V11_DATA_RX` lines with the
    `source_id` of this Client on the Gateway. Table slots without valid DATA appear as
-   `V10_SLOT`. A Beacon with an old session or a wrong time is ignored
+   `V11_SLOT`. A Beacon with an old session or a wrong time is ignored
    without a log line.
 
 ## Recovery procedures
@@ -362,7 +362,7 @@ stolen, create a [new generation](#replace-or-revoke-credentials).
 3. Press RESET on the Gateway. The new board starts its boot numbers at a random value. If that is lower than the number
    of the old board, a running Gateway refuses all its DATA, and `auth_drops` rises. Only a new Gateway session ends this.
    Under a duty-cycle limit the first Beacon then takes [about 5 to 6 min](#recovery-procedures) at 1 %, for all Clients.
-4. Confirm one accepted sample of the new board: `V10_ACK` with `result=accepted`.
+4. Confirm one accepted sample of the new board: `V11_ACK` with `result=accepted`.
 
 ### Installer refusals
 
@@ -483,7 +483,7 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
-3. Press RESET, wait for `V10_SESSION` with `result=started`, and repeat this
+3. Press RESET, wait for `V11_SESSION` with `result=started`, and repeat this
    until its `session` is above `N`. Each start adds one. The session number
    repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
 
@@ -658,7 +658,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 2. Three Gateway resets raise `session` by one each. A Client reset keeps
    `session_floor`.
 3. Needs a second radio that can record and send: replay a Beacon 1 s and
-   6 s later. The Client logs no second `V10_BEACON_RX` and sends no DATA at that time.
+   6 s later. The Client logs no second `V11_BEACON_RX` and sends no DATA at that time.
 4. `rx_us_max` in `SECURITY_TIMING` of the Client stays below 300,000 over
    24 h, at best with eight Clients.
 5. The installer refuses an image of an older generation and an image that

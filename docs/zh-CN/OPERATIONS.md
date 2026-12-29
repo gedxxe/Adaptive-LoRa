@@ -16,7 +16,7 @@
 | 已接收 | 网关应用取走样本。 | `app_accepted` |
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
-网关用 `app_discarded` 统计应用永久拒收的记录，并在 `V10_DATA_RX` 中记录 `result=application_discarded`。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
+网关用 `app_discarded` 统计应用永久拒收的记录，并在 `V11_DATA_RX` 中记录 `result=application_discarded`。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
 若要求 ACK 表示记录已持久保存，写入完成后才返回 `PERSISTED`，只对已经保存的记录返回 `DUPLICATE`，其他情况返回 `REFUSED`。
 客户端从 Beacon 得知结果。`REFUSED` 让样本保留在客户端队列中，等待后续重发。
 只有应用决定放弃该记录时才返回 `DISCARDED`。此时客户端仍得到链路结果 `ACCEPTED`，并释放该队列项。
@@ -109,10 +109,10 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`、`radio_restarts`、`stall_restarts` | `ok`、`recovering` 或 `degraded`，以及射频重启次数 |
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整帧数，每帧 7.5 s。1 % 限制下不超过 18 属正常。 |
-| `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V10_BEACON_TX`，`result=prepare_late`。 |
-| `result=table_refused` | `V10_BEACON_TX`：网关生成了 Beacon 无法携带的时隙表，并在不用名单的情况下重新生成一次。正常情况下不应出现（ERR-265）：请保留日志并报告。 |
+| `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V11_BEACON_TX`，`result=prepare_late`。 |
+| `result=table_refused` | `V11_BEACON_TX`：网关生成了 Beacon 无法携带的时隙表，并在不用名单的情况下重新生成一次。正常情况下不应出现（ERR-265）：请保留日志并报告。 |
 | `auth_drops` | 认证失败的报文，或启动号低于该客户端先前启动号的报文 |
-| `lower_boots`、`V10_LOWER_BOOT` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
+| `lower_boots`、`V11_LOWER_BOOT` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
@@ -124,7 +124,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 ### 两块板使用同一客户端镜像
 
 每个客户端镜像只属于一块板。第二块板安装同一镜像后，两块板在相同时隙发送。网关接受较高的启动号，丢弃较低的，
-计入 `lower_boots` 并记录 `V10_LOWER_BOOT`，`hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
+计入 `lower_boots` 并记录 `V11_LOWER_BOOT`，`hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
 
 客户端无法发现这种情况。确认只指明时隙，不指明板卡，因此客户端可能把网关从未收到的样本计为 `delivered`。
 如果网关只解出启动号较高的那块板，就不会出现日志行。因此 `lower_boots=0` 不能证明没有第二块板。
@@ -173,17 +173,17 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
-   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
+   需要[恢复会话](#recover-a-gateway-session)。`V11_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
    客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
    客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
    遇到第一条失败的命令即停止。
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
-   重新安装凭据不能查出存储故障。对客户端按 RESET，等待一条 `V10_ACK` 显示
+   重新安装凭据不能查出存储故障。对客户端按 RESET，等待一条 `V11_ACK` 显示
    `result=accepted`，再按一次 RESET，然后将启动 `SECURE_PROFILE` 中的 `session_floor` 与网关的 `session` 比较。
    只有两者相等才继续。故障再次出现时，更换该板。
 7. 屏幕长时间显示 `SESS HOLD`：客户端在发送，但没有 Beacon 确认其启动。比较 `generation`，并在网关上查找该客户端的
-   `V10_DATA_RX` 行（看 `source_id`）。没有有效 DATA 的表内时隙显示为 `V10_SLOT`。会话过旧或时间不对的 Beacon 会被忽略，不产生日志。
+   `V11_DATA_RX` 行（看 `source_id`）。没有有效 DATA 的表内时隙显示为 `V11_SLOT`。会话过旧或时间不对的 Beacon 会被忽略，不产生日志。
 
 <a name="recovery-procedures"></a>
 
@@ -270,7 +270,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    安装工具会拒绝，因为该镜像属于旧板。在两条命令中都加上 `--allow-second-board`。
 3. 在网关上按 RESET。新板的启动号从随机值开始。若它小于旧板的启动号，运行中的网关会拒绝新板的所有 DATA，`auth_drops` 随之增长。
    只有新的网关会话才能结束这种状态。有占空比限制时，按 1 % 计算，所有客户端都要等待[约 5 至 6 分钟](#recovery-procedures)才有第一个 Beacon。
-4. 确认新板有一个样本被接收：`V10_ACK` 显示 `result=accepted`。
+4. 确认新板有一个样本被接收：`V11_ACK` 显示 `result=accepted`。
 
 <a name="installer-refusals"></a>
 
@@ -359,7 +359,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 1. 安装工具对该网关报告数据无法确定时，按上文[确认板卡、检查、备份并擦除](#if-the-installer-reports-ambiguous-data)。
 2. 安装客户端所用代次的网关镜像。其会话从 `generation.json` 中的 `gateway_session_floor` 加 1 重新开始，客户端起初会拒绝。
-3. 按 RESET，等待 `V10_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
+3. 按 RESET，等待 `V11_SESSION` 显示 `result=started`，重复到其 `session` 大于 `N`。每次启动加一。
    会话号会重复，但密钥不会重复。[威胁模型（英文）](../en/THREAT_MODEL.md#cryptographic-design)
 
 **生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
@@ -505,7 +505,7 @@ reboot
 
 1. 每块板都显示[逐板检查](#check-every-board)中的值。
 2. 三次网关复位使 `session` 各加一。客户端复位后保留 `session_floor`。
-3. 需要能录制和发送的第二个射频设备：在 1 s 和 6 s 后重放 Beacon。客户端不记录第二条 `V10_BEACON_RX`，且当时不发送 DATA。
+3. 需要能录制和发送的第二个射频设备：在 1 s 和 6 s 后重放 Beacon。客户端不记录第二条 `V11_BEACON_RX`，且当时不发送 DATA。
 4. 客户端 `SECURITY_TIMING` 中的 `rx_us_max` 在 24 h 内小于 300,000，最好使用八个客户端。
 5. 安装工具拒绝旧代次的镜像，以及重新登记已撤销客户端的镜像。
 6. 退役的板卡回读为空。

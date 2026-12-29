@@ -334,7 +334,7 @@ bool SecureLink::protectData(bool encrypt, uint16_t client, const uint8_t* h, co
 bool SecureLink::inspectSpanData(const uint8_t* b, size_t length, DataIdentity& data) const {
     if (!isGateway() || !header(b, length, MessageType::DATA) || length != size_t(bf::kDataOverhead + b[26]) ||
         get32(b + 12) != boot_ || get16(b + 10) != config_.nodeId || !peerKey(get16(b + 8)) ||
-        !v10::validDataSlot(get32(b + 16), b[20], b[21]) ||
+        !v10::validDataSlot(b[20], b[21]) ||
         b[26] > 64 || b[27] > (kDataConfirmed | kDataBacklog) ||
         !get32(b + kHeaderSize)) return false;
     data = {{get32(b + 12), get32(b + 16)}, get32(b + kHeaderSize), get16(b + 8),
@@ -358,7 +358,7 @@ bool SecureLink::sealSpanData(const DataIdentity& data, const uint8_t* payload, 
     length = 0;
     if (!bytes || !payload || isGateway() || !boot_ || data.boot != boot_ || !data.beacon.session ||
         data.beacon.frame <= sealedFrame_ || data.source != config_.nodeId ||
-        !v10::validDataSlot(data.beacon.frame, data.slot, data.sf) ||
+        !v10::validDataSlot(data.slot, data.sf) ||
         data.size > 64) return false;
     // Even a failed seal consumes this nonce. The calendar never retries it.
     sealedFrame_ = data.beacon.frame;
