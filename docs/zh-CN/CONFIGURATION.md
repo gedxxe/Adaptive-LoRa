@@ -290,7 +290,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。网关和所有客户端须使用同一模式：自适应客户端在轮换网关下发出的 SF10 救援报文不会被接收。主机测试中，2,700 s 没有 Beacon 时发出 18 个，没有一个能到达。
-两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。[结果（英文）](../research/README.md)
+两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。计划 8 的联合扰动仿真中，调优的固定日历数据比自适应模式更新鲜。仿真采用独立的日历基线，与固件轮换模式有别。[结果（英文）](../research/README.md#joint-disturbances-plan-8)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 

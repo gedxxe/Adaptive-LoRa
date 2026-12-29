@@ -312,7 +312,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
 Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. [Results](../research/README.md)
+are NOT MEASURED on air. Under the joint disturbances of Plan 8, the tuned fixed calendar has younger data than Adaptive Mode. The model comparison uses a separate calendar baseline from firmware Rotation Mode. [Results](../research/README.md#joint-disturbances-plan-8)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
