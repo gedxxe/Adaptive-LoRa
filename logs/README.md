@@ -28,6 +28,7 @@ These files support retained results:
 | 095 | [Rescue rule told by the Beacon](test/iteration-095-told-rescue.md), development runs of ADR-122, with their [rows](test/iteration-095-told-rescue-rows.csv.gz) |
 | 095 | [Rule of wire v11 as the firmware can run it](test/iteration-095-wire-v11.md), development runs, with their [rows](test/iteration-095-wire-v11-rows.csv.gz). They replace the runs of the line before |
 | 095 | [Wire v11 after the engine agreement correction](test/iteration-095-wire-v11-agreement.md), with the [rerun rows](test/iteration-095-wire-v11-agreement-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-agreement-fresh.csv.gz). These results update the comparisons of the previous line. |
+| 095 | [Wire v11 with sample selection at launch](test/iteration-095-wire-v11-launch.md), with the [final rows](test/iteration-095-wire-v11-launch-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-launch-fresh.csv.gz). Includes the table-slot part of the agreement correction. |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 
