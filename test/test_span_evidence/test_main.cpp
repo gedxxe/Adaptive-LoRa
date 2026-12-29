@@ -20,6 +20,7 @@ namespace ss = span_schedule;
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void holdOpen(MulticlientLink& link, uint64_t until) { link.backoff_[true] = {until, 4}; link.openTries_ = 3; }
+    static void missedOnce(MulticlientLink& link) { link.openTries_ = 1; }
     static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
     static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
     static ss::Cursor turns(const MulticlientLink& link) { return link.turns_; }
@@ -646,6 +647,53 @@ void the_random_wait_begins_after_the_backoff() {
     TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
 }
 
+// Every seventh frame gives its two reserved slots to the rescue slot. If its table is full, no open slot is left. A random wait
+// of 0 or 1 frame that began there ended in the next frame in both cases, so Clients met again.
+void the_random_wait_begins_in_a_frame_with_an_open_slot() {
+    constexpr uint32_t kFull = 7;
+    std::set<uint32_t> frames;
+    for (unsigned trial = 0; trial < 16; ++trial) {
+        LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
+        at(0);
+        const auto session = pair.gateway().security->newBoot(0);
+        uint64_t start = 20000000;
+        for (const uint32_t frame : {1u, kFull}) {
+            v10::Beacon beacon;
+            beacon.ceiling = 32;
+            beacon.frames = 2;
+            if (frame == kFull) {
+                beacon.frames = 32;
+                for (uint8_t p = 31; v10::validCalendar(beacon); --p) {  // Not the Client at position 0.
+                    TEST_ASSERT_GREATER_THAN_UINT(0, p);
+                    beacon.entries[beacon.n++] = {p, phy::maxDataSf, 32};
+                    ++beacon.count[0];
+                }
+                --beacon.n;
+                --beacon.count[0];
+                TEST_ASSERT_TRUE(v10::rescueFrame(frame));
+                TEST_ASSERT_EQUAL_UINT(v10::kReservedOpen, v10::frameSlots(beacon, 0).open);
+                start += (kFull - 1) * uint64_t(v10::kFrameUs);
+            }
+            CapturedPacket packet;
+            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
+            auto event = client.radio.deliver(packet);
+            event.hasCompletionTime = true;
+            event.completionUs = start + v10::beaconAir(beacon);
+            at(event.completionUs, event);
+        }
+        MulticlientLinkTestAccess::missedOnce(*client.link);
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(sample, sizeof(sample))));
+        auto now = start + 2000000;
+        while (!client.radio.transmitting() && now < start + 6 * uint64_t(v10::kFrameUs)) at(now += 4000);
+        TEST_ASSERT_TRUE(client.radio.transmitting());
+        frames.insert(get32(client.radio.lastTx.bytes + 16));
+    }
+    TEST_ASSERT_TRUE((frames == std::set<uint32_t>{kFull + 1, kFull + 2}));
+}
+
 // The Gateway sends no Beacon for 70 frames. A Client that hears nothing cannot know that, so the Gateway listens in each
 // rescue slot. The list of open receptions reaches 31 frames back: it takes later records, but does not confirm them.
 void the_gateway_hears_the_rescue_slot_in_a_pause() {
@@ -782,6 +830,7 @@ int main() {
     RUN_TEST(a_restart_inside_a_long_span_with_entries);
     RUN_TEST(a_restart_inside_a_long_span_with_turns);
     RUN_TEST(the_random_wait_begins_after_the_backoff);
+    RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(one_old_beacon_costs_a_bounded_number_of_rescue_packets);
     RUN_TEST(a_beacon_that_nobody_hears_changes_no_client);

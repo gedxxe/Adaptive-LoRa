@@ -879,6 +879,10 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
         telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
         return;
     }
+    // In a rescue frame the reserved slots are gone. A Client with the present Beacon uses the others. Without any the random
+    // wait begins later, or waits of 0 and of 1 frame would both end in the next frame.
+    const uint8_t slots = rescue ? 1 : stale ? v10::kReservedOpen : uint8_t(frameSlots_.open - (hasRescue(frame) ? v10::kReservedOpen : 0));
+    if (!slots) return;
     if (!stale && (!openEligibleFrame_ || candidate.token != openToken_)) {
         uint8_t wait;
         if (!security_.randomBelow(uint8_t(1u << openTries_), wait)) return;
@@ -886,8 +890,6 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
         openEligibleFrame_ = uint64_t(frame) + wait;
     }
     if (!stale && frame < openEligibleFrame_) return;
-    // In a rescue frame the reserved slots are gone. A Client with the present Beacon uses the others.
-    const uint8_t slots = rescue ? 1 : stale ? v10::kReservedOpen : uint8_t(frameSlots_.open - (hasRescue(frame) ? v10::kReservedOpen : 0));
     uint8_t index;
     if (!security_.randomBelow(slots, index)) return;
     slot_ = stale ? uint8_t(v10::kReservedOpenBase + index) : v10::openSlotId(index, frameSlots_.open);
