@@ -31,6 +31,7 @@ These files support retained results:
 | 095 | [Wire v11 after the engine agreement correction](test/iteration-095-wire-v11-agreement.md), with the [rerun rows](test/iteration-095-wire-v11-agreement-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-agreement-fresh.csv.gz). This earlier engine selects samples at launch in open and rescue slots. |
 | 095 | [Wire v11 with sample selection at launch](test/iteration-095-wire-v11-launch.md), with the [final rows](test/iteration-095-wire-v11-launch-rows.csv.gz) and [fresh-seed comparison](test/iteration-095-wire-v11-launch-fresh.csv.gz). Earlier comparison. |
 | 095 | [Final wire v11 versus wire v10 comparison](test/iteration-095-wire-v11-comparison.md), with [paired development rows](test/iteration-095-wire-v11-comparison-rows.csv.gz) for both queues, the weak-share sweep, dead boards and hourly reporters, with the [independent rescue-repair judgement rows](test/iteration-095-wire-v11-comparison-err-280-judgement-rows.csv.gz) and the [earlier comparison rows](test/iteration-095-wire-v11-comparison-count-refused-0-rows.csv.gz). |
+| 095 | Checks at `6a92bba`: [image](build/iteration-095-build.log), native tests in [Adaptive](test/iteration-095-native.log) and [Rotation Mode](test/iteration-095-native-rotation.log), [Python tests](test/iteration-095-python.log), [fault runs of 13 h](test/iteration-095-fault-runs.log) |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

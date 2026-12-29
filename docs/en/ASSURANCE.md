@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v11 (ADR-122). The size of the image, the logs of the native tests and the Python tests in the table are of commit `4d06e56`, with the repairs of iteration 094 (ERR-247 to ERR-272). The row for sanitizers is of a commit with wire v9, because no log is saved for wire v10. CI runs the sanitizers for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v11 (ADR-122). The firmware image, the native tests and the Python tests in the table are of commit `6a92bba`. The row for sanitizers is of a commit with wire v9, because no log is saved for wire v10 or v11. CI runs the sanitizers for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -16,10 +16,10 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `11` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `4d06e56`: 70,816 B static RAM, 494,344 B flash, 864 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-094-build.log). `heltec_rotation`: size not reported. |
-| Native tests | Commit `4d06e56`, macOS arm64, all 31 suites. Adaptive Mode 599/599. [Log](../../logs/test/iteration-094-native.log) Rotation Mode 599/599. [Log](../../logs/test/iteration-094-native-rotation.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `6a92bba`: 71,384 B static RAM, 496,484 B flash, 296 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-095-build.log). `heltec_rotation`: size not reported. |
+| Native tests | Commit `6a92bba`, macOS arm64, all 31 suites. Adaptive Mode 632/632, in two parts of 59/59 and 573/573. [Log](../../logs/test/iteration-095-native.log) Rotation Mode 632/632, in two parts of 59/59 and 573/573. [Log](../../logs/test/iteration-095-native-rotation.log) |
 | Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
-| Python tests | Commit `4d06e56`, macOS arm64: 407/407, in three parts of 66/66, 202/202 and 139/139. [Log](../../logs/test/iteration-094-python.log) |
+| Python tests | Commit `6a92bba`, macOS arm64: 425/425. [Log](../../logs/test/iteration-095-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->

@@ -1,0 +1,66 @@
+Fault runs of the complete firmware on the host (HOST_SM). On air: NOT MEASURED.
+Source: 6a92bba (ver 11, src equal to 308ac82) and 6152b16 (ver 10). One Gateway and 2, 9 or 32 Clients, 1 % for each device.
+Each run: 1 h warm-up, then four times 1 h of random faults (resets, power cuts, dead receivers, SPI and flash faults, loss) and 2 h of calm. Runs s4 have a longer calm end.
+new_max, any_max: longest time in s from the start of a calm phase to the first new record, or to any DATA, of a Client. never: Clients that did not come back.
+lost: records gone from the flash queue. twice_ss: records given twice in one Gateway session. bad: broken invariants. out: rescue packets outside their slot.
+rr_gw, rr_cl: radio restarts. overlap: two packets on air at once, of one session and of two sessions, without pairs of open slots. Names w0, w9, wl, wlsq: seeds 21 to 24 again with other clock changes.
+The rest of made is refused by the full queue or a faulted flash, or waits in the queue at the end. san_*: runs with ASan and UBSan.
+
+run            ver new_max any_max never lost twice_ss bad out(most_us) rr_gw rr_cl overlap made delivered
+s4              11    7276    7187     0    0        0   0 0(0)    21    26 0/0 1260 958
+f2_11           11     541     444     0    0        0   0 0(0)     3    29 0/0 780 598
+f2_12           11    2963    1028     0    0        0   0 0(0)    13    27 0/0 780 568
+f2_13           11    6636    6541     0    0        0   0 0(0)     5    24 0/0 779 458
+f2_14           11    3249    3085     0    0        0   0 0(0)     8    27 0/0 778 559
+f2_15           11    2807    2673     0    0        0   0 0(0)     3    22 0/0 780 568
+f2_16           11    6234    6040     0    0        0   0 0(0)     2    26 0/0 780 489
+f9_11           11    3263    3189     0    0        0   0 0(0)     9   127 0/0 3508 2610
+f9_12           11    6087    5937     0    0        0   0 0(0)    13   124 0/0 3509 2227
+f9_13           11    3398    3294     0    0        0   0 0(0)     3   112 0/0 3508 2552
+f32_11          11    5692    5637     0    0        0   0 0(0)     2   379 0/0 12472 7836
+f32_12          11    3819    3685     0    0        0   0 0(0)     9   402 0/0 12475 8627
+rot9_11         11    3423    3302     0    0        0   0 0(0)     6   101 0/0 3508 2286
+rot9_12         11    6305    6304     0    0        0   0 0(0)     9   131 0/0 3509 1880
+w9_21           11    3109    3005     0    0        0   0 0(0)     4   105 0/0 3508 2569
+w9_22           11    3736    3662     0    0        0   0 0(0)    13   123 0/0 3508 2548
+w9_23           11    3338    3308     0    0        0   0 0(0)     6   102 0/0 3508 2559
+w9_24           11    3170    3089     0    0        0   0 0(0)     3   117 0/0 3509 2619
+s4              10    7187    7187     0    0        0   0 0(0)    15    26 0/0 1260 961
+f2_11           10     541     422     0    0        0   0 0(0)     5    32 0/0 780 597
+f2_12           10    1147    1028     0    0        0   0 0(0)     7    27 0/0 780 589
+f2_13           10    6636    6541     0    0        0   0 0(0)     4    25 0/0 779 458
+f2_14           10    3249    3085     0    0        0   0 0(0)     6    29 0/0 778 561
+f2_15           10    2807    2673     0    0        0   0 0(0)     3    24 0/0 780 569
+f2_16           10    6032    5962     0    0        0   0 0(0)     2    25 0/1 780 491
+f9_11           10    3263    3210     0    0        0   0 0(0)     5   123 0/0 3508 2607
+f9_12           10    3158    3046     0    0        0   0 0(0)     6   128 0/0 3509 2633
+f9_13           10    3683    3579     0    0        0   0 0(0)     1   119 0/1 3508 2532
+f32_11          10    6062    5503     0    0        0   0 0(0)     2   421 0/1 12472 7713
+f32_12          10    3819    3679     0    0        0   0 0(0)     9   395 0/6 12475 8722
+rot9_11         10    3423    3302     0    0        0   0 0(0)     6   108 0/0 3508 2292
+rot9_12         10    6305    6305     0    0        0   0 0(0)    12   131 0/0 3509 1876
+w9_21           10    3109    2990     0    0        0   0 0(0)     4   108 0/0 3508 2589
+w9_22           10    3736    3639     0    0        0   0 0(0)     5   123 0/2 3508 2547
+w9_23           10    3353    3211     0    0        0   0 0(0)     6   105 0/0 3508 2547
+w9_24           10    3170    3059     0    0        0   0 0(0)     1   113 0/0 3509 2612
+w0_21           11    3109    3005     0    0        0   0 0(0)     4   105 0/0 3508 2569
+wl9_21          11    3109    3005     0    0        0   0 0(0)     4   105 0/0 3508 2569
+wlsq9_21        11    3109    3005     0    0        0   0 0(0)     4   105 0/0 3508 2569
+wl9_21          10    3109    2990     0    0        0   0 0(0)     4   108 0/0 3508 2589
+w0_22           11    3736    3662     0    0        0   0 0(0)    13   123 0/0 3508 2548
+wl9_22          11    3736    3662     0    0        0   0 0(0)    13   123 0/0 3508 2548
+wlsq9_22        11    3736    3662     0    0        0   0 0(0)    13   123 0/0 3508 2548
+wl9_22          10    3736    3639     0    0        0   0 0(0)     5   123 0/2 3508 2547
+w0_23           11    3338    3308     0    0        0   0 0(0)     6   102 0/0 3508 2559
+wl9_23          11    3338    3308     0    0        0   0 0(0)     6   103 0/0 3508 2554
+wlsq9_23        11    3338    3308     0    0        0   0 0(0)     6   102 0/0 3508 2559
+wl9_23          10    3353    3211     0    0        0   0 0(0)     6   105 0/0 3508 2547
+w0_24           11    3170    3089     0    0        0   0 0(0)     3   117 0/0 3509 2619
+wl9_24          11    3170    3089     0    0        0   0 0(0)     3   117 0/0 3509 2619
+wlsq9_24        11    3170    3089     0    0        0   0 0(0)     3   117 0/0 3509 2619
+wl9_24          10    3170    3059     0    0        0   0 0(0)     1   113 0/0 3509 2612
+san_chaos9 sanitizer_reports=0 SUM,seed=11,clients=9,duty=1,durable=1,mask=2047,made=3508,queued=2612,delivered=2610,full=696,store_failed=1368,inactive=130,lost_from_flash=0,twice=37,twice_same_session=0,beacons=554,data=3121,resc
+san_test_beacon_frame_v9 not built: this suite does not link in the light build
+san_test_fault_injection sanitizer_reports=0 17 Tests 0 Failures 0 Ignored 
+san_test_span_evidence sanitizer_reports=0 55 Tests 0 Failures 0 Ignored 
+san_test_virtual_bench sanitizer_reports=0 15 Tests 0 Failures 0 Ignored 
