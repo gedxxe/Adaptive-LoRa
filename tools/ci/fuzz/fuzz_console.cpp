@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Coverage-guided target for the provisioning console: bytes from the USB
 // serial port. Oracles: only an UPDATED line changes the staged record; the
 // staged record always stays inside the board and protocol bounds; the

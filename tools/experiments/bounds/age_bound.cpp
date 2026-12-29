@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Lower bound on the age of any schedule (Proposition 4 of the report): an exact dynamic program over the traces of the engine.
 // It uses the engine only for the sample times, the power, the link margin and the airtime rules. One DATA of 32 B, periodic samples.
 #define main engineMain

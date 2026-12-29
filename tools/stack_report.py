@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Summarize GCC -fstack-usage output (.su files) for the firmware sources.
 
 Each .su line is "file:line:column:function<TAB>bytes<TAB>qualifier", where

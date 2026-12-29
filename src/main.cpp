@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include <Arduino.h>
 #include <esp_attr.h>
 #include <esp_core_dump.h>

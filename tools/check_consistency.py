@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Compare the current pages, records and tool limits with the source.
 
 Pages are found by discovery. A check looks for a value, a link or a number
@@ -83,6 +84,9 @@ WIRE_SETTINGS = {"kWireVersion": "10", "kScheduleVersion": "7", "kFrameUs": "750
                  "kRescueEvery": "7", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
 RAM_MAX_BYTES = 71_680
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
+# The line below it in each source file. NOTICE has the terms, and check_citation() compares the name there.
+SOURCES = (".cpp", ".h", ".c", ".inc", ".py", ".sh")
+COPYRIGHT = re.compile(r"Copyright \(C\) \d{4}(?:[-, ]+\d{4})* I Gede Bagus Jayendra\. Attribution terms: see NOTICE\b")
 # Fallback of each option macro: the default image has none of the experiments on (ERR-153).
 OPTION_DEFAULTS = {
     "src/common/protocol/freshness_scheduler.h": {"SCHEDULER": "0"},
@@ -1042,10 +1046,13 @@ def check(root):
     # Empty files are placeholders in the checker's own test tree.
     for folder in ("src", "include", "test", "tools"):
         for path in sorted((root / folder).rglob("*")):
-            if path.suffix in (".cpp", ".h", ".py") and path.is_file():
-                head = path.read_text(encoding="utf-8").splitlines()[:2]
-                if head and not any(SPDX in line for line in head):
+            if path.suffix in SOURCES and path.is_file():
+                head = path.read_text(encoding="utf-8").splitlines()[:3]
+                place = next((i for i, line in enumerate(head[:2]) if SPDX in line), None)
+                if head and place is None:
                     errors.append(f"{path.relative_to(root).as_posix()}: missing {SPDX} in the first two lines")
+                elif head and not COPYRIGHT.search("".join(head[place + 1:place + 2])):
+                    errors.append(f"{path.relative_to(root).as_posix()}: missing the copyright line below the SPDX line")
     return errors
 
 

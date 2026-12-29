@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include "payload_queue.h"
 #include "common/protocol/beacon_frame.h"
 #include <algorithm>

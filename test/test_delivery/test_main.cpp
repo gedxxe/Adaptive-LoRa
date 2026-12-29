@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Delivery semantics, the bounded Client queue, record framing and the
 // Gateway's duplicate filter. Production classes run over the host clock,
 // the PayloadPort seam and the LinkPair channel model.

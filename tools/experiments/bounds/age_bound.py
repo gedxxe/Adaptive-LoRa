@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Lower bound on the age (Proposition 4) next to the designs of the study, MODEL.
 
     python -m tools.experiments.bounds.age_bound BOUND ENGINE --out FILE.csv

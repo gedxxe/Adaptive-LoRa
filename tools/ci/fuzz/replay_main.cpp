@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Runs a fuzz target over saved inputs without libFuzzer, for a compiler
 // that has none (GCC, MinGW) and to reproduce a crash artifact from CI.
 // Usage: replay FILE...

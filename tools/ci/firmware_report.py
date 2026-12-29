@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Check a firmware build against the resource budget and describe its outputs.
 
 Reads the ``pio run`` output and the build directory of one firmware build,

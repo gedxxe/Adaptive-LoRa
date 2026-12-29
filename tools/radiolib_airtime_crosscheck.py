@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Compare the airtime engine with RadioLib 7.8.1's SX126x calculation.
 
 The tool copies the LoRa branch of SX126x::calculateTimeOnAir verbatim from

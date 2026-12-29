@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Plan 8: the v10 schedule against the dense calendar in 40 joint scenarios.
 
 Evidence class MODEL. Radio timing and range are NOT MEASURED. The plan is the

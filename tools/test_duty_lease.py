@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Invariants of the calendar and window frames of iteration 068 in the MODEL engine."""
 import csv
 import math

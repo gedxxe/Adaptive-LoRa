@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Restart and fault recovery: the persisted reset history and its backoff,
 // crash-consistent writes under injected storage faults, bounded radio
 // restarts, the runtime hooks and the timer wrap points.

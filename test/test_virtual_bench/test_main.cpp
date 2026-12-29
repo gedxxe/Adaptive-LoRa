@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // The complete FirmwareRuntime of one Gateway and several Clients over a modeled channel. Each board has its
 // own clock, flash and radio. The tests check what the protocol promises between boards: each record arrives
 // once, scheduled packets never overlap, no board exceeds its airtime limit and no nonce repeats. The channel

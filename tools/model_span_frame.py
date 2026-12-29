@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Sizes, slot times and capacity of a wire-v10 span (ANALYTICAL).
 
 The same terms as src/common/protocol/span_schedule.h. tools/test_model_span_frame.py holds

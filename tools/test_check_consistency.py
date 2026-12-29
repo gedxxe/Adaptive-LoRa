@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 from pathlib import Path
 import shutil
 import tempfile
@@ -470,6 +471,17 @@ class ConsistencyTests(unittest.TestCase):
     def test_project_sources_keep_the_license_line(self):
         self.mutate("include/radio_config.h", "// SPDX-License-Identifier: GPL-3.0-only", "// Radio settings")
         self.assertTrue(any("include/radio_config.h: missing SPDX" in e for e in check(self.root)))
+
+    def test_new_sources_need_the_copyright_line(self):
+        spdx = "SPDX-License-Identifier: GPL-3.0-only"
+        line = "Copyright (C) 2026-2027 I Gede Bagus Jayendra. Attribution terms: see NOTICE"
+        for name, mark in (("src/new.cpp", "//"), ("include/new.h", "//"), ("test/new.c", "//"), ("tools/new.inc", "//"),
+                           ("tools/new.py", "#"), ("tools/new.sh", "#!/bin/sh\n#")):
+            self.write(name, f"{mark} {spdx}\n\n{mark} {line}\n")
+        self.write("src/good.h", f"// {spdx}\n// {line}\n")
+        self.write("tools/good.sh", f"#!/bin/sh\n# {spdx}\n# {line}\n")
+        failures = [error.split(":")[0] for error in check(self.root) if "missing the copyright line" in error]
+        self.assertEqual(["src/new.cpp", "include/new.h", "test/new.c", "tools/new.inc", "tools/new.py", "tools/new.sh"], failures)
 
     def test_timing_and_wire_constants_are_pinned(self):
         self.mutate("src/common/protocol/multiclient_protocol.h", "kRadioGuardUs = 80000", "kRadioGuardUs = 60000")

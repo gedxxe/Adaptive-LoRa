@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // The role record codec: validation of every field, the schema 3 layout,
 // the schema 1 and 2 migration, the regional RF profile checks, integrity
 // checks and the shared golden vectors.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Coverage-guided target for the inner frame codec and the roster and plan
 // readers: the bytes a Client or Gateway decodes after the envelope opens.
 // Oracles: a refused input leaves the output frame untouched; an accepted

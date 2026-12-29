@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """The Python model of the wire-v8 frame against the firmware constants and known values."""
 import re
 import unittest

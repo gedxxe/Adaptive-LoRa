@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Assemble the release directory: images, manifest, SBOM, checksums, notes.
 
 Input is the build report of tools/ci/firmware_report.py for the default

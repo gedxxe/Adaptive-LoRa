@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Acceptance-requirement tests for host capture only; never opens real ports."""
 import contextlib
 import hashlib

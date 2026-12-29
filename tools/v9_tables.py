@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Tables of the results section of docs/research/README.md from the archived run, MODEL.
 
     python -m tools.v9_tables

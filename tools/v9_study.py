@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """# Plan 6. When feedback pays under a Gateway airtime limit
 
 Evidence class MODEL. Radio timing and range are NOT MEASURED.

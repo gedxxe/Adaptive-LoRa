@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 // Fills every frame with the rule of tools/experiments/engine/v8_schedule.inc
 // from the results of the slots before it. A test compares the roster with the

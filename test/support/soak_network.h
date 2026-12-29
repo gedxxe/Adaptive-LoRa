@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 // Randomized multi-Client soak over the production MulticlientLink state
 // machines. The shared channel, losses and loop stalls are a model. The

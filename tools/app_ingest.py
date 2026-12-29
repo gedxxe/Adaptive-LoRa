@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Import a separate Gateway application capture into one CSV per Client."""
 import argparse
 from collections import defaultdict

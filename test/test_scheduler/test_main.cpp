@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Group selection policies (ADR-075): the freshness selector's invariants,
 // its revisit bound, its equivalence to round-robin under homogeneous
 // demand, Client acceptance of revision 4 groups, and an end-to-end run of

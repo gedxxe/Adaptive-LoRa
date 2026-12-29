@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Run one scenario with the firmware on virtual boards and with the experiment engine.
 
 The study uses the engine, which models the protocol. The virtual bench runs the complete firmware. Both have a

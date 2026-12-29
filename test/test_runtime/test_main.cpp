@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // FirmwareRuntime for the wire-v8 image: provisioning, status, the serial
 // console, reboot, the loop watchdog and display gating. Production classes
 // run over fake NVS and a fake SX1262 seam.

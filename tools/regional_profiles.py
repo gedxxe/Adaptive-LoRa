@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Regional RF profiles with the official source of every limit.
 
 The firmware table is include/regional_profiles.h. tools/check_consistency.py

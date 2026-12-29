@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Join one capture directory into CSV rows for DATA.
 
 Wire v9 and v10 produce one row per logged Client TX start. Open slot IDs

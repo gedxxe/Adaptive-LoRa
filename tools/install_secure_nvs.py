@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Check and install one NVS image with role and credentials into the alora_nvs partition of a Heltec board.
 
 The firmware keeps its role record and credentials in the dedicated alora_nvs

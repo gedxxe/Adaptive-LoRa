@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 namespace bf = adaptive_lora::beacon_frame;
 namespace ds = adaptive_lora::demand_schedule;
 namespace ss = adaptive_lora::span_schedule;

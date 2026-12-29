@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """The independent airtime reference and its ties to the C++ engine and RadioLib."""
 from fractions import Fraction
 from pathlib import Path
