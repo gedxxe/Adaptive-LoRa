@@ -69,6 +69,12 @@ class CaptureJoinTests(unittest.TestCase):
         rows = join("v10", gateway, [client])
         self.assertEqual(["unanswered", "lost_open", "lost_open", "unknown"], [row["outcome"] for row in rows])
         self.assertEqual(["216", "2", "2", "2"], [row["slots"] for row in rows])
+        # Lines of the firmware that report no transmission and no reception (ERR-256, ERR-259).
+        source = (Path(__file__).resolve().parents[1] / "src/app/multiclient_link.cpp").read_text(encoding="utf-8")
+        self.assertIn('"event=V10_LOWER_BOOT,hint=possible_twin,', source)
+        extra = ["event=V10_BEACON_TX,result=prepare_late", "event=V10_LOWER_BOOT,hint=possible_twin,source_id=2,"
+                 "client_boot=5,last_boot=9,lower_boots=1"]
+        self.assertEqual(rows, join("v10", gateway + extra, [client]))
 
     def test_accepted_slot_joins_both_logs(self):
         client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),

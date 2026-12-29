@@ -592,7 +592,7 @@ const v10::TableSlot& MulticlientLink::tableSlot() const { return frameSlots_.sl
 void MulticlientLink::lowerBoot(const DataIdentity& data, uint32_t last) {
     ++telemetry_.lowerBoots;
     char line[160];
-    std::snprintf(line, sizeof(line), "event=V10_DATA_RX,result=lower_boot,hint=possible_twin,source_id=%u,client_boot=%" PRIu32
+    std::snprintf(line, sizeof(line), "event=V10_LOWER_BOOT,hint=possible_twin,source_id=%u,client_boot=%" PRIu32
         ",last_boot=%" PRIu32 ",lower_boots=%" PRIu32, unsigned(data.source), data.boot, last, telemetry_.lowerBoots);
     log_.text(line);
 }

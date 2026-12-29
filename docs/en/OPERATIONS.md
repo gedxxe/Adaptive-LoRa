@@ -133,7 +133,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
 | `result=table_refused` | `V10_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
 | `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
-| `lower_boots`, `result=lower_boot` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
+| `lower_boots`, `V10_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
