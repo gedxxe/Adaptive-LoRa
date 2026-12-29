@@ -1,6 +1,52 @@
 {
   "claims": [
     {
+      "id": "V11-joint-age",
+      "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
+      "scope": "Final engine, four paired development seeds per cell. Ratio 0.666 [0.615, 0.728]: 38 younger, 2 within 1 %, 0 older. The earlier engine and the default eight-record queue give 0.937 [0.906, 0.972]. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-wire-v11-launch.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-095-who-counts.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-stable-age",
+      "text": "With only the newest sample queued, wire v11 is within 1 % of wire v10 in all 21 stable Plan 7 cells.",
+      "scope": "Final engine, paired seeds 31 to 34. The mean ratio is 1.000 [1.000, 1.001] and the highest cell ratio is 1.003. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-wire-v11-launch.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-joint-calendar",
+      "text": "In joint development cells with only the newest sample queued, wire v11 is older than the tuned calendar below a 1 % Gateway airtime limit and younger at 1 % or above.",
+      "scope": "Exploratory split by 11 and 9 profiles on the final engine. Ratios 1.351 [1.234, 1.494] and 0.915 [0.852, 0.981]. With the 16 ppm guard they are 1.433 [1.303, 1.582] and 0.978 [0.892, 1.071]. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-wire-v11-launch.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V10-capacity",
       "text": "One Beacon can give up to 128 slots without a list of Clients and up to 216 with one, in up to 32 frames of 7.5 s. The second frame of a span has room for 16, 12, 7 or 4 table slots at SF7 to SF10 with 32 B of payload.",
       "scope": "From packet sizes, airtime and the time budgets of the firmware, 12, 9, 5 or 3 in the first frame and 14, 10, 7 or 4 in the last of 32. At a limit of 1 % a Beacon without a list announces up to 8.5 slots for each 15 s without repeats. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",

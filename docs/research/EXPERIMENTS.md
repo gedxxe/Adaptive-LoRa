@@ -52,6 +52,12 @@ The runner manages the two locks and its 90-minute budget. The
 used separate development seeds and retained the calendar settings from the
 disturbed profiles.
 
+## Wire v11 development results
+
+| Result | Command | Expected output |
+|---|---|---|
+| Joint and Plan 7 comparisons with sample selection at launch | `python -m tools.wire_v11_agreement_study repeat logs/test/iteration-095-wire-v11-launch-rows.csv.gz` | 40 joint cells, v11/v10 0.666 [0.615, 0.728]. See the [final record](../../logs/test/iteration-095-wire-v11-launch.md) for the full table and queue assumptions. |
+
 ## Current capacity and figure checks
 
 | Result | Command | Expected output |

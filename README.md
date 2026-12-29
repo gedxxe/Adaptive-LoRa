@@ -83,9 +83,13 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 | Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
 | Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
-| A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
+| A Client no longer hears the Beacon at SF9 | After 8 min without a Beacon it may use the rescue slot at SF10. The limit is 40 min without a clock estimate and up to 4 h with one. |
 
-Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. Evidence class `MODEL`. A confirming study is pending. The results below are for wire v10. [Development runs](logs/test/iteration-095-wire-v11-launch.md)
+In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
+
+In 40 joint development scenarios, v11 lowers mean age by 33 % against v10 only with a queue that keeps one record, the newest (ratio 0.666 [0.615, 0.728]). In the 21 stable Plan 7 cells it is within 1 % of v10 in every cell (mean ratio 1.000 [1.000, 1.001]). The gain is much smaller with the default eight-record queue. The earlier engine gave 0.937 [0.906, 0.972] over all 40 joint scenarios. On the final engine, P12-L0 is older with v11, 1.175 [1.096, 1.259] over 24 paired development seeds. With one record, v11 is older than the tuned calendar below a 1 % Gateway airtime limit, 1.351 [1.234, 1.494], and younger at 1 % or above, 0.915 [0.852, 0.981]. These are development results (`MODEL`).
+
+In a separate host state-machine test after a Gateway restart, v11/v10 is 1.028 [0.991, 1.090] in the first 2,400 s and 1.034 [1.003, 1.088] from 2,400 to 6,000 s across all 24 paired seeds. One of 24 seeds still has v11 Beacon collisions. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
 
 ## Frame
 
