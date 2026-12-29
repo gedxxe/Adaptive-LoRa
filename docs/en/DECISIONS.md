@@ -696,21 +696,21 @@ The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.75
 **Root.** With joint disturbances the schedule loses because each slot depends on a Beacon that a weak link does not hear for hours ([root cause](../../logs/test/iteration-095-root-cause.md), cause A). The calendar goes on for 1 to 2 h without a sync.
 The rescue slot of ADR-120 was meant for this, but it ends after 2,400 s, comes once in 52.5 s, and all Clients without a Beacon use it at the same time.
 
-**Decision.** Three constants of the rescue slot change. The table, the other slots and the format of the packets stay.
+**Decision in the development round.** Three constants of the rescue slot change. ADR-122 sets the deployed cadence and send chance.
 
-| Constant | ADR-120 | Now |
+| Constant | ADR-120 | ADR-121 development rule |
 |---|---|---|
 | Rescue frame | Every 7th | Every 3rd |
-| End after the last Beacon, also of the time reference | 2,400 s, 1 h | 4 h |
+| Rescue limit after the last Beacon | 2,400 s | Up to 4 h with a clock estimate |
 | Who sends | Each Client without a Beacon for 480 s that has a new record | The same, with a chance of 1 in 8 in each rescue frame |
 
 **Why it does not cost the others.** ADR-119 refused slots that stay valid, because all Clients had them and the table paid for them. Here nothing is taken from the table: the rescue slot uses the room of the two reserved slots, which each frame has already.
 Only a Client that heard no Beacon for 480 s may use it. A Client that hears its Beacons does not see the change, except that it finds the two reserved SF9 slots in two of three frames, not in six of seven, after a missed Beacon.
 
-**Result (`MODEL`).** The data are 27 % younger than with ADR-120 in the 40 joint scenarios, 0.726 [0.695, 0.767], and 1.001 at most 1.004 in the stable mix of plan 7. Against the calendar 1.574 becomes 1.143 [1.064, 1.227], and 1.182 if the calendar has the same better clock. So it is still older. [Runs](../../logs/test/iteration-095-late-rescue.md)
+**Earlier engine result (`MODEL`).** The data are 27 % younger than with ADR-120 in the 40 joint scenarios, 0.726 [0.695, 0.767], and 1.001 at most 1.004 in the stable mix of plan 7. Against the calendar 1.574 becomes 1.143 [1.064, 1.227], and 1.182 if the calendar has the same better clock. So it is still older. [Runs](../../logs/test/iteration-095-late-rescue.md)
 
-**Clock.** The room covers 100 ppm for 2,400 s. For 4 h it covers 16 ppm. So a Client may send after 2,400 s only if it has measured the error of its clock on earlier Beacons and corrects it. Else it stops at 2,400 s as now. A packet outside the room could hit a slot of another Client.
-In the firmware the Client compares two Beacons of one session at least 900 s apart. Each can start 60 ms late, and the crystal may change by 7 ppm since then. The time that it may send follows from the distance of the two Beacons: 3,257 s with 900 s, 4 h from 6,207 s on ([protocol](SCHEDULED_LINK.md#measured-clock)). The correction applies only after the end of the last span, so no table slot moves.
+**Clock.** The room covers 100 ppm for 2,400 s. For 4 h it covers 16 ppm. To send after 2,400 s a Client needs an estimate of its clock error from earlier Beacons and applies that correction. A packet outside the room could hit a slot of another Client.
+In the firmware the Client compares two Beacons of one session at least 900 s apart. Each can start 60 ms late, and the crystal may change by 7 ppm since then. The time that it may send follows from the distance of the two Beacons: 3,257 s with 900 s, 4 h from 828 frames (6,210 s) on ([protocol](SCHEDULED_LINK.md#measured-clock)). The correction applies only after the end of the last span, so no table slot moves.
 Whether 16 ppm holds after the correction is NOT MEASURED (B3). A study must give the calendar the same clock and tune it with that.
 
 **Earlier entries on the same lines, to check in the firmware.** ERR-241 and ERR-262: the time reference also ends the session at a radio restart. ERR-242: repeats after a Gateway reset. ERR-244: pause of a Client that is not confirmed. ERR-255: airtime reserve at SF10. ERR-270: a radio restart must not cut a Beacon.
@@ -728,12 +728,12 @@ TH8: a longer time reference must not make an old Beacon valid again.
 
 | Bits | Meaning | Set by the Gateway |
 |---|---|---|
-| 1 | The rescue slot comes in each frame, else in every 3rd | On when 10 % of the Clients that it knows are silent, off below 5 % |
+| 1 | The rescue slot comes in each frame, else in every 3rd | On at 10 % or more silent among known Clients, off below 5 % or when no Clients are known |
 | 2 | Chance to send in a rescue slot: 1/2, 1/4, 1/8 or 1/16 | The largest of them that lets at most two silent Clients send on average, else 1/16 |
 
 A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. Within one session it stays in the room that each frame reserves. After a Gateway restart a Client using the old grid can overlap new Beacons or slots. See ADR-124.
 
-**Result (`MODEL`).** In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. In the stable mix of Plan 7, the ratio to v10 is 1.000, with a maximum cell ratio of 1.003. [Runs](../../logs/test/iteration-095-wire-v11-launch.md), [search](../../logs/test/iteration-095-told-rescue.md)
+**Result (`MODEL`).** In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. The restart result is in ADR-124. On-air performance is NOT MEASURED. [Wire v11 results](../research/README.md#wire-v11-development-results)
 
 **Consequences in the firmware.** Boards with wire v10 and v11 refuse each other. A Beacon is 3 bits longer, which is one byte or none.
 If the Clients do not hear the Gateway but it hears them, it hears them for up to 4 h. So it restarts its radio later than with v10, because it does that only when it hears nobody. The Clients restart theirs as before.
@@ -747,12 +747,22 @@ If the Clients do not hear the Gateway but it hears them, it hears them for up t
 
 Counting boards that have stopped permanently can hold `often` on for hours. Counting periodic Clients with no known due time can do the same while they wait for their next sample. Using SNR history also leaves out Clients for which the Gateway receives no SNR measurements.
 
-Count a Client as known if it answered in the current session within 1,920 frames (4 h). Count it as silent only if it meets the silence rule and either has a known due time or reports irregularly. The firmware and model use the same `span_schedule::rescueRule` function. This estimate uses the last answer as the reference for reachability.
+Count a Client as known if it answered or sent rescue DATA in the current session within 1,920 frames (4 h). Among known Clients, count one as silent after at least two unanswered polls. It must also have missed at least two expected samples if its due time is known, or four if it reports irregularly. The firmware and model use the same `span_schedule::rescueRule` function. This estimate uses the last answer as the reference for reachability.
 
-The [original acceptance record](../../logs/test/iteration-095-who-counts.md#results) covers the three rule acceptance limits. The corrected engine gives these development results (`MODEL`). In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. [Runs](../../logs/test/iteration-095-wire-v11-launch.md)
+The [original acceptance record](../../logs/test/iteration-095-who-counts.md#results) covers the three rule acceptance limits. It uses the earlier engine. See ADR-122 for the final comparison and the default-queue result.
 
 ## ADR-124 - Place the new session on the old rescue grid
 
-2026-12-29. In Adaptive Mode, listen at SF10 during the hold before the first Beacon. The first received old rescue packet can move the first Beacon later by less than one frame. Use its measured end and airtime to place its launch in the center of the reserved rescue slot on the new grid. Each CRC error adds one listening frame, up to six. If airtime delays the first Beacon, resume listening between launch attempts until the grid is found or a Beacon goes out (ERR-276).
+2026-12-29. In Adaptive Mode, listen at SF10 during the hold before the first Beacon. The first received old rescue packet can move the first Beacon later by less than one frame. Use its measured end and airtime to place its estimated launch one full rescue guard after the reserved rescue slot opens on the new grid. The first damaged packet moves it too: from the end of that packet the new grid leaves room for an old packet of any length, also if only its header was received. A usable packet that comes later corrects this. The hold covers three frames, the longest rescue packet and time to prepare and retune (24.022 s at a 32 B ceiling). The very first session of a Gateway follows no other one and keeps 15.160 s. If airtime delays the first Beacon, resume listening between launch attempts until the grid is found or a Beacon goes out (ERR-276).
 
-If the hold yields no usable old packet, the Gateway keeps its original grid. Blind Clients can still cause collisions. An old table can also overlap the beginning of the new session. Rotation Mode skips the SF10 listening hold. On-air timing and collision behavior are NOT MEASURED.
+The first form waited 15.160 s and added one frame for each damaged packet, up to six. In the host model (`HOST_SM`, 24 seeds, 192 restarts for each case, 20 cases of 1 to 16 blind Clients and four rules) it left the old packets outside the reserved room in 223 of 291 restarts where only damaged ones were heard, now in 0 of 559. Neither half is enough alone. With 16 blind Clients that send with chance 1/2 in every 3rd frame, the old packets lay on Beacons in 13.9 % [8.0, 20.5] of the restarts, now in 0.3 % [0.0, 1.0]. The first Beacon comes 8.9 s later if nobody is blind, and at most 39 s after the restart (before: 67 s) without an airtime limit.
+
+If the hold yields no old packet, the Gateway keeps its original grid. With one or two blind Clients this is the usual case (41 to 87 % of the restarts), and the hold does not change how often they meet Beacons, 12 to 24 % of the restarts. One such Client then hit 3 to 9 % of the Beacons and four hit 19 to 37 %, for up to 4 h. While airtime defers the first Beacon, the Gateway prepares one in each frame and hears nothing for the last 640 ms, so in this extra time it misses 17.7 % of the phases (`HOST_SM`). The initial hold covered all 750 phases in the host check. An old table can also overlap the beginning of the new session. Rotation Mode skips the SF10 listening hold. On-air timing and collision behavior are NOT MEASURED.
+
+## ADR-125 - Rescue DATA answers no table poll
+
+2026-12-29. A Client uses rescue DATA because it has gone without a Beacon. A reception shows it can still send. Clearing its table misses gave it slots it could not hear and took room from Clients that could.
+
+Pass the DATA to the application. Keep the last send time, SNR when available, and the sample record and next-sample hint when the application acknowledges it. The rescue frame keeps the Client known for 1,920 frames. Leave the table poll and silence counters as they were. Require an announced sample to be at least 480 s overdue for the missed-announcement radio restart path. The first version of the change gave 36 radio restarts instead of 3 on the host. See ERR-280.
+
+The development comparison used 40 joint cells and 24 paired seeds per cell. The change met four of the five limits used to judge it. At queue depth eight, mean age relative to v10 was 0.947 [0.918, 0.974], above the required maximum of 0.941. Compared with v11 before this change, mean age rose to 1.017 [1.000, 1.033], age for the best half fell to 0.964 [0.936, 0.986], and the share delivered rose to 1.028 [1.009, 1.053]. The change was accepted because Clients that still hear the Beacon come first. This trade is model evidence. On-air performance is NOT MEASURED. [Comparison and ERR-280 decision runs](https://github.com/gedxxe/Adaptive-LoRa/blob/0e7ed563a9ab4937ff6820968504c2529c8d60aa/logs/test/iteration-095-wire-v11-comparison.md)

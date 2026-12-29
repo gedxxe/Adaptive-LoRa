@@ -46,7 +46,9 @@ struct MulticlientLinkTestAccess {
         link.planClientFrame(frame, now);
         return link.clientOpenAt_ != 0;
     }
+    static uint32_t session(const MulticlientLink& link) { return link.boot_; }
     static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
+    static uint32_t driftFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
     static uint32_t measuredFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static bool anchored(const MulticlientLink& link) { return link.anchored_; }
@@ -864,6 +866,7 @@ struct RuleRun {
     uint64_t next[16]{};
     uint16_t clients;
     uint32_t frame = 0, beacons = 0, often = 0;
+    std::function<void(const v10::Beacon&)> onBeacon;
 
     RuleRun(uint16_t count, float snrDb)
         : pair(count, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE), clients(count) {
@@ -879,7 +882,8 @@ struct RuleRun {
                 uint8_t bytes[4]{};
                 put32(bytes, uint32_t(next[i] / 1000000));
                 next[i] += period[i];
-                pair.client(i).port->submit(bytes, sizeof(bytes));
+                if (pair.client(i).queue) pair.client(i).queue->submit(bytes, sizeof(bytes));
+                else pair.client(i).port->submit(bytes, sizeof(bytes));
                 pair.client(i).port->setNextSampleAt(next[i]);
             }
             pair.runFrames(1);
@@ -889,6 +893,7 @@ struct RuleRun {
             frame = get32(packet.bytes + 16);
             ++beacons;
             often += body.rescue.often;
+            if (onBeacon) onBeacon(body);
         }
     }
 };
@@ -907,6 +912,41 @@ void a_dead_client_counts_for_4_hours_in_the_rescue_rule() {
     net.run(900);
     TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
     TEST_ASSERT_EQUAL_UINT(0, net.often);
+}
+
+// One of nine Clients hears no Beacon and sends in the rescue slot. The Gateway takes its records, but they are no answer to a slot
+// (ERR-280): the Client stays silent for the rule, and the table treats it as a Client that sends nothing.
+void rescue_data_is_no_answer_to_a_table_slot() {
+    unsigned slots[2]{}, rescued = 0;
+    bool often = true;
+    for (const bool sends : {false, true}) {
+        RuleRun net(9, 5);
+        PayloadQueue queue;  // As in the firmware, or the record without an answer would block the next one.
+        QueueSettings newest;
+        newest.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(queue.begin(newest, 32, 4));
+        net.pair.client(8).queue = &queue;
+        net.run(1200);
+        const auto deaf = net.pair.size() - 1;
+        const auto position = uint8_t(registryPosition(net.pair.node(deaf).id, net.pair.gateway().id));
+        net.pair.drop = [&](MessageType type, size_t from, size_t to, uint64_t) {
+            if (from == deaf) rescued += net.pair.node(deaf).radio.sf == v10::kRescueSf;
+            return (type == MessageType::BEACON && to == deaf) || (from == deaf && !sends);
+        };
+        net.run(1800);
+        net.onBeacon = [&](const v10::Beacon& body) {
+            for (uint8_t f = 0; f < body.frames; ++f) {
+                const auto frame = v10::frameSlots(body, f);
+                for (unsigned i = 0; i < frame.count; ++i) slots[sends] += frame.slots[i].position == position;
+            }
+        };
+        net.run(3600);
+        TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
+        often = often && net.often == net.beacons;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(40, rescued);
+    TEST_ASSERT_EQUAL_UINT(slots[false], slots[true]);
+    TEST_ASSERT_TRUE(often);
 }
 
 // An image with a fixed SF measures no SNR. Its Beacons carry the rule too (ERR-279).
@@ -1013,24 +1053,33 @@ void a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots() {
         }
         TEST_ASSERT_GREATER_THAN_UINT(5, beacons);
         TEST_ASSERT_GREATER_THAN_UINT(5, rescues);
-        TEST_ASSERT_TRUE(air[1][0].first >= restarted + beacon_frame::kRestartHoldUs && air[1][0].first < restarted + beacon_frame::kRestartHoldUs + v10::kFrameUs + 100000);
+        TEST_ASSERT_TRUE(air[1][0].first >= restarted + v10::rescueHoldUs(kDefaultPayloadCeiling) && air[1][0].first < restarted + v10::rescueHoldUs(kDefaultPayloadCeiling) + v10::kFrameUs + 100000);
         for (const auto& a : air[0]) for (const auto& b : air[1]) TEST_ASSERT_FALSE(a.first < b.second && b.first < a.second);
     }
 }
 
-// Old packets that collide tell the Gateway that such Clients exist, but not where their slot is. It listens one frame longer for
-// each damaged packet, at most 6 times (ERR-276).
-void damaged_old_packets_lengthen_the_hold() {
-    for (const unsigned damaged : {0u, 2u, 40u}) {
+// Blind Clients that send together damage each packet, and many of them may never send alone. The end of such a packet also shows
+// their grid. It is the end of the packet, or of its header if that was damaged. Any later packet must miss the Beacons, also the
+// longest one. Damaged packets move the first Beacon by less than one frame, however many they are (ERR-276).
+void a_damaged_old_packet_shows_the_old_grid() {
+    constexpr uint32_t kHeaderUs = (phy::preambleSymbols + 13) * 8192;  // SF10, 125 kHz: 4.25 symbols of sync and 8 of the header.
+    for (const uint8_t ceiling : {uint8_t(32), uint8_t(64)}) for (const bool header : {false, true}) for (unsigned phase = 0; phase < 10; ++phase) {
         LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
         pair.power(1, false);
-        pair.runFrames(20);
-        pair.restart(0);
-        const auto restarted = pair.now;
-        const auto from = pair.history.size();
-        for (unsigned i = 0; i < damaged; ++i) {
-            pair.runUntil(restarted + 1000000 + i * 3000000ull);
-            auto& gateway = pair.gateway();
+        pair.tick();
+        pair.restart(0);  // The very first session has a shorter wait.
+        auto& gateway = pair.gateway();
+        DeviceConfig config;
+        config.role = DeviceRole::GATEWAY;
+        config.nodeId = 1;
+        config.site = attenuatedSite();
+        gateway.link.reset(new MulticlientLink(config, gateway.radio, gateway.log, *gateway.port, 1, ceiling, *gateway.security, true, ScheduleMode::ADAPTIVE));
+        gateway.radio = FakeRadioTransport{};
+        const auto longest = bf::dataAir(ceiling, v10::kRescueSf), shortest = bf::dataAir(kRecordHeaderBytes + 1, v10::kRescueSf);
+        // Old packets start at this time of each frame. The damaged one is short, the others can be longer.
+        const uint64_t old = 1000000 + phase * 750000;
+        for (unsigned i = 0; i < 40; ++i) {
+            pair.runUntil(old + i * 1000ull + (header ? kHeaderUs : shortest));
             if (!gateway.radio.receiving() || gateway.radio.sf != v10::kRescueSf) break;
             gateway.radio.mode = FakeRadioTransport::Mode::IDLE;
             gateway.pending = {};
@@ -1039,11 +1088,77 @@ void damaged_old_packets_lengthen_the_hold() {
             gateway.pending.completionUs = pair.now;
             gateway.hasPending = true;
         }
-        pair.runUntil(restarted + 90000000);
-        TEST_ASSERT_GREATER_THAN_UINT(from, pair.history.size());
-        const auto hold = beacon_frame::kRestartHoldUs + std::min(damaged, 6u) * v10::kFrameUs;
-        const auto first = pair.historyStarts[from] - restarted;
-        TEST_ASSERT_TRUE(first >= hold && first < hold + 100000);
+        pair.runUntil(90000000);
+        TEST_ASSERT_FALSE(pair.history.empty());
+        const auto first = pair.historyStarts[0];
+        TEST_ASSERT_TRUE(first >= v10::rescueHoldUs(ceiling) && first < v10::rescueHoldUs(ceiling) + v10::kFrameUs + 100000);
+        const auto start = (old + 100 * uint64_t(v10::kFrameUs) - first) % v10::kFrameUs;
+        TEST_ASSERT_GREATER_THAN_UINT32(v10::reservedStartUs(v10::kRescueSlot, ceiling) + 200000, start);
+        TEST_ASSERT_LESS_THAN_UINT32(v10::kFrameUs - 200000, start + longest);
+    }
+}
+
+// With few blind Clients the rescue slot comes only in every 3rd frame. Wherever the Gateway restarts in these 22.5 s, it hears
+// one whole packet before its first Beacon (ERR-276).
+void a_restarted_gateway_listens_for_a_whole_rescue_period() {
+    LinkPair source(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    source.runFrames(8);
+    const auto session = MulticlientLinkTestAccess::session(*source.gateway().link);
+    constexpr uint64_t kPeriod = v10::kRescueEvery * uint64_t(v10::kFrameUs);
+    for (uint64_t phase = 0; phase < kPeriod; phase += 500000) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.tick();
+        pair.restart(0);  // A later session than that of the Client.
+        CapturedPacket packet;
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_TRUE(source.client().security->sealSpanData({{session, uint32_t(900 + phase / 500000)}, source.client().security->clientBoot(), 2,
+            v10::kRescueSlot, v10::kRescueSf, sizeof(sample), ds::kNoHint, false, false}, sample, packet.bytes, packet.length));
+        const auto air = airAtSf(packet.length, v10::kRescueSf);
+        // It is heard if the Gateway listens at SF10 from its start to its end.
+        const uint64_t start = phase + 50000;
+        pair.runUntil(start);
+        const auto listens = [&] { return pair.gateway().radio.receiving() && pair.gateway().radio.sf == v10::kRescueSf; };
+        while (pair.now < start + air) {
+            TEST_ASSERT_TRUE(listens());
+            pair.tick();
+        }
+        TEST_ASSERT_TRUE(pair.inject(0, packet));
+        pair.runUntil(start + 60000000);
+        TEST_ASSERT_FALSE(pair.history.empty());
+        const auto at = (start + 100 * uint64_t(v10::kFrameUs) - pair.historyStarts[0]) % v10::kFrameUs;
+        TEST_ASSERT_GREATER_THAN_UINT32(v10::reservedStartUs(v10::kRescueSlot, kDefaultPayloadCeiling) + v10::rescueGuardUs(kDefaultPayloadCeiling) - 100000, at);
+        TEST_ASSERT_LESS_THAN_UINT32(v10::kOpenEndUs, at + air);
+    }
+}
+
+// The loop stops for 9 s at the end of the wait, and the radio receives an old packet meanwhile. It can end almost one frame after
+// the time of the first Beacon. The Gateway still finds the right grid (ERR-276).
+void a_stalled_gateway_still_finds_the_old_grid() {
+    LinkPair source(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    source.runFrames(8);
+    const auto session = MulticlientLinkTestAccess::session(*source.gateway().link);
+    for (const bool damaged : {false, true}) for (unsigned phase = 0; phase < 16; ++phase) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.power(1, false);
+        pair.tick();
+        pair.restart(0);
+        CapturedPacket packet;
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_TRUE(source.client().security->sealSpanData({{session, 1000u + 100u * damaged + phase}, source.client().security->clientBoot(), 2,
+            v10::kRescueSlot, v10::kRescueSf, sizeof(sample), ds::kNoHint, false, false}, sample, packet.bytes, packet.length));
+        const uint64_t stops = v10::rescueHoldUs(kDefaultPayloadCeiling) - bf::kTailUs - bf::kPrepareUs - 100000;
+        const auto end = stops + 1000000 + phase * 500000;
+        auto& gateway = pair.gateway();
+        pair.runUntil(stops);
+        gateway.pausedUntil = stops + 9000000;
+        pair.runUntil(end);
+        TEST_ASSERT_TRUE(gateway.radio.sf == v10::kRescueSf && pair.inject(0, packet));
+        if (damaged) gateway.pending.type = RadioEventType::CRC_ERROR;
+        pair.runUntil(end + 60000000);
+        TEST_ASSERT_FALSE(pair.history.empty());
+        const auto start = (end - airAtSf(packet.length, v10::kRescueSf) + 100 * uint64_t(v10::kFrameUs) - pair.historyStarts[0]) % v10::kFrameUs;
+        TEST_ASSERT_GREATER_THAN_UINT32(v10::reservedStartUs(v10::kRescueSlot, kDefaultPayloadCeiling) + 200000, start);
+        TEST_ASSERT_LESS_THAN_UINT32(v10::kOpenEndUs, start + airAtSf(packet.length, v10::kRescueSf));
     }
 }
 
@@ -1071,6 +1186,119 @@ void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
         TEST_ASSERT_EQUAL_UINT8(kControlSf, radio.sf);
         TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), pair.history.front().bytes[3]);
     }
+}
+
+// The rule of ADR-122 at its borders: on from 10 % silent, off below 5 %, and the largest chance of 1/2 to 1/16 that lets at most
+// two silent Clients send on average.
+void the_rescue_rule_changes_at_its_documented_borders() {
+    TEST_ASSERT_TRUE(v10::RescueRule::next({false, 0}, 20, 2).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({false, 0}, 21, 2).often);
+    TEST_ASSERT_TRUE(v10::RescueRule::next({true, 0}, 20, 1).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({true, 0}, 21, 1).often);
+    TEST_ASSERT_FALSE(v10::RescueRule::next({true, 0}, 20, 0).often);
+    const std::pair<unsigned, unsigned> chances[] = {{4, 2}, {5, 4}, {8, 4}, {9, 8}, {16, 8}, {17, 16}, {33, 16}};
+    for (const auto& c : chances) TEST_ASSERT_EQUAL_UINT8(c.second, v10::RescueRule::next({}, 64, c.first).choices());
+}
+
+// A Client counts in the rule until 4 h after its last answer, which are 1,920 frames (ADR-123).
+void the_rescue_rule_counts_a_client_for_1920_frames() {
+    ds::Client clients[1];
+    clients[0].flags = ds::Client::kAnswer | ds::Client::kKnownDue;
+    clients[0].unanswered = 2;
+    clients[0].missed = 2;
+    clients[0].lastAnswer = 100;
+    uint32_t rescued[1]{};
+    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, rescued, 1, 100 + 1920).often);
+    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, rescued, 1, 100 + 1921).often);
+    // DATA in a rescue slot is no answer, but its Client can still use the slot (ERR-280).
+    rescued[0] = 200;
+    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, rescued, 1, 200 + 1920).often);
+    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, rescued, 1, 200 + 1921).often);
+}
+
+// The times of "Measured clock" in SCHEDULED_LINK.md: 3,257 s with 900 s between the Beacons, 4 h from 6,207 s on.
+void a_measured_clock_gives_the_documented_times() {
+    TEST_ASSERT_EQUAL_UINT64(2400000000, v10::rescueUntilUs(899999999));
+    TEST_ASSERT_EQUAL_UINT64(3257000000, v10::rescueUntilUs(900000000));
+    TEST_ASSERT_TRUE(v10::rescueUntilUs(6206000000) < 14400000000);
+    TEST_ASSERT_EQUAL_UINT64(14400000000, v10::rescueUntilUs(6207000000));
+}
+
+// The measured clock belongs to one session and to its last hours: one Beacon of a new session ends it, and in a long session the
+// older reference gives way to a newer one.
+void the_measured_clock_stays_inside_one_session_and_4_hours() {
+    LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+    auto& client = pair.client();
+    const auto at = [&](uint64_t now, const RadioEvent& event) { host_clock::set(now); client.link->update(now, event); };
+    at(0, {});
+    const auto beacon = [&](uint32_t session, uint32_t frame, uint64_t grid) {
+        v10::Beacon body;
+        body.ceiling = 32;
+        body.frames = 32;
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, body, packet.bytes, packet.length));
+        auto event = client.radio.deliver(packet);
+        event.hasCompletionTime = true;
+        event.completionUs = grid + v10::beaconAir(body);
+        at(event.completionUs, event);
+    };
+    const auto first = pair.gateway().security->newBoot(0);
+    uint32_t frame = 1;
+    for (; frame <= 1 + 32 * 90; frame += 32) beacon(first, frame, 20000000 + uint64_t(frame) * v10::kFrameUs);
+    const auto span = MulticlientLinkTestAccess::driftFrames(*client.link) * uint64_t(v10::kFrameUs);
+    TEST_ASSERT_TRUE(span >= v10::kDriftBaseUs && span <= 2 * v10::kDriftBaseUs);
+    const auto second = pair.gateway().security->newBoot(first);
+    beacon(second, 1, 20000000 + uint64_t(frame + 40) * v10::kFrameUs);
+    TEST_ASSERT_EQUAL_UINT32(0, MulticlientLinkTestAccess::driftFrames(*client.link));
+}
+
+// Before its first Beacon a Gateway moves its grid only for a rescue packet of an older session: the rescue slot at SF10. A table
+// DATA at SF10, or one at SF9, says nothing about the rescue grid (ADR-124).
+void only_an_old_rescue_packet_can_move_the_new_grid() {
+    LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+    auto& gateway = *pair.gateway().security;
+    auto& client = *pair.client().security;
+    const auto old = gateway.newBoot(0);
+    v10::Beacon body;
+    body.ceiling = 32;
+    CapturedPacket packet;
+    uint8_t epoch[secure::epochBytes];
+    TEST_ASSERT_TRUE(gateway.sealSpan({old, 1}, body, packet.bytes, packet.length));
+    TEST_ASSERT_TRUE(client.verifySpan(packet.bytes, packet.length, epoch));
+    client.acceptEpoch(epoch);
+    const auto boot = client.newBoot(0);
+    const uint8_t sample[2]{1, 2};
+    const auto seal = [&](uint32_t session, uint8_t slot, uint8_t sf, uint32_t at) {
+        const DataIdentity data{{session, at}, boot, 2, slot, sf, sizeof(sample), 0, false, false};
+        TEST_ASSERT_TRUE(client.sealSpanData(data, sample, packet.bytes, packet.length));
+    };
+    const auto current = gateway.newBoot(old);
+    DataIdentity seen;
+    seal(old, v10::kRescueSlot, v10::kRescueSf, 3);
+    TEST_ASSERT_TRUE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(old, 0, v10::kRescueSf, 4);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(old, v10::kRescueSlot, kControlSf, 5);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+    seal(current, v10::kRescueSlot, v10::kRescueSf, 6);
+    TEST_ASSERT_FALSE(gateway.inspectOldRescue(packet.bytes, packet.length, seen));
+}
+
+// After the wait for the old grid the radio is back at the control SF before the tail of the frame ahead of the first Beacon.
+void the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon() {
+    LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 1000;
+    pair.power(1, false);
+    pair.runFrames(20);
+    pair.restart(0);
+    const auto from = pair.history.size();
+    auto& radio = pair.gateway().radio;
+    while (!(radio.receiving() && radio.sf == v10::kRescueSf)) pair.tick();
+    while (radio.sf == v10::kRescueSf) pair.tick();
+    const auto back = pair.now;
+    while (pair.history.size() == from) pair.tick();
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(beacon_frame::kTailUs + beacon_frame::kPrepareUs + kRetuneLeadUs - pair.tickUs,
+                                        pair.historyStarts[from] - back);
 }
 
 void rescue_starts_after_480_seconds() {
@@ -1466,12 +1694,21 @@ int main() {
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(a_dead_client_counts_for_4_hours_in_the_rescue_rule);
+    RUN_TEST(rescue_data_is_no_answer_to_a_table_slot);
     RUN_TEST(the_rescue_rule_needs_no_snr);
     RUN_TEST(clients_that_report_each_hour_are_not_silent_in_the_rescue_rule);
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
     RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
-    RUN_TEST(damaged_old_packets_lengthen_the_hold);
+    RUN_TEST(a_damaged_old_packet_shows_the_old_grid);
+    RUN_TEST(a_restarted_gateway_listens_for_a_whole_rescue_period);
+    RUN_TEST(a_stalled_gateway_still_finds_the_old_grid);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
+    RUN_TEST(the_rescue_rule_changes_at_its_documented_borders);
+    RUN_TEST(the_rescue_rule_counts_a_client_for_1920_frames);
+    RUN_TEST(a_measured_clock_gives_the_documented_times);
+    RUN_TEST(the_measured_clock_stays_inside_one_session_and_4_hours);
+    RUN_TEST(only_an_old_rescue_packet_can_move_the_new_grid);
+    RUN_TEST(the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);

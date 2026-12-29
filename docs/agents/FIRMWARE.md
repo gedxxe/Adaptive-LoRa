@@ -82,7 +82,7 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   unconfirmed attempt. A Beacon has room for at most six.
 - Send a record at most once between two heard Beacons, and seal at most one DATA for each frame. The Client keeps up to 64 outcomes
   pending feedback in `SpanAttempts`, including attempts in reserved slots.
-- The namespace `beacon_frame::v10` in `beacon_frame.*` is the wire of the firmware. The rest of the file is
+- The namespace `beacon_frame::v10` in `beacon_frame.*` contains the current wire v11 format and calendar. The rest of the file is
   wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
   update the fixed vectors and refusal tests of `test_beacon_frame_v9`.
 

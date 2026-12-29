@@ -154,6 +154,7 @@ private:
     uint64_t frameReceived_[2]{};
     bool spareEntries_[beacon_frame::v10::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
+    uint32_t rescued_[multiclient::kPopulationLimit]{};  // Frame of the last DATA in a rescue slot in this session, or 0.
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;
     uint64_t nextFrame_ = 1;
@@ -164,7 +165,7 @@ private:
     bool missedAnnounced_ = false;
     bool prepared_ = false;
     bool oldGrid_ = false;  // Before the first Beacon of a session: listens for Clients of an older one.
-    uint8_t longerHold_ = 0;  // Frames that damaged packets can still add to this time.
+    bool damagedGrid_ = false;  // A damaged packet of theirs has moved the first Beacon.
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;

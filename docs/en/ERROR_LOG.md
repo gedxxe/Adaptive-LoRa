@@ -106,7 +106,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
-| B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
+| B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
 
 ## Index
 
@@ -1640,24 +1640,46 @@ If Beacon preparation or launch failed, the Gateway listened for rescue DATA dur
 
 Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
 
-Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. A damaged packet adds one frame of listening, up to six. Resume listening between first-Beacon attempts if airtime delays the launch. Without a usable old packet, collisions remain possible. See ADR-124.
+Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. The first damaged packet moves it too. Resume listening between first-Beacon attempts if airtime delays the launch. When the Gateway hears no old packet, collisions remain possible. See ADR-124.
 
-Checks in `test_span_evidence` cover an old packet received in the hold, the extension limit, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
+The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well. A loop that stopped for more than about 7 s at the end of the wait gave a wrong shift, because the unsigned time difference went below zero. The 5 s watchdog restarts a board before that.
+
+Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
 ## ERR-277 - A departed Client held the rescue slot open
 
 Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
 
-The rescue rule counted boards that had stopped answering permanently. The count now expires 4 h after the last answer in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
+The rescue rule counted boards that had stopped answering permanently. The Client no longer counts once more than 1,920 frames (4 h) have elapsed since its last answer or rescue DATA in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
 
 ## ERR-278 - A periodic Client with no due hint counted as silent
 
 Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
 
-A Client whose next sample lay beyond the hint range could count as silent during the wait. Count a missing sample only with a known due time or irregular traffic (ADR-123). Check `clients_that_report_each_hour_are_not_silent_in_the_rescue_rule`. B4 must check the advertised rule with hourly reporters.
+A Client whose next sample lay beyond the hint range could count as silent during the wait. Count a missing sample only with a known due time or irregular traffic (ADR-123). A Client whose last DATA was both unconfirmed and refused by the application has no due hint or irregular flag, so it cannot count as silent. Check `clients_that_report_each_hour_are_not_silent_in_the_rescue_rule`. B4 must check the advertised rule with hourly reporters.
 
 ## ERR-279 - Missing SNR kept an answering Client out of the rescue count
 
 Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
 
 The old count used the SF adaptation history, which is empty when SNR is unavailable. Count answer history from the demand state (ADR-123). Check `the_rescue_rule_needs_no_snr`. B4 must check the rule on a fixed-SF image.
+
+## ERR-280 - Rescue DATA reset the silence of a Client that missed the Beacon
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The scheduler treated rescue DATA as an answer to a table poll. This cleared misses and gave table time to Clients that could not hear the Beacon. The Gateway keeps the record and its timing and link information. Rescue DATA keeps the Client known for 1,920 frames and leaves its table poll and silence counters as they were (ADR-125). After this change the host bench counted 36 Gateway radio restarts instead of 3. The Gateway now requires a sample at least 480 s overdue for the missed-announcement restart path.
+
+Checks: `rescue_data_is_no_answer_to_a_table_slot`, `the_rescue_rule_counts_a_client_for_1920_frames`, and `a_gateway_that_hears_nobody_restarts_its_radio_each_hour`. B4 checks allocations and delivery on boards.
+
+## ERR-281 - The wire v11 study omitted samples refused by a full queue
+
+Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, default queue comparison.
+
+The model skipped record numbers for samples refused by a full queue. Firmware counts them, so a gap can inform the Gateway's rate estimate. Omitting the gap made the model learn too low a rate for some Clients. The final comparison enables refused-sample counting in both arms and reports delivery as a share of all generated samples. See the [comparison](../research/README.md#wire-v11-development-results).
+
+## ERR-282 - The wire v11 study used different sample selection times in its two arms
+
+Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
+
+The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).

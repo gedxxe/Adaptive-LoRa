@@ -52,6 +52,12 @@ The runner manages the two locks and its 90-minute budget. The
 used separate development seeds and retained the calendar settings from the
 disturbed profiles.
 
+## Wire v11 development results
+
+| Result | Command | Expected output |
+|---|---|---|
+| Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](https://github.com/gedxxe/Adaptive-LoRa/blob/0e7ed563a9ab4937ff6820968504c2529c8d60aa/logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
+
 ## Current capacity and figure checks
 
 | Result | Command | Expected output |

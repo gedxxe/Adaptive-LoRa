@@ -396,7 +396,7 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
 | Maximum table slots per span without a compact list | 128 | `kPlainSlots` |
 | Maximum table slots per span with a compact list, beside at most 62 entries | 216 | `kMaxSlots` |
-| Rescue slot | SF10, each 3rd frame or each frame, 480 to 2,400 s after the last Beacon, up to 4 h with a measured clock | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
+| Rescue slot | SF10, on frame numbers divisible by 3 or in each frame, more than 480 s from the end of the last Beacon. The limit is 2,400 s, or up to 4 h with a clock estimate. | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 1.5 ms for each frame since the Beacon, 48 ms at most and in open slots | `multiclient_protocol.h`, `span_schedule.h` |
 | Crypto allowances | 40 ms for DATA, 200 ms signing, 300 ms verification | `secure_wire.h` |
