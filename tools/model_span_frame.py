@@ -165,6 +165,23 @@ def list_capacity(members, frames, limit, payload=32, sf=7, cycle=0, rounds=1, l
 
 
 @dataclass(frozen=True)
+class FirstList:
+    bitmap_bytes: int
+    cycle: int
+    members: tuple  # (Registry position, SF, first frame), in registry order.
+
+
+@dataclass(frozen=True)
+class TurnsList:
+    bitmap_bytes: int
+    least: int
+    rounds: int
+    start: int
+    round: int
+    members: tuple  # (Registry position, SF, slow member), in registry order.
+
+
+@dataclass(frozen=True)
 class SpanBeacon:
     ceiling: int
     table: tuple         # For each frame the (registry position, SF, every) of the entries that start in it.
@@ -174,6 +191,11 @@ class SpanBeacon:
     echoes: tuple = ()   # (ACK index, eight tag bytes).
     often: int = 1       # Rule of the rescue slot, wire v11: in each frame, or in every RESCUE_EVERY-th.
     shift: int = 0       # A Client uses a rescue slot with the chance 1/(2 << shift).
+    members: FirstList | TurnsList | None = None
+
+
+DEFAULT_REST = (1, 1, 1, 1)  # Minimum frames between turns at SF7 through SF10.
+LIST_MARK = MAX_ENTRIES + 1
 
 
 def span_slots(table):
@@ -186,17 +208,100 @@ def _repeats(beacon):
     return sum(every > 0 for row in beacon.table for _, _, every in row)
 
 
-def span_calendar(beacon):
+def _span_size(beacon):
+    args = (len(beacon.table), len(beacon.ack_bits), len(beacon.open_acks), len(beacon.echoes))
+    n, repeats = sum(map(len, beacon.table)), _repeats(beacon)
+    members = beacon.members
+    if members is None:
+        return beacon_bytes(n, *args, repeats)
+    return list_beacon_bytes(len(members.members), *args,
+                             cycle=members.cycle if isinstance(members, FirstList) else 0,
+                             rounds=members.rounds if isinstance(members, TurnsList) else 1,
+                             n=n, repeats=repeats, clients=8 * members.bitmap_bytes)
+
+
+def _list_bits(members):
+    first = isinstance(members, FirstList)
+    positions = {p for p, _, _ in members.members}
+    yield f"{1 if first else 2:02b}{(members.cycle if first else members.least) - 1:05b}{members.bitmap_bytes:05b}"
+    yield "".join("1" if p in positions else "0" for p in range(8 * members.bitmap_bytes))
+    if not first:
+        yield f"{members.rounds.bit_length() - 1:02b}{members.start:07b}{members.round:03b}"
+    width = (members.cycle - 1).bit_length() if first else int(members.rounds > 1)
+    for _, sf, value in members.members:
+        yield f"{sf - 7:02b}"
+        if width:
+            yield f"{value:0{width}b}"
+
+
+def _turn_slots(beacon, slots, air, rest):
+    members = beacon.members
+    size = 8 * members.bitmap_bytes
+    pos, round_no = members.start, members.round
+    by_pos = {p: (sf, slow) for p, sf, slow in members.members}
+    last = {}
+    total = sum(map(len, slots))
+    shortest = min(sf for sf, _ in by_pos.values())
+    for f, entries in enumerate(slots):
+        row = list(entries)
+        used = (calendar_us(0 if f else air, RESERVED * reserved_us(beacon.ceiling))
+                + sum(slot_us(beacon.ceiling, sf, f) for _, sf in row))
+        shortest_us = slot_us(beacon.ceiling, shortest, f)
+        slot_limit = GROUP_SLOTS * (f + 1) // len(slots)
+        held = None
+        passed = 0
+        for _ in range(size * members.rounds):
+            if pos in by_pos:
+                sf, slow = by_pos[pos]
+                if (not slow or (round_no + pos) % members.rounds == 0) and (
+                        pos not in last or f - last[pos] >= max(members.least, rest[sf - 7])):
+                    if len(row) == MAX_FRAME_SLOTS or total >= slot_limit:
+                        break
+                    length = slot_us(beacon.ceiling, sf, f)
+                    if used + length <= FRAME_US:
+                        row.append((pos, sf))
+                        used += length
+                        total += 1
+                        last[pos] = f
+                    else:
+                        if held is None:
+                            held = pos, round_no
+                        passed += 1
+                        if passed > 16 or used + shortest_us > FRAME_US:
+                            break
+            pos += 1
+            if pos == size:
+                pos, round_no = 0, (round_no + 1) % 8
+        if held is not None:
+            pos, round_no = held
+        yield tuple(row)
+
+
+def _calendar_slots(beacon, air, rest):
+    slots = span_slots(beacon.table)
+    members = beacon.members
+    if isinstance(members, FirstList):
+        return tuple(row + tuple((p, sf) for p, sf, first in members.members
+                                 if f >= first and (f - first) % members.cycle == 0)
+                     for f, row in enumerate(slots))
+    if isinstance(members, TurnsList):
+        return tuple(_turn_slots(beacon, slots, air, rest))
+    return slots
+
+
+def span_calendar(beacon, *, rest=DEFAULT_REST):
     """Per-frame (first slot, first open slot, number of open slots), in microseconds."""
-    size = beacon_bytes(sum(map(len, beacon.table)), len(beacon.table), len(beacon.ack_bits),
-                            len(beacon.open_acks), len(beacon.echoes), _repeats(beacon))
-    air = airtime_us(size, Phy(sf=BEACON_SF))
+    air = airtime_us(_span_size(beacon), Phy(sf=BEACON_SF))
+    return _calendar(beacon, _calendar_slots(beacon, air, rest), air)
+
+
+def _calendar(beacon, slots, air):
     open_us = slot_us(beacon.ceiling, OPEN_SF)
     reserved = RESERVED * reserved_us(beacon.ceiling)
     result = []
-    for f, row in enumerate(span_slots(beacon.table)):
+    for f, row in enumerate(slots):
         first = frame.VERIFY_US + (0 if f else air)
-        end = first + sum(slot_us(beacon.ceiling, sf) for _, sf in row)
+        end = first + sum(slot_us(beacon.ceiling, sf, f) for _, sf in row)
         regular = min(30, (OPEN_END_US - end - reserved) // open_us)
         if regular < 0:
             result.append((first, OPEN_END_US, 0))
@@ -205,10 +310,34 @@ def span_calendar(beacon):
     return tuple(result)
 
 
-def _span_header(beacon):
+def _check_list(beacon):
+    members = beacon.members
+    if members is None:
+        return
+    positions = [p for p, _, _ in members.members]
+    if not 1 <= members.bitmap_bytes <= CLIENTS // 8 or positions != sorted(set(positions)):
+        raise ValueError("list bitmap")
+    if not positions or any(not (0 <= p < 8 * members.bitmap_bytes and 7 <= sf <= 10)
+                            for p, sf, _ in members.members):
+        raise ValueError("list members")
+    if isinstance(members, FirstList):
+        if any(not 0 <= first < min(members.cycle, len(beacon.table)) for _, _, first in members.members):
+            raise ValueError("first frame in list")
+    else:
+        if not (1 <= members.least <= MAX_FRAMES and 0 <= members.start < 8 * members.bitmap_bytes
+                and 0 <= members.round < 8):
+            raise ValueError("turns cursor")
+        if any(slow not in (0, 1) or (slow and members.rounds == 1) for _, _, slow in members.members):
+            raise ValueError("slow member")
+        if set(positions).intersection(p for row in beacon.table for p, _, _ in row):
+            raise ValueError("turns member with a table entry")
+
+
+def _span_header(beacon, rest):
     n, frames = sum(map(len, beacon.table)), len(beacon.table)
     m, o, e = len(beacon.ack_bits), len(beacon.open_acks), len(beacon.echoes)
-    beacon_bytes(n, frames, m, o, e, _repeats(beacon))
+    _check_list(beacon)
+    air = airtime_us(_span_size(beacon), Phy(sf=BEACON_SF))
     if not 1 <= beacon.ceiling <= 64 or not (0 <= beacon.ack_back <= 255 and beacon.ack_back != 1):
         raise ValueError("span header")
     if (m or o) and not beacon.ack_back:
@@ -220,8 +349,9 @@ def _span_header(beacon):
     for f, row in enumerate(beacon.table):
         if any(not (0 <= p < 128 and 7 <= sf <= 10 and 0 <= every < frames - f) for p, sf, every in row):
             raise ValueError("table entry")
-    slots = span_slots(beacon.table)
-    if sum(map(len, slots)) > MAX_SLOTS or any(len(row) > MAX_FRAME_SLOTS or len(row) != len({p for p, _ in row}) for row in slots):
+    slots = _calendar_slots(beacon, air, rest)
+    slot_limit = GROUP_SLOTS if beacon.members else MAX_SLOTS
+    if sum(map(len, slots)) > slot_limit or any(len(row) > MAX_FRAME_SLOTS or len(row) != len({p for p, _ in row}) for row in slots):
         raise ValueError("frame slot counts")
     frames_open = [f for f, _ in beacon.open_acks]
     if frames_open != sorted(frames_open) or len(set(beacon.open_acks)) != o:
@@ -234,18 +364,22 @@ def _span_header(beacon):
         if index not in accepted or index in seen or len(tag) != 8:
             raise ValueError("ACK echo")
         seen.add(index)
-    if any(count < 2 for _, _, count in span_calendar(beacon)):
+    if any(count < 2 for _, _, count in _calendar(beacon, slots, air)):
         raise ValueError("frame has fewer than two open slots")
     return n, frames - 1, beacon.ceiling - 1, beacon.ack_back, m, o, e, int(_repeats(beacon) > 0)
 
 
-def encode_span(beacon):
-    header = _span_header(beacon)
+def encode_span(beacon, *, rest=DEFAULT_REST):
+    header = _span_header(beacon, rest)
     bits = [format(value, f"0{width}b") for value, width in zip(header, (7, 5, 6, 8, 8, 5, 3, 1))]
+    if beacon.members is not None:
+        bits[0] = f"{LIST_MARK + header[0]:07b}"
     bits.append(f"{beacon.often:b}{beacon.shift:02b}")
     bits.extend(f"{p:07b}{sf - 7:02b}" + (f"1{every - 1:05b}" if every else "0" * header[-1])
                 for row in beacon.table for p, sf, every in row)
     bits.extend("1" * len(frame) + "0" for frame in beacon.table)
+    if beacon.members is not None:
+        bits.extend(_list_bits(beacon.members))
     bits.extend(str(int(bit)) for bit in beacon.ack_bits)
     bits.extend(f"{p:07b}" for _, p in beacon.open_acks)
     if beacon.open_acks:
@@ -257,7 +391,7 @@ def encode_span(beacon):
         bytes([index]) + tag for index, tag in beacon.echoes)
 
 
-def decode_span(data):
+def decode_span(data, *, rest=DEFAULT_REST):
     if not 6 <= len(data) <= PACKET_LIMIT - BEACON_FIXED:
         raise ValueError("span body length")
     bits = "".join(f"{byte:08b}" for byte in data)
@@ -281,6 +415,9 @@ def decode_span(data):
         return count
 
     n, frames, ceiling, back, m, o, e, repeated = (read(width) for width in (7, 5, 6, 8, 8, 5, 3, 1))
+    listed = n >= LIST_MARK
+    if listed:
+        n -= LIST_MARK
     often, shift = read(1), read(2)
     frames += 1
     ceiling += 1
@@ -289,8 +426,6 @@ def decode_span(data):
     entries = [(read(7), 7 + read(2), read(5) + 1 if repeated and read(1) else 0) for _ in range(n)]
     if repeated != any(every for _, _, every in entries):
         raise ValueError("repeat flag")
-    if len(data) != beacon_bytes(n, frames, m, o, e, sum(every > 0 for _, _, every in entries)) - BEACON_FIXED:
-        raise ValueError("span body length")
     table = []
     used = 0
     for _ in range(frames):
@@ -299,6 +434,20 @@ def decode_span(data):
         used += count
     if used != n:
         raise ValueError("unused table slots")
+    members = None
+    if listed:
+        form, cycle_or_least, bitmap_bytes = read(2), read(5) + 1, read(5)
+        if form not in (1, 2) or not 1 <= bitmap_bytes <= CLIENTS // 8:
+            raise ValueError("list header")
+        positions = [p for p in range(bitmap_bytes * 8) if read(1)]
+        if form == 1:
+            width = (cycle_or_least - 1).bit_length()
+            members = FirstList(bitmap_bytes, cycle_or_least,
+                                tuple((p, 7 + read(2), read(width) if width else 0) for p in positions))
+        else:
+            rounds, start, round_no = 1 << read(2), read(7), read(3)
+            members = TurnsList(bitmap_bytes, cycle_or_least, rounds, start, round_no,
+                                tuple((p, 7 + read(2), read(1) if rounds > 1 else 0) for p in positions))
     ack = tuple(read(1) for _ in range(m))
     positions = [read(7) for _ in range(o)]
     open_acks = []
@@ -310,8 +459,8 @@ def decode_span(data):
     if len(open_acks) != o or limit - at > 7 or "1" in bits[at:limit]:
         raise ValueError("invalid span padding or open counts")
     echoes = tuple((data[i], data[i + 1:i + 9]) for i in range(limit // 8, len(data), 9))
-    beacon = SpanBeacon(ceiling, tuple(table), back, ack, tuple(open_acks), echoes, often, shift)
-    _span_header(beacon)
+    beacon = SpanBeacon(ceiling, tuple(table), back, ack, tuple(open_acks), echoes, often, shift, members)
+    _span_header(beacon, rest)
     return beacon
 
 

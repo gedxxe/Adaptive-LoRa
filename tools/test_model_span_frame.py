@@ -102,6 +102,39 @@ class SpanFrameModel(unittest.TestCase):
 
 
 class SpanBeaconModel(unittest.TestCase):
+    def test_cpp_frame_guard(self):
+        body = bytes.fromhex("2a100000001000040403020140c0704024140b060341c0f0804424130a0fffff80")
+        beacon = span.SpanBeacon(1, ((), tuple((p, 7, 0) for p in range(21))))
+        self.assertEqual(span.encode_span(beacon), body)
+        self.assertEqual(span.decode_span(body), beacon)
+        self.assertEqual(span.span_calendar(beacon), ((1_078_304, 1_316_960, 10), (340_000, 5_450_592, 2)))
+
+    def test_packet_limit(self):
+        table = tuple(tuple((p, 7, 0) for p in range(f * 2, min(f * 2 + 2, 54))) for f in range(32))
+        beacon = span.SpanBeacon(32, table, 32, (1,) * 128, tuple((f, f) for f in range(31)))
+        body = span.encode_span(beacon)
+        self.assertEqual(len(body) + span.BEACON_FIXED, 237)
+        self.assertEqual(span.decode_span(body), beacon)
+        with self.assertRaises(ValueError):
+            span.decode_span(body + bytes(255 - 237))
+
+    def test_cpp_list_vectors(self):
+        vectors = (
+            ("8217c080404c421801000001020304050607", (1, 1, 1, 1),
+             span.FirstList(1, 2, ((0, 7, 0),)),
+             ((1_016_864, 1_863_552, 7), (340_000, 543_424, 9))),
+            ("8217c0000018821a08151c", (1, 2, 3, 4),
+             span.TurnsList(1, 2, 4, 2, 5, ((0, 7, 0), (2, 10, 1))),
+             ((975_904, 2_523_616, 6), (340_000, 543_424, 9))),
+        )
+        for hex_body, rest, members, calendar in vectors:
+            with self.subTest(body=hex_body):
+                body = bytes.fromhex(hex_body)
+                beacon = span.decode_span(body, rest=rest)
+                self.assertEqual(beacon.members, members)
+                self.assertEqual(span.encode_span(beacon, rest=rest), body)
+                self.assertEqual(span.span_calendar(beacon, rest=rest), calendar)
+
     def test_cpp_vector_and_calendar(self):
         vector = bytes.fromhex("0717c800c4b4013ffc1568000281030000000100020001020304050607d908090a0b0c0d0e0f")
         beacon = span.SpanBeacon(
