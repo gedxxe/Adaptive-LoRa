@@ -1596,6 +1596,62 @@ void a_passing_fault_of_the_flash_loses_nothing() {
     TEST_ASSERT_FALSE(off.enabled());
 }
 
+// One damaged sector stops the store only if it holds the newest snapshot (ERR-253).
+void a_damaged_old_sector_never_stops_the_store() {
+    constexpr unsigned sectors = kDeliverySize / kDeliverySectorSize;
+    constexpr size_t used = ((20 + kPayloadQueueDepth * (7 + multiclient::kMaxData) + 3) & ~size_t(3)) + 4;  // Up to the commit word.
+    for (const unsigned newest : {5u, 100u, 2 * sectors}) for (const unsigned skipped : {0u, 1u, unsigned(kMaxSkippedSectors)}) {
+        MemoryDeliveryFlash full;
+        FlashRecordStore writer(full);
+        TEST_ASSERT_TRUE(writer.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 99;
+        const auto store = [&](unsigned i) {
+            record.sequence = uint16_t(i);
+            record.size = 3;
+            return writer.update(writer.depth() == 2 ? 1 : 0, &record);
+        };
+        for (unsigned i = 0; i + 1 < newest; ++i) TEST_ASSERT_TRUE(store(i));
+        // The sectors before the newest snapshot are dead and keep what they had.
+        for (unsigned i = 0; i < skipped; ++i) full.dead |= uint64_t(1) << ((newest - 1 + i) % sectors);
+        for (unsigned i = 0; i < skipped; ++i) TEST_ASSERT_FALSE(store(newest - 1));
+        TEST_ASSERT_TRUE(store(newest - 1));
+        full.dead = 0;
+        const unsigned at = (newest - 1 + skipped) % sectors;
+        MemoryDeliveryFlash flash;
+        flash.bytes = full.bytes;
+        const auto stride = [&](unsigned slot, size_t bit) {  // Each bit of the header where the newest one could be.
+            return (slot + sectors - at) % sectors > kMaxSkippedSectors + 2 ? 151 : bit < 160 ? 1 : 509;
+        };
+        for (unsigned slot = 0; slot < sectors; ++slot) for (size_t bit = 0; bit < used * 8; bit += stride(slot, bit)) {
+            const uint8_t* sector = full.bytes.data() + slot * kDeliverySectorSize;
+            if (sector[0] != 0x41) break;  // Never used.
+            char where[80];
+            std::snprintf(where, sizeof(where), "newest %u, skipped %u, slot %u, bit %u", newest, skipped, slot, unsigned(bit));
+            uint8_t* damaged = flash.bytes.data() + slot * kDeliverySectorSize;
+            damaged[bit / 8] ^= uint8_t(1u << (bit % 8));
+            FlashRecordStore reader(flash);
+            const bool started = reader.begin(1, 2, 1, 123);
+            std::memcpy(damaged, sector, kDeliverySectorSize);
+            TEST_ASSERT_EQUAL_MESSAGE(slot != at, started, where);
+            if (slot == at) continue;
+            StoredRecord kept[2];
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(2, reader.load(kept, 2), where);
+            TEST_ASSERT_EQUAL_UINT16_MESSAGE(newest - 1, kept[1].sequence, where);
+        }
+        // All old sectors at once, and starts at each place of the ring after it.
+        for (unsigned slot = 0; slot < sectors; ++slot) if (slot != at) full.bytes[slot * kDeliverySectorSize + 7] ^= 0x40;
+        for (unsigned i = 0; i < 2 * sectors; ++i) {
+            FlashRecordStore reader(full);
+            if (skipped) break;
+            TEST_ASSERT_TRUE(reader.begin(1, 2, 1, 123));
+            TEST_ASSERT_EQUAL_UINT(2, reader.depth());
+            record.sequence = uint16_t(newest + i);
+            TEST_ASSERT_TRUE(reader.update(1, &record));
+        }
+    }
+}
+
 void flash_reuse_and_mode_preserve_identity() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1780,6 +1836,7 @@ int main() {
     RUN_TEST(a_cut_erase_never_blocks_or_changes_the_store);
     RUN_TEST(a_bad_sector_is_stepped_over);
     RUN_TEST(a_passing_fault_of_the_flash_loses_nothing);
+    RUN_TEST(a_damaged_old_sector_never_stops_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(durable_head_survives_peer_refusal);

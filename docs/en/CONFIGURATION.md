@@ -78,7 +78,7 @@ Rules across fields:
 | `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record | Install the image of this board again with `--replace`. If the installer refuses, see [ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data). |
 | `security_profile_mismatch` | The role record does not match the `AL08` digest | [One board alone](OPERATIONS.md#replace-or-revoke-credentials) |
 | `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
-| `delivery_store_unavailable` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
+| `delivery_store_unavailable` | Client only. Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
 | `delivery_restore_failed` | The storage is readable, but a stored sample does not fit: it is larger than the payload limit, or two samples have the same record number | Do not erase first. If the payload limit was lowered, set the former `payload-bytes` and let the queue empty. Else copy the storage as in [step 2](OPERATIONS.md#if-the-sample-store-does-not-open) and keep the board for investigation. |
 | `volatile_queue_unavailable` | With `delivery off`: the queue in RAM did not start | Press RESET. If it returns, keep the board for investigation. |
 | `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
@@ -271,7 +271,8 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
 The mode
 changes only the Client: a Gateway stores the setting, but it accepts Clients of
-either mode. Missing, unreadable or inconsistent storage keeps the link off.
+either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
+A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
 Check the partition table and the stored identity before trying again.
 
 `delivery on` and `delivery off` stop new samples, wait until the local

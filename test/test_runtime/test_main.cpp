@@ -230,6 +230,29 @@ void a_refused_sample_waits_and_a_lost_one_is_reported() {
     TEST_ASSERT_TRUE(device.logged("oldest_age_ms=8000"));  // From the sampling, not from the storing.
 }
 
+// A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
+void a_damaged_queue_store_stops_only_a_client() {
+    for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
+        Serial.reset();
+        host_clock::set(0);
+        MemoryDeliveryFlash flash;
+        FlashRecordStore delivery(flash);
+        StoredRecord record;
+        record.stream = 1;
+        TEST_ASSERT_TRUE(delivery.begin(1, 2, 1, 1));
+        TEST_ASSERT_TRUE(delivery.append(record));
+        flash.bytes[30] ^= 1;
+        Device device(false, &delivery);
+        device.nvs.provision(role(kind, kind == DeviceRole::CLIENT ? 2 : 1));
+        device.runtime.setup();
+        device.loops(80);
+        const bool client = kind == DeviceRole::CLIENT;
+        TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_MODE", "blocked"));
+        TEST_ASSERT_EQUAL(client, device.logged("delivery_store_unavailable"));
+        TEST_ASSERT_EQUAL(client, device.logged("mode=PROVISIONING"));
+    }
+}
+
 void factory_delivery_on_drains_before_disabling() {
     host_clock::set(0);
     MemoryDeliveryFlash flash;
@@ -1359,6 +1382,7 @@ int main() {
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
+    RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);

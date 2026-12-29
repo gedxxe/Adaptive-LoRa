@@ -378,7 +378,8 @@ void FirmwareRuntime::command(ConsoleAction action) {
 }
 void FirmwareRuntime::beginDelivery() {
     if (!delivery_->begin(loaded_.networkId, loaded_.nodeId, loaded_.gatewayId, security_.generationTag())) {
-        loadError_ = "delivery_store_unavailable";
+        // A Gateway keeps no records there. DELIVERY_MODE says blocked, and the link runs.
+        if (loaded_.role != DeviceRole::GATEWAY) loadError_ = "delivery_store_unavailable";
         return;
     }
     if (!delivery_->enabled() || loaded_.role == DeviceRole::GATEWAY) return;

@@ -18,6 +18,11 @@ uint32_t checksum(const uint8_t* data) {
     for (size_t i = 0; i < kChecksum; ++i) value = (value ^ data[i]) * 16777619u;
     return value;
 }
+// Whether the checksum is right once the serial number is taken as this one.
+bool fits(uint8_t* image, uint32_t serial) {
+    put32(image + 4, serial);
+    return get32(image + kChecksum) == checksum(image);
+}
 bool valid(const uint8_t* image) {
     if (get32(image) != kFormat || get32(image + kChecksum) != checksum(image) ||
         !get32(image + 4) || image[18] > kPayloadQueueDepth || image[19] > 1 ||
@@ -41,8 +46,7 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
     generation_ = generation;
     if (!flash_.open()) return false;
     uint8_t image[kSnapshot];
-    uint8_t damaged = kSectors;
-    uint32_t damagedSerial = 0;
+    uint64_t damaged = 0;  // One bit for each sector with a commit word and wrong contents.
     bool unexpectedUncommitted = false;
     for (uint8_t slot = 0; slot < kSectors; ++slot) {
         if (!flash_.read(uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
@@ -55,22 +59,26 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
             continue;
         }
         const uint32_t serial = get32(image + 4);
-        if (!valid(image) || (serial - 1) % kSectors != slot) {
-            if (damaged != kSectors) return false;
-            damaged = slot;
-            damagedSerial = serial;
+        if (!valid(image)) {
+            damaged |= uint64_t(1) << slot;
             continue;
         }
+        if ((serial - 1) % kSectors != slot) return false;
         if (serial <= serial_) continue;
         serial_ = serial;
         slot_ = slot;
     }
-    // An interrupted erase can damage the old snapshot in the next slot.
-    // Never fall back past a damaged commit claiming to be newer.
-    if (damaged != kSectors &&
-        (!serial_ || damaged != (slot_ + 1) % kSectors ||
-         (damagedSerial != UINT32_MAX && damagedSerial >= serial_))) return false;
-    if (!serial_) return healthy_ = !unexpectedUncommitted;
+    if (!serial_) return healthy_ = !unexpectedUncommitted && !damaged;
+    // Never fall back past a damaged snapshot that can be the newest. It can lie only in the sectors that
+    // the next commit after serial_ could reach. Any other damaged sector holds an old one (ERR-253).
+    for (uint8_t step = 1; step <= kMaxSkippedSectors + 1; ++step) {
+        const uint8_t slot = (slot_ + step) % kSectors;
+        if (!(damaged >> slot & 1u)) continue;
+        if (!flash_.read(uint32_t(slot) * kDeliverySectorSize, image, sizeof(image))) return false;
+        const uint32_t serial = get32(image + 4), newer = serial_ + step;
+        if (newer > kSectors && fits(image, newer - kSectors)) continue;
+        if ((serial != UINT32_MAX && serial >= serial_) || fits(image, newer)) return false;
+    }
     if (!flash_.read(uint32_t(slot_) * kDeliverySectorSize, image, sizeof(image)) ||
         !valid(image) || get32(image + kSeal) != kCommitted || get32(image + 4) != serial_) return false;
     const bool scoped = get32(image + 8) == generation_ && get16(image + 12) == network_ &&
@@ -88,6 +96,10 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
             std::memcpy(record.bytes, entry + 7, record.size);
         }
     }
+    // Clear the commit words of the damaged old snapshots, or a later start meets them beside the newest one.
+    const uint8_t retired[4]{};
+    for (uint8_t slot = 0; slot < kSectors; ++slot)
+        if (damaged >> slot & 1u) flash_.write(uint32_t(slot) * kDeliverySectorSize + kSeal, retired, 4);
     return healthy_ = true;
 }
 

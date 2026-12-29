@@ -88,6 +88,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1329,3 +1330,16 @@ After eight bad sectors in a row the marks are dropped, because the cause can be
 A change of the delivery mode passes the bad sectors in one call, because a reboot follows it.
 
 Check: `a_bad_sector_is_stepped_over` in `test_delivery` with three kinds of fault, one or eight sectors, four places, with and without restarts and with a cut erase beside them. `a_passing_fault_of_the_flash_loses_nothing` covers a fault of all sectors. The test flash now changes nothing after a power cut until the next start. A worn sector of a real board and the time of a failed erase are NOT MEASURED.
+
+## ERR-253 — One damaged old sector stopped the store, and a Gateway with it
+
+Severity MEDIUM. Queue in flash, both roles. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+`begin` refused the store when any sector had a commit word and wrong contents, except the sector after the newest snapshot. One flipped bit in 63 of the 64 sectors kept the link off with `delivery_store_unavailable`. Of these, 62 hold only old snapshots. A Gateway stopped too, although it keeps no records there.
+
+Fix: a damaged sector stops the store only if it can be the newest snapshot. That is one of the nine sectors which the next commit after the newest valid snapshot can reach (ERR-252), with a serial number that is not older, or with a checksum that fits the next serial number. The commit word of any other damaged sector is cleared at the start. If no valid snapshot is left, the store stays closed.
+A Gateway starts with a closed store and shows `DELIVERY_MODE blocked`.
+
+Limit: a flipped bit in the commit word of the newest snapshot still makes it look like a cut write. The store then starts with the snapshot before it, as before this change.
+
+Check: `a_damaged_old_sector_never_stops_the_store` in `test_delivery` flips bits in each used sector, with none, one or eight dead sectors before the newest, and damages all old sectors at once. `a_damaged_queue_store_stops_only_a_client` in `test_runtime`. NOT MEASURED on a board.
