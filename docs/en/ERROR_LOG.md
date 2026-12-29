@@ -68,6 +68,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
@@ -1301,3 +1302,14 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 | `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
+
+## ERR-261 — A Gateway with quiet Clients restarted its session again and again
+
+Severity MEDIUM. Radio supervisor and Gateway link. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A Gateway that marks every Client unreachable restarts its radio, once for each silent episode. The restart also began a new session and cleared what the Gateway knew of its Clients. So no Client counted as unreachable any more, and the next episode began.
+With all Clients off this gave a new session every 734 s at 1 %. A healthy network with one report an hour had 59 restarts in 12 h with one Client and 48 with four (`HOST_SM`, one seed): the first estimate is one report in 150 s, and each restart cleared the learned rate. Each new session also waits for transmit time and starts every Client at SF9.
+
+Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts the radio only if a sample stayed away that a Client announced after the last DATA of any Client, or after 2 h without DATA (`MulticlientLink::unheard`). `LINK_LOST` keeps its meaning, so it can still appear between rare reports. In Rotation Mode the Gateway uses no announcements and always waits 2 h.
+
+Check: `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_once` (11 without the fix) in `test_virtual_bench`. No board has run it (B6).

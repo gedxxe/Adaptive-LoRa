@@ -23,6 +23,8 @@ bool linkSilent(const HealthInputs& in) {
     return in.registered && in.link.unreachableClients >= in.registered;
 }
 
+bool receiverSuspect(const HealthInputs& in) { return linkSilent(in) && (!in.gateway || in.gatewayUnheard); }
+
 NodeState nodeState(const HealthInputs& in) {
     if (in.provisioning) return NodeState::PROVISIONING;
     if (in.holding) return NodeState::RESTART_HOLD;

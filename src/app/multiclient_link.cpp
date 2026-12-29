@@ -138,11 +138,15 @@ void MulticlientLink::radioRestarted() {
         if (refusedBeacon_) loseAnchor();
         phase_ = Phase::WAIT;
         clientOpenAt_ = 0;
-    } else {
-        phase_ = Phase::WAIT;
-        nextFrame_ = uint64_t(UINT32_MAX) + 1;
-        sealedLength_ = 0;
     }
+    // At the Gateway the clock ran on too. Session, calendar and what it knows of its Clients stay valid. A Beacon that was
+    // on air counts as not sent, and slots that passed meanwhile say nothing about a Client (gateway(), gatewaySlot()).
+}
+
+bool MulticlientLink::unheard(uint64_t now) const {
+    if (config_.role != DeviceRole::GATEWAY || !started_ || telemetry_.unreachableClients < population_) return false;
+    const auto since = telemetry_.peer.seen ? telemetry_.peer.atUs : startedAt_;
+    return missedAnnounced_ || (now > since && now - since >= kUnheardUs);
 }
 
 void MulticlientLink::observePeer(uint64_t at, uint16_t peer, const RadioEvent& event) {
@@ -256,6 +260,8 @@ void MulticlientLink::startSession(uint64_t now) {
     }
     deadSpan_.reset();
     turn_ = cursor_ = 0;
+    heardFrame_ = 0;
+    missedAnnounced_ = false;
     turns_ = {};
     nextFrame_ = 1;
     dataFrame_ = 0;
@@ -591,6 +597,8 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     answered_ = true;
     if (openPart_) ++openAuthenticated_;
     observePeer(at, data.source, event);
+    heardFrame_ = dataFrame_;
+    missedAnnounced_ = false;
     telemetry_.lastDataSf = data.sf;
     auto& demand = demand_[position];
     const bool sameBoot = data.boot == peer.boot;
@@ -731,12 +739,14 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
 
 void MulticlientLink::reviewReachability() {
     telemetry_.unreachableClients = telemetry_.firstUnreachable = 0;
+    missedAnnounced_ = false;
     for (uint16_t p = 0; p < population_; ++p) {
         const auto& demand = demand_[p];
         if (demand.unanswered < kUnreachableTurns ||
             (demand.duePolls < kUnreachableTurns && !demand.silent())) continue;
         if (!telemetry_.unreachableClients) telemetry_.firstUnreachable = registeredId(p, config_.gatewayId);
         ++telemetry_.unreachableClients;
+        missedAnnounced_ = missedAnnounced_ || (demand.knownDue() && bf::later(demand.nextDue, heardFrame_));
     }
 }
 

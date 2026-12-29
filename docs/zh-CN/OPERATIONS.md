@@ -133,6 +133,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
 网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
+网关把所有客户端标为不可达时，在再次收到客户端之前只重启射频一次：若客户端在最近一次 DATA 之后预告的样本没有到来，则立即重启，否则在两小时没有 DATA 之后重启。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
 客户端在每段沉默中重启射频一次，并计入 `stall_restarts`。除非客户端拒绝了同一会话中签名有效、但不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。客户端已接受过的 Beacon 不会触发这一变化。客户端错过的 Beacon 若被迟到重放，则会触发（ADR-117）。
 
 <a name="diagnose-a-fault"></a>

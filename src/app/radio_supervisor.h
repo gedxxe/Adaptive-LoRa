@@ -14,7 +14,7 @@ const char* radioHealthName(RadioHealth health);
 // started. The runtime then restarts it with RadioDriver::begin, at most
 // kRadioRestartLimit times, 1 s and then 4 s apart, then reports DEGRADED
 // and probes once every kRadioProbeUs. A healthy minute returns it to OK. A silent link (a Client
-// without a Beacon, a Gateway without any Request) can be a stalled
+// without a Beacon, a Gateway that should hear a Client) can be a stalled
 // receiver or an absent peer. It earns one restart per silent episode and
 // never DEGRADED, because a restart cannot bring back a missing peer.
 constexpr uint64_t kRadioFaultUs = 3000000;
