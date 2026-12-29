@@ -498,7 +498,7 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 
 | 行 | 板卡 | 含义 |
 |---|---|---|
-| `V11_SESSION`，`result=old_grid` | 网关 | 自适应网关在首个 Beacon 前找到旧救援网格。`session` 为新会话，`old_session` 为旧会话，`shift_ms` 为向下取整至整数毫秒的额外延时。 |
+| `V11_SESSION`，`result=old_grid` | 网关 | 自适应网关在首个 Beacon 前找到旧救援网格。`session` 为新会话，`old_session` 为旧会话，损坏的报文为 0，`shift_ms` 为向下取整至整数毫秒的额外延时。 |
 | `V11_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表项数（`entries`）、包含重复项的表内时隙数（`slots`）、跨度帧数（`frames`）、救援间隔（`rescue_every`）和发送概率的倒数（`rescue_choices`）。轮换模式记录两个字段的默认值，且没有救援时隙。 |
 | `V11_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 215 为表内时隙，216 至 245 为开放时隙，246 和 247 为预留时隙，SF10 的 246 为救援时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
 | `V11_SLOT` | 网关 | 每个没有有效 DATA 的表内时隙一行：`result=unanswered`；网关未及时监听时为 `not_heard` |

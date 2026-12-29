@@ -204,6 +204,14 @@ T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \left\lfloor\frac{240\ \mathrm{ms}\cdot 
 
 The floor rounds down to whole seconds. A 120-frame baseline (900 s) gives 3,257 s. The first baseline that gives 4 h is 828 frames (6,210 s). The limit is 2,400 s until there is an estimate. A Client restart or a new Gateway session clears the estimate. The Client can reuse it over hours without a Beacon from that session. The 7 ppm budget for later change is NOT MEASURED.
 
+Each later Beacon of the session checks the estimate, also after the time reference expired. Let $`g`$ be the nominal frame time since the last accepted Beacon. The start of the new one may differ from the start that the last one and the estimate predict by at most
+
+```math
+80\ \mathrm{ms}+60\ \mathrm{ms}\cdot\frac{g}{b}+7\cdot10^{-6}\,g .
+```
+
+Otherwise one of the Beacons was late. The Client then drops the estimate, returns to the limit of 2,400 s and begins a new baseline at this Beacon. Until the next estimate a gap of more than 480 s begins the baseline again. A signed Beacon that the Client refused always does.
+
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
 waits a random number of frames below $`2^{\min(j,3)}`$. In a reserved slot after a missed Beacon it does not wait. The Client picks the
@@ -214,12 +222,12 @@ slot at random. Two Clients in one slot are lost.
 In the same session, the Gateway sends Beacons on the 7.5 s grid after each announced span ends.
 Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. A Client may
 still try a reserved slot by its last time reference, but during a pause the Adaptive Gateway schedules reception only in rescue slots. The frame number
-counts all grid points. After a restart, the Gateway waits at least 15.160 s or the airtime spacing of a
-full Beacon, whichever is longer. An old table can cover up to 240 s and can still be in use after that
+counts all grid points. After a restart, the Gateway waits for the airtime spacing of a full Beacon, but at least 24.022 s in Adaptive Mode
+(three frames and the longest rescue packet, for a ceiling of 32 bytes). In Rotation Mode and before the very first session it is 15.160 s. An old table can cover up to 240 s and can still be in use after that
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. A damaged packet can extend listening by one frame, up to six extra frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
