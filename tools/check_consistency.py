@@ -561,7 +561,7 @@ def check_copies(root):
             ("tools/model_span_frame.py: RESCUE_FROM_US", span["RESCUE_FROM_US"], start),
             ("tools/model_span_frame.py: RESCUE_US", span["RESCUE_US"], end),
             ("tools/model_span_frame.py: DRIFT_PPM", span["DRIFT_PPM"], drift),
-            (f"{engine}: kRescueEvery", number(engine, "kRescueEvery"), every),
+            (f"{engine}: kLateEvery", number(engine, "kLateEvery"), every),
             (f"{engine}: kRescueFromS", number(engine, "kRescueFromS"), start / 1e6),
             (f"{engine}: kRescueUntilS", number(engine, "kRescueUntilS"), end / 1e6),
             ("tools/bench_acceptance.py: QUEUE_DEPTH", scorer["QUEUE_DEPTH"], queue),
@@ -576,7 +576,7 @@ def check_copies(root):
     for page, texts in (
             (PROTOCOLS[0], (*times, f"a multiple of {every:g},")),
             (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数")),
-            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"In every {every:g}th frame",
+            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"each {every:g}rd frame",
                       f"The limits of {limits['load'] * 100:g} % and {limits['margin']:g}",
                       f"$`g_{{\\mathrm{{s}}}}`$ is {limits['steady']:g},", f"only where {limits['open']:g} open slots")),
             (algorithm, (f"$S<{limits['load']:g}\\,F", f"is above {limits['margin']:g} times the best")),
@@ -647,7 +647,7 @@ def check_stated_limits(root):
         slot_range = (rf"0 (?:to|至) {last_table_slot}.*{first_open} (?:to|至) {first_reserved - 1}"
                       rf".*{first_reserved}[,、] ?{first_reserved + 1}.*(?:{first_reserved} at SF10|SF10 的 {first_reserved})")
         if not re.search(slot_range, text):
-            errors.append(f"{page}: the DATA header must state the wire v10 slot numbers")
+            errors.append(f"{page}: the DATA header must state the wire v11 slot numbers")
         if rf"+{fixed // 1000}\ \mathrm{{ms}}" not in text:
             errors.append(f"{page}: the fixed frame time is {fixed // 1000} ms")
         for name in ("kVerifyGapUs", "kTailUs"):

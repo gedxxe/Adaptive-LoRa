@@ -15,7 +15,7 @@ constexpr char credentialNamespace[] = "alora_sec";
 constexpr char credentialRecord[] = "v7";
 constexpr uint8_t legacyFormat[] = {'A', 'L', '0', '7'};
 constexpr uint8_t boundFormat[] = {'A', 'L', '0', '8'};
-constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v10/data";
+constexpr uint8_t dataLabel[] = "Adaptive-LoRa/v11/data";
 constexpr uint8_t kDataConfirmed = 1;
 constexpr uint8_t kDataBacklog = 2;
 constexpr uint8_t zero[epochBytes]{};

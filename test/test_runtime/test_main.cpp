@@ -388,7 +388,7 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     device.runtime.setup();
     device.loops(200);
     TEST_ASSERT_EQUAL_UINT(1, loopWatchdogEnables());
-    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=10,";
+    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=11,";
     TEST_ASSERT_TRUE(device.logged(status.c_str()));
     TEST_ASSERT_TRUE(device.logged("profile=secure,loop_watchdog=1"));
     TEST_ASSERT_TRUE(device.logged("event=SCHEDULE_CONFIG,period_us=7500000,registered_count=16,max_group=64,"

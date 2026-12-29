@@ -27,7 +27,7 @@ Client. Its one radio either sends or receives.
 2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
 3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
 
-The end of each frame is open to Clients without a slot. In Adaptive Mode every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
+The end of each frame is open to Clients without a slot. In Adaptive Mode every 3rd frame, or each frame if many Clients are silent, has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
@@ -73,9 +73,9 @@ In a targeted search, which was not a systematic review, we found no LoRa networ
 that is left and from announced readings.
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
-## New in wire v10
+## New in wire v10 and v11
 
-Five parts were added against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
+Wire v10 added five parts against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
 
 | Case | What the schedule does now |
 |---|---|
@@ -85,9 +85,11 @@ Five parts were added against the cases in which wire v9 lost ([decision](docs/e
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
 | A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
 
+Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. In development runs under joint disturbances the data are 34 % younger than with wire v10, and the same in the stable mix. The results below are of wire v10.
+
 ## Frame
 
-![Spans and frames of wire v10 to scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v11 to scale](docs/research/figures/adaptive-frame.svg)
 
 A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).

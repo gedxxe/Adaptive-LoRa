@@ -10,7 +10,7 @@ baseline for tests on boards. The repository is public.
 
 | Item | Current state |
 |---|---|
-| Design | Firmware `0.4.0-alpha.1`, wire v10, schedule revision 7, role record schema 3 |
+| Design | Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8, role record schema 3 |
 | Boards | V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, dipole antennas of unmeasured gain |
 | Default build | `heltec_wifi_lora_32_V3_secure`, Adaptive Mode |
 | Rotation Mode | `heltec_rotation` |

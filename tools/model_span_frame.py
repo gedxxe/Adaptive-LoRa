@@ -172,6 +172,8 @@ class SpanBeacon:
     ack_bits: tuple = () # In previous table order.
     open_acks: tuple = ()  # (Frame offset, registry position), in reception order.
     echoes: tuple = ()   # (ACK index, eight tag bytes).
+    often: int = 1       # Rule of the rescue slot, wire v11: in each frame, or in every RESCUE_EVERY-th.
+    shift: int = 0       # A Client uses a rescue slot with the chance 1/(2 << shift).
 
 
 def span_slots(table):
@@ -213,6 +215,8 @@ def _span_header(beacon):
         raise ValueError("feedback without a previous frame")
     if any(bit not in (0, 1) for bit in beacon.ack_bits):
         raise ValueError("ACK bit")
+    if beacon.often not in (0, 1) or beacon.shift not in range(4):
+        raise ValueError("rescue rule")
     for f, row in enumerate(beacon.table):
         if any(not (0 <= p < 128 and 7 <= sf <= 10 and 0 <= every < frames - f) for p, sf, every in row):
             raise ValueError("table entry")
@@ -224,7 +228,7 @@ def _span_header(beacon):
         raise ValueError("open reception order")
     if any(not (0 <= f < min(beacon.ack_back, MAX_FRAMES) and 0 <= p < 128) for f, p in beacon.open_acks):
         raise ValueError("open reception")
-    accepted = {i for i, bit in enumerate(beacon.ack_bits) if bit} | set(range(MAX_SLOTS, MAX_SLOTS + o))
+    accepted = {i for i, bit in enumerate(beacon.ack_bits) if bit} | set(range(GROUP_SLOTS, GROUP_SLOTS + o))
     seen = set()
     for index, tag in beacon.echoes:
         if index not in accepted or index in seen or len(tag) != 8:
@@ -238,6 +242,7 @@ def _span_header(beacon):
 def encode_span(beacon):
     header = _span_header(beacon)
     bits = [format(value, f"0{width}b") for value, width in zip(header, (7, 5, 6, 8, 8, 5, 3, 1))]
+    bits.append(f"{beacon.often:b}{beacon.shift:02b}")
     bits.extend(f"{p:07b}{sf - 7:02b}" + (f"1{every - 1:05b}" if every else "0" * header[-1])
                 for row in beacon.table for p, sf, every in row)
     bits.extend("1" * len(frame) + "0" for frame in beacon.table)
@@ -276,6 +281,7 @@ def decode_span(data):
         return count
 
     n, frames, ceiling, back, m, o, e, repeated = (read(width) for width in (7, 5, 6, 8, 8, 5, 3, 1))
+    often, shift = read(1), read(2)
     frames += 1
     ceiling += 1
     beacon_bytes(n, frames, m, o, e)
@@ -304,7 +310,7 @@ def decode_span(data):
     if len(open_acks) != o or limit - at > 7 or "1" in bits[at:limit]:
         raise ValueError("invalid span padding or open counts")
     echoes = tuple((data[i], data[i + 1:i + 9]) for i in range(limit // 8, len(data), 9))
-    beacon = SpanBeacon(ceiling, tuple(table), back, ack, tuple(open_acks), echoes)
+    beacon = SpanBeacon(ceiling, tuple(table), back, ack, tuple(open_acks), echoes, often, shift)
     _span_header(beacon)
     return beacon
 

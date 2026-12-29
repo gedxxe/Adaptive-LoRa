@@ -250,16 +250,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v10, schedule revision 7, role record schema 3",
+        self.mutate(CONTRACT, "wire v11, schedule revision 8, role record schema 3",
                     "wire v7, schedule revision 4, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 7, not 4",
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 8, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `10` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `7` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `11` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `8` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `10`, found `99`", "Schedule revision must be `7`, found `3`",
+        self.expect("Wire version must be `11`, found `99`", "Schedule revision must be `8`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -277,7 +277,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `10`", f"`{version}` / `6`")
+        self.mutate(STATUS, f"`{version}` / `11`", f"`{version}` / `6`")
         self.append(STATUS, f"\nEarlier: `{version}` / `9`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
@@ -343,13 +343,13 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("approved kMaxSlots must equal 216", "span_schedule.h: kMaxFrames must be 32",
                     "tools/model_span_frame.py: FRAME_US must be 7500000")
 
-    def test_wire10_slot_map_and_ram_limit_are_pinned(self):
+    def test_wire11_slot_map_and_ram_limit_are_pinned(self):
         self.mutate("src/common/protocol/beacon_frame.h", "kReservedOpenBase = kOpenBase + 30",
                     "kReservedOpenBase = kOpenBase + 29")
         self.mutate("docs/en/SCHEDULED_LINK.md", "216 to 245: open slot", "216 to 246: open slot")
         self.mutate("tools/ci/size_budget.json", '"max_bytes": 71680', '"max_bytes": 61440')
         self.expect("approved kReservedOpenBase must equal kOpenBase + 30",
-                    "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v10 slot numbers",
+                    "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v11 slot numbers",
                     "tools/ci/size_budget.json: RAM limit must be 71,680 B")
 
     def test_copies_of_firmware_values_follow_the_firmware(self):
@@ -357,9 +357,9 @@ class ConsistencyTests(unittest.TestCase):
         engine, search = "tools/experiments/engine/v8_schedule.inc", "tools/experiments/bounds/wait_search.cpp"
         self.assertEqual([], check_copies(self.root))
         for name, old, new, *messages in (
-                (header, "kRescueEvery = 7", "kRescueEvery = 9", f"{engine}: kRescueEvery must be 9",
+                (header, "kRescueEvery = 3", "kRescueEvery = 9", f"{engine}: kLateEvery must be 9",
                  "model_span_frame.py: RESCUE_EVERY must be 9", 'docs/en/SCHEDULED_LINK.md: must state "a multiple of 9,"',
-                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "In every 9th frame"'),
+                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "each 9rd frame"'),
                 (header, "kRescueUntilUs = 2400000000", "kRescueUntilUs = 1800000000", f"{engine}: kRescueUntilS must be 1800",
                  "RESCUE_US must be 1.8e+09", 'docs/zh-CN/SCHEDULED_LINK.md: must state "1,800 s"'),
                 (engine, "kRescueFromS = 480", "kRescueFromS = 240", f"{engine}: kRescueFromS must be 480"),

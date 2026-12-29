@@ -53,21 +53,21 @@ class CaptureJoinTests(unittest.TestCase):
         incomplete = join("v9", gateway[1:], [contender])
         self.assertEqual("unknown", incomplete[0]["outcome"])
 
-    def test_v10_distinguishes_last_table_slot_and_rescue_slot(self):
+    def test_v11_distinguishes_last_table_slot_and_rescue_slot(self):
         gateway = [
             "event=SCHEDULE_CONFIG,scheduler=adaptive",
-            "event=V11_BEACON_TX,result=sent,session=11,frame_id=7,slots=216",
-            "event=V11_SLOT,result=unanswered,session=11,beacon_frame=7,frame_id=7,slot=215,source_id=2,sf=9,spare=0",
-            "event=V11_OPEN,session=11,beacon_frame=7,frame_id=7,slots=2,authenticated=0",
+            "event=V11_BEACON_TX,result=sent,session=11,frame_id=9,slots=216,rescue_every=3",
+            "event=V11_SLOT,result=unanswered,session=11,beacon_frame=9,frame_id=9,slot=215,source_id=2,sf=9,spare=0",
+            "event=V11_OPEN,session=11,beacon_frame=9,frame_id=9,slots=2,authenticated=0",
         ]
         client = [
-            event("V11_BEACON_RX", 2, 11, 7, 0, "anchor_only", 9),
-            event("V11_DATA_TX", 2, 21, 7, 215, "started", 9),
-            event("V11_DATA_TX", 2, 21, 7, 216, "started", 9),
-            event("V11_DATA_TX", 2, 21, 7, 246, "started", 10),
-            event("V11_DATA_TX", 2, 21, 7, 247, "started", 9),
+            event("V11_BEACON_RX", 2, 11, 9, 0, "anchor_only", 9),
+            event("V11_DATA_TX", 2, 21, 9, 215, "started", 9),
+            event("V11_DATA_TX", 2, 21, 9, 216, "started", 9),
+            event("V11_DATA_TX", 2, 21, 9, 246, "started", 10),
+            event("V11_DATA_TX", 2, 21, 9, 247, "started", 9),
         ]
-        rows = join("v10", gateway, [client])
+        rows = join("v11", gateway, [client])
         self.assertEqual(["unanswered", "lost_open", "lost_open", "unknown"], [row["outcome"] for row in rows])
         self.assertEqual(["216", "2", "2", "2"], [row["slots"] for row in rows])
         # Lines of the firmware that report no transmission and no reception (ERR-256, ERR-259).
@@ -75,7 +75,7 @@ class CaptureJoinTests(unittest.TestCase):
         self.assertIn('"event=V11_LOWER_BOOT,hint=possible_twin,', source)
         extra = ["event=V11_BEACON_TX,result=prepare_late", "event=V11_LOWER_BOOT,hint=possible_twin,source_id=2,"
                  "client_boot=5,last_boot=9,lower_boots=1"]
-        self.assertEqual(rows, join("v10", gateway + extra, [client]))
+        self.assertEqual(rows, join("v11", gateway + extra, [client]))
 
     def test_accepted_slot_joins_both_logs(self):
         client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),

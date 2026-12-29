@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v10 (ADR-120). The firmware image, the native tests and the Python tests in the table are of commit `4d06e56`, with the repairs of iteration 094 (ERR-247 to ERR-272). The row for sanitizers is of a commit with wire v9, because no log is saved for wire v10. CI runs the sanitizers for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v11 (ADR-122). The size of the image, the logs of the native tests and the Python tests in the table are of commit `4d06e56`, with the repairs of iteration 094 (ERR-247 to ERR-272). The row for sanitizers is of a commit with wire v9, because no log is saved for wire v10. CI runs the sanitizers for each change. A second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -14,7 +14,7 @@ measurement on boards or in the field.
 <!-- current-state:start -->
 | Check | Result |
 |---|---|
-| Firmware / protocol | `0.4.0-alpha.1` / `10` |
+| Firmware / protocol | `0.4.0-alpha.1` / `11` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
 | Default image | `heltec_wifi_lora_32_V3_secure`, commit `4d06e56`: 70,816 B static RAM, 494,344 B flash, 864 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-094-build.log). `heltec_rotation`: size not reported. |
 | Native tests | Commit `4d06e56`, macOS arm64, all 31 suites. Adaptive Mode 599/599. [Log](../../logs/test/iteration-094-native.log) Rotation Mode 599/599. [Log](../../logs/test/iteration-094-native-rotation.log) |
@@ -125,7 +125,7 @@ NOT MEASURED.
 | F2 | RadioLib waits on BUSY without a timeout (ERR-021) | The board falls silent | Watchdog reset after 5 s | Reset reason in `status` | HIGH | B6. A lasting fault repeats the reset. |
 | F3 | The SX1262 does not answer at boot | Radio off | Bounded detection, watchdog starts after setup, restarts after 3 s, then 1 s and 4 s after the previous attempt, then at least 300 s apart | `RADIO_INIT` with `result=failed`, `RADIO_RESTART`, `RADIO FAULT` | HIGH | Repair. Setup time NOT MEASURED (B1). |
 | F4 | A restarted Gateway sends over the old calendar | Collisions for one span | It waits for the longest span that a full Beacon needs under the limit, at least 15.160 s. An old span can be longer, up to 240 s, so without a strict limit some Clients still send in the old table. They refuse the new session until the old span ends. | First Beacon after about 15 s without a limit, 5 to 6 min at 1 % | MEDIUM | B1 |
-| F5 | A Beacon is lost | The Client loses its table slots of that span and the ACK of its DATA | A confirmed Client may attempt each record once in a reserved open slot within 480 s of the last heard Beacon if that span was longer than 2 frames, and after that in a rescue slot until 2,400 s. The Gateway filters repeats within its four windows. | `V11_ACK` with `result=unknown` | MEDIUM | Loss rate (B4) |
+| F5 | A Beacon is lost | The Client loses its table slots of that span and the ACK of its DATA | A confirmed Client may attempt each record once in a reserved open slot within 480 s of the last heard Beacon if that span was longer than 2 frames, and after that in a rescue slot until 2,400 s, or up to 4 h with a measured clock. The Gateway filters repeats within its four windows. | `V11_ACK` with `result=unknown` | MEDIUM | Loss rate (B4) |
 | F6 | A stalled Gateway loop misses a slot | Would look like RF loss | The slot does not enter the schedule | `V11_SLOT` with `result=not_heard` | MEDIUM | |
 | F7 | A Client is off or out of range | Its probes cost slots of others | A probe is due after 15 % of the silence, and within the bound of R45. Other probes take only places that no Client needs. | `unreachable_clients` in `health` | MEDIUM | |
 | F10 | The SNR thresholds are wrong for the board | SF too high or too low | Correction from qualifying unanswered polls, at most two for each run, bounded to −1 through +8 dB. `link_recovers_from_a_drop_with_wrong_thresholds` | `sf` and `snr_db` in `V11_DATA_RX`, `V11_SLOT` | MEDIUM | B4, H27 |
@@ -158,8 +158,8 @@ NOT MEASURED.
 | TD11 | LOW | `AL07` credentials carry no profile digest. Boot warns with `legacy_unbound_profile`. | Provision again with an `AL08` generation | [Steps](OPERATIONS.md#replace-or-revoke-credentials) |
 | TD12 | MEDIUM | Power allowance 1.0 dB, radio guard 80 ms, retune lead 20 ms, clock guard 1.5 to 48 ms for each slot, 20 ms for the application, 400 ms at the end of the frame and the verification time are provisional | Measure | B2, B3, B10 |
 | TD13 | LOW | No stored airtime record, so each reset costs a wait of 4 to 6 min at 1 % and the long-run share is 0.91 to 0.92 % | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
-| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Wire v10 gives Clients that miss the Beacon a rescue slot (ADR-120). Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
-| TD15 | LOW | The Beacon check, the clock guard of the slots and the room of the rescue slot (±267 ms for 2,400 s) assume 100 ppm drift | Measure and set the bound | B10 |
+| TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Clients that miss the Beacon have a rescue slot (ADR-120, ADR-122). Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
+| TD15 | LOW | The Beacon check, the clock guard of the slots and the room of the rescue slot (±267 ms for 2,400 s) assume 100 ppm drift. A measured clock assumes 7 ppm of change in up to 4 h | Measure and set the bound | B10 |
 | TD16 | LOW | The wire format does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
 | TD17 | LOW | The session and boot numbers are in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
 | TD19 | LOW | The Gateway estimates the age of a record from its reception. In the model the time of generation gave up to 4 % younger data with 128 Clients under a 1 % limit. | Reopen with the next wire version | none |

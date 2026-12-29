@@ -281,8 +281,8 @@ pio device monitor --port COMx --baud 115200
 
 | Serial line | Expect on both boards |
 |---|---|
-| `STATUS` | `fw=0.4.0-alpha.1`, `protocol=10`, `profile=secure`, `radio=ready`, `loop_watchdog=1` |
-| `SECURE_PROFILE,schedule_version=7` | Same `generation` on both, `profile_binding=bound`, Client `auto_sample=1` |
+| `STATUS` | `fw=0.4.0-alpha.1`, `protocol=11`, `profile=secure`, `radio=ready`, `loop_watchdog=1` |
+| `SECURE_PROFILE,schedule_version=8` | Same `generation` on both, `profile_binding=bound`, Client `auto_sample=1` |
 | `CONFIG` | Correct `role` and `node_id`, `stored_schema=3`, same frequency, power and `payload_ceiling_bytes=32` |
 | `RF_PROFILE` | `profile=ID_920_923`, `tx_allowed=1`. `eirp_limit_ddbm` differs: 260 on the Gateway, 200 on the Client. |
 | `AIRTIME` | `airtime_wait` and `available_us`. `available_us` is 0 after the reset and grows by about 9.1 ms each second. |

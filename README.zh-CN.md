@@ -12,7 +12,7 @@
 2. 列出的每个客户端在自己的时隙内用一个加密报文应答，其中包含一条读数，并说明下一条读数何时就绪。
 3. 网关根据这些时间和允许的发射时间比例选择*跨度*，即下一个 Beacon 覆盖的时间：2 至 32 帧，每帧 7.5 秒。
 
-每帧末尾对没有时隙的客户端开放。自适应模式下，每第 7 帧有一个 SF10 时隙，供收不到 Beacon 的客户端使用。除此之外没有其他报文。
+每帧末尾对没有时隙的客户端开放。自适应模式下，每第 3 帧（许多客户端静默时每帧）有一个 SF10 时隙，供收不到 Beacon 的客户端使用。除此之外没有其他报文。
 
 ![一台单射频网关、最多 128 个客户端和两种报文](docs/research/figures/adaptive-architecture.svg)
 
@@ -38,9 +38,9 @@
 
 各组成部分单独来看都是已知的，例如根据上报需求为每一轮计算调度周期（[Low-Power Wireless Bus，2012](https://doi.org/10.1145/2426656.2426658)）、单个 LoRa 射频的 TDMA（[Ngo 等，2026](https://doi.org/10.3390/s26144381)）、一次应答给出节点的全部时隙（[Haxhibeqiri 等，2019](https://doi.org/10.1109/JIOT.2018.2878942)）、重复的授权（[Jiang 等，2007](https://doi.org/10.1109/WICOM.2007.710)）以及成组确认（[LoRaHART，2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)）。在一次有针对性的检索（不是系统综述）中，我们没有找到根据剩余空口时间和已声明读数计算每个 Beacon 跨度的 LoRa 网络。[与最接近工作的比较（英文）](docs/research/README.md#what-is-new)
 
-## 空口 v10 的新内容
+## 空口 v10 和 v11 的新内容
 
-针对空口 v9 落后的情况增加了五个部分（[决策（英文）](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)）。它们都不是新的想法，报告说明了[各自的来源（英文）](docs/research/README.md#recovery-lists-and-losses)。
+空口 v10 针对空口 v9 落后的情况增加了五个部分（[决策（英文）](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)）。它们都不是新的想法，报告说明了[各自的来源（英文）](docs/research/README.md#recovery-lists-and-losses)。
 
 | 情况 | 调度现在的做法 |
 |---|---|
@@ -50,9 +50,11 @@
 | 读数时刻随机 | 频繁上报的客户端得到重复时隙，较少上报的使用开放部分 |
 | 客户端收不到 SF9 Beacon | 最近一个 Beacon 之后 8 至 40 分钟内可用 SF10 救援时隙 |
 
+空口 v11 改进了最后一项（[决策（英文）](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)）。Beacon 说明该时隙多久出现一次，以及客户端使用它的概率。测得自身时钟的客户端最长可用 4 h。在联合扰动的开发运行中，数据比空口 v10 新 34 %，在稳定的组合中相同。下面的结果属于空口 v10。
+
 ## 帧
 
-![按比例绘制的空口 v10 跨度和帧](docs/research/figures/adaptive-frame.svg)
+![按比例绘制的空口 v11 跨度和帧](docs/research/figures/adaptive-frame.svg)
 
 两次验证成功的 Beacon 之间，每条读数最多尝试一次。队列根据[交付设置](docs/zh-CN/CONFIGURATION.md#delivery-mode)保留未确认的读数。读数为 32 B 时，计算得出 SF7 至 SF10 每帧最多 16、12、7 或 4 个时隙。[协议](docs/zh-CN/SCHEDULED_LINK.md)
 

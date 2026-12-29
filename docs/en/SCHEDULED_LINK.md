@@ -2,7 +2,7 @@
 
 [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/SCHEDULED_LINK.md)
 
-Wire v10, schedule revision 7. One half-duplex Gateway serves
+Wire v11, schedule revision 8. One half-duplex Gateway serves
 up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
 
 ## Wire format
@@ -16,20 +16,20 @@ A pacing gap can follow the span before the next Beacon. There are two packet ty
   A span has up to 128 table slots, or 216 with a list. The Beacon also acknowledges the DATA of the span before.
 - A Client sends **DATA**, authenticated and encrypted, in its table slots. The free end of each
   frame is divided into *open slots* at SF9 without an owner. A Client that has a record and no
-  slot in the rest of the span can use one. In Adaptive Mode, in every 7th frame, one *rescue slot* at SF10 takes the place of the last two
-  open slots, for Clients that heard no Beacon for 480 s or more.
+  slot in the rest of the span can use one. In Adaptive Mode one *rescue slot* at SF10 takes the place of the last two open slots, for Clients
+  that heard no Beacon for 480 s or more. The Beacon tells whether each frame has one or every 3rd.
 
 A Client with an empty queue sends nothing.
 
 <a name="secure-wire-v9"></a>
 
-## Secure wire v10
+## Secure wire v11
 
 With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
 that is acknowledged, $`e`$ tag echoes and $`U`$ bits of a list, the length of a Beacon is
 
 ```math
-B=108+\left\lceil\frac{43+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]+U}{8}\right\rceil+9e\le237\ \mathrm{B},
+B=108+\left\lceil\frac{46+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]+U}{8}\right\rceil+9e\le237\ \mathrm{B},
 \qquad n\le64,\quad m\le216,\quad o\le31,\quad e\le6 .
 ```
 
@@ -64,10 +64,10 @@ Numbers of more than one byte are little endian. Every packet starts with a head
 | 10 | 2 | Destination ID | Group | Gateway |
 | 12 | 4 | Gateway session | | |
 | 16 | 4 | Frame number, from 1 | First frame of the span | Frame in which this DATA is sent |
-| 20 | 1 | Slot | 0 | 0 to 215: number of the table slot. 216 to 245: open slot. 246, 247: reserved open slot. 246 at SF10: rescue slot, only in Adaptive Mode and in a frame whose number is a multiple of 7, where 247 and 246 at SF9 are refused. Others are refused |
+| 20 | 1 | Slot | 0 | 0 to 215: number of the table slot. 216 to 245: open slot. 246, 247: reserved open slot. 246 at SF10: rescue slot, only in Adaptive Mode and in a [rescue frame](#rescue-slot), where the Gateway receives neither 247 nor 246 at SF9. Others are refused |
 | 21 | 1 | SF | 0 | SF of this DATA |
 | 22 | 2 | Reserved, 0 | | |
-| 24 | 2 | Schedule revision, 7 | | |
+| 24 | 2 | Schedule revision, 8 | | |
 | 26 | 1 | Length | Body, B | Payload, B |
 | 27 | 1 | Flags | 0 | Bit 0: boot confirmed. Bit 1: older records wait |
 
@@ -84,6 +84,8 @@ a whole byte. The echoes follow.
 | 5 | Acknowledged open receptions $`o`$ |
 | 3 | Echoes $`e`$ |
 | 1 | The table has repeating entries |
+| 1 | `often`: each frame has a rescue slot, else each 3rd |
+| 2 | `shift`: a Client uses a rescue slot with the chance $`1/2^{1+\mathrm{shift}}`$, from 1/2 to 1/16 |
 | $`9n`$, or $`10n+5R`$ with repeating entries | For each entry the registry position (7) and SF − 7 (2), in the order of their first frames. If the table has repeating entries, a flag follows (1), and after a set flag $`k-1`$ (5) |
 | $`n+F`$ | For each frame a one for each entry that starts there, then a zero |
 | $`m`$ | One acknowledgment bit for each table slot |
@@ -177,10 +179,31 @@ The 168 ms cover the older time reference (48 ms) and the launch windows of two 
 
 <a name="rescue-slot"></a>
 
-**Rescue slot.** In Adaptive Mode, in each frame whose number is a multiple of 7, the Gateway listens at SF10 in the room of the two reserved slots, also in a pause. A Client that heard no Beacon for 480 s may send there until
-2,400 s after its last Beacon, each record once. With a 32 B ceiling the room is 1,656.1 ms: 862.2 ms of DATA, 260 ms of slot and launch times, and 267 ms before and after
+**Rescue slot.** In Adaptive Mode the Gateway listens at SF10 in the room of the two reserved slots in each frame whose number is a multiple of 3, or in each frame if the last Beacon has `often` set, also in a pause. A Client that heard no Beacon for 480 s may send there until
+2,400 s after its last Beacon, or longer with a [measured clock](#measured-clock), each record once. In each rescue frame it sends with the chance in `shift`, by its own random number. The rule is that of the last Beacon that it accepted, so a Client with an old rule may miss rescue frames or send at SF9 in one. Such a packet is lost.
+
+The Gateway sets the rule in each Beacon. It counts the *silent* Clients among those that it has heard: at least two polls in a row without an answer, and two samples missed, or three of a Client without an announced time.
+
+| Field | Rule |
+|---|---|
+| `often` | Set when 10 % of the known Clients are silent, cleared below 5 % |
+| `shift` | The smallest value for which at most two silent Clients send in one slot in the mean |
+
+So in a network where every Client answers, two frames of three keep their SF9 slots.
+
+With a 32 B ceiling the room is 1,656.1 ms: 862.2 ms of DATA, 260 ms of slot and launch times, and 267 ms before and after
 for the clock. The clocks of Client and Gateway may differ by at most 100 ppm in either direction, which gives 240 ms after 2,400 s. The Client counts from its own last Beacon and starts in the middle. The Gateway receives at SF10 in the whole room. In the model and host tests two packets in one rescue slot are both lost. The Gateway acknowledges the packet like one of an
-open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. One signed Beacon is enough to use this slot, also for a Client whose boot is not confirmed. Such a Client waits for the end of its pause first ([TH8](THREAT_MODEL.md#threats-and-controls)). The slot has no random choice: two Clients without a Beacon that both have a new record in every rescue frame lose all these packets. With the queue of eight records in flash a Client sends each record once and then waits for a Beacon. Rotation Mode has no rescue slot, so Gateway and Clients must run the same mode: a Rotation Gateway does not hear the rescue packets of an Adaptive Client.
+open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. One signed Beacon is enough to use this slot, also for a Client whose boot is not confirmed. Such a Client waits for the end of its pause first ([TH8](THREAT_MODEL.md#threats-and-controls)). With the queue of eight records in flash a Client sends each record once and then waits for a Beacon. Rotation Mode has no rescue slot, so Gateway and Clients must run the same mode: a Rotation Gateway does not hear the rescue packets of an Adaptive Client.
+
+<a name="measured-clock"></a>
+
+**Measured clock.** A Client that heard two Beacons of one session at least 900 s apart knows how much its clock differs from the clock of the Gateway. It corrects the times after the end of the last span by this value, and only these. The error that stays is the launch window of a Beacon, 60 ms, over the time $`b`$ between the two, and 7 ppm for a change since then. So the Client may use the rescue slot for
+
+```math
+T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \frac{240\ \mathrm{ms}\cdot b}{60\ \mathrm{ms}+7\cdot10^{-6}\,b}\right)
+```
+
+after its last Beacon: 3,258 s with $`b=900`$ s, and 4 h from $`b=6{,}207`$ s on. A Client that keeps no pair of 900 s stops at 2,400 s. A restart of the board or a new session clears the measurement. The 7 ppm are a budget for a crystal whose temperature changes, NOT MEASURED.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first

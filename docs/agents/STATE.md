@@ -11,8 +11,8 @@ the records. Keep the row names.
 |---|---|
 | Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `10` |
-| Schedule revision | `7` |
+| Wire version | `11` |
+| Schedule revision | `8` |
 | Last iteration | 094 |
 | Last error entry | ERR-272 |
 | Last decision | ADR-122 |
@@ -104,7 +104,7 @@ Everything on air is NOT MEASURED.
 
 Work on boards starts when the owner asks for it.
 
-1. Flash both boards with the wire-v10 image and test one pair with the profile
+1. Flash both boards with the wire-v11 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
    B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7, v8 or v9 do not
    understand this image. A board that sent with older firmware stays off for 1 h first.

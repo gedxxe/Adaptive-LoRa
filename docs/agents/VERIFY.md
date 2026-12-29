@@ -28,7 +28,7 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-For the exchange of wire v10, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`,
+For the exchange of wire v11, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`,
 `test_wire_v9_security` and `test_virtual_bench`. Run the native suites in both scheduling
 modes. For Rotation Mode use `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1`
 and a separate build directory. Recompute protocol tables with

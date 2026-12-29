@@ -239,8 +239,8 @@ pio device monitor --port COMx --baud 115200
 
 | 串口行 | 两块板的预期 |
 |---|---|
-| `STATUS` | `fw=0.4.0-alpha.1`、`protocol=10`、`profile=secure`、`radio=ready`、`loop_watchdog=1` |
-| `SECURE_PROFILE,schedule_version=7` | 两块板的 `generation` 相同，`profile_binding=bound`，客户端 `auto_sample=1` |
+| `STATUS` | `fw=0.4.0-alpha.1`、`protocol=11`、`profile=secure`、`radio=ready`、`loop_watchdog=1` |
+| `SECURE_PROFILE,schedule_version=8` | 两块板的 `generation` 相同，`profile_binding=bound`，客户端 `auto_sample=1` |
 | `CONFIG` | `role` 和 `node_id` 正确，`stored_schema=3`，频率、功率和 `payload_ceiling_bytes=32` 相同 |
 | `RF_PROFILE` | `profile=ID_920_923`、`tx_allowed=1`。`eirp_limit_ddbm` 不同：网关为 260，客户端为 200。 |
 | `AIRTIME` | `airtime_wait` 和 `available_us`。复位后 `available_us` 为 0，每秒约增加 9.1 ms。 |
