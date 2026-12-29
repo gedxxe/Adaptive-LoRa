@@ -706,13 +706,20 @@ class ExperimentEngine(unittest.TestCase):
         base = {"frame_format": "v10", "clients": 64, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
                 "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
 
+        def ages(change, seeds):
+            return [float(self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0]["aoi_norm_mean"]) for seed in seeds]
+
         def age(change):
-            return statistics.fmean(float(self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0]["aoi_norm_mean"]) for seed in (1, 2, 3))
+            return statistics.fmean(ages(change, (1, 2, 3)))
         weak = {"threshold_shift_db": 6, "link_dynamics": "random_walk:1.2"}
-        before, told = (age(weak | {"rescue": rule}) for rule in (1, 3))
-        self.assertLess(told, 0.75 * before)
-        # Falling back to rule 2 can also beat v10, so check that rule 3 changes the result.
-        self.assertNotEqual(told, age(weak | {"rescue": 2}))
+        # MODEL. A guard on seeds 1 to 12, not an estimate of the size. The ratio is 0.790 on these seeds and 0.726 on 48 seeds.
+        # It replaces a bound of 0.75 on seeds 1 to 3, which about 4 of 10 seed triples miss with the same rule.
+        before, told = (ages(weak | {"rescue": rule}, range(1, 13)) for rule in (1, 3))
+        self.assertLess(statistics.fmean(told), 0.85 * statistics.fmean(before))
+        for seed, (old, new) in enumerate(zip(before, told), 1):
+            self.assertLess(new, old, f"seed {seed}")
+        # Rule 2 also beats v10 here, so check that rule 3 changes the result.
+        self.assertNotEqual(told, ages(weak | {"rescue": 2}, range(1, 13)))
         self.assertLess(age({"rescue": 3}), 1.01 * age({}))
         with self.assertRaises(AssertionError):
             age({"rescue": 4})
