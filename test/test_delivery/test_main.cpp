@@ -12,6 +12,7 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <random>
 #include <set>
 #include <string>
@@ -1522,6 +1523,79 @@ void a_cut_erase_never_blocks_or_changes_the_store() {
     }
 }
 
+// Bad sectors cost one failed call each and never a record, also with a restart after every commit and with a
+// power cut beside them (ERR-252).
+void a_bad_sector_is_stepped_over() {
+    constexpr unsigned sectors = kDeliverySize / kDeliverySectorSize;
+    const auto mask = [](unsigned first, unsigned count) {
+        uint64_t bits = 0;
+        for (unsigned i = 0; i < count; ++i) bits |= uint64_t(1) << ((first + i) % sectors);
+        return bits;
+    };
+    for (const unsigned kind : {0u, 1u, 2u}) for (const unsigned first : {0u, 1u, 40u, 60u})
+        for (const unsigned count : {1u, unsigned(kMaxSkippedSectors)}) for (const bool restarts : {false, true}) {
+            char where[80];
+            std::snprintf(where, sizeof(where), "kind %u, first %u, count %u, restarts %u", kind, first, count, restarts);
+            MemoryDeliveryFlash flash;
+            auto store = std::make_unique<FlashRecordStore>(flash);
+            TEST_ASSERT_TRUE_MESSAGE(store->begin(1, 2, 1, 123), where);
+            const auto fail = [&] { (kind == 0 ? flash.noErase : kind == 1 ? flash.dead : flash.stuck) = mask(first, count); };
+            if (first < 2) fail();  // Bad from the factory, else after one turn of the ring.
+            StoredRecord record;
+            record.stream = 99;
+            for (unsigned i = 0; i < 3 * sectors; ++i) {
+                if (i == sectors) fail();
+                record.sequence = uint16_t(i);
+                unsigned tries = 0;
+                while (!store->update(store->depth() == 2 ? 1 : 0, &record)) {
+                    TEST_ASSERT_TRUE_MESSAGE(++tries <= count, where);
+                    TEST_ASSERT_TRUE_MESSAGE(store->healthy(), where);
+                }
+                if (!restarts && i % 7) continue;
+                if (i % 5 == 0) {  // Cut the power in the next erase.
+                    flash.cutErase = [](uint8_t* sector) { std::memset(sector, 0xff, 9); };
+                    TEST_ASSERT_FALSE_MESSAGE(store->update(1, nullptr), where);
+                    flash.cutErase = nullptr;
+                }
+                FlashRecordStore rebooted(flash);
+                StoredRecord kept[2];
+                TEST_ASSERT_TRUE_MESSAGE(rebooted.begin(1, 2, 1, 123), where);
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(i ? 2 : 1, rebooted.load(kept, 2), where);
+                TEST_ASSERT_EQUAL_UINT16_MESSAGE(i, kept[i ? 1 : 0].sequence, where);
+                if (!restarts) continue;
+                store = std::make_unique<FlashRecordStore>(flash);
+                TEST_ASSERT_TRUE_MESSAGE(store->begin(1, 2, 1, 123), where);
+            }
+            if (!restarts) TEST_ASSERT_TRUE_MESSAGE(store->skippedSectors() >= count, where);
+        }
+}
+
+// A fault of all sectors is no reason to give up: when it ends, the store goes on.
+void a_passing_fault_of_the_flash_loses_nothing() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    StoredRecord record;
+    record.stream = 99;
+    TEST_ASSERT_TRUE(store.append(record));
+    flash.dead = ~uint64_t(0);
+    for (unsigned i = 0; i < 100; ++i) TEST_ASSERT_FALSE(store.append(record));
+    TEST_ASSERT_EQUAL_UINT(100, store.skippedSectors());
+    flash.dead = 0;
+    record.sequence = 1;
+    TEST_ASSERT_TRUE(store.append(record));
+    FlashRecordStore rebooted(flash);
+    TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+    TEST_ASSERT_EQUAL_UINT(2, rebooted.depth());
+    // The change of the mode goes past bad sectors in one call, because a reboot follows.
+    TEST_ASSERT_TRUE(rebooted.update(3, nullptr));
+    flash.dead = uint64_t(0xff) << 3;
+    TEST_ASSERT_TRUE(rebooted.setEnabled(false));
+    FlashRecordStore off(flash);
+    TEST_ASSERT_TRUE(off.begin(1, 2, 1, 123));
+    TEST_ASSERT_FALSE(off.enabled());
+}
+
 void flash_reuse_and_mode_preserve_identity() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1704,6 +1778,8 @@ int main() {
     RUN_TEST(record_sink_refuses_unframed_data);
     RUN_TEST(flash_commit_faults_recover_only_complete_snapshots);
     RUN_TEST(a_cut_erase_never_blocks_or_changes_the_store);
+    RUN_TEST(a_bad_sector_is_stepped_over);
+    RUN_TEST(a_passing_fault_of_the_flash_loses_nothing);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(durable_head_survives_peer_refusal);

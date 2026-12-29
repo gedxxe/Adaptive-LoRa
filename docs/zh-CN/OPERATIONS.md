@@ -110,6 +110,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
+| `sector`、`skipped` | `DELIVERY_SECTOR`：队列无法写入 `alora_fifo` 的该扇区，将使用下一个扇区；并给出自启动以来的失败次数。遇到该扇区的调用返回 `STORE_FAILED`，请再次提交。每次重启后都出现同一扇区，说明它已磨损或损坏：请计划更换该板。 |
 | `sampled_ms`、`lost` | `SAMPLE_LOST`：内置采样器在下一个样本到期前未能存储该样本。给出该样本的采样时间（自启动起）和自启动以来丢失的样本数 |
 
 <a name="failure-states"></a>
@@ -432,6 +433,9 @@ reboot
 - 网关为每个客户端保留四个重复判定窗口，客户端队列使用固定存储。[内存限制](CONFIGURATION.md#schedulability-and-memory)
 - 每次异常复位，以及其后的每次稳定运行，写入 40 B 复位记录。加上重启等待，每天最多约 200 次写入，
   每个闪存页每天少于两次擦除。假定寿命为 100,000 次，则超过 100 年。磨损未经测量。
+- 使用 `delivery on` 时，每个样本最多写队列两次：存储一次，删除一次。写入在 64 个扇区中循环。
+  每分钟一个样本时，每个扇区每年最多擦除 16,425 次，按 100,000 次计为 6.1 年；每 7.5 s 一个样本时为 0.8 年。
+  队列会跳过写入失败的扇区，最多连续八个，并记录 `DELIVERY_SECTOR`。
 
 [内存限值](CONFIGURATION.md#schedulability-and-memory)
 

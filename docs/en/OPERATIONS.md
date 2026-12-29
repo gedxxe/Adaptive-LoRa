@@ -131,6 +131,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `evicted`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, samples dropped by the overflow rule, and age of the oldest one |
+| `sector`, `skipped` | `DELIVERY_SECTOR`: the queue could not write this sector of `alora_fifo` and goes on with the next one, and the failed tries since the start. The call that met the sector gave `STORE_FAILED`, so submit again. The same sector after each restart is worn out or damaged: plan to replace the board. |
 | `sampled_ms`, `lost` | `SAMPLE_LOST`: the built-in sampler could not store a sample before the next one was due. Time of the sample since the start, and number lost since the start |
 
 ### Failure states
@@ -570,6 +571,11 @@ Host analysis and compiler output, no board value.
   one. With the restart hold this is at most about 200 writes a day, less
   than two erases per flash page and day. With an assumed endurance of
   100,000 cycles that is more than 100 years. Wear was not measured.
+- With `delivery on` a sample costs up to two writes of the queue, one to store
+  and one to remove it. They go around 64 sectors. At one sample a minute that
+  is up to 16,425 erases per sector and year, or 6.1 years at 100,000 cycles.
+  At one sample per 7.5 s it is 0.8 years. The queue steps over a sector that
+  fails, up to eight in a row, and logs `DELIVERY_SECTOR`.
 
 [Memory limits](CONFIGURATION.md#schedulability-and-memory)
 

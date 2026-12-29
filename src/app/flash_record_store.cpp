@@ -11,7 +11,7 @@ constexpr uint8_t kSectors = kDeliverySize / kDeliverySectorSize;
 constexpr size_t kHeader = 20, kRecord = 7 + multiclient::kMaxData;
 constexpr size_t kChecksum = (kHeader + kPayloadQueueDepth * kRecord + 3) & ~size_t(3);
 constexpr size_t kSeal = kChecksum + 4, kSnapshot = kSeal + 4;
-static_assert(kSectors >= 2 && kDeliverySize % kDeliverySectorSize == 0 && kSnapshot <= kDeliverySectorSize);
+static_assert(kSectors == 64 && kMaxSkippedSectors < kSectors / 2 && kDeliverySize % kDeliverySectorSize == 0 && kSnapshot <= kDeliverySectorSize);
 
 uint32_t checksum(const uint8_t* data) {
     uint32_t value = 2166136261u;
@@ -33,6 +33,7 @@ bool valid(const uint8_t* image) {
 bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, uint32_t generation) {
     healthy_ = false;
     serial_ = count_ = 0;
+    bad_ = skipped_ = 0;
     enabled_ = true;
     network_ = network;
     node_ = node;
@@ -50,7 +51,7 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
             const auto firstWord = get32(image);
             // A factory-blank partition or a torn first snapshot can start
             // empty. Never initialize over unrelated storage data.
-            if (!blank && (slot != 0 || (firstWord & kFormat) != kFormat)) unexpectedUncommitted = true;
+            if (!blank && (slot > kMaxSkippedSectors || (firstWord & kFormat) != kFormat)) unexpectedUncommitted = true;
             continue;
         }
         const uint32_t serial = get32(image + 4);
@@ -91,15 +92,21 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
 }
 
 bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* add) {
-    if (!healthy_ || serial_ == UINT32_MAX) return false;
-    const uint8_t next = serial_ ? (slot_ + 1) % kSectors : 0;
-    const uint32_t at = uint32_t(next) * kDeliverySectorSize;
+    if (!healthy_ || serial_ >= UINT32_MAX - kMaxSkippedSectors) return false;
+    const auto isBad = [this](uint32_t serial) { return bad_ >> ((serial - 1) % kSectors) & 1u; };
+    uint32_t serial = serial_ + 1;
+    while (serial - serial_ <= kMaxSkippedSectors && isBad(serial)) ++serial;
+    if (isBad(serial)) {  // So many in a row: perhaps the fault was not in the sectors. Try them again.
+        bad_ = 0;
+        serial = serial_ + 1;
+    }
+    const uint8_t next = (serial - 1) % kSectors;
     uint8_t keep[kPayloadQueueDepth], kept = 0;
     for (uint8_t i = 0; i < count_; ++i) if (!((drop >> i) & 1u)) keep[kept++] = i;
     const uint8_t count = kept + unsigned(add != nullptr);
     uint8_t image[kSnapshot]{};
     put32(image, kFormat);
-    put32(image + 4, serial_ + 1);
+    put32(image + 4, serial);
     put32(image + 8, generation_);
     put16(image + 12, network_);
     put16(image + 14, node_);
@@ -115,6 +122,24 @@ bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* ad
         std::memcpy(entry + 7, record.bytes, record.size);
     }
     put32(image + kChecksum, checksum(image));
+    if (!program(uint32_t(next) * kDeliverySectorSize, image)) {
+        if (healthy_) {
+            bad_ |= uint64_t(1) << next;
+            lastSkipped_ = next;
+            ++skipped_;
+        }
+        return false;
+    }
+    for (uint8_t i = 0; i < kept; ++i) if (keep[i] != i) records_[i] = records_[keep[i]];
+    if (add) records_[kept] = *add;
+    count_ = count;
+    slot_ = next;
+    serial_ = serial;
+    enabled_ = enabled;
+    return true;
+}
+
+bool FlashRecordStore::program(uint32_t at, uint8_t* image) {
     uint8_t check[kSnapshot];
     // A cut erase leaves any mix of old and erased bits. Clear the old commit word
     // first, so that such a sector never counts as a damaged commit (ERR-243).
@@ -123,7 +148,11 @@ bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* ad
         (get32(check) != UINT32_MAX && !flash_.write(at + kSeal, retired, 4))) return false;
     if (!flash_.erase(at) || !flash_.write(at, image, kSeal) ||
         !flash_.read(at, check, sizeof(check)) || std::memcmp(image, check, kSeal) ||
-        get32(check + kSeal) != UINT32_MAX) return false;
+        get32(check + kSeal) != UINT32_MAX) {
+        // The caller hears of a failure, so this sector must not become a valid snapshot later.
+        flash_.write(at + kSeal, retired, 4);
+        return false;
+    }
     put32(image + kSeal, kCommitted);
     // The return from a flash program can be uncertain. Read the commit
     // back before changing RAM. On unreadable or corrupt state stop I/O.
@@ -132,14 +161,9 @@ bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* ad
         healthy_ = false;
         return false;
     }
-    if (get32(check + kSeal) != kCommitted) return false;
-    for (uint8_t i = 0; i < kept; ++i) if (keep[i] != i) records_[i] = records_[keep[i]];
-    if (add) records_[kept] = *add;
-    count_ = count;
-    slot_ = next;
-    ++serial_;
-    enabled_ = enabled;
-    return true;
+    if (get32(check + kSeal) == kCommitted) return true;
+    flash_.write(at + kSeal, retired, 4);
+    return false;
 }
 
 bool FlashRecordStore::update(uint8_t drop, const StoredRecord* add) {
@@ -158,6 +182,10 @@ size_t FlashRecordStore::load(StoredRecord* out, size_t capacity) {
     return count_;
 }
 bool FlashRecordStore::setEnabled(bool enabled) {
-    return healthy_ && (enabled == enabled_ || (!count_ && commit(enabled, 0, nullptr)));
+    if (!healthy_ || enabled == enabled_) return healthy_;
+    if (count_) return false;
+    // The radio is off and a reboot follows, which forgets the bad sectors. Go past them now.
+    for (uint8_t i = 0; i <= kMaxSkippedSectors && healthy_; ++i) if (commit(enabled, 0, nullptr)) return true;
+    return false;
 }
 }

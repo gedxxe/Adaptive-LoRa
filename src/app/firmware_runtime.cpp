@@ -402,6 +402,15 @@ void FirmwareRuntime::beginDelivery() {
     else loadError_ = "delivery_restore_failed";
 }
 
+void FirmwareRuntime::reportSkippedSectors() {
+    if (!delivery_ || delivery_->skippedSectors() == skippedSectors_) return;
+    skippedSectors_ = delivery_->skippedSectors();
+    char line[96];
+    std::snprintf(line, sizeof(line), "event=DELIVERY_SECTOR,result=skipped,sector=%u,skipped=%" PRIu32,
+                  unsigned(delivery_->lastSkippedSector()), skippedSectors_);
+    log_.text(line);
+}
+
 void FirmwareRuntime::deliveryMode(bool enabled) {
     if (!delivery_ || !delivery_->healthy() || rebootPending_) {
         log_.event("DELIVERY_CHANGE", "unavailable");
@@ -569,6 +578,7 @@ void FirmwareRuntime::loop() {
         rebootStopped_ = true;
         rebootAt_ = micros() + kRebootSettleUs;
     }
+    reportSkippedSectors();
     printHelp();
     log_.drain();
     if (rebootStopped_ && deadlineReached(micros(), rebootAt_)) {

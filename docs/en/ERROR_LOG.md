@@ -87,6 +87,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
+| B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1315,3 +1316,16 @@ Fix: the sampler keeps one sample with its sampling time and offers it again in 
 An application that calls `submitPayload` still repeats a `BUSY` itself.
 
 Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. The time of a real sector erase is NOT MEASURED.
+
+## ERR-252 — One worn flash sector stopped the queue for ever
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+The store writes its snapshots around a ring of 64 sectors. After a failed erase or a failed check it tried the same sector again, also after a restart. One bad sector then refused each new sample and each removal.
+With a sector that cannot be erased, a test program made 10 writes and then failed 990 times, and again after the restart.
+
+Fix: `FlashRecordStore::commit` tries one sector in a call. After a failure it marks the sector in RAM and clears its commit word if it can, and the next call goes on with the next sector. The serial number moves with the sector, so `begin` finds the newest snapshot over the gap and the format on flash stays the same.
+After eight bad sectors in a row the marks are dropped, because the cause can be a passing one. After a restart the store tries each bad sector once more. `DELIVERY_SECTOR` gives the sector and the count.
+A change of the delivery mode passes the bad sectors in one call, because a reboot follows it.
+
+Check: `a_bad_sector_is_stepped_over` in `test_delivery` with three kinds of fault, one or eight sectors, four places, with and without restarts and with a cut erase beside them. `a_passing_fault_of_the_flash_loses_nothing` covers a fault of all sectors. The test flash now changes nothing after a power cut until the next start. A worn sector of a real board and the time of a failed erase are NOT MEASURED.

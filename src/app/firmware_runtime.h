@@ -71,6 +71,7 @@ private:
     void loseSample();
     SubmitResult submitAt(const uint8_t* bytes, size_t length, uint64_t sampledAt);
     void beginDelivery();
+    void reportSkippedSectors();
     void deliveryMode(bool enabled);
     bool safeToWriteDelivery() const;
     size_t syntheticBytes() const;
@@ -105,6 +106,7 @@ private:
     bool sampleWaits_ = false;
     uint64_t sampledAt_ = 0, sampleRetryAt_ = 0;
     uint32_t samplesLost_ = 0;
+    uint32_t skippedSectors_ = 0;  // As last logged.
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.
     bool rebootPending_ = false;
     bool rebootStopped_ = false;

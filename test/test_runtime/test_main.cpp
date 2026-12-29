@@ -212,6 +212,7 @@ void a_refused_sample_waits_and_a_lost_one_is_reported() {
     host_clock::set(interval);
     device.loops(80);
     TEST_ASSERT_TRUE(device.logged("event=SAMPLE_LOST,sampled_ms=0,lost=1"));
+    TEST_ASSERT_TRUE(device.logged("event=DELIVERY_SECTOR,result=skipped,sector=1,skipped=2"));
     TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
     flash.available = true;
     host_clock::set(interval + 1000000);  // The store is tried again after one frame.
