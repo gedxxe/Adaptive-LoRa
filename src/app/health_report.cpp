@@ -54,16 +54,16 @@ bool formatHealth(char* line, size_t size, const HealthInputs& in) {
 }
 
 bool formatDelivery(char* line, size_t size, const MulticlientTelemetry& t, bool gateway) {
-    // ack_meaning names what a Client's ACCEPTED proves: the Gateway
-    // application accepted the payload, not that it was stored.
+    // Keep the ack_meaning token for existing log readers. The Gateway
+    // application decides whether the Client may retire the record.
     const int written = std::snprintf(line, size,
         "event=DELIVERY,role=%s,ack_meaning=gateway_application,rx_packets=%" PRIu32 ",authenticated=%" PRIu32
         ",auth_drops=%" PRIu32 ",app_accepted=%" PRIu32 ",app_persisted=%" PRIu32 ",app_refused=%" PRIu32
         ",frame_duplicates=%" PRIu32 ",record_duplicates=%" PRIu32 ",worst_sink_us=%" PRIu32
-        ",ack_frame=%" PRIu32 ",ack_slots=%u,ack_echoes=%u",
+        ",ack_frame=%" PRIu32 ",ack_slots=%u,ack_echoes=%u,app_discarded=%" PRIu32,
         gateway ? "gateway" : "client", t.rxPackets, t.authenticated, t.authDrops, t.accepted,
         t.persisted, t.refused, t.duplicates, t.recordDuplicates, t.worstSinkUs, t.ack.frame,
-        unsigned(t.ack.slots), unsigned(t.ack.echoes));
+        unsigned(t.ack.slots), unsigned(t.ack.echoes), t.discarded);
     return written > 0 && size_t(written) < size;
 }
 

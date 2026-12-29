@@ -13,11 +13,13 @@
 |---|---|---|
 | 收到 | 网关射频收到报文 | `rx_packets` |
 | 已认证 | 报文的密钥、时隙、帧和会话与客户端相符 | `authenticated` |
-| 已接收 | 网关应用取走样本。此时才置位 ACK。 | `app_accepted` |
+| 已接收 | 网关应用取走样本。 | `app_accepted` |
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
-客户端只能得知样本已接收，不能得知已保存。若 ACK 必须表示“已保存”，应用只在写入后返回 `PERSISTED`，
-只对已经保存的样本返回 `DUPLICATE`，其他情况返回 `REFUSED`。客户端从收到的下一个 Beacon 得知结果。被拒绝的样本留在客户端队列，在以后的时隙中重发。
+网关用 `app_discarded` 统计应用永久拒收的记录。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
+若要求 ACK 表示记录已持久保存，写入完成后才返回 `PERSISTED`，只对已经保存的记录返回 `DUPLICATE`，其他情况返回 `REFUSED`。
+客户端从 Beacon 得知结果。`REFUSED` 让样本保留在客户端队列中，等待后续重发。
+只有应用决定放弃该记录时才返回 `DISCARDED`。此时客户端仍得到链路结果 `ACCEPTED`，并释放该队列项。
 [协议细节](SCHEDULED_LINK.md#delivery-semantics)
 
 <a name="connect-an-application"></a>
