@@ -724,11 +724,11 @@ class ExperimentEngine(unittest.TestCase):
         age = [float(self.run_model(base | {"list": on}, access="ADAPTIVE", sf="OUTER_LOOP")[0]["aoi_norm_mean"]) for on in (0, 1)]
         self.assertLess(age[1], 0.7 * age[0])
 
-    def test_wire_v11_waits_the_full_initial_beacon_gap(self):
+    def test_wire_v10_and_v11_wait_the_full_initial_beacon_gap(self):
         base = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0,
                 "profile": "MODEL_DUTY", "model_duty_ppm": 5000, "tx_watchdog_reserve": 1,
                 "paced_duty": 1, "trace": 1}
-        for rescue, frame in ((1, 33), (3, 39)):
+        for rescue, frame in ((1, 39), (3, 39)):
             with self.subTest(rescue=rescue):
                 _, _, output = self.run_model(base | {"rescue": rescue}, sf="OUTER_LOOP", access="ADAPTIVE")
                 with (output / "frames.csv").open() as stream:
@@ -746,16 +746,35 @@ class ExperimentEngine(unittest.TestCase):
         # 108 ms into its clock guard, then the Gateway takes the sample.
         self.assertAlmostEqual(float(client["first_delivery_s"]), 501.632, places=3)
 
-    def test_wire_v11_table_launch_reads_the_latest_sample(self):
+    def test_wire_v10_and_v11_read_the_record_and_the_airtime_at_an_open_launch(self):
+        # The launch code of both firmware versions is the same, so rules 1 and 3 must share it.
+        base = {"frame_format": "v10", "warmup_fraction": 0, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "rf": "homogeneous:20", "fading_db": 0}
+
+        def client_2(change, seed):
+            return self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[1][0]
+        for rescue, age in ((1, 1.911713), (3, 1.910541)):
+            with self.subTest(rescue=rescue):
+                # A sample arrives between the plan and the launch. The record of the plan gives 143 deliveries.
+                row = client_2({"rescue": rescue, "clients": 1, "hours": 1, "period_mix": "fixed:20"}, 5)
+                self.assertEqual(int(row["delivered_distinct"]), 142)
+                self.assertAlmostEqual(float(row["aoi_norm_mean"]), age, places=5)
+                # A check of the airtime at the first open slot gives 706.262 s.
+                row = client_2({"rescue": rescue, "clients": 4, "hours": 3, "period_mix": "fixed:60", "control_loss": 0.15}, 4)
+                self.assertAlmostEqual(float(row["first_delivery_s"]), 713.762, places=3)
+
+    def test_wire_v10_and_v11_table_launch_reads_the_latest_sample(self):
         base = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0,
                 "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "tx_watchdog_reserve": 1,
                 "paced_duty": 1, "payload": "uniform:16:32", "v9_open": 0, "rf": "homogeneous:20",
-                "fading_db": 0, "rescue": 3, "period_mix": "fixed:2"}
-        _, clients, _ = self.run_model(base, access="ADAPTIVE", sf="OUTER_LOOP", seed=9)
-        # This seed has a sample between the earlier selection and launch.
-        # Both versions deliver 139 samples, so delivery count alone misses it.
-        self.assertEqual(int(clients[0]["delivered_distinct"]), 139)
-        self.assertAlmostEqual(float(clients[0]["aoi_norm_mean"]), 15.476577, places=5)
+                "fading_db": 0, "period_mix": "fixed:2"}
+        for rescue, age in ((1, 15.475103), (3, 15.476577)):
+            with self.subTest(rescue=rescue):
+                _, clients, _ = self.run_model(base | {"rescue": rescue}, access="ADAPTIVE", sf="OUTER_LOOP", seed=9)
+                # This seed has a sample between the earlier selection and launch.
+                # Both versions deliver 139 samples, so delivery count alone misses it.
+                self.assertEqual(int(clients[0]["delivered_distinct"]), 139)
+                self.assertAlmostEqual(float(clients[0]["aoi_norm_mean"]), age, places=5)
 
     def test_a_calendar_sends_no_sample_from_the_future(self):
         # The engine stops if a packet carries one. This run had some before the calendar took its samples only in data().
