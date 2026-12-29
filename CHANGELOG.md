@@ -41,6 +41,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).
 - The built-in sampler no longer loses samples at some phases of the frame. It logs a sample that it could not store as `SAMPLE_LOST` (ERR-251).
 - The queue goes on with the next flash sector when it cannot write one, and logs `DELIVERY_SECTOR` (ERR-252).
+- The queue reads its flash again after a failed or doubtful read at the start (ERR-271).
 - A damaged old entry of the queue is dropped at the start and no longer keeps the radio off (ERR-253).
 - A Gateway with a damaged session number starts no session, and no longer one with the number 1 (ERR-254).
 - The image with a fixed SF can send in open and rescue slots under a transmit-time limit (ERR-255).

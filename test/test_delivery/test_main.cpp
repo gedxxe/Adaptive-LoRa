@@ -1784,6 +1784,85 @@ void an_unreadable_commit_is_settled_when_the_flash_reads_again() {
     }
 }
 
+// Passes everything on and lets a test spoil the reads.
+class SpoiledReads final : public DeliveryFlash {
+public:
+    explicit SpoiledReads(DeliveryFlash& flash) : flash_(flash) {}
+    unsigned reads = 0, failFrom = 0, failures = 0;  // The first read is number 1.
+    uint32_t wrongSector = UINT32_MAX, wrongBits = 0;  // One read of this sector gets wrong bits in its commit word.
+    bool open() override { return flash_.open(); }
+    bool erase(uint32_t at) override { return flash_.erase(at); }
+    bool write(uint32_t at, const uint8_t* data, size_t size) override { return flash_.write(at, data, size); }
+    bool read(uint32_t at, uint8_t* data, size_t size) override {
+        ++reads;
+        if (failFrom && reads >= failFrom && reads < failFrom + failures) return false;
+        if (!flash_.read(at, data, size)) return false;
+        if (at == wrongSector * kDeliverySectorSize && wrongBits) {
+            put32(data + size - 4, get32(data + size - 4) ^ wrongBits);
+            wrongBits = 0;
+        }
+        return true;
+    }
+private:
+    DeliveryFlash& flash_;
+};
+
+// One bad read at the start must neither keep the radio off nor hide the newest snapshot (ERR-271).
+void a_bad_read_at_the_start_is_tried_again() {
+    for (const unsigned changes : {1u, 2u, 63u, 64u, 65u, 200u}) {
+        MemoryDeliveryFlash flash;
+        StoredRecord record, loaded;
+        record.stream = 9;
+        record.sequence = 1;
+        {
+            FlashRecordStore store(flash);
+            TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+            TEST_ASSERT_TRUE(store.append(record));
+            for (record.sequence = 2; record.sequence <= changes; ++record.sequence) TEST_ASSERT_TRUE(store.update(1, &record));
+        }
+        const auto starts = [&](SpoiledReads& spoiled) {
+            FlashRecordStore store(spoiled);
+            return store.begin(1, 2, 1, 123) && store.load(&loaded, 1) == 1 && loaded.sequence == changes;
+        };
+        for (unsigned bit = 0; bit < 32; ++bit) {
+            SpoiledReads spoiled(flash);
+            spoiled.wrongSector = (changes - 1) % 64;
+            spoiled.wrongBits = 1u << bit;
+            TEST_ASSERT_TRUE(starts(spoiled));
+        }
+        SpoiledReads clean(flash);
+        TEST_ASSERT_TRUE(starts(clean));
+        TEST_ASSERT_EQUAL_UINT(65, clean.reads);
+        for (unsigned at = 1; at <= clean.reads; ++at) for (const unsigned failures : {1u, 2u, 3u}) {
+            SpoiledReads spoiled(flash);
+            spoiled.failFrom = at;
+            spoiled.failures = failures;
+            TEST_ASSERT_EQUAL(failures < 3, starts(spoiled));
+        }
+    }
+}
+
+// A cut in the write of the commit word leaves valid contents and a mixed word. The caller heard of no success,
+// so the snapshot before it stays the newest one.
+void a_cut_commit_word_is_not_taken_for_a_wrong_read() {
+    for (const size_t prefix : {1u, 2u, 3u}) {
+        MemoryDeliveryFlash flash;
+        FlashRecordStore store(flash);
+        TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 9;
+        record.sequence = 1;
+        TEST_ASSERT_TRUE(store.append(record));
+        record.sequence = 2;
+        flash.cutWrite = flash.writes + 2;
+        flash.writePrefix = prefix;
+        TEST_ASSERT_FALSE(store.append(record));
+        FlashRecordStore rebooted(flash);
+        TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+        TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
+    }
+}
+
 void durable_head_survives_peer_refusal() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1926,6 +2005,8 @@ int main() {
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
+    RUN_TEST(a_bad_read_at_the_start_is_tried_again);
+    RUN_TEST(a_cut_commit_word_is_not_taken_for_a_wrong_read);
     RUN_TEST(durable_head_survives_peer_refusal);
     RUN_TEST(resource_report_host_only);
     return UNITY_END();
