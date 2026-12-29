@@ -46,8 +46,15 @@ void IRAM_ATTR Sx1262Hardware::onDio1() {
     portEXIT_CRITICAL_ISR(&dioMux);
 }
 Sx1262Hardware::Sx1262Hardware()
-    : module_(pins::nss, pins::dio1, pins::reset, pins::busy, SPI,
-              SPISettings(board::spiClockHz, MSBFIRST, SPI_MODE0)), radio_(&module_) {}
+    : hal_(SPI, SPISettings(board::spiClockHz, MSBFIRST, SPI_MODE0)),
+      module_(&hal_, pins::nss, pins::dio1, pins::reset, pins::busy), radio_(&module_) {}
+uint32_t RadioHal::digitalRead(uint32_t pin) {
+    const uint32_t level = ArduinoHal::digitalRead(pin);
+    if (!limited_ || pin != uint32_t(pins::busy)) return level;
+    if (level && static_cast<uint64_t>(esp_timer_get_time()) - waitSince_ < kBusyWaitUs) return level;
+    restartWait();
+    return 0;
+}
 int16_t Sx1262Hardware::begin(const phy::RfSettings& rf) {
     // Configuration validation bounds these for the board. Refuse anything else.
     if (!board::validFrequency(rf.frequencyKhz)) return RADIOLIB_ERR_INVALID_FREQUENCY;
@@ -55,9 +62,11 @@ int16_t Sx1262Hardware::begin(const phy::RfSettings& rf) {
     SPI.begin(pins::sck, pins::miso, pins::mosi, pins::nss);
     // begin() enables DIO2 RF switching and CRC in pinned RadioLib 7.8.1.
     // Explicit oscillator/regulator arguments are board requirements.
+    hal_.limitBusy(true);
     const int16_t code = radio_.begin(rf.frequencyKhz / 1000.0f, phy::bandwidthKhz, phy::dataSf,
         phy::codingRateDenominator, phy::privateSyncWord, rf.txPowerDbm,
         phy::preambleSymbols, board::tcxoVoltage, board::useRegulatorLdo);
+    hal_.limitBusy(false);
     // RadioLib preserves its 60 mA default across PA selection. Apply the
     // datasheet high-power OCP after begin(), before enabling driver IRQs.
     return code ? code : radio_.setCurrentLimit(board::txCurrentLimitMa);

@@ -84,6 +84,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
 | B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
+| B11 | ERR-269 | With BUSY held high from the end of the calibration, `RADIO_INIT` or `RADIO_RESTART` gives `result=failed` with code -705 after about 6 s, and the console answers. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
@@ -1548,6 +1549,17 @@ The link tries a failed retune again after 5 ms and logged each failure. A chip 
 Fix: one `retune_error` line for each row of failures. `radio_errors` still counts all of them.
 
 Check: `a_row_of_failed_retunes_gives_one_log_line` in `test_runtime`. It counts 124 lines in 2 s without the fix.
+
+## ERR-269 — A radio start could wait for BUSY without end
+
+Severity MEDIUM. Radio adapter. Status FIXED — UNVERIFIED. Iteration 094, found by reading RadioLib 7.8.1.
+
+`SX126x::config()` calibrates the chip, waits 5 ms and then reads BUSY in a loop without a limit. The loop watchdog is off during a radio start (ERR-098), so a board in this loop would stop until a RESET or a power cycle. This can happen at boot and in each restart by the supervisor.
+The window is small. The calibration command has its own limit of 1 s, so a chip that holds BUSY high from this command on, or from the start, already gave an error. BUSY must fall after the calibration and rise again within about 5 ms, for example after a dip of the supply. On a model of the SX1262 at the level of its SPI commands with the real RadioLib (`HOST_SM`), `begin()` had not returned after 600 s in this case. How often a board meets it is NOT MEASURED.
+
+Fix: `RadioHal`, a HAL of the firmware over the one of RadioLib. During `begin()` a wait of more than 3 s for BUSY reads low once. The next command then meets its own limit, and `begin()` ends with code -705 after about 6 s. The supervisor goes on with its usual pace and limits, so the board needs no restart. 3 s is more than two limits of 1 s in a row, so no other wait changes: a silent chip still gives code -2 after 20.1 s on the model. Outside `begin()` BUSY is read as it is.
+
+Check: `test_begin_returns_when_busy_stays_high_after_the_calibration` and `test_busy_is_read_as_it_is_outside_begin` in `test_sx1262_adapter`. The first one fails without the fix. Its fake copies the two waits of RadioLib. The model with the real library is not in the repository. No board has run it (B11).
 
 ## ERR-270 — The radio restart of a Client cut the Beacon that ended its outage
 
