@@ -108,6 +108,7 @@ private:
     bool fitsGatewayAir(uint32_t air) const;
     int16_t tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
+    bool followOldGrid(uint64_t now, const RadioEvent& event);
     void armRx(uint64_t now);
     void observePeer(uint64_t at, uint16_t peer, const RadioEvent& event);
     Frame logFrame(MessageType type, BeaconIdentity identity, uint16_t source, uint32_t boot, uint8_t slot = 0) const;
@@ -162,6 +163,7 @@ private:
     uint32_t heardFrame_ = 0;     // Frame of the last DATA of any Client.
     bool missedAnnounced_ = false;
     bool prepared_ = false;
+    bool oldGrid_ = false;  // Before the first Beacon of a session: listens for Clients of an older one.
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;

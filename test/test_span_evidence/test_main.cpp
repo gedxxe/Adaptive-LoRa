@@ -886,6 +886,60 @@ void an_unsent_beacon_does_not_change_the_rescue_frames() {
     TEST_ASSERT_TRUE(MulticlientLinkTestAccess::listensOftenAfterUnsent(gateway, {false, 0}, pair.now));
 }
 
+// The Gateway restarts while a Client that hears no Beacon uses the rescue slot of the old session. The Gateway hears one of
+// these packets before its first Beacon and lays its grid so that no later one meets a Beacon (ERR-276, ADR-124).
+void a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots() {
+    for (unsigned phase = 0; phase < 10; ++phase) {
+        LinkPair pair(1, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.tickUs = 4000;
+        pair.allowOverlaps = true;
+        PayloadQueue queue;
+        QueueSettings newest;
+        newest.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+        pair.client().queue = &queue;
+        const uint8_t sample[7]{1};
+        uint64_t next = 0;
+        const auto drive = [&](uint64_t end) {
+            for (; pair.now < end; pair.tick()) {
+                if (pair.now < next) continue;
+                queue.submit(sample, sizeof(sample));
+                next += 7000000;
+            }
+        };
+        drive(120000000);
+        pair.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+        const auto rescued = [&] {
+            const auto& packet = pair.history.back();
+            return packet.bytes[3] == uint8_t(MessageType::DATA) && packet.bytes[20] == v10::kRescueSlot;
+        };
+        while (!rescued()) drive(pair.now + 1);
+        const auto packet = pair.history.back();
+        const auto end = pair.historyStarts.back() + airAtSf(packet.length, v10::kRescueSf);
+        drive(end + 1000000 + phase * 750000);
+        pair.restart(0);
+        const auto restarted = pair.now;
+        const auto from = pair.history.size();
+        // Offer the first old packet to the Gateway after 5 s, whatever the random choice of the Client.
+        drive(end + (restarted + 5000000 - end + v10::kFrameUs) / v10::kFrameUs * v10::kFrameUs);
+        pair.inject(0, packet);
+        drive(restarted + 1800000000);
+        unsigned beacons = 0, rescues = 0;
+        std::vector<std::pair<uint64_t, uint64_t>> air[2];
+        for (auto i = from; i < pair.history.size(); ++i) {
+            const auto& sent = pair.history[i];
+            const bool beacon = sent.bytes[3] == uint8_t(MessageType::BEACON);
+            if (!beacon && sent.bytes[20] != v10::kRescueSlot) continue;
+            ++(beacon ? beacons : rescues);
+            air[beacon].push_back({pair.historyStarts[i], pair.historyStarts[i] + airAtSf(sent.length, beacon ? kControlSf : v10::kRescueSf)});
+        }
+        TEST_ASSERT_GREATER_THAN_UINT(5, beacons);
+        TEST_ASSERT_GREATER_THAN_UINT(5, rescues);
+        TEST_ASSERT_TRUE(air[1][0].first >= restarted + beacon_frame::kRestartHoldUs && air[1][0].first < restarted + beacon_frame::kRestartHoldUs + v10::kFrameUs + 100000);
+        for (const auto& a : air[0]) for (const auto& b : air[1]) TEST_ASSERT_FALSE(a.first < b.second && b.first < a.second);
+    }
+}
+
 void rescue_starts_after_480_seconds() {
     LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
     auto& client = pair.client();
@@ -1134,6 +1188,7 @@ int main() {
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
+    RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);

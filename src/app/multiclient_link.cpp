@@ -239,7 +239,7 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     }
     if (config_.role == DeviceRole::GATEWAY) gateway(now, event);
     else client(now, event);
-    if (config_.role == DeviceRole::CLIENT || phase_ == Phase::DATA) armRx(clockAtLeast(now));
+    if (config_.role == DeviceRole::CLIENT || phase_ == Phase::DATA || oldGrid_) armRx(clockAtLeast(now));
 }
 
 bool MulticlientLink::fitsGatewayAir(uint32_t air) const {
@@ -275,9 +275,35 @@ void MulticlientLink::startSession(uint64_t now) {
     lastBeaconStart_ = 0;
     quietStart_ = now;
     quietEnd_ = nextBeacon_ - bf::kPrepareUs - kRetuneLeadUs;
+    oldGrid_ = mode_ == ScheduleMode::ADAPTIVE;
     char line[80];
     std::snprintf(line, sizeof(line), "event=V11_SESSION,result=started,session=%" PRIu32, boot_);
     log_.text(line);
+}
+
+// Clients that hear no Beacon do not know of a new session. They use the rescue slot of the old one for up to 4 h, and at a bad
+// phase of the new grid each of these packets lies on a Beacon or on table slots (ERR-276, ADR-124). So before its first Beacon
+// the Gateway listens at SF10, and the first such packet moves that Beacon later by less than one frame, once. The new grid then
+// begins half a rescue guard before the old one: the packets of all these Clients start in or after the reserved room and end
+// before the next Beacon. True while it listens.
+bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
+    if (!oldGrid_) return false;
+    DataIdentity data;
+    const auto at = event.completedAt(now);
+    if (event.type == RadioEventType::RX_DONE && radioSf_ == v10::kRescueSf &&
+        security_.inspectOldRescue(event.bytes, event.length, data) && data.size && data.size <= ceiling_) {
+        const auto lead = uint64_t(bf::dataAir(data.size, data.sf)) + v10::reservedStartUs(v10::kRescueSlot, ceiling_) + v10::rescueGuardUs(ceiling_);
+        const auto late = uint32_t((nextBeacon_ + lead - at) % v10::kFrameUs);
+        const auto shift = late ? v10::kFrameUs - late : 0;
+        nextBeacon_ += shift;
+        quietEnd_ += shift;
+        oldGrid_ = false;
+        char line[112];
+        std::snprintf(line, sizeof(line), "event=V11_SESSION,result=old_grid,session=%" PRIu32 ",old_session=%" PRIu32 ",shift_ms=%" PRIu32,
+            boot_, data.beacon.session, shift / 1000);
+        log_.text(line);
+    } else if (nextBeacon_ - now <= uint64_t(bf::kTailUs) + bf::kPrepareUs + kRetuneLeadUs || now >= nextBeacon_) oldGrid_ = false;
+    return oldGrid_;
 }
 
 void MulticlientLink::snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const {
@@ -564,6 +590,10 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     }
     if (!boot_ || nextFrame_ >= UINT32_MAX) {
         startSession(now);
+        return;
+    }
+    if (followOldGrid(now, event)) {
+        prepareSf(v10::kRescueSf, now);
         return;
     }
     prepareSf(kControlSf, now);
