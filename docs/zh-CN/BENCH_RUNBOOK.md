@@ -498,20 +498,20 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 
 | 行 | 板卡 | 含义 |
 |---|---|---|
-| `V11_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表项数（`entries`）、包含重复项的表内时隙数（`slots`）和跨度帧数（`frames`） |
+| `V11_BEACON_TX`，`result=sent` | 网关 | 每个 Beacon 一行：跨度的第一帧（`frame_id`）、表项数（`entries`）、包含重复项的表内时隙数（`slots`）、跨度帧数（`frames`）、救援间隔（`rescue_every`）和发送概率的倒数（`rescue_choices`）。轮换模式记录两个字段的默认值，且没有救援时隙。 |
 | `V11_DATA_RX` | 网关 | 每个已认证的 DATA 一行：`beacon_frame`、`frame_id`、`slot`、`source_id`、`sf`、`rssi_dbm`、`snr_db`。时隙 0 至 215 为表内时隙，216 至 245 为开放时隙，246 和 247 为预留时隙，SF10 的 246 为救援时隙。`result` 是应用的回答，`fresh` 为 1 表示对网关是新记录。 |
 | `V11_SLOT` | 网关 | 每个没有有效 DATA 的表内时隙一行：`result=unanswered`；网关未及时监听时为 `not_heard` |
-| `V11_OPEN` | 网关 | 每帧一行：开放时隙数，以及其中已认证、已接收和可以确认的 DATA 数 |
-| `V11_DATA_TX`，`result=started` | 客户端 | 每个已发送的 DATA 一行，`sequence` 为时隙号 |
-| `V11_ACK` | 客户端 | 每个已发送的 DATA 在下一个 Beacon 之后一行：`accepted`；下一个 Beacon 未确认表内时隙时为 `missing`；开放时隙未获确认、新启动号没有回显或没有 Beacon 时为 `unknown` |
+| `V11_OPEN` | 网关 | 跨度内每帧一行。字段为 `slots`、`authenticated`、`accepted` 和 `acknowledgeable`。救援帧的 `slots` 将 SF10 时隙计为一个。跨度间停顿的救援时隙无 `V11_OPEN` 行。 |
+| `V11_DATA_TX`，`result=started` | 客户端 | 每次成功开始发送 DATA 时一行，`sequence` 为时隙号 |
+| `V11_ACK` | 客户端 | 客户端处理连续 Beacon 的反馈时，每次待确认的尝试一行。`accepted` 表示有匹配的确认。`missing` 表示匹配的表内确认位为 0。其他情况为 `unknown`，包括缺少开放时隙反馈或所需回显。丢失时间基准时，尝试可能结束而无此日志。 |
 
 客户端的表内时隙数等于其时隙号小于 216 的 `V11_DATA_RX` 行数加其 `V11_SLOT` 行数。
 开放时隙中丢失的 DATA 在网关上没有对应的接收行。检查客户端的发送行和网关的开放区汇总。
 
-以下为两帧、一个表项、无确认的格式示例（空口时间为分析值）：
+以下为自适应模式下两帧、一个表项、无确认的格式示例（空口时间为分析值）：
 
 ```text
-event=V11_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us=615424
+event=V11_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,rescue_every=3,rescue_choices=2,airtime_us=615424
 ```
 
 距离测试时记录网关，条件允许时也记录客户端。将日志复制到合并目录。逐行运行。采集时长为 8 h，用 Ctrl+C 可提前结束并保留数据。

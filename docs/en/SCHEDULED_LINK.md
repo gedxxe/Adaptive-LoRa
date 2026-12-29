@@ -179,31 +179,30 @@ The 168 ms cover the older time reference (48 ms) and the launch windows of two 
 
 <a name="rescue-slot"></a>
 
-**Rescue slot.** In Adaptive Mode the Gateway listens at SF10 in the room of the two reserved slots in each frame whose number is a multiple of 3, or in each frame if the last Beacon has `often` set, also in a pause. A Client that heard no Beacon for 480 s may send there until
-2,400 s after its last Beacon, or longer with a [measured clock](#measured-clock), each record once. In each rescue frame it sends with the chance in `shift`, by its own random number. The rule is that of the last Beacon that it accepted, so a Client with an old rule may miss rescue frames or send at SF9 in one. Such a packet is lost.
+**Rescue slot.** In Adaptive Mode the Gateway schedules SF10 reception in the space of the two reserved slots when the frame number is a multiple of 3, or in every frame if `often` is set. This also applies during a pause between spans. A Client uses the rule from the last Beacon it accepted. After the announced span, it may try the rescue slot if its planned launch is more than 480 s and at most 2,400 s after the end of that Beacon, or later with a [measured clock](#measured-clock). It draws the chance from `shift` for an eligible slot. An older rule can make the Client miss a rescue frame, send at SF10 while the Gateway listens at SF9, or send at SF9 while the Gateway listens at SF10.
 
-The Gateway sets the rule in each Beacon. It counts the *silent* Clients among those that it has heard: at least two polls in a row without an answer, and two samples missed, or three of a Client without an announced time.
+The Gateway sets the rule in each Beacon. It counts the *silent* Clients among those that it has heard: at least two polls in a row without an answer, and an estimated loss of at least two samples, or four for a Client whose last DATA announced no next sample.
 
 | Field | Rule |
 |---|---|
-| `often` | Set when 10 % of the known Clients are silent, cleared below 5 % |
-| `shift` | The smallest value for which at most two silent Clients send in one slot in the mean |
+| `often` | Set at 10 % or more silent among known Clients, cleared below 5 % or when no Clients are known |
+| `shift` | The smallest value for which at most two silent Clients send in one slot in the mean, capped at 3 (chance 1/16). With more than 32 silent Clients the mean can exceed two |
 
 So in a network where every Client answers, two frames of three keep their SF9 slots.
 
-With a 32 B ceiling the room is 1,656.1 ms: 862.2 ms of DATA, 260 ms of slot and launch times, and 267 ms before and after
-for the clock. The clocks of Client and Gateway may differ by at most 100 ppm in either direction, which gives 240 ms after 2,400 s. The Client counts from its own last Beacon and starts in the middle. The Gateway receives at SF10 in the whole room. In the model and host tests two packets in one rescue slot are both lost. The Gateway acknowledges the packet like one of an
-open slot. A packet more than 31 frames after the Beacon is delivered without an acknowledgment. One signed Beacon is enough to use this slot, also for a Client whose boot is not confirmed. Such a Client waits for the end of its pause first ([TH8](THREAT_MODEL.md#threats-and-controls)). With the queue of eight records in flash a Client sends each record once and then waits for a Beacon. Rotation Mode has no rescue slot, so Gateway and Clients must run the same mode: a Rotation Gateway does not hear the rescue packets of an Adaptive Client.
+With a 32 B ceiling the slot has 1,656.128 ms: 862.208 ms of DATA, 140 ms of slot work and 653.920 ms of guard. The Client plans its launch 326.960 ms from the start of the slot. The guard on each side allows 60 ms for Beacon launch and 240 ms for a relative difference of 100 ppm over 2,400 s. This leaves 26.960 ms on each side. Launch, retune, reception and clock drift on air are NOT MEASURED. In the model and host radio tests two colliding packets in one rescue slot are both lost.
+
+The Gateway passes valid DATA to the application. Open acknowledgments have room for up to 31 receptions with a frame offset of at most 31 from the Gateway's Beacon. One signed Beacon can set the Client's time reference for rescue. An unconfirmed Client waits for its backoff to end. With the flash queue, each record can go out once between Beacons. Rotation Mode has no rescue slot.
 
 <a name="measured-clock"></a>
 
-**Measured clock.** A Client that heard two Beacons of one session at least 900 s apart knows how much its clock differs from the clock of the Gateway. It corrects the times after the end of the last span by this value, and only these. The error that stays is the launch window of a Beacon, 60 ms, over the time $`b`$ between the two, and 7 ppm for a change since then. So the Client may use the rescue slot for
+**Measured clock.** The Client compares the start times of two accepted Beacons on the same time reference with their frame numbers. It needs at least 900 s of nominal frame time between the two. It applies the estimate only to frame timing after the last announced span. The error budget is 60 ms of Beacon launch spread divided by the baseline, plus 7 ppm for later change. Let $`b`$ be the baseline in nominal frame time, rounded down to whole seconds. The rescue limit measured from the end of the last accepted Beacon is
 
 ```math
-T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \frac{240\ \mathrm{ms}\cdot b}{60\ \mathrm{ms}+7\cdot10^{-6}\,b}\right)
+T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \left\lfloor\frac{240\ \mathrm{ms}\cdot b}{60\ \mathrm{ms}+7\cdot10^{-6}\,b}\right\rfloor_{\mathrm{s}}\right).
 ```
 
-after its last Beacon: 3,258 s with $`b=900`$ s, and 4 h from $`b=6{,}207`$ s on. A Client that keeps no pair of 900 s stops at 2,400 s. A restart of the board or a new session clears the measurement. Else it stays until the next one, also over hours without a Beacon. The 7 ppm are a budget for a crystal whose temperature changes, NOT MEASURED.
+The floor rounds down to whole seconds. A 120-frame baseline (900 s) gives 3,257 s. The first baseline that gives 4 h is 828 frames (6,210 s). The limit is 2,400 s until there is an estimate. A Client restart or a new Gateway session clears the estimate. The Client can reuse it over hours without a Beacon from that session. The 7 ppm budget for later change is NOT MEASURED.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
@@ -214,7 +213,7 @@ slot at random. Two Clients in one slot are lost.
 
 In the same session, the Gateway sends Beacons on the 7.5 s grid after each announced span ends.
 Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. A Client may
-still try a reserved slot by its last time reference, but during a pause the Gateway receives only in the rescue slot. The frame number
+still try a reserved slot by its last time reference, but during a pause the Adaptive Gateway schedules reception only in rescue slots. The frame number
 counts all grid points. After a restart, the Gateway waits at least 15.160 s or the airtime spacing of a
 full Beacon, whichever is longer. An old table can cover up to 240 s and can still be in use after that
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its

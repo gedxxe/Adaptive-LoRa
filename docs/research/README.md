@@ -378,7 +378,7 @@ time budgets are taken from the firmware and are NOT MEASURED on a board.
 
 ![The span of one Beacon without a limit and at 1 %, to scale](figures/adaptive-frame.svg)
 
-**Figure 3.** The span of one Beacon to scale, without a transmit-time limit and at 1 %, with the open part of each frame.
+**Figure 3.** Wire v11 spans to scale without a transmit-time limit and at 1 %, with the open part of each frame.
 
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. The model treats simultaneous transmissions in one open slot as a collision with no reception. The table never takes the last two slots of a frame. A Client that missed the Beacon
@@ -445,7 +445,7 @@ factor close to this floor says little, so the tables give the ages as well.
 
 ## 5. Adaptive schedule
 
-Algorithm 1 runs in the Gateway before each Beacon. [Source of the algorithms](figures/adaptive-algorithm.tex)
+Algorithm 1 shows the wire v10 Gateway used in the study. [Source of the algorithms](figures/adaptive-algorithm.tex)
 
 <img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
 
@@ -558,14 +558,14 @@ A Client that missed the Beacon does not know the table. It may use the last two
 | Time since the last Beacon | Frames | Slot | Condition |
 |---|---|---|---|
 | Until 480 s, after the span | Without a rescue slot | One of the last two open slots, SF9 | Confirmed boot, last span longer than two frames |
-| 480 to 2,400 s | $`k\bmod3=0`$ | The rescue slot, SF10 | One signed Beacon was heard, and the pause of an unconfirmed boot has ended |
+| 480 to 2,400 s | $`k\bmod3=0`$ or every frame if `often` is set | The rescue slot, SF10 | Count from Beacon end. Launch must be planned after 480 s. An estimate can extend the [limit to 4 h](../en/SCHEDULED_LINK.md#measured-clock). Draw the chance from `shift` in the last accepted Beacon. If unconfirmed, wait for the Client backoff to end. |
 
 The table is the rule of wire v11. The study of Sections 8 to 10 ran wire v10, with the rescue slot in each 7th frame, no chance and an end at 2,400 s.
 
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. One SF10 slot takes the place of the two
-reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause. A packet more than 31 frames after the Beacon is delivered but not acknowledged, since the list of open receptions ends there.
+reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause. The Gateway passes valid DATA to the application. The list of open acknowledgments ends at frame offset 31 from the Gateway Beacon.
 
-**Why the Beacon tells the rule.** The model and the host tests count two packets in one rescue slot as both lost. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes in each frame while at least 10 % of the known Clients are silent, until it is below 5 %, else in each 3rd frame. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean ([ADR-122](../en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). A Client that has measured its clock over at least 900 s may go on for up to 4 h ([protocol](../en/SCHEDULED_LINK.md#measured-clock)).
+**Why the Beacon tells the rule.** The model and the host tests count two colliding packets in one rescue slot as both lost. Collisions on air are NOT MEASURED. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes in each frame while at least 10 % of the known Clients are silent, until it is below 5 %, else in each 3rd frame. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean. For more than 32 silent Clients it stays at 1/16 ([ADR-122](../en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). A Client that has measured its clock over at least 900 s may go on for up to 4 h ([protocol](../en/SCHEDULED_LINK.md#measured-clock)).
 
 ### Data rate
 
@@ -767,7 +767,7 @@ The room of the two reserved slots is 1,656.1 ms at a 32 B ceiling. The SF10 pac
 1656.1-862.2-140-120=533.9\ \mathrm{ms},
 ```
 
-or 267.0 ms on each side of the middle. We allow one difference of at most 100 ppm between the clocks of a Client and the Gateway, in either direction. After 2,400 s this is 240 ms, so 26.9 ms stay free on each side. At a 1 B ceiling the slack is 493.0 ms and 6.5 ms stay free, at 64 B 574.9 ms and 47.4 ms. So 2,400 s hold for every ceiling. *Limits:* these are budgets. Launch, retune and receive times and the clock difference are NOT MEASURED.
+or 266.960 ms on each side before adding the Beacon launch allowance. We allow one difference of at most 100 ppm between the clocks of a Client and the Gateway, in either direction. After 2,400 s this is 240 ms, so 26.960 ms stay free on each side. At a 1 B ceiling the slack is 493.0 ms and 6.5 ms stay free, at 64 B 574.9 ms and 47.4 ms. So 2,400 s hold for every ceiling. *Limits:* these are budgets. Launch, retune and receive times and the clock difference are NOT MEASURED.
 
 ### Correction of the thresholds
 
@@ -802,14 +802,11 @@ The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rh
 
 ## 7. Delivery and security
 
-<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="620">
+<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, and use an assigned, open or rescue slot in wire v11." width="620">
 
-A record stays in the queue of the Client until a Beacon acknowledges it. The
-Gateway sets the bit only after its application has accepted the record or has
-recognized a repeat. If the acknowledgment is lost, the Client sends the record
-again and the Gateway discards the copy, unless its memory has moved on: it holds the last 4 to 256 newer records of a Client, fewer when refused
-samples leave gaps in the numbers. The application can remove such a copy by the measurement ID. A record can therefore be delivered
-late but is not lost by the link, as long as the queue has room.
+Algorithm 2 shows the Adaptive Mode Client of wire v11. The wire v10 study uses the [earlier rescue rule](#open-slots-and-the-rescue-slot). The [clock estimate and limit](../en/SCHEDULED_LINK.md#measured-clock) apply to wire v11.
+
+The Gateway can acknowledge a record that its application accepted, persisted, recognized as a repeat or chose to discard. If the Client misses the acknowledgment, it can retry a record still in its queue. The Gateway can recognize a repeat within its retained sequence windows. Refused samples leave gaps in those windows. The application can also check the measurement ID across retries. Delivery under loss on air is NOT MEASURED.
 
 The Client sends its newest record first and then the oldest one that is not on its way. Several records can wait for one
 Beacon, and each acknowledgment belongs to one attempt: a table slot, or the frame of an open one. The newest record
@@ -989,6 +986,8 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 [Event agreement](../../logs/test/iteration-094-event-agreement.md) · [Ages in six rows](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Program](../../tools/compare_bench_model.py) · [Archived ages, wire v9](../../logs/test/iteration-090-bench-model.csv)
 
 ## 9. Results
+
+The results in this section are from wire v10 and the earlier wire v9 study. Wire v11 results are from [development seeds](../../logs/test/iteration-095-wire-v11.md). No confirming study has tested wire v11. All on-air outcomes are NOT MEASURED.
 
 ### Joint disturbances (Plan 8)
 
@@ -1315,7 +1314,7 @@ The gain in the stable periodic mix does not extend to the joint stress
 distribution. In Plan 8, 28 of 40 calendar winners were outside the initial
 search grid and at an end of a search ladder, often using a 3,600 or 7,200 s
 hold and three extra SF steps. Initial link knowledge, per-scenario tuning
-and long holds with perfect model clocks favor the comparator. The reversal
+and long holds with zero modeled clock error favor the comparator. The reversal
 compares these two policies with their stated information and configuration.
 
 An exploratory check after the run used the 20 profiles with length correction
@@ -1405,7 +1404,7 @@ The transmit profile must be permitted at the site.
 | Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in all eight such cells: ratios of 1.02 to 1.07 at 0.5 and 0.7 %, and 1.06 and 1.02 with 16 Clients at 2 %. In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
 | Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide. Five of eight include 1, one is above it and two are below. That the shorter hold is the cause was not tested. |
 | Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the calendar is younger by 3 %, with capture the schedule by 5 % (Table 10). |
-| Internal | The model calendar can hold a sync for 7,200 s, twice the firmware limit. | Perfect modeled clocks and the long hold favor the calendar. In Plan 8 no calendar of the ten headline profiles holds a sync longer than 3,600 s, the firmware limit, so the reversal there does not need the longer hold. The effect of perfect clocks was not measured. |
+| Internal | The model calendar can hold a sync for 7,200 s, twice the firmware limit. | Zero modeled clock error and the long hold favor the calendar. In Plan 8 no calendar of the ten headline profiles holds a sync longer than 3,600 s, the firmware limit, so the reversal there does not need the longer hold. The effect of clock error was not measured. |
 | External | Plan 8 samples a designed stress distribution and uses an uncalibrated length correction. | The intervals cover the sampled profiles and seeds. They do not estimate how common those conditions are on air. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |
 

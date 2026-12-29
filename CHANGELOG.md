@@ -17,10 +17,10 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 ### Wire v11
 
 - The Beacon has three bits more. They tell whether the rescue slot at SF10 comes in each frame or in every 3rd, and with which chance a Client uses it (ADR-122).
-- A Client that has measured its clock on two Beacons at least 15 min apart can use the rescue slot for up to 4 h without a Beacon, not for 40 min (ADR-121). Without the measurement it stops after 40 min as before.
+- A Client can estimate its clock drift from two Beacons at least 900 s apart on the same time reference. Its rescue limit can then reach 4 h, depending on the baseline. The limit without an estimate is 2,400 s (ADR-121).
 - `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.
 - If the Clients do not hear the Gateway but it hears them, it restarts its radio later than before, because it now hears them longer.
-- In development runs under joint disturbances (`MODEL`) the data are 34 % younger than with wire v10, 0.661 [0.608, 0.728], and unchanged in the stable mix. The tuned calendar is still younger in the mean, 1.125 [1.015, 1.254], and older where the Gateway may send 1.3 % or more. No confirming study yet. [Runs](logs/test/iteration-095-wire-v11.md)
+- In development runs under joint disturbances (`MODEL`) the data are 34 % younger than with wire v10, 0.661 [0.608, 0.728], and the ratio in the stable mix is 1.000, at most 1.002 in a single cell. The ratio against the tuned calendar is 1.125 [1.015, 1.254] across all joint scenarios. In the split chosen after earlier results, the ratio at Gateway limits of 1.3 % or more is 0.922 [0.859, 0.988], or 0.985 [0.902, 1.077] with the 16 ppm calendar. No confirming study has tested wire v11. On-air results are NOT MEASURED. [Runs](logs/test/iteration-095-wire-v11.md)
 
 ### Wire v10
 

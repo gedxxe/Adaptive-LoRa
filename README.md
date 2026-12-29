@@ -85,7 +85,7 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
 | A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
 
-Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. In development runs under joint disturbances the data are 34 % younger than with wire v10, and the same in the stable mix. The results below are of wire v10.
+Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. On development seeds (`MODEL`), the wire v11 to v10 age ratio is 0.661 [0.608, 0.728] under joint disturbances and 1.000 in the stable mix (maximum cell ratio 1.002). No confirming study has tested wire v11. The results below are for wire v10. [Development runs](logs/test/iteration-095-wire-v11.md)
 
 ## Frame
 
@@ -153,7 +153,7 @@ In this table each Client reports every 60 s with a chance of 20 % and else ever
 
 - **Very old readings.** With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
 - **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
-- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client hears every other one perfectly, 1.04.
+- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client can sense every other one, 1.04.
 - **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
 - **Without a test.** 29 cases have no test against the calendar. The [report](docs/research/README.md#hypotheses) names them.
 

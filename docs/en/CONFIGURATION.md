@@ -18,7 +18,7 @@ provisioning.
 | Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
 | Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
 | Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list |
+| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list, and the rescue rule |
 | Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
 | Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
 | Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
@@ -146,7 +146,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
 
-The Adaptive image uses 70,816 B of static RAM and 494,344 B of flash (commit `4d06e56`, [log](../../logs/build/iteration-094-build.log)). The Rotation image was not measured.
+The wire v10 Adaptive image from iteration 094 uses 70,816 B of static RAM and 494,344 B of flash (commit `4d06e56`, [log](../../logs/build/iteration-094-build.log)). See [Assurance](ASSURANCE.md#status) for the state of the current image.
 The copy of the Client states for the dead spans takes about 5 KB, the table 2 KB. The figure shows the image of iteration 090 with 61,288 B and 473,224 B.
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
@@ -291,7 +291,7 @@ MEASURED.
 
 ## Build options
 
-Use the same mode on the Gateway and all Clients. An Adaptive Client under a Rotation Gateway sends rescue packets at SF10 that this Gateway never receives. In a host test it sent 18 in 2,700 s without a Beacon, and none could arrive.
+Use the same mode on the Gateway and all Clients. An Adaptive Client under a Rotation Gateway sends rescue packets at SF10 that this Gateway never receives.
 Both roles use one image, and the Gateway chooses the table slots. A Client with the Rotation image announces no
 sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
 

@@ -107,7 +107,36 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    The last `V11_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V11_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<216 for i in t if i.get('event') in ('V11_DATA_RX','V11_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python - "$HOME/alora-private/pair1-adaptive/gateway.log" <<'PYTHON'
+   import sys
+   from collections import Counter
+
+   from tools.capture_join import fields
+
+   with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
+       rows = [fields(line) for line in log if "event=V11_" in line]
+   beacons = [row for row in rows if row["event"] == "V11_BEACON_TX" and row["result"] == "sent"]
+   session = beacons[0]["session"] if beacons else None
+   beacons = [row for row in beacons if row["session"] == session][:120]
+   if len(beacons) != 120:
+       sys.exit("Need 120 Beacons from the first Gateway session")
+   last_frame = {}
+   polls = Counter()
+   for row in rows:
+       if row.get("session") != session:
+           continue
+       if row["event"] == "V11_OPEN":
+           last_frame[row["beacon_frame"]] = int(row["frame_id"])
+       if row["event"] in {"V11_DATA_RX", "V11_SLOT"} and row["source_id"] == "2" and int(row["slot"]) < 216:
+           polls[row["beacon_frame"]] += 1
+   for beacon in beacons:
+       frame = beacon["frame_id"]
+       if last_frame.get(frame) != int(frame) + int(beacon["frames"]) - 1:
+           sys.exit("Incomplete span at frame " + frame)
+   counts = [polls[beacon["frame_id"]] for beacon in beacons[20:]]
+   print(len(beacons), "Beacons, slots per Beacon", sum(counts) / len(counts),
+         "share", sum(count > 0 for count in counts) / len(counts))
+   PYTHON
    ```
 
 5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
@@ -438,7 +467,7 @@ Keep the Client powered and wait for `SECURE_PROBE,result=queued` before countin
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V11_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
+| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V11_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Record whether the Client had a continuous same-session Beacon baseline of at least 900 s before the outage. A capture that stops at 480 s checks the reserved window and gives no evidence for the later rescue limit. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
 | A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V11_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
