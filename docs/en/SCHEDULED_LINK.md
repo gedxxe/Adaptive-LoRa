@@ -338,7 +338,8 @@ Only `QUEUED` uses a record number, so a new try with the same sample is
 free. The Gateway learns the report rate from these numbers. `skipSample`
 leaves a gap of one for a sample that is never sent. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
-time, and submits it again. It calls `skipSample` if the FIFO is full or if the
+time, and retries while it is still current, waiting at least one frame after
+`STORE_FAILED`. It calls `skipSample` if the FIFO is full or if the
 next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
 numbers, and a number that is still in the FIFO is not used again.
 

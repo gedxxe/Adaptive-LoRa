@@ -469,6 +469,16 @@ void not_admitted_sample_is_dropped_and_counted() {
     assertAccounting(q);
 }
 
+// A sample of the built-in sampler can enter behind a younger one. The age is still that of the oldest (ERR-251).
+void the_age_is_that_of_the_oldest_sample() {
+    PayloadQueue q;
+    TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::ORDERED), 32, 7));
+    const uint8_t sample = 1;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(q.submit(&sample, 1, 1000000)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(q.submit(&sample, 1, 0)));
+    TEST_ASSERT_EQUAL_UINT64(8000000, q.oldestAgeUs(8000000));
+}
+
 void submitted_bytes_are_copied_at_once() {
     PayloadQueue q;
     PayloadPort port;
@@ -1799,6 +1809,7 @@ int main() {
     RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);
     RUN_TEST(not_admitted_sample_is_dropped_and_counted);
+    RUN_TEST(the_age_is_that_of_the_oldest_sample);
     RUN_TEST(submitted_bytes_are_copied_at_once);
     RUN_TEST(another_record_cannot_hide_an_outcome);
     RUN_TEST(record_header_carries_stream_and_wrapping_sequence);

@@ -1310,13 +1310,14 @@ No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated
 Severity HIGH. Firmware runtime, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
 
 The queue in flash refuses a write with `BUSY` in the parts of a frame where a sector erase could delay a radio task. The sampler offered each sample once and gave a refused one up. No line reported it.
-A sample interval of a whole number of frames meets the same part of the frame each time, so a Client could lose every sample.
-In a scan of 30 phases over the frame with one Client, 3 phases lost all samples at 60 s and at 15 s. At 10 s, 13 phases lost samples, 375 of 2,700 in total (`MODEL`, the firmware on the virtual bench).
+A sample interval of a whole number of frames meets the same part of the frame each time, so a Client could lose most of its samples.
+In a scan of 30 phases with one Client, at both 60 s and 15 s three phases lost at least two samples, up to 10 of 15 and 43 of 60 respectively. At 10 s, 13 phases lost samples, 375 of 2,700 in total (`HOST_SM`).
 
 Fix: the sampler keeps one sample with its sampling time and offers it again in each loop, after a failed write once per frame. If the next sample is due first, the old one is given up, its record number is skipped and `SAMPLE_LOST` reports the time and the count. A sample that finds the queue full is refused as before and counts in `rejected_full`.
-An application that calls `submitPayload` still repeats a `BUSY` itself.
+An application that calls `submitPayload` still repeats a `BUSY` itself. After a failed write the sample waits one frame, so with an interval below 7.5 s one passing write fault still loses it, with a line.
+A waiting sample can enter the queue behind a younger one of the application or of `probe`. `oldest_age_ms` therefore takes the smallest time among the records.
 
-Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. The time of a real sector erase is NOT MEASURED.
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age. The time of a real sector erase is NOT MEASURED.
 
 ## ERR-252 — One worn flash sector stopped the queue for ever
 
