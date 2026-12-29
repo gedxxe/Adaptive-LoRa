@@ -60,8 +60,8 @@
     },
     {
       "id": "V10-H1-dense-calendar",
-      "text": "In groups of cells with 64 or 128 Clients the schedule of wire v10 has younger data than a dense calendar that is tuned for each cell and knows links and periods: 64 Clients in the plane, 128 at 0.7 % or more or without a limit, all Clients at 900 s, half at 60 s from 1 %, all 64 Clients at 60 s from 1 %, other payload lengths from 1 %, and 10 % lost packets or interference with capture.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 7 of 7 passed. Pooled ratios 0.856 to 0.973. The groups were cut after an exploration, so this row holds only together with V10-H2 and V10-count.",
+      "text": "In groups of cells with 64 or 128 Clients the schedule of wire v10 has younger data than a dense calendar that is tuned for each cell and knows links and periods: 64 Clients in the plane, 128 at the tested limits from 0.7 % or without a limit, all Clients at 900 s, half at 60 s from 1 %, all 64 Clients at 60 s from 1 %, other payload lengths from 1 %, and 10 % lost packets or interference with capture.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 7 of 7 passed. Pooled ratios 0.856 to 0.973. The groups were cut after an exploration, so this row holds only together with V10-H2 and V10-count.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -83,7 +83,7 @@
     {
       "id": "V10-H2-dense-calendar-wins",
       "text": "In other groups the dense calendar has younger data: 16 Clients in the plane, 128 Clients at 0.5 %, all 128 Clients at 60 s at every limit, many 60 s Clients at 0.5 %, random samples, weak links or lost Beacons at tight limits, drifting links together with thresholds 3 dB higher, and interference without capture.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 8 of 8 passed. Pooled ratios 1.011 to 1.532. The eight drift cells alone are undecided, 1.020 [0.976, 1.067], and thresholds 3 dB higher alone give 1.085 [1.045, 1.126].",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 8 of 8 passed. Pooled ratios 1.011 to 1.532. The eight drift cells alone are undecided, 1.020 [0.976, 1.067], and thresholds 3 dB higher alone give 1.085 [1.045, 1.126].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -105,7 +105,7 @@
     {
       "id": "V10-count",
       "text": "Over all 123 cells the schedule of wire v10 has younger data than the dense calendar in 73 cells, older data in 40, and 10 are undecided.",
-      "scope": "Declared before the run. 95 % interval of each cell over 40 seeds, without a correction for the number of cells. Against wire v9 117, 2 and 4, against pure ALOHA 115, 2 and 6. The cells are a design and no sample of real networks.",
+      "scope": "Declared before the run. 95 % interval of each cell over 40 seeds, without a correction for the number of cells. With simultaneous intervals for 123 cells, added after the run, 69, 35 and 19. Against wire v9 117, 2 and 4, against pure ALOHA 115, 2 and 6. The cells are a design and no sample of real networks.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -127,7 +127,7 @@
     {
       "id": "V10-H3-wire-v9",
       "text": "The schedule of wire v10 has younger data than that of wire v9 over the plane, with half or all Clients at 60 s, with random samples, with lost packets, with drifting links and thresholds 3 dB higher, and with interference without capture.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 6 of 6 passed. Pooled ratios 0.718 to 0.988. In the plane the gain is 1.2 %. With 64 Clients at 2 % v10 is 0.9 % older with fading of 5 dB and with thresholds 1.5 dB higher.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 6 of 6 passed. Pooled ratios 0.718 to 0.988. In the plane the gain is 1.2 %. With 64 Clients at 2 % v10 is 0.9 % older with fading of 5 dB and with thresholds 1.5 dB higher.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -149,7 +149,7 @@
     {
       "id": "V10-H4-parts",
       "text": "Each of the five new parts lowers the mean age in the cells that it was made for.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 5 of 5 passed. Ratios with and without the part: SNR margin 0.970, dead spans 0.968, compact list 0.770, rules for random samples 0.975, rescue slot 0.740. Over the plane no part gives more than 1 %.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 5 of 5 passed. Ratios with and without the part: SNR margin 0.970, dead spans 0.968, compact list 0.770, rules for random samples 0.975, rescue slot 0.740. Over the plane no part gives more than 1 %.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -171,7 +171,7 @@
     {
       "id": "V10-H5-ALOHA",
       "text": "The schedule of wire v10 has younger data than pure ALOHA with 64 or 128 Clients in the plane, with half or all Clients at 60 s, and with random samples.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 3 of 3 passed. Pooled ratios 0.421 to 0.896. ALOHA is tuned for each cell and sends without listening.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 3 of 3 passed. Pooled ratios 0.421 to 0.896. ALOHA is tuned for each cell and sends without listening.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -193,7 +193,7 @@
     {
       "id": "V10-H6-ALOHA-wins",
       "text": "Pure ALOHA has younger data with 16 Clients in two cells: weak links at 0.7 % and drifting links at 2 %.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 2 of 2 passed. Ratios 1.050 [1.035, 1.066] and 1.174 [1.067, 1.291].",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 2 of 2 passed. Ratios 1.050 [1.035, 1.066] and 1.174 [1.067, 1.291].",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -215,7 +215,7 @@
     {
       "id": "V10-H7-references",
       "text": "Over the plane ideal carrier sense and a calendar that knows each sampling time have younger data than the schedule of wire v10.",
-      "scope": "Confirming run of plan 7, 40 paired seeds, Holm adjustment in the family. 2 of 2 passed. Ratios 1.043 [1.038, 1.047] and 1.047 [1.043, 1.051]. With ideal carrier sense every Client hears every other one.",
+      "scope": "Replication of plan 7 on the cells of the development with 40 new paired seeds, Holm adjustment in the family. 2 of 2 passed. Ratios 1.043 [1.038, 1.047] and 1.047 [1.043, 1.051]. With ideal carrier sense every Client hears every other one.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -237,7 +237,7 @@
     {
       "id": "V10-old-data",
       "text": "Data older than two or three reporting periods are more frequent with the schedule of wire v10 than with the dense calendar in most groups of cells, also where the mean age is lower.",
-      "scope": "Share of the time, mean over 40 seeds and the Clients, no planned test and no interval. Older than two periods in 20 of 23 groups, older than three in 22. With 128 Clients in the plane 0.56 % against 0.42 % of the time, and 0.17 % against 0.10 %.",
+      "scope": "Share of the time, mean over 40 seeds and the Clients, no planned test. Beyond two periods the calendar has less in 93 of 123 cells (84 with a paired 95 % interval without 0) and the schedule in 26 (22). With 128 Clients at 1 % the schedule has less, 0.27 % against 0.38 %. Older than two periods in 20 of 23 groups, older than three in 22. With 128 Clients in the plane 0.56 % against 0.42 % of the time, and 0.17 % against 0.10 %.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

@@ -14,16 +14,16 @@ the records. Keep the row names.
 | Wire version | `10` |
 | Schedule revision | `7` |
 | Last iteration | 093 |
-| Last error entry | ERR-246 |
+| Last error entry | ERR-247 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 094, ERR-247, ADR-121 |
+| Next numbers | Iteration 094, ERR-248, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
 Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. The calendar has fewer very old data nearly everywhere. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
+The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. In the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s) the data are 3 to 9 % younger with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar has less time with data older than two periods in 93 of 123 cells. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
 Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).

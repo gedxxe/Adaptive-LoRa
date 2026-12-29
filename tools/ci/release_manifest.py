@@ -9,7 +9,7 @@ build of a clean, tagged commit. Output in ``--dist``:
   record schema, NVS layout, commit, source epoch, toolchain packages and
   the SHA-256 of every file;
 - ``sbom.cdx.json``: a CycloneDX 1.5 SBOM of the linked components;
-- ``partitions.csv``, ``THIRD_PARTY.md``, ``LICENSE`` and ``DEPLOY.md``;
+- ``partitions.csv``, ``THIRD_PARTY.md``, ``LICENSE``, ``NOTICE`` and ``DEPLOY.md``;
 - ``SHA256SUMS`` over every other file.
 
 The manifest states what the build is. It is not hardware evidence.
@@ -29,7 +29,7 @@ import inventory  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ("firmware.bin", "bootloader.bin", "partitions.bin", "firmware.elf")
-COPIES = ("partitions.csv", "THIRD_PARTY.md", "LICENSE")
+COPIES = ("partitions.csv", "THIRD_PARTY.md", "LICENSE", "NOTICE")
 DEPLOY = """# Deploying {name}
 
 Release `{version}`, commit `{commit}`. Wire v{wire}, schedule version
@@ -58,13 +58,28 @@ def source_value(root, path, pattern):
     return match.group(1)
 
 
+def wire_value(root, use, name):
+    """Return a constant of the wire format that the firmware puts into its packet header.
+
+    beacon_frame.h also keeps an older format for the engine. The statement in
+    secure_link.cpp that writes the header names the namespace in use (ERR-247).
+    """
+    wire = source_value(root, "src/app/secure_link.cpp", rf"^\s*{use}(\w+)::{name}\b")
+    path = "src/common/protocol/beacon_frame.h"
+    space = f"namespace adaptive_lora::beacon_frame::{wire}"
+    body = (root / path).read_text(encoding="utf-8").partition(f"{space} {{")[2].partition(f"}}  // {space}")[0]
+    match = re.search(rf"\b{name} = (\d+);", body)
+    if not match:
+        raise ValueError(f"{path}: {name} not found in {space}")
+    return int(match.group(1))
+
+
 def versions(root):
     """Return the firmware, wire, schedule and configuration facts from the source."""
     return {
         "firmware": source_value(root, "include/project_config.h", r'kFirmwareVersion\[\] = "([^"]+)"'),
-        "wire_version": int(source_value(root, "src/common/protocol/beacon_frame.h", r"kWireVersion = (\d+);")),
-        "schedule_version": int(source_value(root, "src/common/protocol/beacon_frame.h",
-                                             r"kScheduleVersion = (\d+);")),
+        "wire_version": wire_value(root, r"bytes\[2\] = ", "kWireVersion"),
+        "schedule_version": wire_value(root, r"put16\(bytes \+ 24, ", "kScheduleVersion"),
         "role_record_schema": int(source_value(root, "include/project_config.h", r"kConfigSchema = (\d+);")),
         "role_record_schemas_read": [1, 2, 3],
         "role_record_bytes": int(source_value(root, "src/common/config/device_config.h",

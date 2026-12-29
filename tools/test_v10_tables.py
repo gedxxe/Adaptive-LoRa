@@ -48,6 +48,18 @@ class V10TablesTest(unittest.TestCase):
                 with self.subTest(arm=arm, result=key):
                     self.assertEqual(rows[arm, names[key]], cells)
 
+    def test_simultaneous_count(self):
+        """Wider intervals can only open a cell. The counts are those of the review, which used scipy."""
+        single, joint = v10_tables.count_cells("dense"), v10_tables.count_cells("dense", v10_tables.simultaneous)
+        self.assertEqual([69, 35, 19], [len(cells) for cells in joint.values()])
+        for result in ("younger", "older"):
+            self.assertLessEqual(set(joint[result]), set(single[result]))
+        self.assertAlmostEqual(0.01378, v10_tables.largest_p(), places=5)
+
+    def test_tails(self):
+        self.assertEqual((93, 84, 22), v10_tables.tail_count("older_than_2"))
+        self.assertEqual((95, 91, 17), v10_tables.tail_count("older_than_3"))
+
     def test_tables_of_the_report(self):
         """A table that the report shows is complete and has the values of the run."""
         lines = set((ROOT / "docs/research/README.md").read_text(encoding="utf-8").splitlines())

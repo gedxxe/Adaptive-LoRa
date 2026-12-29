@@ -16,7 +16,7 @@
 
 ![一台单射频网关、最多 128 个客户端和两种报文](docs/research/figures/adaptive-architecture.svg)
 
-**仿真结果（`MODEL`）。** 64 或 128 个客户端、发射时间限制不低于 1 %（128 个客户端时为 0.7 %）时，网关上的最新读数平均比固定日历新鲜 3 至 9 %。该日历针对每个场景调优，并知道链路和上报周期。以下情况下日历仍更新鲜：16 个客户端；128 个客户端且限制为 0.5 %；全部 128 个客户端每分钟上报；读数时刻随机；限制严格且链路较弱或 Beacon 丢失；接收门限高 3 dB。链路漂移时比较未定。123 个场景中，本调度在 73 个中更新鲜，日历在 40 个中更新鲜，10 个未定。日历的很旧读数也几乎处处更少。[主要结果](#main-result)
+**仿真结果（`MODEL`）。** 64 或 128 个客户端（五分之一每分钟上报，其余每 15 分钟上报，链路稳定）、发射时间限制不低于 1 %（128 个客户端时为 0.7 %）时，网关上的最新读数平均比固定日历新鲜 3 至 9 %。该日历针对每个场景调优，并知道链路和上报周期。以下情况下日历仍更新鲜：在上述稳定场景中为 16 个客户端，或 128 个客户端且限制为 0.5 %；全部 128 个客户端每分钟上报；读数时刻随机；链路较弱，或存在遮挡且 Beacon 丢失，并且只有 16 个客户端或限制不高于 0.7 %；接收门限高 3 dB 的四个场景中的三个，另一个未定。链路漂移时比较未定。123 个场景中，本调度在 73 个中更新鲜，日历在 40 个中更新鲜，10 个未定。在 93 个场景中，日历的读数超过两个周期的时间更少。[主要结果](#main-result)
 
 > **状态：研究原型。** 所有结果均来自计算、模型和主机测试。通信距离、射频时序、能耗和空口交付均为 NOT MEASURED。一台网关只服务一个信道，研究采用 32 B 的读数。
 
@@ -86,7 +86,7 @@
 | 接收门限高 3 dB | **1.09** |
 | 链路漂移 | 1.02，未定（0.98 至 1.07） |
 
-- **很旧的读数。** 日历几乎处处更少。第一张表的 128 个客户端中，日历有 0.42 % 的时间数据超过两个周期，自适应调度为 0.56 %。
+- **很旧的读数。** 在 123 个场景中的 93 个，日历的读数超过两个周期的时间更少。第一张表的 128 个客户端中，日历有 0.42 % 的时间数据超过两个周期，自适应调度为 0.56 %。
 - **发射时间。** 第一张表中，自适应调度的客户端发射时间是日历的 0.23 至 0.60 倍。侦听时间未计入。
 - **更好的参考设计。** 还知道全部采样时刻的日历数据更新鲜，比值为 1.05。每个客户端都能完美侦听到其他客户端的 ALOHA 也更新鲜，比值为 1.04。
 - **与上一版本空口 v9 相比，** 第一张表中数据新鲜 1 %，一半或全部客户端每 60 秒上报时新鲜 25 %。123 个场景中 v9 在 2 个中更新鲜，最多相差 1 %。
@@ -169,10 +169,40 @@ python -m tools.v9_tables
 
 ## 引用与许可
 
-引用时请注明所用的提交：
+作者：I Gede Bagus Jayendra（[ORCID](https://orcid.org/0009-0003-5797-5538)），缩写为 I. G. B. Jayendra。
 
-> Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks
-> with a Single-Radio Gateway, version 0.4.0-alpha.1, 2026.
-> https://github.com/gedxxe/Adaptive-LoRa
+| 使用的内容 | 引用条目 |
+|---|---|
+| 固件、工具，或用它们得到的结果 | 下方的 `adaptive_lora` |
+| [报告](docs/research/README.md)中的数值、图、证明或设计 | [BibTeX](CITATION.bib) 或 [RIS](CITATION.ris) 中的 `adaptive_lora_report` |
+| 论文 | 尚未发表，发表后在此添加条目。 |
 
-[GPL-3.0-only](LICENSE) · [第三方条款](THIRD_PARTY.md) · [安全策略](SECURITY.md)
+```bibtex
+@misc{adaptive_lora,
+  author       = {Jayendra, I Gede Bagus},
+  title        = {{Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway}},
+  year         = {2026},
+  month        = dec,
+  howpublished = {Software, version 0.4.0-alpha.1},
+  url          = {https://github.com/gedxxe/Adaptive-LoRa}
+}
+```
+
+```text
+TY  - COMP
+AU  - Jayendra, I Gede Bagus
+TI  - Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway
+PY  - 2026
+DA  - 2026/12/27
+ET  - 0.4.0-alpha.1
+UR  - https://github.com/gedxxe/Adaptive-LoRa
+ER  -
+```
+
+同一版本号对应多个状态，因此还须注明提交。`git rev-parse HEAD` 会输出提交哈希。在 BibTeX 中添加
+`note = {Commit <hash>}`，在 RIS 中添加 `N1  - Commit <hash>`，并给出链接
+`https://github.com/gedxxe/Adaptive-LoRa/tree/<hash>`。其他工具可读取 [CITATION.cff](CITATION.cff)。
+
+副本和修改版必须按 [GPL-3.0-only](LICENSE) 保留版权信息和[声明](NOTICE)。该许可证[不能强制要求](https://www.gnu.org/licenses/gpl-faq.html#RequireCitation)在论文中引用。我们请求您引用。
+
+[第三方条款](THIRD_PARTY.md) · [安全策略](SECURITY.md)

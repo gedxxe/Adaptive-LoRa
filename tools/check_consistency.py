@@ -861,6 +861,64 @@ def cut_rows(text):
             if line.startswith("|") and not before.startswith("|") and not re.fullmatch(r"\|[\s:|-]+", after)]
 
 
+CITATION = "CITATION.cff"
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def bibtex_entries(text):
+    """The fields of each entry, without the braces around a value."""
+    return {key: {name: value.strip("{}") for name, value in re.findall(r"^\s*(\w+)\s*=\s*(.*?),?$", body, re.M)}
+            for key, body in re.findall(r"^@\w+\{(\w+),\n(.*?)^\}$", text, re.M | re.S)}
+
+
+def check_citation(root, firmware):
+    """CITATION.cff has the version of the firmware, and the other citation files and the notice repeat its data."""
+    errors = []
+    source, bib, ris, notice = ((root / name).read_text(encoding="utf-8")
+                                for name in (CITATION, "CITATION.bib", "CITATION.ris", "NOTICE"))
+    # Top-level scalars only, so that the check needs no YAML package.
+    stated = dict(re.findall(r"^([\w-]+): *\"?(.*?)\"?$", source, re.M))
+    person = dict(re.findall(r"^\s+(?:- )?(family-names|given-names|orcid): *\"?(.*?)\"?$", source, re.M))
+    family, given, orcid = (person.get(key, "nothing") for key in ("family-names", "given-names", "orcid"))
+    author = f"{family}, {given}"
+    title, version, address = (stated.get(key, "") for key in ("title", "version", "repository-code"))
+    if version != firmware:
+        errors.append(f"{CITATION}: the version is {firmware}, not {version}. Change date-released with it")
+    date = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])-(\d{2})", stated.get("date-released", ""))
+    if not date:
+        return errors + [f"{CITATION}: date-released must be YYYY-MM-DD"]
+    year, month, _ = date.groups()
+    heading = re.search(r"^# (.+)$", (root / REPORT).read_text(encoding="utf-8"), re.M)
+    works = (("adaptive_lora", "COMP", "Software", title, address),
+             ("adaptive_lora_report", "RPRT", "Research report", heading[1] if heading else "", f"{address}/blob/main/{REPORT}"))
+    entries = bibtex_entries(bib)
+    records = {record.get("TY"): record for record in
+               (dict(re.findall(r"^([A-Z][A-Z0-9])  - (.*)$", part, re.M)) for part in re.split(r"^ER  -.*$", ris, flags=re.M))}
+    for key, kind, what, name, url in works:
+        for page, found, expected in (
+                (f"CITATION.bib: {key}", entries.get(key, {}),
+                 {"author": author, "title": name, "year": year, "month": MONTHS[int(month) - 1],
+                  "howpublished": f"{what}, version {version}", "url": url}),
+                (f"CITATION.ris: {kind}", records.get(kind, {}),
+                 {"AU": author, "TI": name, "PY": year, "DA": date[0].replace("-", "/"), "ET": version, "UR": url})):
+            errors += [f"{page}: {field} must be {value}, found {found.get(field, 'nothing')}"
+                       for field, value in expected.items() if found.get(field) != value]
+    for page in READMES:
+        blocks = [body.strip() for _, body in split_fences((root / page).read_text(encoding="utf-8"))[1]]
+        for name, text in (("CITATION.bib", bib), ("CITATION.ris", ris)):
+            if text.split("\n\n")[0].strip() not in blocks:
+                errors.append(f"{page}: repeat the first entry of {name} without a change")
+        if orcid not in "\n".join(split_fences((root / page).read_text(encoding="utf-8"))[0]):
+            errors.append(f"{page}: the ORCID must be {orcid}")
+    if orcid not in notice:
+        errors.append(f"NOTICE: the ORCID must be {orcid}")
+    # The heading and the lines that the additional term protects.
+    holder = f"{given} {family}"
+    if len(re.findall(rf"^ *Copyright \(C\) 2026(?:[-, ]+\d{{4}})* {re.escape(holder)}\n *{re.escape(address)}$", notice, re.M)) != 2:
+        errors.append(f"NOTICE: both copyright lines must name {holder} and {address}")
+    return errors
+
+
 def check(root):
     root = Path(root).resolve()
     errors = []
@@ -899,6 +957,7 @@ def check(root):
 
     errors.extend(check_stated_values(root, firmware, wire, schedule, period, group))
     errors.extend(check_stated_limits(root))
+    errors.extend(check_citation(root, firmware))
     for page in markdown_pages(root):
         text = (root / page).read_text(encoding="utf-8")
         errors += [f"{page}:{number}: {problem}" for number, problem in math_errors(text)]
