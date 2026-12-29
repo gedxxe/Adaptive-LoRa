@@ -222,12 +222,12 @@ slot at random. Two Clients in one slot are lost.
 In the same session, the Gateway sends Beacons on the 7.5 s grid after each announced span ends.
 Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. A Client may
 still try a reserved slot by its last time reference, but during a pause the Adaptive Gateway schedules reception only in rescue slots. The frame number
-counts all grid points. After a restart, the Gateway waits at least 15.160 s or the airtime spacing of a
-full Beacon, whichever is longer. An old table can cover up to 240 s and can still be in use after that
+counts all grid points. After a restart, the Gateway waits for the airtime spacing of a full Beacon, but at least 24.022 s in Adaptive Mode
+(three frames and the longest rescue packet, for a ceiling of 32 bytes). In Rotation Mode and before the very first session it is 15.160 s. An old table can cover up to 240 s and can still be in use after that
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. A damaged packet can extend listening by one frame, up to six extra frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity

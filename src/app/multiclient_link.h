@@ -165,7 +165,7 @@ private:
     bool missedAnnounced_ = false;
     bool prepared_ = false;
     bool oldGrid_ = false;  // Before the first Beacon of a session: listens for Clients of an older one.
-    uint8_t longerHold_ = 0;  // Frames that damaged packets can still add to this time.
+    bool damagedGrid_ = false;  // A damaged packet of theirs has moved the first Beacon.
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;
