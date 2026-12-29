@@ -121,7 +121,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
   Check a DATA packet that starts 55 to 60 ms after its slot opens: SET_TX is allowed until 60 ms, and then the TCXO takes 5 ms, so the Gateway may drop it without a line.
-  Compare the signature check on the Client with 300 ms, `crypto_rx_us_max`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
+  Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway

@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include "app/health_report.h"
+#include "../support/fault_storage.h"
 #include "../support/link_pair.h"
 #include "common/protocol/span_schedule.h"
 
@@ -37,6 +38,7 @@ struct MulticlientLinkTestAccess {
         link.nextBeacon_ += more * uint64_t(beacon_frame::v10::kFrameUs);
     }
     static const ds::Client& demand(const MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
+    static void nearby(MulticlientLink& link) { for (auto& p : link.peers_) p.link = {10, 0, 7, true}; }
     static const ds::Link& peer(const MulticlientLink& link, uint16_t p) { return link.peers_[p].link; }
     static bool dead(const MulticlientLink& link) { return link.deadSpan_.dead(); }
 };
@@ -493,6 +495,47 @@ void a_slow_selection_goes_on_without_lists() {
     TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
 }
 
+// The restart history and the delivery store write only where 500 ms are free. A full Gateway has such a place in each span.
+void a_full_gateway_has_room_for_a_flash_write_in_each_span() {
+    for (const auto mode : {ScheduleMode::ADAPTIVE, ScheduleMode::ROTATION}) for (const bool limited : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr, 128, nullptr, mode, limited ? limitedSite() : attenuatedSite());
+        pair.tickUs = 4000;
+        pair.tick();
+        auto& gateway = *pair.gateway().link;
+        FaultStorage history;
+        RestartGuard guard(&history);
+        unsigned least = UINT32_MAX;
+        guard.boot(6, 0);  // A watchdog reset: the clear of the count is pending.
+        unsigned beacons = 0, room = 0, slots = 0;
+        while (beacons < 40 || pair.now < kRestartStableUs + 60000000) {
+            const auto before = pair.history.size();
+            const auto frame = gateway.telemetry().frame;
+            for (uint16_t p = 0; p < 128; ++p) {
+                auto& d = MulticlientLinkTestAccess::demandOf(gateway, p);
+                d.flags = ds::Client::kKnownDue | ds::Client::kSample | ds::Client::kAnswer;
+                d.rate = 1.0f / 2;
+                d.nextDue = frame + 1 + p % 2;
+                d.unanswered = 0;
+                d.missed = 0;
+            }
+            MulticlientLinkTestAccess::nearby(gateway);  // SF7 for all gives the densest table.
+            pair.tick();
+            const bool free = gateway.safeToRefreshDisplay(pair.now, kHistoryWriteBudgetUs);
+            room += free;
+            guard.service(pair.now, true, free);
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            if (beacons++) TEST_ASSERT_GREATER_THAN_UINT(0, room);
+            least = std::min(least, beacons > 1 ? room : least);
+            slots = std::max<unsigned>(slots, gateway.telemetry().ack.slots);
+            room = 0;
+        }
+        TEST_ASSERT_EQUAL_UINT(2, history.writes);
+        TEST_ASSERT_EQUAL_UINT(0, guard.history().consecutive);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(limited && mode == ScheduleMode::ADAPTIVE ? 200 : 25, slots);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(100, least);  // Loops of 4 ms in which the write may begin.
+    }
+}
+
 // If the entries alone also take too long, the tables of Rotation Mode follow. The Gateway never stays silent.
 void a_selection_that_is_always_slow_falls_back_to_rotation() {
     for (const uint32_t slowUs : {0u, 450000u, 1300000u}) {
@@ -873,6 +916,7 @@ int main() {
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
+    RUN_TEST(a_full_gateway_has_room_for_a_flash_write_in_each_span);
     RUN_TEST(a_selection_that_is_always_slow_falls_back_to_rotation);
     RUN_TEST(only_a_sent_beacon_moves_the_turns);
     RUN_TEST(a_restart_inside_a_long_span_with_entries);

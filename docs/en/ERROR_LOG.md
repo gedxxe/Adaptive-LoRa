@@ -1336,6 +1336,16 @@ After an abnormal reset and 10 min of operation the firmware clears the count of
 
 Fix: `kHistoryWriteBudgetUs` is 500 ms, as for the delivery store.
 
-Check: `history_write_waits_for_500_ms_without_a_radio_deadline` in `test_recovery`. It fails with 200 ms. The write time on a board is NOT MEASURED.
+Check: `history_write_waits_for_500_ms_without_a_radio_deadline` in `test_recovery`. It fails with 200 ms.
+A full Gateway still finds the time: `a_full_gateway_has_room_for_a_flash_write_in_each_span` in `test_span_evidence`, 128 due Clients at SF7, a pending clear and 11 min for each case (`HOST_SM`). The clear was written in all four, and it needs no other way out.
+
+| Mode | Limit | Most table slots in a span | Least time in a span in which the write may begin |
+|---|---|---:|---:|
+| Adaptive | none | 28 | 736 ms |
+| Adaptive | 1 % | 212 | 6,380 ms |
+| Rotation | none | 25 | 580 ms |
+| Rotation | 1 % | 64 | 8,700 ms |
+
+The write time on a board is NOT MEASURED.
 
 Still open: `SecureLink::confirmSession` writes the new session number between the Beacon and the first slot, once per Gateway session. With an erase the Client can lose its first slot. A later write would leave a time in which a power cut loses the new number, and the Client would then take Beacons of the older session again after its reset. The late slot costs less, so the write stays where it is.
