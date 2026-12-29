@@ -76,8 +76,9 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 - Use fixed buffers, little-endian fields, the 28 B header and the 237 B
   packet limit. Check Beacon size, positions that are unique in each frame, ACK entries and calendar
   before signing. DATA payload ceiling is at most 64 B.
-- An ACK means sink acceptance or a known duplicate. Match every attempt since the
-  last heard Beacon before using the new table. Require a tag echo for each
+- An ACK retires a record after sink acceptance, a known duplicate or
+  permanent refusal. Match every attempt since the last heard Beacon before
+  using the new table. Require a tag echo for each
   unconfirmed attempt. A Beacon has room for at most six.
 - Send a record at most once between two heard Beacons, and seal at most one DATA for each frame. The Client keeps up to 64 outcomes
   pending feedback in `SpanAttempts`, including attempts in reserved slots.

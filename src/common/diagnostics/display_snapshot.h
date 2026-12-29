@@ -60,6 +60,7 @@ struct MulticlientTelemetry {
     uint32_t authenticated = 0;   // Packets that passed the wire-v10 envelope.
     uint32_t persisted = 0;       // Gateway: application reported durable storage (DURABLE).
     uint32_t recordDuplicates = 0;  // Gateway: application saw an earlier copy of the record.
+    uint32_t discarded = 0;      // Gateway: application permanently refused the record.
     uint32_t worstSinkUs = 0;     // Gateway: longest receive callback.
     // Gateway: Clients silent during due DATA slots. Client: periods since
     // its last verified Beacon.

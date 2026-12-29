@@ -85,6 +85,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B3, B1 | ERR-199, ERR-210 | A late receive start does not count as an unanswered poll, one just before the slot does. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
 | B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
+| B11 | ERR-263 | The Gateway counts a permanent refusal and the Client removes the record from flash after the ACK. The next sample is delivered. |
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
@@ -1313,3 +1314,13 @@ With all Clients off this gave a new session every 734 s at 1 %. A healthy netwo
 Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts the radio only if a sample stayed away that a Client announced after the last DATA of any Client, or after 2 h without DATA (`MulticlientLink::unheard`). `LINK_LOST` keeps its meaning, so it can still appear between rare reports. In Rotation Mode the Gateway uses no announcements and always waits 2 h.
 
 Check: `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_once` (11 without the fix) in `test_virtual_bench`. No board has run it (B6).
+
+## ERR-263 — Permanently refused records could fill the Client queue
+
+Severity MEDIUM. Gateway record delivery. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A Gateway application could only refuse a record for retry. With the default flash queue and no attempt limit, eight records that the application would never take could block later samples, even after a Client reset.
+
+Fix: the application can return `DISCARDED` for a permanent refusal. The Gateway acknowledges the record, remembers its identity in the record filter and counts it in `app_discarded`. The Client removes the record through the existing ACK path. `REFUSED` still keeps it eligible for retry.
+
+Check: `discarded_flash_record_leaves_the_queue_after_a_repeated_ack` in `test_delivery`. It fails without the fix. After a lost ACK the first record leaves flash and a later sample is accepted. No board has run it.

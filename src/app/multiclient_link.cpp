@@ -645,7 +645,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         }
         const bool stored = stage == SinkResult::DUPLICATE && stream &&
             peer.refusedStream == stream && peer.refusedRecord == record;
-        if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
+        if (stage == SinkResult::DISCARDED) {
+            ++telemetry_.discarded;
+            if (peer.refusedStream == stream && peer.refusedRecord == record) peer.refusedStream = 0;
+        } else if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             fresh = true;
             ++telemetry_.accepted;

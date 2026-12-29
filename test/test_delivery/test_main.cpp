@@ -137,7 +137,7 @@ void refusing_sink_never_produces_an_ack() {
 }
 
 void unknown_sink_results_never_acknowledge_data() {
-    for (const auto result : {SinkResult(4), SinkResult(UINT8_MAX)}) {
+    for (const auto result : {SinkResult(5), SinkResult(UINT8_MAX)}) {
         App app;
         app.answer = result;
         LinkPair net(1, App::sink, &app);
@@ -1318,6 +1318,49 @@ void lost_ack_resend_reaches_the_application_once() {
     TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().recordDuplicates);
 }
 
+void discarded_flash_record_leaves_the_queue_after_a_repeated_ack() {
+    Recorded gw;
+    gw.app.answer = SinkResult::DISCARDED;
+    bool lose = false;
+    LinkPair net(1, RecordSink::deliver, &gw.records);
+    bool loggedDiscard = false;
+    net.serialCapture = [&](size_t node, const std::string& bytes) {
+        if (node == 0 && bytes.find("event=V10_DATA_RX,result=application_discarded") != std::string::npos)
+            loggedDiscard = true;
+    };
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {
+        return lose && to == 1 && type == MessageType::BEACON && net.ackBeacon();
+    };
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 8, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 0x1234, &store));
+    runLostAckExchange(net, queue, lose);
+    TEST_ASSERT_EQUAL_UINT(0, store.depth());
+    TEST_ASSERT_TRUE(loggedDiscard);
+    TEST_ASSERT_EQUAL_UINT(1, gw.app.payloads.size());
+    TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().discarded);
+    TEST_ASSERT_EQUAL_UINT32(1, gw.records.counters().duplicates);
+    TEST_ASSERT_EQUAL_UINT32(0, gw.records.counters().delivered);
+    const auto t = net.gateway().link->telemetry();
+    TEST_ASSERT_EQUAL_UINT32(1, t.discarded);
+    TEST_ASSERT_EQUAL_UINT32(1, t.recordDuplicates);
+    TEST_ASSERT_EQUAL_UINT32(0, t.accepted);
+    TEST_ASSERT_EQUAL_UINT32(0, t.persisted);
+    TEST_ASSERT_EQUAL_UINT32(0, t.refused);
+    char line[kLogLineBytes];
+    TEST_ASSERT_TRUE(formatDelivery(line, sizeof(line), t, true));
+    TEST_ASSERT_NOT_NULL(std::strstr(line, "app_discarded=1"));
+
+    gw.app.answer = SinkResult::ACCEPTED;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 0x43)));
+    for (unsigned i = 0; i < 20 && queue.depth(); ++i) net.runFrames(1);
+    TEST_ASSERT_EQUAL_UINT(0, store.depth());
+    TEST_ASSERT_EQUAL_UINT32(1, net.gateway().link->telemetry().accepted);
+}
+
 // Without the record filter the same retry is a second application delivery.
 // This is why the queue's retries need RecordSink (or an idempotent store).
 void without_record_sink_a_resent_sample_is_delivered_twice() {
@@ -1699,6 +1742,7 @@ int main() {
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);
     RUN_TEST(lost_ack_resend_reaches_the_application_once);
+    RUN_TEST(discarded_flash_record_leaves_the_queue_after_a_repeated_ack);
     RUN_TEST(without_record_sink_a_resent_sample_is_delivered_twice);
     RUN_TEST(store_and_forward_record_is_delivered_once_across_a_client_reset);
     RUN_TEST(record_sink_refuses_unframed_data);

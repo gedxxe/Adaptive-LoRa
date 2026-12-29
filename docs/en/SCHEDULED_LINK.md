@@ -352,14 +352,19 @@ durable storage (`app_persisted`).
 | Sink result | ACK bit | Meaning |
 |---|---|---|
 | `REFUSED` | No | The application did not take the record. It comes again in a later slot. |
+| `DISCARDED` | Yes | The application permanently refuses the record. The Client retires it. The Gateway counts it in `app_discarded` and logs `V10_DATA_RX` with `result=application_discarded`. |
 | `ACCEPTED` | Yes | The application took the record. A Gateway reset can still lose it. |
 | `PERSISTED` | Yes | The record is in durable storage. |
-| `DUPLICATE` | Yes | An earlier copy was accepted. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
+| `DUPLICATE` | Yes | An earlier copy was handled. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
-The Beacon does not tell the Client whether a record is durable. An application
-that needs this meaning returns `PERSISTED` only after the commit. If the
-commit takes too long for the callback:
+The Beacon carries the same ACK for acceptance and permanent refusal. Both
+give the Client the link result `ACCEPTED` and count as `delivered` in its
+queue. The Gateway reports permanent refusals separately from acceptance and
+persistence. The record filter acknowledges a repeat after a lost ACK while it
+remembers the record. Its memory is cleared on Gateway reset.
+For a durable record, return `PERSISTED` only after the commit. If the commit
+takes too long for the callback:
 
 1. Copy the record to a bounded buffer and return `REFUSED`.
 2. Commit it outside the callback, with its measurement ID.

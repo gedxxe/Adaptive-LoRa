@@ -460,7 +460,7 @@ SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery&
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
     if (!runtime.recordSink_) return SinkResult::REFUSED;
     const auto result = RecordSink::deliver(runtime.recordSink_, packet);
-    if (!runtime.defaultSink_ && sinkAcknowledges(result) && result != SinkResult::DUPLICATE)
+    if (!runtime.defaultSink_ && (result == SinkResult::ACCEPTED || result == SinkResult::PERSISTED))
         runtime.logPayload(packet);
     return result;
 }

@@ -14,15 +14,18 @@ flash time and stack use are NOT MEASURED until the
 |---|---|---|
 | Received | The Gateway radio received a packet | `rx_packets` |
 | Authenticated | The packet has the key, slot, frame and session of its Client | `authenticated` |
-| Accepted | The Gateway application took the sample. Only then the ACK bit is set. | `app_accepted` |
+| Accepted | The Gateway application took the sample. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-A Client learns that a sample was accepted, not that it was stored. If the
-ACK must mean "stored", the application returns `PERSISTED` only after the
-write, `DUPLICATE` only for a sample that is already stored, and `REFUSED`
-otherwise.
-The Client learns it from the next Beacon that it receives. A refused sample
-stays in the Client queue and is sent again in a later slot.
+The Gateway also counts permanent application refusals in `app_discarded`.
+The ACK tells the Client to retire the record. It covers acceptance, an
+acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
+return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
+is already stored, and `REFUSED` otherwise.
+The Client learns the outcome from a Beacon. `REFUSED` keeps the sample in
+the Client queue for a later slot. An application uses `DISCARDED` only when
+it has decided to give up the record. The Client sees the usual
+`ACCEPTED` link result and frees the queue entry.
 [Protocol details](SCHEDULED_LINK.md#delivery-semantics)
 
 ## Connect an application
