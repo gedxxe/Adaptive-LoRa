@@ -86,6 +86,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
+| B11 | ERR-260 | After an abnormal reset and 10 min of operation the write of the restart history delays no slot and no Beacon, also with an erase. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
@@ -1313,3 +1314,15 @@ It is not known if a board can be that slow.
 Fix: after a table without a list that takes longer than 400 ms, the next 32 tables are those of Rotation Mode, which need no search (`MulticlientLink::selectRoster`, `prepareBeacon`). Then the Gateway tries the entries again, which can cost one Beacon. `beacons_unprepared` in `HEALTH` counts each Beacon that was not ready, and the first of a row gives `V10_BEACON_TX` with `result=prepare_late`.
 
 Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
+
+## ERR-260 — The write of the restart history had too little time for an erase
+
+Severity LOW. Restart history. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094.
+
+After an abnormal reset and 10 min of operation the firmware clears the count of resets in NVS. It asked for 200 ms without a radio deadline, which covers an erase of typical length. If NVS has to free a page, the erase can take up to 400 ms, and one slot or Beacon could be late. This happens at most once per boot.
+
+Fix: `kHistoryWriteBudgetUs` is 500 ms, as for the delivery store.
+
+Check: `history_write_waits_for_500_ms_without_a_radio_deadline` in `test_recovery`. It fails with 200 ms. The write time on a board is NOT MEASURED.
+
+Still open: `SecureLink::confirmSession` writes the new session number between the Beacon and the first slot, once per Gateway session. With an erase the Client can lose its first slot. A later write would leave a time in which a power cut loses the new number, and the Client would then take Beacons of the older session again after its reset. The late slot costs less, so the write stays where it is.

@@ -13,6 +13,12 @@
 #include "../support/fault_storage.h"
 #include "../support/link_pair.h"
 
+namespace adaptive_lora {
+struct FirmwareRuntimeTestAccess {
+    static const MulticlientLink& link(const FirmwareRuntime& runtime) { return *runtime.link_; }
+};
+}  // namespace adaptive_lora
+
 using namespace adaptive_lora;
 using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
@@ -358,6 +364,58 @@ void power_on_boot_neither_holds_nor_writes() {
     hostReset().reason = 7;
 }
 
+// The write that clears the count can erase a flash sector, which takes up to 400 ms.
+void history_write_waits_for_500_ms_without_a_radio_deadline() {
+    namespace v10 = beacon_frame::v10;
+    FaultStorage history;
+    hostReset().reason = kTaskWdt;
+    host_clock::set(0);
+    Board board(&history);
+    board.runtime.setup();
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    auto config = client();
+    config.role = DeviceRole::GATEWAY;
+    config.nodeId = 1;
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto session = gateway.newBoot(0);
+    v10::Beacon beacon;
+    beacon.ceiling = 32;
+    beacon.frames = v10::kMaxFrames;
+    beacon.n = beacon.count[0] = 1;
+    beacon.entries[0] = {1, 7, 32};  // Another Client.
+    uint64_t at = 10000000;
+    for (uint32_t frame = 1; at < kRestartStableUs; frame += v10::kMaxFrames, at += v10::kMaxFrames * uint64_t(v10::kFrameUs)) {
+        board.runTo(at + v10::beaconAir(beacon), 10000);
+        TEST_ASSERT_TRUE(gateway.sealSpan({session, frame}, beacon, board.radio.rxBytes, board.radio.packetLength));
+        host_clock::set(at + v10::beaconAir(beacon));
+        board.radio.signal(radio_irq::rxDone);
+        board.radio.irqTimeValid = true;
+        board.radio.irqTimeUs = host_clock::value();
+        board.runtime.loop();
+        board.radio.signal(0, false);
+    }
+    const auto& link = FirmwareRuntimeTestAccess::link(board.runtime);
+    TEST_ASSERT_EQUAL_UINT32(session, link.telemetry().session);
+    board.runTo(kRestartStableUs - 10000000, 10000);
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    // The loop comes back only when less than 500 ms are left, for two frames.
+    unsigned tight = 0;
+    uint64_t t = host_clock::value();
+    for (const auto end = t + 25000000; t < end; t += 10000) {
+        host_clock::set(t);
+        if (link.safeToRefreshDisplay(t, 500000)) continue;
+        tight += t > kRestartStableUs + 1000000 && link.safeToRefreshDisplay(t, 200000);
+        board.runtime.loop();
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(0, tight);
+    TEST_ASSERT_EQUAL_UINT(1, history.writes);
+    board.runTo(t + v10::kFrameUs, 10000);
+    TEST_ASSERT_EQUAL_UINT(2, history.writes);
+    hostReset().reason = 7;
+}
+
 void failed_radio_start_is_retried_a_bounded_number_of_times() {
     Board board(nullptr);
     board.radio.beginCode = -2;
@@ -515,6 +573,7 @@ int main() {
     RUN_TEST(silent_link_earns_one_restart_per_episode);
     RUN_TEST(third_watchdog_reset_holds_the_radio_and_keeps_the_console);
     RUN_TEST(power_on_boot_neither_holds_nor_writes);
+    RUN_TEST(history_write_waits_for_500_ms_without_a_radio_deadline);
     RUN_TEST(failed_radio_start_is_retried_a_bounded_number_of_times);
     RUN_TEST(radio_fault_while_running_restarts_the_radio);
     RUN_TEST(health_line_fits_with_every_field_at_its_widest);
