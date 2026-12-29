@@ -148,6 +148,7 @@ private:
     uint64_t slotStart_ = 0;
     bool openPart_ = false;
     bool pause_ = false;  // The Gateway has no table and listens only in the rescue slot.
+    beacon_frame::v10::RescueRule sentRescue_;  // Of the last Beacon that the Gateway sent.
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
     bool spareEntries_[beacon_frame::v10::kMaxEntries]{};

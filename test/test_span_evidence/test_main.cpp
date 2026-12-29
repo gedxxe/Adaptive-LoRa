@@ -48,6 +48,12 @@ struct MulticlientLinkTestAccess {
     }
     static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
+    // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
+    static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
+        link.beacon_.rescue = rule;
+        link.waitForBeacon(now);
+        return link.hasRescue(1);
+    }
 };
 }
 
@@ -849,6 +855,37 @@ void the_gateway_hears_the_rescue_slot_in_a_pause() {
     TEST_ASSERT_EQUAL_UINT8(near, body.o);
 }
 
+// A silent Client knows the rule of the last Beacon on air. The Gateway keeps to it while a later Beacon with another rule was
+// prepared but refused, for example by the airtime account (ERR-275).
+void an_unsent_beacon_does_not_change_the_rescue_frames() {
+    LinkPair pair(1, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    pair.snrDb = 5;
+    auto& gateway = *pair.gateway().link;
+    const auto often = [&] {
+        v10::Beacon body;
+        const auto& packet = pair.gateway().radio.lastTx;
+        TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+        return body.rescue.often;
+    };
+    PayloadQueue queue;
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+    pair.client().queue = &queue;
+    const uint8_t sample[7]{1};
+    for (unsigned i = 0; i < 10; ++i) {
+        queue.submit(sample, sizeof(sample));
+        pair.runFrames(4);
+    }
+    TEST_ASSERT_TRUE(MulticlientLinkTestAccess::peer(gateway, 0).heard);
+    TEST_ASSERT_FALSE(often());
+    TEST_ASSERT_FALSE(MulticlientLinkTestAccess::listensOftenAfterUnsent(gateway, {true, 0}, pair.now));
+    pair.power(1, false);
+    for (unsigned i = 0; i < 400 && !often(); ++i) pair.runFrames(1);
+    TEST_ASSERT_TRUE(often());
+    TEST_ASSERT_TRUE(MulticlientLinkTestAccess::listensOftenAfterUnsent(gateway, {false, 0}, pair.now));
+}
+
 void rescue_starts_after_480_seconds() {
     LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
     auto& client = pair.client();
@@ -1096,6 +1133,7 @@ int main() {
     RUN_TEST(the_random_wait_begins_after_the_backoff);
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
+    RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);

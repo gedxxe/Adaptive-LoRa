@@ -449,6 +449,7 @@ void MulticlientLink::beaconUnprepared() {
 void MulticlientLink::beginData(uint64_t at) {
     const auto air = v10::beaconAir(beacon_);
     lastBeaconStart_ = at - air;
+    sentRescue_ = beacon_.rescue;
     ++turn_;
     if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap.count(), beacon_.m, beacon_.e};
     if (rotated_) cursor_ = (cursor_ + beacon_.n) % population_;
@@ -524,6 +525,7 @@ void MulticlientLink::waitForBeacon(uint64_t now) {
     quietStart_ = clockAtLeast(now);
     quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
     identity_.frame = feedback_.frame;
+    beacon_.rescue = sentRescue_;  // A Beacon that did not go out has told its rule to nobody (ERR-275).
     if (mode_ != ScheduleMode::ADAPTIVE || !feedback_.frame || now < lastBeaconStart_) return;
     const auto at = v10::reservedStartUs(v10::kRescueSlot, ceiling_);
     auto offset = (quietStart_ - lastBeaconStart_) / v10::kFrameUs;
