@@ -15,6 +15,7 @@ from pathlib import Path
 import statistics
 
 from tools import v10_study as study
+from tools.experiments.stats import mean_interval, t_quantile
 from tools.v8_study import ratio_interval
 from tools.v9_tables import CLIENTS, LIMITS, label, markdown, plane
 
@@ -103,17 +104,32 @@ def part_table():
     return markdown(["Without", "Plane, 21 cells", "The cells that it was made for"], rows)
 
 
-def count_cells(arm):
+def simultaneous(cells, arm):
+    """The interval of `pooled` with Bonferroni's correction for all cells of the plan: together they cover 95 %."""
+    values = logs(cells, arm)
+    mean = statistics.fmean(values)
+    half = t_quantile(1 - 0.05 / (2 * len(study.CELLS)), len(values) - 1) * statistics.stdev(values) / math.sqrt(len(values))
+    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+
+
+def count_cells(arm, bounds=pooled):
     found = {"younger": [], "older": [], "open": []}
     for cell in study.CELLS:
-        _, low, high = pooled([cell], arm)
+        _, low, high = bounds([cell], arm)
         found["younger" if high < 1 else "older" if low > 1 else "open"].append(cell)
     return found
 
 
 def count_table():
     rows = [[NAMES[arm], *(str(len(cells)) for cells in count_cells(arm).values())] for arm in ("dense", "v9", "aloha")]
+    rows.insert(1, [f"{NAMES['dense']}, simultaneous intervals", *(str(len(cells)) for cells in count_cells("dense", simultaneous).values())])
     return markdown(["Against", "v10 younger", "v10 older", "Interval holds 1"], rows)
+
+
+def largest_p():
+    """The largest p value of all tests of the plan under one Holm correction, in place of one for each family."""
+    return max(study.study6.holm_bonferroni([study.study6.contrast_p(logs(cells, arm), direction)
+                                             for tests in study.HYPOTHESES.values() for cells, arm, direction in tests]))
 
 
 def hypothesis_table():
@@ -149,8 +165,39 @@ def older_table():
     return markdown(["Cells, % of the time older than 2 / 3 periods", *(NAMES[arm] for arm in arms)], rows)
 
 
+def points(cells, field):
+    """Share of the time with v10 minus that with the dense calendar, in percentage points, paired by seed."""
+    data = runs()
+    seeds = sorted(data[cells[0], "dense"])
+    return [100 * statistics.fmean(data[c, "v10"][s][field] - data[c, "dense"][s][field] for c in cells) for s in seeds]
+
+
+def tail_table(cells=("64-1", "128-05", "128-07", "128-1", "128-none", "128-1-all60")):
+    rows = []
+    for cell in cells:
+        row = [label(cell) + (", all at 60 s" if cell.endswith("all60") else ""), f"{pooled([cell], 'dense')[0]:.3f}"]
+        for field in ("older_than_2", "older_than_3"):
+            middle, half = mean_interval(points([cell], field))
+            row += [f"{100 * mean([cell], 'v10', field):.2f} / {100 * mean([cell], 'dense', field):.2f}",
+                    f"{middle:+.3f} [{middle - half:+.3f}, {middle + half:+.3f}]"]
+        rows.append(row)
+    return markdown(["Clients, limit", "Mean age, ratio", "Older than 2, %", "Difference", "Older than 3, %", "Difference"], rows)
+
+
+def tail_count(field):
+    """Cells in which the calendar has less such time, by the means, then those in which the 95 % interval leaves out 0:
+    the calendar has less, the schedule has less."""
+    lower, calendar, schedule = 0, 0, 0
+    for cell in study.CELLS:
+        middle, half = mean_interval(points([cell], field))
+        lower += middle > 0
+        calendar += middle - half > 0
+        schedule += middle + half < 0
+    return lower, calendar, schedule
+
+
 TABLES = {"plane": plane_table, "map": map_table, "groups": group_table, "load": load_table, "count": count_table, "hypotheses": hypothesis_table,
-          "parts": part_table, "service": service_table, "older": older_table}
+          "parts": part_table, "service": service_table, "older": older_table, "tails": tail_table}
 
 
 def main():
@@ -160,6 +207,10 @@ def main():
         for result, cells in count_cells(arm).items():
             if result != "younger":
                 print(f"{NAMES[arm]}, {result}: {', '.join(cells)}")
+    print(f"Largest p of the {sum(map(len, study.HYPOTHESES.values()))} tests under one Holm correction: {largest_p():.3f}")
+    for field in ("older_than_2", "older_than_3"):
+        print("{}: the calendar has less in {} of {} cells, outside the interval in {}, the schedule in {}".format(
+            field, tail_count(field)[0], len(study.CELLS), *tail_count(field)[1:]))
     print(f"Plane, 21 cells: dense {interval(plane(), 'dense')}, v9 {interval(plane(), 'v9')}, ALOHA {interval(plane(), 'aloha')}, "
           f"sense {interval(plane(), 'sense')}, known times {interval(plane(), 'known-times')}")
     share = {cell: mean([cell], "v10", "client_tx_s_h") / mean([cell], "dense", "client_tx_s_h") for cell in study.CELLS}
