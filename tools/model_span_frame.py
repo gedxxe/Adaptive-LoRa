@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Sizes, slot times and capacity of a wire-v9 span (ANALYTICAL).
+"""Sizes, slot times and capacity of a wire-v10 span (ANALYTICAL).
 
 The same terms as src/common/protocol/span_schedule.h. tools/test_model_span_frame.py holds
 the two to the same numbers.

@@ -4,6 +4,54 @@ This page gives the command behind each table and figure of the [report](README.
 
 [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
 
+## Joint disturbances, Plan 8
+
+The prespecified result was a reversal. The model run used commit `9c277da` and
+completed 28,336 launches in 1,002.3 s with four jobs. The 1,920 evaluation rows
+use paired seeds 734108300 to 734108323. Study settings and the engine revision
+are recorded with the results.
+
+[Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-094-plan-8) ·
+[Manifest](../../logs/test/iteration-094-joint-manifest.json) ·
+[Frozen calendar settings](../../logs/test/iteration-094-joint-settings.json) ·
+[Tuning scores](../../logs/test/iteration-094-joint-tuning.csv.gz) ·
+[All launch rows](../../logs/test/iteration-094-joint-rows.jsonl.gz) ·
+[Evaluation rows](../../logs/test/iteration-094-joint-runs.csv.gz) ·
+[Scenario intervals](../../logs/test/iteration-094-joint-scenarios.csv) ·
+[Results and hashes](../../logs/test/iteration-094-joint-results.json) ·
+[Completion state](../../logs/test/iteration-094-joint-state.json) ·
+[Run log](../../logs/test/iteration-094-joint-run.log)
+
+Recompute the estimates from the archived evaluation rows with the committed
+analysis, without launching an engine.
+
+```sh
+python - <<'PYTHON'
+import csv
+import gzip
+import json
+
+from tools.v10_joint_study import analyse
+
+with gzip.open("logs/test/iteration-094-joint-runs.csv.gz", "rt") as stream:
+    rows = {}
+    for row in csv.DictReader(stream):
+        key = (row.pop("cell"), row.pop("arm"), int(row.pop("seed")))
+        rows[key] = {name: float(value) for name, value in row.items()}
+report = analyse(rows)
+report.pop("scenarios")
+print(json.dumps(report, indent=2))
+PYTHON
+```
+
+To repeat the engine run, build the optimized binary from a clean checkout of
+`9c277da` using the compilation command below, then run
+`python -m tools.v10_joint_study .pio/engine/lora_experiment --out .pio/v10-joint --until evaluation`.
+The runner manages the two locks and its 90-minute budget. The
+[exploratory disturbance removal](../../logs/test/iteration-094-joint-ablation.md)
+used separate development seeds and retained the calendar settings from the
+disturbed profiles.
+
 ## Wire v10
 
 | Result | Command | Time | Expected output |

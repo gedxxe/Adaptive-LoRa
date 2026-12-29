@@ -13,7 +13,7 @@ import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              revisit_check, slot_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
+                              privacy, probe_checks, revisit_check, slot_checks, span_delivery_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -210,6 +210,17 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual("FAIL", results["tx_slots"])
         self.assertEqual("PASS", results["serial_schedule"])
 
+    def test_data_in_the_first_frame_starts_at_half_of_its_own_guard(self):
+        """The page once put slot_us at 24 ms in every frame, and an early board failed (ERR-258)."""
+        packet = dict(event="V10_DATA_TX", frame_id="4", sequence="0", sf="7", toa_us="100000")
+        slot, path = 340_000, Path(self.temp.name) / "timing.csv"
+        for offset, page_us, expected in ((0, 750, "PASS"), (31, 24_000, "PASS"), (0, 24_000, "FAIL")):
+            half = span.CLOCK_GUARD_US // span.MAX_FRAMES * (offset + 1) // 2
+            edge = slot + half + 5000  # The Client starts at half of the guard. 5 ms is a normal launch.
+            path.write_text(",".join(TX_COLUMNS) + f"\nclient,1,V10_DATA_TX,4,0,{slot + page_us},{edge},{edge + 100_000}\n",
+                            encoding="ascii")
+            self.assertEqual(expected, probe_checks({"gateway": [], "client": [packet]}, path)[0].status, (offset, page_us))
+
     def test_airtime_above_profile_limit_fails(self):
         evaluate_run = self.fixtures()
         self.manifest["operator_metadata"]["rf_profile"] = "ID_920_923"
@@ -293,6 +304,61 @@ class AcceptanceTests(unittest.TestCase):
         evaluate_run = self.fixtures()
         self.modify("gateway.log", lambda s: re.sub(r"(event=V8_BEACON_TX,.*frame_id=3,.*toa_us=)\d+", r"\g<1>1", s, count=1))
         self.assertEqual("FAIL", evaluate_run()["group_revisit"])
+
+    def test_a_wire10_capture_can_start_and_end_inside_a_span(self):
+        """The runbook starts the capture while the boards run (ERR-257)."""
+        def app(frame, boot=5):
+            return f"event=APP_PAYLOAD,source_id=2,boot_id={boot},frame_id={frame},bytes=32"
+
+        def received(frame, session=1, boot=5):
+            return (f"event=V10_DATA_RX,result=accepted,session={session},beacon_frame=1,frame_id={frame},slot=0,"
+                    f"source_id=2,client_boot={boot},sf=7,fresh=1")
+
+        def score(*lines):
+            joined = [{"node_id": "2", "outcome": "received", "client_ack": "accepted"}]
+            results = span_delivery_checks([fields(line) for line in lines], joined, [2], 10)
+            return [result.status for result in results], results[0].detail
+
+        beacon = "event=V10_BEACON_TX,result=sent,session=1,frame_id=9"
+        steady = [app(7), received(7), app(8), received(8), beacon, app(9), received(9)]
+        self.assertEqual(["PASS", "PASS"], score(*steady)[0])
+        reset = [*steady, app(10), "event=BOOT", beacon.replace("session=1", "session=2"), app(9), received(9, 2)]
+        for name, lines in {"starts between the two lines": steady[1:], "ends between them": [*steady, app(10)],
+                            "reset between them": reset}.items():
+            result, detail = score(*lines)
+            self.assertEqual(["PASS", "PASS"], result, name)
+            self.assertIn("1 cut off", detail)
+        for name, lines, expected in (
+                ("lost before the first Beacon", [*steady[:2], *steady[3:]], ["FAIL", "PASS"]),
+                ("lost after a Beacon", [*steady[4:5], steady[6], app(10), received(10)], ["FAIL", "PASS"]),
+                ("without DATA", [app(6), *steady], ["FAIL", "PASS"]),
+                ("twice", [steady[0], *steady], ["FAIL", "FAIL"]),
+                ("twice at the end", [*steady, app(9)], ["FAIL", "FAIL"])):
+            self.assertEqual(expected, score(*lines)[0], name)
+
+    def test_cut_and_damaged_lines_are_left_out_and_reported(self):
+        evaluate_run = self.fixtures("host-reset")
+        path = self.run / "client.log"
+        original = path.read_bytes()
+        line = next(line for line in original.splitlines(True) if b"event=V8_DATA_TX," in line)
+        for name, extra, expected in (
+                ("reset", line[:90] + b"ESP-ROM:esp32s3-20210327\r\nBuild:Mar 27 2021\r\n", "PASS"),
+                ("damaged", line[:90] + b"\xff" + line[91:], "NOT MEASURED"),
+                ("noise without a record", b"\xff\xfe\r\nESP-ROM:esp32s3-20210327\r\n", "PASS")):
+            path.write_bytes(original + extra)
+            results = evaluate_run()
+            self.assertEqual(expected, results["log_lines"], name)
+            self.assertNotIn("FAIL", results.values(), name)
+        path.write_bytes(original + b"ID=000A|SEQ=0ESP-ROM:esp32s3-20210327\r\n")
+        self.assertEqual("FAIL", evaluate_run()["log_privacy"], "a cut line can hold a payload too")
+
+    def test_privacy_finds_the_sample_of_every_node_as_text_and_as_hex(self):
+        for node in (2, 10, 26, 0xBEEF):
+            sample = f"ID={node:04X}|SEQ=01AF|MSG=HELLO WORLD".encode()
+            for length in (32, 27, 24, 12):
+                part = sample[:length]
+                for text in (part.decode(), part.hex(), part.hex(" ").upper(), part.hex(":")):
+                    self.assertEqual("FAIL", privacy({"gateway": [f"dump {text}"]}).status, text)
 
     def test_leaked_payload_byte_fails_privacy(self):
         evaluate_run = self.fixtures()

@@ -73,7 +73,8 @@ and prevention of jamming.
   confirms the boot. Before that an acknowledgment bit alone does not remove a record.
   The pauses between attempts double up to 16 frames.
 - **Lower boot number.** Within a session the Gateway refuses DATA with a boot number
-  below the last one of this Client.
+  below the last one of this Client. If the packet is authentic, it counts and logs it
+  as a possible second board with the same image. The Client cannot see this (ERR-256).
 - **Counters.** After frame number `UINT32_MAX` the Gateway starts a new
   session. After session number `UINT32_MAX` it refuses to start and needs
   new credentials. The flash counter of a Client allows at least 524,000 resets
@@ -130,7 +131,7 @@ A test shows the behavior for its cases, under the assumptions above.
 | SR6 | Beacons of older Gateway sessions are refused across resets when the confirmed floor of the Client was saved | `confirmSession`, `inspectSpan` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
 | SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_renews_epoch_before_frame_wrap`, `gateway_session_numbers_persist_and_fail_closed`, wrap points in `test_recovery` |
 | SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` |
-| SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed` |
+| SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed`, `damaged_gateway_session_number_never_starts_again`. Not covered: damage that makes NVS drop the whole entry before it is read ([ERR-254](ERROR_LOG.md)) |
 | SR10 | Every parser refuses malformed input or decodes it without a change | `beacon_frame.h`, `secure_link.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_beacon_frame_v9`, libFuzzer targets in `tools/ci/fuzz/` |
 | SR11 | No key or payload bytes in the diagnostic log. The separate application output contains the samples. | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
 | SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` |

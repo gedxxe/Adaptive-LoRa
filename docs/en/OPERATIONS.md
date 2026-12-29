@@ -14,15 +14,18 @@ flash time and stack use are NOT MEASURED until the
 |---|---|---|
 | Received | The Gateway radio received a packet | `rx_packets` |
 | Authenticated | The packet has the key, slot, frame and session of its Client | `authenticated` |
-| Accepted | The Gateway application took the sample. Only then the ACK bit is set. | `app_accepted` |
+| Accepted | The Gateway application took the sample. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-A Client learns that a sample was accepted, not that it was stored. If the
-ACK must mean "stored", the application returns `PERSISTED` only after the
-write, `DUPLICATE` only for a sample that is already stored, and `REFUSED`
-otherwise.
-The Client learns it from the next Beacon that it receives. A refused sample
-stays in the Client queue and is sent again in a later slot.
+The Gateway also counts permanent application refusals in `app_discarded`.
+The ACK tells the Client to retire the record. It covers acceptance, an
+acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
+return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
+is already stored, and `REFUSED` otherwise.
+The Client learns the outcome from a Beacon. `REFUSED` keeps the sample in
+the Client queue for a later slot. An application uses `DISCARDED` only when
+it has decided to give up the record. The Client sees the usual
+`ACCEPTED` link result and frees the queue entry.
 [Protocol details](SCHEDULED_LINK.md#delivery-semantics)
 
 ## Connect an application
@@ -115,7 +118,7 @@ sample that the application accepted but did not store.
 on a board with a queue, `QUEUE`. Format example, not a measurement:
 
 ```text
-event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
+event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0,beacons_unprepared=0
 ```
 
 | Field | Meaning |
@@ -126,11 +129,31 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
-| `auth_drops` | Packets that failed authentication |
+| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
+| `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
+| `lower_boots`, `result=lower_boot` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `evicted`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, samples dropped by the overflow rule, and age of the oldest one |
+| `sector`, `skipped` | `DELIVERY_SECTOR`: the queue could not write this sector of `alora_fifo` and goes on with the next one, and the failed tries since the start. The call that met the sector gave `STORE_FAILED`, so submit again. The same sector after each restart is worn out or damaged: plan to replace the board. |
+| `sampled_ms`, `lost` | `SAMPLE_LOST`: the built-in sampler could not store a sample before the next one was due. Time of the sample since the start, and number lost since the start |
+
+### Two boards with one Client image
+
+Each Client image belongs to one board. If a second board gets the same one, both
+send in the same slots. The Gateway accepts the higher boot number, drops the
+lower one, counts it in `lower_boots` and logs `hint=possible_twin`. A Client whose
+flash was erased gives the same sign until the Gateway starts again.
+
+The Clients cannot see it. An acknowledgment names a slot, not a board, so a
+Client can count a sample as `delivered` that the Gateway never took from it.
+No line appears if the Gateway only decodes the board with the higher number.
+So `lower_boots=0` does not prove that there is no second board.
+
+Switch off all boards with this `node_id` but one. Give the other its own
+Client image. Do not count the samples of this Client since the second board
+was started.
 
 ### Failure states
 
@@ -191,7 +214,8 @@ missed can, if somebody replays it late (ADR-117).
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
    `V10_SESSION` with `result=unavailable` means that the Gateway could not
-   start a session and stays silent. `result=boot_unavailable` on a Client
+   start a session and stays silent. Press RESET once, because a passing read
+   fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
    `session_floor` that falls means that the Client could not store the session
    number. It still works, but after a reset it can accept old Beacons
@@ -457,15 +481,17 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 **Create a new generation** if the Gateway was lost or stolen, or if `N` is
 too high for so many resets.
 
-1. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
+1. If the installer cannot read the session record of this Gateway, first follow the
+   [backup and erase steps](#if-the-installer-reports-ambiguous-data). It refuses every image until then.
+2. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
    and confirm it is at most 4294967294 before following
    [Replace or revoke credentials](#replace-or-revoke-credentials) from step 3
    with the chosen `--gateway-session-floor` value.
-2. Samples that wait in the Client queues cannot be sent any more. A Client
+3. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
    An empty queue needs no erase.
-3. Check that `session` on the Gateway is above `N`.
+4. Check that `session` on the Gateway is above `N`.
 
 ## Migrate or roll back firmware
 
@@ -587,6 +613,13 @@ Host analysis and compiler output, no board value.
   one. With the restart hold this is at most about 200 writes a day, less
   than two erases per flash page and day. With an assumed endurance of
   100,000 cycles that is more than 100 years. Wear was not measured.
+- The flash queue of a Client erases one 4 KiB sector for each accepted sample and up to one more
+  when samples are removed, in turn over 64 sectors. With an ASSUMED endurance of 100,000 cycles
+  that is 6.1 to 12.2 years at one sample per 60 s, and 0.8 to 1.5 years at one per 7.5 s
+  (calculated). Wear was not measured. The queue steps over a sector that fails, up to eight in
+  a row, and logs `DELIVERY_SECTOR`.
+- The display is always on and does not dim. The pages change every 5 s, but titles and
+  fault screens stay in place and can burn in. This was not measured.
 
 [Memory limits](CONFIGURATION.md#schedulability-and-memory)
 

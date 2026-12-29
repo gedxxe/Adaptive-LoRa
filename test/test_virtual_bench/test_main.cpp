@@ -41,6 +41,8 @@ struct Settings {
     uint32_t stallAt = 0;
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
+    bool synthetic = false;             // The sampler of the firmware makes the samples.
+    uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
 };
 
@@ -158,7 +160,8 @@ public:
             config.rf.frequencyKhz = 921500;
             config.rf.txPowerDbm = -9;
             config.payloadCeiling = 32;
-            config.workload = Workload::APPLICATION;
+            config.workload = i && s_.synthetic ? Workload::SYNTHETIC : Workload::APPLICATION;
+            if (s_.synthetic) config.helloIntervalMs = s_.periods[0] * 1000;
             config.site = attenuatedSite();
             if (s_.duty) {
                 config.site = {regulatory::ProfileId::ID_920_923, 1, 30, 0, false};
@@ -166,7 +169,7 @@ public:
             } else config.rf.frequencyKhz = 915000;
             board.nvs.provision(config, s_.registered);
             if (i) board.rate = 1 + (i % 2 ? 1 : -1) * s_.driftPpm * 1e-6;
-            boot(i, i ? 1000ull * phase.below(3000) : 0);
+            boot(i, i ? 1000ull * (s_.startMs + (s_.synthetic ? 0 : phase.below(3000))) : 0);
             if (!i) continue;
             auto& source = sources_[i];
             source.period = s_.periods[(i - 1u) % s_.periods.size()] * kSecond;
@@ -185,7 +188,7 @@ public:
             now_ = t;
             if (reset < s_.resets.size() && t >= s_.resets[reset].first * kSecond) boot(s_.resets[reset++].second, t);
             if (s_.stalled && t == s_.stallAt * kSecond) boards_[s_.stalled]->radio.stalled = true;
-            for (uint16_t i = 1; i <= s_.live; ++i) generate(i, t);
+            for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& board = *boards_[i];
                 if (t < board.bootAt) continue;
@@ -237,6 +240,7 @@ public:
     }
 
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
+    std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
@@ -304,6 +308,14 @@ private:
         auto& bench = *static_cast<Bench*>(context);
         const auto client = uint16_t(packet.source - 1);
         TEST_ASSERT_EQUAL_UINT8(26, packet.size);
+        if (bench.s_.synthetic) {
+            unsigned id = 0, sample = 0;
+            TEST_ASSERT_EQUAL_INT(2, std::sscanf(std::string(packet.bytes, packet.bytes + packet.size).c_str(), "ID=%4X|SEQ=%4X", &id, &sample));
+            TEST_ASSERT_EQUAL_UINT(packet.source, id);
+            // The number of the record counts the samples, also those that were lost.
+            TEST_ASSERT_EQUAL_UINT(sample - 1, packet.recordSequence);
+            return bench.synthetic[client].insert(sample).second ? SinkResult::ACCEPTED : SinkResult::DUPLICATE;
+        }
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
@@ -589,6 +601,28 @@ void a_receiver_that_stops_during_an_outage_comes_back() {
     TEST_ASSERT_TRUE(bench.delivery(1) > share(0.9));
 }
 
+// The built-in sampler with the flash queue, both factory defaults. An interval of whole frames keeps its place in the
+// frame, also where no flash write is possible (ERR-251).
+void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
+    for (const uint32_t period : {60u, 10u}) for (unsigned phase = 0; phase < 8; ++phase) {
+        Settings s;
+        s.registered = 2;
+        s.live = 1;
+        s.duty = false;
+        s.durable = s.synthetic = true;
+        s.periods = {period};
+        s.startMs = 1000 + phase * v10::kFrameUs / 8000;
+        s.seconds = 900;
+        Bench bench(s);
+        bench.run();
+        const auto& got = bench.synthetic[1];
+        const unsigned made = (s.seconds - s.startMs / 1000 - 60) / period;  // The last minute can still be on its way.
+        char where[48];
+        std::snprintf(where, sizeof(where), "period %u s, phase %u", unsigned(period), phase);
+        for (unsigned n = 1; n <= made; ++n) TEST_ASSERT_EQUAL_UINT_MESSAGE(1, got.count(n), where);
+    }
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -629,5 +663,6 @@ int main() {
     RUN_TEST(hourly_reports_are_no_reason_for_a_radio_restart);
     RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_once);
     RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
+    RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     return UNITY_END();
 }

@@ -1,0 +1,24 @@
+preflight: 16 runs to do, 0.0 min used
+P01-L0 v10: feasible, 0.356 s
+P01-L0 dense: feasible, 0.337 s
+P01-L1 v10: feasible, 0.156 s
+P01-L1 dense: feasible, 0.137 s
+P08-L0 v10: feasible, 1.452 s
+P08-L0 dense: feasible, 0.387 s
+P08-L1 v10: feasible, 1.075 s
+P08-L1 dense: feasible, 0.158 s
+P11-L0 v10: feasible, 0.660 s
+P11-L0 dense: feasible, 0.172 s
+P11-L1 v10: feasible, 0.613 s
+P11-L1 dense: feasible, 0.178 s
+P20-L0 v10: feasible, 0.311 s
+P20-L0 dense: feasible, 0.114 s
+P20-L1 v10: feasible, 0.302 s
+P20-L1 dense: feasible, 0.112 s
+Predicted 50.0 min of runs. Needed 67.5 min, left 90.0 min
+screen: 22080 runs to do, 0.0 min used
+narrow: 2400 runs to do, 12.1 min used
+final: 1920 runs to do, 13.5 min used
+Predicted 7.4 min of runs. Needed 14.2 min, left 75.5 min
+evaluation: 1920 runs to do, 14.5 min used
+complete after evaluation, 16.7 min used

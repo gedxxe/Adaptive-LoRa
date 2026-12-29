@@ -88,6 +88,10 @@ SinkResult RecordSink::handle(const PayloadDelivery& packet) {
             filter_.accept(position, stream, sequence);
             ++counters_.duplicates;
             return result;
+        case SinkResult::DISCARDED:
+            filter_.accept(position, stream, sequence);
+            ++counters_.discarded;
+            return result;
         case SinkResult::REFUSED:
             break;
     }

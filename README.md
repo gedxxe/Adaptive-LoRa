@@ -31,7 +31,9 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result in simulation (`MODEL`).** With 64 or 128 Clients, of which a fifth report every minute and the others every 15 minutes on stable links, and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
+**Joint disturbances (Plan 8, `MODEL`).** With link drift, higher receive thresholds, interference and extra Beacon loss together, the tuned dense calendar has younger data. Across 40 scenarios the schedule-to-calendar age ratio is 1.664 [1.469, 1.884]. The prespecified comparison with length-dependent reception gives 1.637 [1.380, 1.941], a reversal. With simultaneous intervals the schedule wins in 2 cases, loses in 34, and 4 are open. [Joint results](docs/research/README.md#joint-disturbances-plan-8)
+
+**Earlier simulation (Plan 7, `MODEL`).** With 64 or 128 Clients, of which a fifth report every minute and the others every 15 minutes on stable links, and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
 The calendar stays younger in this mix with 16 Clients and with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or blockage and lost Beacons for 16 Clients or at limits up to 0.7 %, and in three of four cases with thresholds 3 dB higher, with one open. With drifting links the comparison is open.
 Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. In 93 cases the calendar has less time with readings older than two periods. [Main result](#main-result)
 
@@ -92,6 +94,8 @@ With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calc
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
+
+[Plan 8](docs/research/README.md#joint-disturbances-plan-8) finds older data with the adaptive schedule under joint disturbances. The tables below describe the earlier Plan 7 grid.
 
 Age is the time since the newest received reading was taken, divided by the reporting period of the Client. In steady operation 0.5 is the lowest possible mean for periodic readings.
 The [plan](tools/v10_study.py) was committed before the run: 123 cases, 40 seeds, 45,040 runs, 33 tests, all supported (`MODEL`). The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, in the same cases.

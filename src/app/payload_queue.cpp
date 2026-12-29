@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "payload_queue.h"
 #include "common/protocol/beacon_frame.h"
+#include <algorithm>
 
 namespace adaptive_lora {
 bool PayloadPort::pending() const {
@@ -283,6 +284,7 @@ void PayloadQueue::forget(uint8_t settled) {
 
 uint64_t PayloadQueue::oldestAgeUs(uint64_t now) const {
     if (!count_) return 0;
-    return now > queuedAt_[0] ? now - queuedAt_[0] : 0;
+    const auto oldest = *std::min_element(queuedAt_, queuedAt_ + count_);  // A late sample can be older than the first.
+    return now > oldest ? now - oldest : 0;
 }
 }  // namespace adaptive_lora

@@ -64,6 +64,7 @@ private:
     void gateway(uint64_t now, const RadioEvent& event);
     void startSession(uint64_t now);
     void prepareBeacon(uint64_t now);
+    void beaconUnprepared();
     void selectRoster(BeaconIdentity identity);
     void selectRotation(uint8_t echoReserve);
     void snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const;
@@ -72,6 +73,7 @@ private:
     void beginOpen();
     void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
+    void lowerBoot(const DataIdentity& data, uint32_t last);
     void receiveData(const RadioEvent& event, uint64_t now);
     void reviewReachability();
     uint8_t slotSf() const;
@@ -155,6 +157,9 @@ private:
     static constexpr uint32_t kSelectionBudgetUs = beacon_frame::kTailUs + beacon_frame::kPrepareUs - secure::signingBudgetUs - multiclient::kRetuneLeadUs;
     static constexpr uint8_t kPlainTables = 32;
     uint8_t plainTables_ = 0;  // So many next tables have no list.
+    uint8_t rotationTables_ = 0;  // So many next tables are those of Rotation Mode.
+    bool rotated_ = false;     // The prepared table is one of these.
+    bool unprepared_ = false;  // The last preparation came too late.
     uint16_t cursor_ = 0;
     span_schedule::Cursor turns_{}, nextTurns_{};  // Where the turns of the next list begin, now and after the prepared Beacon.
     bool spare_ = false;

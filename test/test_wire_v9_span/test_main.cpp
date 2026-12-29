@@ -109,6 +109,40 @@ void full_open_feedback_delivers_the_thirty_second_reception_without_ack() {
     TEST_ASSERT_EQUAL_UINT8(31, feedback.o);
 }
 
+// Two boards with the image of one Client: the one with the lower boot number is refused, counted and named (ERR-256).
+void a_lower_boot_number_is_reported_as_a_possible_twin() {
+    for (const bool damaged : {false, true}) {
+        Serial.reset();
+        Sink sink;
+        LinkPair pair(1, Sink::receive, &sink);
+        const auto first = awaitBeacon(pair, 1);
+        const auto packet = pair.history[first];
+        const auto body = beaconBody(packet);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, body.frames);
+        const auto session = get32(packet.bytes + 12), frame = get32(packet.bytes + 16);
+        const auto slot = [&](unsigned f) { return v10::openSlotId(0, v10::frameSlots(body, f).open); };
+        auto& security = *pair.client().security;
+        auto lower = makeOpen(pair, 0, session, frame + 1, slot(1));
+        const auto old = security.clientBoot();
+        const auto last = security.newBoot(old);
+        TEST_ASSERT_GREATER_THAN_UINT32(old, last);
+        const auto higher = makeOpen(pair, 0, session, frame, slot(0));
+        if (damaged) lower.bytes[lower.length - 1] ^= 1;
+        for (unsigned f = 0; f < 2; ++f) {
+            const auto& data = f ? lower : higher;
+            pair.runUntil(pair.historyStarts[first] + uint64_t(f) * v10::kFrameUs + v10::openStartUs(v10::frameSlots(body, f), 0, body.ceiling) +
+                          v10::kClockGuardUs / 2 + airAtSf(data.length, kControlSf));
+            TEST_ASSERT_TRUE(pair.inject(0, data));
+            pair.tick();
+        }
+        const auto& telemetry = pair.gateway().link->telemetry();
+        TEST_ASSERT_EQUAL_UINT(1, sink.records);
+        TEST_ASSERT_EQUAL_UINT32(1, telemetry.authDrops);
+        TEST_ASSERT_EQUAL_UINT32(damaged ? 0 : 1, telemetry.lowerBoots);
+        TEST_ASSERT_EQUAL_UINT8(1, beaconBody(pair.history[awaitBeacon(pair, 2)]).o);
+    }
+}
+
 void open_packet_with_a_modified_tag_gets_no_feedback() {
     Sink sink;
     LinkPair pair(1, Sink::receive, &sink);
@@ -519,6 +553,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(delivers_over_the_normal_runtime_link);
     RUN_TEST(full_open_feedback_delivers_the_thirty_second_reception_without_ack);
+    RUN_TEST(a_lower_boot_number_is_reported_as_a_possible_twin);
     RUN_TEST(open_packet_with_a_modified_tag_gets_no_feedback);
     RUN_TEST(colliding_open_senders_get_no_ack);
     RUN_TEST(gateway_restarts_only_after_the_old_span_can_end);

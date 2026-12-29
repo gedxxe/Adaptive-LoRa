@@ -131,7 +131,7 @@ public:
         const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit)} : ss::Feedback{};
         const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
         const auto rest = [&](uint8_t sf) {
-            const auto burst = bf::dataAir(ceiling_, adaptiveSf_ ? phy::maxDataSf : multiclient::kBaseSf) + kTxTimeoutUs;
+            const auto burst = bf::dataAir(ceiling_, phy::maxDataSf) + kTxTimeoutUs;
             return spacing(clientRules_, bf::dataAir(ceiling_, sf), burst);
         };
         const auto gap = [&](uint32_t air) -> uint32_t {
@@ -195,7 +195,7 @@ public:
         backlog_[p] = backlog;
         sent_[p] = frame;
         const bool sameStream = r.stream && r.stream == streams_[p];
-        const bool backfill = demand.delivered() && ((sameStream && uint16_t(r.record - demand.record) >= 0x8000)
+        const bool backfill = demand.delivered() && ((sameStream && ds::olderRecord(demand, frame, r.record))
                                                     || (r.stream && r.stream < streams_[p]));
         ss::slotAnswered(demand, frame, turn_, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint, accepts);
         if (!open) dead_.answer();

@@ -12,13 +12,13 @@ from pathlib import Path
 import re
 
 try:
-    from .capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, span_gateway_events, span_open_slot_logged
+    from .capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, span_gateway_events, span_open_slot_logged
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
-    from capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, span_gateway_events, span_open_slot_logged
+    from capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, span_gateway_events, span_open_slot_logged
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -76,7 +76,11 @@ FORBIDDEN_FIELD = re.compile(
     r"(?:^|[\s,])(?:payload(?:_byte|_hex|_data|_dump)?|data|data_hex|secret|key|key_hex|"
     r"(?:\w+_)?(?:private_key|secret_key|root_key|client_key|hmac_key|psk|credentials?(?:_blob)?))\s*[:=]",
     re.I)
-SYNTHETIC_TEXT = re.compile(r"HELLO WORLD|ID=[0-9]{4}\|SEQ=|48454c4c4f20574f524c44", re.I)
+# The synthetic sample of FirmwareRuntime::queueSample as text and as hex. A small payload ceiling cuts its end.
+SAMPLE_PARTS = ("HELLO WORLD", "|SEQ=", "MSG=HELLO")
+SYNTHETIC_TEXT = re.compile("|".join(
+    [re.escape(part) for part in SAMPLE_PARTS] + [r"ID=[0-9A-F]{4}\|"]
+    + ["[ :-]?".join(f"{byte:02x}" for byte in part.encode("ascii")) for part in SAMPLE_PARTS]), re.I)
 
 
 @dataclass(frozen=True)
@@ -154,12 +158,22 @@ def load_capture(directory, record, names):
 
 
 def parse_logs(streams):
-    lines = {name: raw.decode("utf-8").splitlines() for name, raw in streams.items()}
-    return lines, {name: [fields(line) for line in stream] for name, stream in lines.items()}
+    """Usable lines, their fields, and the cut and the damaged lines."""
+    lines, cut, damaged = {}, [], []
+    for name, raw in streams.items():
+        lines[name], *lost = log_lines(raw)
+        cut += lost[0]
+        damaged += lost[1]
+    return lines, {name: [fields(line) for line in stream] for name, stream in lines.items()}, cut, damaged
 
 
-def privacy(lines):
-    violations = 0
+def line_check(cut, damaged):
+    detail = f"{len(cut)} lines cut by a reset or the port, {len(damaged)} with bytes that are not UTF-8, left out"
+    return missing("log_lines", detail) if damaged else check("log_lines", True, detail)
+
+
+def privacy(lines, lost=()):
+    violations = sum(bool(FORBIDDEN_FIELD.search(line) or SYNTHETIC_TEXT.search(line)) for line in lost)
     for stream in lines.values():
         for line in stream:
             event = fields(line)
@@ -700,24 +714,50 @@ def span_airtime_checks(logs, transmissions, envelopes, profile_name):
 
 
 def span_delivery_checks(events, joined, nodes, wire):
-    session = None
+    """Each callback belongs to the DATA_RX line that follows it.
+
+    A capture can start inside a span. The DATA_RX then names the session that no Beacon line has
+    named yet. The start, a reset or the end can also separate one callback from its DATA_RX (ERR-257).
+    """
+    session, waiting, edges = None, [], 0
     apps, accepted = Counter(), Counter()
+
+    def close(at_edge):
+        nonlocal edges
+        if at_edge and waiting and waiting[-1][1] == events_seen and not accepted[waiting[-1][0]]:
+            waiting.pop()
+            edges += 1
+        apps.update(key for key, _ in waiting)
+        waiting.clear()
+
+    events_seen = 0  # Callback and DATA_RX lines so far.
     for row in events:
         event = row.get("event")
         if event == f"V{wire}_BEACON_TX" and row.get("result") == "sent":
             session = row["session"]
         elif event == "BOOT":
+            close(at_edge=True)
             session = None
         elif event == "APP_PAYLOAD":
-            apps[session, row["frame_id"], row["source_id"], row["boot_id"]] += 1
-        elif event == f"V{wire}_DATA_RX" and row["fresh"] == "1":
-            accepted[row["session"], row["frame_id"], row["source_id"], row["client_boot"]] += 1
+            events_seen += 1
+            waiting.append(((session, row["frame_id"], row["source_id"], row["boot_id"]), events_seen))
+        elif event == f"V{wire}_DATA_RX":
+            events_seen += 1
+            key = (row["session"], row["frame_id"], row["source_id"], row["client_boot"])
+            if row["fresh"] == "1":
+                if events_seen == 1 and session is None:
+                    edges += 1  # The capture began after the callback.
+                else:
+                    accepted[key] += 1
+            waiting[:] = [((key if app[0] is None and app[1:] == key[1:] else app), at) for app, at in waiting]
+            close(at_edge=False)
+    close(at_edge=True)
     missing_apps, unexpected = sum((accepted - apps).values()), sum((apps - accepted).values())
     confirmed = {int(row["node_id"]) for row in joined
                  if row["outcome"] == "received" and row["client_ack"] == "accepted"}
     return [check("application_delivery", bool(accepted) and not missing_apps and not unexpected and confirmed == set(nodes),
                   f"{len(confirmed)}/{len(nodes)} Clients observed delivering with an ACK, "
-                  f"{missing_apps} missing and {unexpected} unexpected callbacks"),
+                  f"{missing_apps} missing and {unexpected} unexpected callbacks, {edges} cut off at a reset or an end of the log"),
             check("application_duplicates", not any(n > 1 for n in apps.values()),
                   "callback identity is session, frame, Client and boot")]
 
@@ -1131,7 +1171,7 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     nodes, profile = requested_configuration(meta)
     names = stream_names(nodes)
     streams = load_capture(directory, record, names)
-    lines, logs = parse_logs(streams)
+    lines, logs, cut, damaged = parse_logs(streams)
     joined = read_csv(joined_path, COLUMNS)
     clients = [lines[name] for name in names[1:]]
     wire = capture_wire(lines["gateway"], clients)
@@ -1139,7 +1179,8 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     results = [check("capture_join", bool(joined) and joined == computed_join,
                      f"{len(joined)} rows compared with a fresh join of the raw streams")]
     results.append(config_check(logs, meta, nodes, profile, wire))
-    results.append(privacy(lines))
+    results.append(line_check(cut, damaged))
+    results.append(privacy(lines, cut + damaged))
     if wire >= 9:
         results.extend(span_results(logs, computed_join, nodes, meta, timing_path, timebase_path, wire))
         results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))

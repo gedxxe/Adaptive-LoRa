@@ -36,8 +36,9 @@ uint32_t spacing(const regulatory::AccessRules& rules, uint32_t air, uint32_t bu
     return uint32_t(std::min<uint64_t>(UINT32_MAX, std::max(forRule(rules.duty), forRule(rules.dwell))));
 }
 
-constexpr uint32_t clientBurst(uint8_t ceiling, bool adapt) {
-    return bf::dataAir(ceiling, adapt ? phy::maxDataSf : kBaseSf) + kTxTimeoutUs;
+// The longest DATA is that of a rescue slot, also when the table slots have a fixed SF (ERR-255).
+constexpr uint32_t clientBurst(uint8_t ceiling) {
+    return bf::dataAir(ceiling, phy::maxDataSf) + kTxTimeoutUs;
 }
 
 uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
@@ -77,7 +78,7 @@ MulticlientLink::MulticlientLink(const DeviceConfig& config, RadioTransport& rad
 v10::Rest MulticlientLink::restFrames() const {
     v10::Rest rest;
     for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf)
-        rest.frames[sf - kBaseSf] = spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_, adaptDataSf_));
+        rest.frames[sf - kBaseSf] = spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_));
     return rest;
 }
 
@@ -321,7 +322,9 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
     const auto framesLeft = uint8_t(std::min<uint64_t>(v10::kMaxFrames, uint64_t(UINT32_MAX) - next.frame + 1));
 
-    if (mode_ == ScheduleMode::ADAPTIVE) {
+    rotated_ = mode_ == ScheduleMode::ROTATION || rotationTables_;
+    if (rotationTables_) --rotationTables_;
+    if (!rotated_) {
         static ss::Table table;  // Too large for the stack of the loop task.
         ss::Rules rules;
         rules.maxFrames = framesLeft;
@@ -343,6 +346,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         const auto longest = std::min(framesLeft, ss::kEveryLength);
         beacon_.frames = uint8_t(std::clamp<uint32_t>(gap(kLongestBeaconAirUs), v10::kMinFrames, longest));
         selectRotation(echoes);
+        nextTurns_ = turns_;
     }
 
     const auto baseGap = gap(v10::beaconAir(beacon_.n, v10::repeats(beacon_), beacon_.frames, beacon_.m, beacon_.o, echoes, beacon_.list.bits()));
@@ -387,15 +391,27 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     prepared_ = true;
     sealedLength_ = 0;
     const BeaconIdentity next{boot_, uint32_t(nextFrame_)};
+    const bool plain = plainTables_ > 0;
     const auto selectionAt = clockAtLeast(now);
     selectRoster(next);
+    if (mode_ == ScheduleMode::ADAPTIVE && !v10::validCalendar(beacon_)) {
+        // sealSpan() would refuse it. A table without a list needs no state of the last one.
+        log_.event("V10_BEACON_TX", "table_refused");
+        plainTables_ = std::max<uint8_t>(plainTables_, 1);
+        turns_ = {};
+        selectRoster(next);
+    }
     measure(telemetry_.worstSelectionUs, selectionAt);
     // The list needs about twice the time of the entries. A processor that is too slow for it must not miss every Beacon.
-    if (clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) plainTables_ = kPlainTables;
+    // If the entries alone also take too long, the next tables are those of Rotation Mode, which need no search.
+    if (!rotated_ && clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) {
+        if (plain) rotationTables_ = kPlainTables;
+        plainTables_ = kPlainTables;
+    }
     const auto air = v10::beaconAir(beacon_);
     const auto start = clockAtLeast(now);
     if (start >= nextBeacon_ || nextBeacon_ - start < secure::signingBudgetUs + kRetuneLeadUs) {
-        ++telemetry_.cryptoLate;
+        beaconUnprepared();
         return;
     }
     // The account refills until the launch, which checks it again.
@@ -409,8 +425,16 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     measure(telemetry_.worstCryptoTxUs, start);
     if (clockAtLeast(start) >= nextBeacon_) {
         sealedLength_ = 0;
-        ++telemetry_.cryptoLate;
-    }
+        beaconUnprepared();
+    } else unprepared_ = false;
+}
+
+// One line when the Gateway begins to miss Beacons, not one for each.
+void MulticlientLink::beaconUnprepared() {
+    ++telemetry_.cryptoLate;
+    ++telemetry_.beaconsUnprepared;
+    if (!unprepared_) log_.event("V10_BEACON_TX", "prepare_late");
+    unprepared_ = true;
 }
 
 void MulticlientLink::beginData(uint64_t at) {
@@ -418,7 +442,7 @@ void MulticlientLink::beginData(uint64_t at) {
     lastBeaconStart_ = at - air;
     ++turn_;
     if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap.count(), beacon_.m, beacon_.e};
-    if (mode_ == ScheduleMode::ROTATION) cursor_ = (cursor_ + beacon_.n) % population_;
+    if (rotated_) cursor_ = (cursor_ + beacon_.n) % population_;
     else turns_ = nextTurns_;
     for (unsigned i = 0; i < beacon_.e; ++i)
         peers_[feedback_.positions[beacon_.echoes[i].slot]].lastEcho = identity_.frame;
@@ -563,6 +587,15 @@ uint32_t MulticlientLink::slotGuard() const {
 
 const v10::TableSlot& MulticlientLink::tableSlot() const { return frameSlots_.slots[slot_ - frameSlots_.first]; }
 
+// A Client only counts up. Two boards with one Client image give this sign, or a Client whose flash was erased (ERR-256).
+void MulticlientLink::lowerBoot(const DataIdentity& data, uint32_t last) {
+    ++telemetry_.lowerBoots;
+    char line[160];
+    std::snprintf(line, sizeof(line), "event=V10_DATA_RX,result=lower_boot,hint=possible_twin,source_id=%u,client_boot=%" PRIu32
+        ",last_boot=%" PRIu32 ",lower_boots=%" PRIu32, unsigned(data.source), data.boot, last, telemetry_.lowerBoots);
+    log_.text(line);
+}
+
 void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     DataIdentity data;
     const auto at = event.completedAt(now);
@@ -579,16 +612,13 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         ++telemetry_.duplicates;
         return;
     }
-    if (data.boot < peer.boot) {
-        ++telemetry_.authDrops;
-        return;
-    }
     uint8_t bytes[64];
     const auto cryptoAt = clockAtLeast(now);
     const bool valid = security_.openSpanData(event.bytes, event.length, data, bytes);
     measure(telemetry_.worstCryptoRxUs, cryptoAt);
-    if (!valid) {
+    if (!valid || data.boot < peer.boot) {
         ++telemetry_.authDrops;
+        if (valid) lowerBoot(data, peer.boot);
         return;
     }
     seen |= bit;
@@ -615,7 +645,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const auto record = stream ? get16(bytes + 4) : uint16_t(0);
     const bool sameStream = stream && peer.stream == stream;
     const bool backfill = demand.delivered() &&
-        ((sameStream && uint16_t(record - demand.record) >= 0x8000) || (stream && stream < peer.stream));
+        ((sameStream && ds::olderRecord(demand, dataFrame_, record)) || (stream && stream < peer.stream));
     const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
     if (mode_ == ScheduleMode::ADAPTIVE) {
         ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
@@ -645,7 +675,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         }
         const bool stored = stage == SinkResult::DUPLICATE && stream &&
             peer.refusedStream == stream && peer.refusedRecord == record;
-        if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
+        if (stage == SinkResult::DISCARDED) {
+            ++telemetry_.discarded;
+            if (peer.refusedStream == stream && peer.refusedRecord == record) peer.refusedStream = 0;
+        } else if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             fresh = true;
             ++telemetry_.accepted;
@@ -878,7 +911,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
     const bool stale = offset >= beacon_.frames, rescue = stale && hasRescue(frame);
     if (stale ? (!rescue && (!confirmed_ || beacon_.frames <= v10::kMinFrames)) :
         hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset)) return;
-    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_, adaptDataSf_));
+    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_));
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
     const auto candidate = payload_.candidate();
     if (!candidate) return;

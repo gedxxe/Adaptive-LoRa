@@ -121,7 +121,7 @@ void FirmwareRuntime::status() {
                       unsigned(v10::kMaxEntries), unsigned(loaded_.payloadCeiling),
                       adaptDataSf ? "DATA_SNR" : "FIXED_SF", scheduleModeName(kScheduleMode),
                       multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf),
-                      bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf));
+                      bf::dataAir(loaded_.payloadCeiling, phy::maxDataSf));
         log_.text(line);
     }
     if (radio_.initialized()) showAirtime();
@@ -172,11 +172,11 @@ void FirmwareRuntime::setup() {
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
         const auto gatewayRules = regulatory::accessRules(profile, true);
         const auto clientRules = regulatory::accessRules(profile, false);
-        loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling,
-                                        adaptDataSf ? phy::maxDataSf : phy::dataSf);
+        // Open slots use SF9 and rescue slots SF10, also in an image with table slots of a fixed SF (ERR-255).
+        loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling, phy::maxDataSf);
         if (!loadError_) {
             const auto longest = gateway ? multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf) :
-                bf::dataAir(loaded_.payloadCeiling, adaptDataSf ? phy::maxDataSf : phy::dataSf);
+                bf::dataAir(loaded_.payloadCeiling, phy::maxDataSf);
             radio_.configureAirtime(gateway ? gatewayRules : clientRules, static_cast<uint64_t>(esp_timer_get_time()),
                                     longest + kTxTimeoutUs);
         }
@@ -379,7 +379,8 @@ void FirmwareRuntime::command(ConsoleAction action) {
 }
 void FirmwareRuntime::beginDelivery() {
     if (!delivery_->begin(loaded_.networkId, loaded_.nodeId, loaded_.gatewayId, security_.generationTag())) {
-        loadError_ = "delivery_store_unavailable";
+        // A Gateway keeps no records there. DELIVERY_MODE says blocked, and the link runs.
+        if (loaded_.role != DeviceRole::GATEWAY) loadError_ = "delivery_store_unavailable";
         return;
     }
     if (!delivery_->enabled() || loaded_.role == DeviceRole::GATEWAY) return;
@@ -401,6 +402,15 @@ void FirmwareRuntime::beginDelivery() {
                                          static_cast<uint64_t>(esp_timer_get_time()));
     if (durableQueue_) queue_ = &*managedQueue_;
     else loadError_ = "delivery_restore_failed";
+}
+
+void FirmwareRuntime::reportSkippedSectors() {
+    if (!delivery_ || delivery_->skippedSectors() == skippedSectors_) return;
+    skippedSectors_ = delivery_->skippedSectors();
+    char line[96];
+    std::snprintf(line, sizeof(line), "event=DELIVERY_SECTOR,result=skipped,sector=%u,skipped=%" PRIu32,
+                  unsigned(delivery_->lastSkippedSector()), skippedSectors_);
+    log_.text(line);
 }
 
 void FirmwareRuntime::deliveryMode(bool enabled) {
@@ -432,13 +442,17 @@ size_t FirmwareRuntime::syntheticBytes() const {
 }
 
 SubmitResult FirmwareRuntime::submitPayload(const uint8_t* bytes, size_t length) {
+    return submitAt(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
+}
+
+SubmitResult FirmwareRuntime::submitAt(const uint8_t* bytes, size_t length, uint64_t sampledAt) {
     if (loadError_ || (!link_ && !durableQueue_) || loaded_.role != DeviceRole::CLIENT || rebootPending_)
         return SubmitResult::INACTIVE;
     if (!bytes && length) return SubmitResult::INVALID_BYTES;
     if (queue_) {
         if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
         if (nextDeliveryMode_ || (queue_->usesStore() && !safeToWriteDelivery())) return SubmitResult::BUSY;
-        return queue_->submit(bytes, length, static_cast<uint64_t>(esp_timer_get_time()));
+        return queue_->submit(bytes, length, sampledAt);
     }
     if (nextDeliveryMode_) return SubmitResult::BUSY;
     if (length > size_t(loaded_.payloadCeiling - kRecordHeaderBytes)) return SubmitResult::TOO_LARGE;
@@ -460,7 +474,7 @@ SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery&
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
     if (!runtime.recordSink_) return SinkResult::REFUSED;
     const auto result = RecordSink::deliver(runtime.recordSink_, packet);
-    if (!runtime.defaultSink_ && sinkAcknowledges(result) && result != SinkResult::DUPLICATE)
+    if (!runtime.defaultSink_ && (result == SinkResult::ACCEPTED || result == SinkResult::PERSISTED))
         runtime.logPayload(packet);
     return result;
 }
@@ -490,19 +504,44 @@ bool FirmwareRuntime::logPayload(const PayloadDelivery& packet) {
 }
 
 void FirmwareRuntime::queueSample(uint64_t now) {
-    if (!syntheticWorkload() || now < nextReport_ || nextDeliveryMode_ || rebootPending_) return;
-    nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
-    payload_.setNextSampleAt(nextReport_);
-    char sample[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
-    static_assert(sizeof(sample) - 1 == kSyntheticSampleBytes,
-                  "The synthetic sample has a fixed size");
-    const int length = std::snprintf(sample, sizeof(sample), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
-        unsigned(loaded_.nodeId), unsigned(sampleSequence_));
-    // The sampler has no buffer: a refused sample is given up.
-    if (length != static_cast<int>(sizeof(sample) - 1) ||
-        submitPayload(reinterpret_cast<const uint8_t*>(sample), syntheticBytes()) != SubmitResult::QUEUED)
-        skipSample();
-    ++sampleSequence_;
+    if (!syntheticWorkload() || nextDeliveryMode_ || rebootPending_) return;
+    if (now >= nextReport_) {
+        if (sampleWaits_) loseSample();
+        nextReport_ = now + uint64_t(loaded_.helloIntervalMs) * 1000;
+        payload_.setNextSampleAt(nextReport_);
+        char text[sizeof("ID=0000|SEQ=0000|MSG=HELLO WORLD")];
+        static_assert(sizeof(text) - 1 == kSyntheticSampleBytes,
+                      "The synthetic sample has a fixed size");
+        std::snprintf(text, sizeof(text), "ID=%04X|SEQ=%04X|MSG=HELLO WORLD",
+            unsigned(loaded_.nodeId), unsigned(sampleSequence_));
+        std::memcpy(sample_, text, sizeof(sample_));
+        ++sampleSequence_;
+        sampleWaits_ = true;
+        sampledAt_ = now;
+        sampleRetryAt_ = 0;
+    }
+    if (sampleWaits_ && now >= sampleRetryAt_) offerSample(now);
+}
+
+// No flash write is possible in some parts of a frame. The sample waits for a later loop, or it would be lost
+// each time when the interval is a whole number of frames (ERR-251).
+void FirmwareRuntime::offerSample(uint64_t now) {
+    const auto result = submitAt(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes(), sampledAt_);
+    if (result == SubmitResult::BUSY) return;
+    if (result == SubmitResult::STORE_FAILED) {
+        sampleRetryAt_ = now + v10::kFrameUs;
+        return;
+    }
+    sampleWaits_ = false;
+    if (result != SubmitResult::QUEUED) skipSample();  // The queue counts a refusal because it is full.
+}
+
+void FirmwareRuntime::loseSample() {
+    sampleWaits_ = false;
+    skipSample();
+    char line[96];
+    std::snprintf(line, sizeof(line), "event=SAMPLE_LOST,sampled_ms=%" PRIu64 ",lost=%" PRIu32, sampledAt_ / 1000, ++samplesLost_);
+    log_.text(line);
 }
 
 void FirmwareRuntime::loop() {
@@ -531,6 +570,7 @@ void FirmwareRuntime::loop() {
         command(console_.feed(static_cast<char>(Serial.read())));
     if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
+        if (sampleWaits_) loseSample();
         const int16_t code = radio_.initialized() ? radio_.stop() : 0;
         if (nextDeliveryMode_) {
             const bool saved = !code && delivery_->setEnabled(*nextDeliveryMode_);
@@ -540,6 +580,7 @@ void FirmwareRuntime::loop() {
         rebootStopped_ = true;
         rebootAt_ = micros() + kRebootSettleUs;
     }
+    reportSkippedSectors();
     printHelp();
     log_.drain();
     if (rebootStopped_ && deadlineReached(micros(), rebootAt_)) {

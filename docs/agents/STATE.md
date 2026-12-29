@@ -14,16 +14,17 @@ the records. Keep the row names.
 | Wire version | `10` |
 | Schedule revision | `7` |
 | Last iteration | 094 |
-| Last error entry | ERR-250 |
+| Last error entry | ERR-266 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 095, ERR-251, ADR-121 |
+| Next numbers | Iteration 095, ERR-267, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
 
 Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
-[Record](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model)
+In 40 new scenarios with several disturbances at once (plan 8, `MODEL`) the data of the schedule are older than those of the tuned calendar, 1.64 times in the prespecified comparison. An audit of firmware and tools gave the entries ERR-251 to ERR-266. The rule, the wire and the numbers of plan 7 are unchanged, and no board has run the repairs.
+[Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Scenarios, audit and repairs](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
 
 Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
 The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. In the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s) the data are 3 to 9 % younger with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar has less time with data older than two periods in 93 of 123 cells. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
@@ -120,6 +121,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
+  Check a DATA packet that starts 55 to 60 ms after its slot opens: SET_TX is allowed until 60 ms, and then the TCXO takes 5 ms, so the Gateway may drop it without a line.
+  Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
@@ -148,6 +151,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [acceptance table](../en/OPERATIONS.md#acceptance-criteria) with the real
   application store at the Gateway, and power cuts during flash erase, body
   and commit writes.
+  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client gets one radio restart in each silent episode.
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
@@ -163,7 +167,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
+  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
 
 ### On the host
 

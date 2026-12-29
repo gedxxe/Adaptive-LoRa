@@ -60,6 +60,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
+| B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
+| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` data are damaged logs `V10_SESSION` with `result=unavailable`, also after a reset. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
 | B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
@@ -87,8 +89,15 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B3, B1 | ERR-199, ERR-210 | A late receive start does not count as an unanswered poll, one just before the slot does. A Client tracks Beacon loss from the start of reception and within the profile pacing bound. |
 | B4 | ERR-197 | After a lasting link change, the SF recovers when measured thresholds differ from the model assumptions. |
 | B10 | ERR-181 | A Client reports an airtime deferral with its scheduled DATA identity. |
+| B11 | ERR-263 | The Gateway counts a permanent refusal and the Client removes the record from flash after the ACK. The next sample is delivered. |
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
+| B11 | ERR-260 | After an abnormal reset and 10 min of operation the write of the restart history delays no slot and no Beacon, also with an erase. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
+| B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
+| B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
+| B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `result=lower_boot` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1305,6 +1314,148 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
 
+## ERR-251 — The built-in sampler lost samples at some phases of the frame
+
+Severity HIGH. Firmware runtime, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The queue in flash refuses a write with `BUSY` in the parts of a frame where a sector erase could delay a radio task. The sampler offered each sample once and gave a refused one up. No line reported it.
+A sample interval of a whole number of frames meets the same part of the frame each time, so a Client could lose most of its samples.
+In a scan of 30 phases with one Client, at both 60 s and 15 s three phases lost at least two samples, up to 10 of 15 and 43 of 60 respectively. At 10 s, 13 phases lost samples, 375 of 2,700 in total (`HOST_SM`).
+
+Fix: the sampler keeps one sample with its sampling time and offers it again in each loop, after a failed write once per frame. If the next sample is due first, the old one is given up, its record number is skipped and `SAMPLE_LOST` reports the time and the count. A sample that finds the queue full is refused as before and counts in `rejected_full`.
+An application that calls `submitPayload` still repeats a `BUSY` itself. After a failed write the sample waits one frame, so with an interval below 7.5 s one passing write fault still loses it, with a line.
+A waiting sample can enter the queue behind a younger one of the application or of `probe`. `oldest_age_ms` therefore takes the smallest time among the records.
+
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age. The time of a real sector erase is NOT MEASURED.
+
+## ERR-252 — One worn flash sector stopped the queue for ever
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+The store writes its snapshots around a ring of 64 sectors. After a failed erase or a failed check it tried the same sector again, also after a restart. One bad sector then refused each new sample and each removal.
+With a sector that cannot be erased, a test program made 10 writes and then failed 990 times, and again after the restart.
+
+Fix: `FlashRecordStore::commit` tries one sector in a call. After a failure it marks the sector in RAM and clears its commit word if it can, and the next call goes on with the next sector. The serial number moves with the sector, so `begin` finds the newest snapshot over the gap and the format on flash stays the same.
+After eight bad sectors in a row the marks are dropped, because the cause can be a passing one. After a restart the store tries each bad sector once more. `DELIVERY_SECTOR` gives the sector and the count.
+A change of the delivery mode passes the bad sectors in one call, because a reboot follows it.
+
+Check: `a_bad_sector_is_stepped_over` in `test_delivery` with three kinds of fault, one or eight sectors, four places, with and without restarts and with a cut erase beside them. `a_passing_fault_of_the_flash_loses_nothing` covers a fault of all sectors. The test flash now changes nothing after a power cut until the next start. A worn sector of a real board and the time of a failed erase are NOT MEASURED.
+
+## ERR-253 — One damaged old sector stopped the store, and a Gateway with it
+
+Severity MEDIUM. Queue in flash, both roles. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+`begin` refused the store when any sector had a commit word and wrong contents, except the sector after the newest snapshot. One flipped bit in 63 of the 64 sectors kept the link off with `delivery_store_unavailable`. Of these, 62 hold only old snapshots. A Gateway stopped too, although it keeps no records there.
+
+Fix: a damaged sector stops the store only if it can be the newest snapshot. That is one of the nine sectors which the next commit after the newest valid snapshot can reach (ERR-252), with a serial number that is not older, or with a checksum that fits the next serial number. The commit word of any other damaged sector is cleared at the start. If no valid snapshot is left, the store stays closed.
+A Gateway starts with a closed store and shows `DELIVERY_MODE blocked`.
+
+Limit: a flipped bit in the commit word of the newest snapshot still makes it look like a cut write. The store then starts with the snapshot before it, as before this change.
+
+Check: `a_damaged_old_sector_never_stops_the_store` in `test_delivery` flips bits in each used sector, with none, one or eight dead sectors before the newest, and damages all old sectors at once. `a_damaged_queue_store_stops_only_a_client` in `test_runtime`. NOT MEASURED on a board.
+
+## ERR-254 — A damaged session number made the Gateway start again at 1
+
+Severity MEDIUM. Gateway credentials. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094.
+
+The pages say that a Gateway with an unreadable session number starts no session. ESP-IDF 5.5 erases a blob with a wrong data CRC while it reads it. The Gateway tried again each second, found no entry at the third try and began with session 1. Every Client with a higher floor then refused its Beacons. No key was used twice, because each session has a new epoch.
+
+Fix: `SecureLink::allocateGatewaySession` reads a second time. If the entry is gone after that, it writes a record of 1 B in its place and starts no session, also after a reset. The installer refuses this length as unreadable. The way back is [Recover a Gateway session](OPERATIONS.md#recover-a-gateway-session). A read fault makes NVS mark the whole page as invalid until the next reset. The Gateway is then silent until that reset. If the number lies on an older page, the record of 1 B can take the place of a good number, and the Gateway needs the recovery. In a host test with the NVS sources and one read fault at each of 18 places this happened at 3.
+
+Check: `damaged_gateway_session_number_never_starts_again` in `test_secure_link`, with a storage that erases as ESP-IDF does. It fails without the fix with session 1.
+
+Not covered: if the header of the entry is damaged, or a read fault hits it, NVS drops the entry before the firmware can see it, and the Gateway starts at 1. The same follows from a power cut between the erase and the new record. A second copy of the number would show both, but it changes the stored layout and needs an ADR.
+
+## ERR-255 — The image with a fixed SF could not send in open and rescue slots under a limit
+
+Severity MEDIUM. Both roles, only with `ADAPTIVE_LORA_FIXED_SF_COMPARISON`. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10. Found twice in the same audit.
+
+The airtime account of a Client had room for one DATA at SF7 and the reserve of 2 s. Open slots use SF9 and rescue slots SF10 in every image. Such a packet was larger than the full account, so under a 1 % limit it was refused for ever.
+With this image only on the Client, one Client under a default Gateway sent 0 DATA in 3,600 s, against 55 with the default image. The Gateway and the Client also computed different pauses at 30 of the 64 payload ceilings. The comparison with a fixed SF was thus too bad for the fixed SF.
+
+Fix: the account, the admission check, the reported worst airtime and the pauses always use the longest DATA, that of SF10. The default image computed them so before, and the output of `test_virtual_bench` with it is the same to the byte.
+
+Check: `test_virtual_bench` built with the option, before and after (`HOST_SM`, 1 %, seed 1):
+
+| Case | Open packets | Rescue packets heard | Delivery | Mean age in periods |
+|---|---:|---:|---:|---:|
+| `mixed`, 48 Clients | 0, then 518 | 0, then 0 | 0.717, then 0.910 | 3.25, then 0.99 |
+| `rescue`, 12 Clients | 0, then 48 | 0, then 14 | 0.892, then 0.942 | 1.67, then 0.68 |
+| `full_registry`, 128 Clients | 0, then 3,792 | 0, then 0 | 0.428, then 0.509 | 2.01, then 2.09 |
+
+`clients_without_a_beacon_use_the_rescue_slot` fails before and passes after. Two other tests of this suite set bounds for the default image and do not hold with the option: `a_long_span_is_not_a_lost_link` before and after, and `a_full_registry_shares_the_channel_by_lists` only after, with 13 lists where it asks for more than 14. CI compiles this image and does not run the suite with it. The case with the option only on the Client was not run again. NOT MEASURED on a board.
+
+## ERR-256 — Two boards with one Client image lost samples without a sign
+
+Severity MEDIUM. Gateway link and operation. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The operator can install the image of one Client on two boards. Both then send in the same slots. The Gateway refuses the lower boot number, but counted it only in `auth_drops`, like noise or a wrong key.
+In a run of 6,000 s with samples every 10 s and the second board from 2,500 s, the first Client showed `delivered=246`, and the Gateway had accepted 103 of them (`HOST_SM`, two copies of the firmware on a modeled channel, the second board stronger). Both Clients showed `OK`.
+
+Fix: the Gateway checks the tag of such a packet first. If it is authentic, it counts it in `lower_boots` and logs `result=lower_boot,hint=possible_twin` with the Client and both boot numbers. It still drops the packet and gives no acknowledgment for it. The wire format does not change.
+
+What stays: the Client cannot see the second board. The acknowledgment bit names a slot, and only a Client whose boot is not confirmed asks for the echo of its tag. A confirmed Client removes its record after the packet of the other board was accepted. A correct sign for it needs a change of the wire format. The Gateway sees nothing if it decodes only packets of the higher boot number. A Client with erased flash gives the same line. The check of the installer is a separate change.
+
+Check: `a_lower_boot_number_is_reported_as_a_possible_twin` in `test_wire_v9_span`, with an authentic and a damaged packet. It fails without the fix. Two real boards are NOT MEASURED.
+
+## ERR-257 — The scorer of a bench run failed a healthy capture
+
+Severity MEDIUM. Bench tools. Status CLOSED — VERIFIED. Iteration 094, found by the audit after the comparison of firmware and engine. No board run has been scored with these tools for wire v10.
+
+- `bench_acceptance.py` took the session of an `APP_PAYLOAD` line from the last Beacon. A capture that starts inside a span has callbacks before its first Beacon. They got no session, and `application_delivery` failed with as many missing as unexpected callbacks.
+- A reset can cut a line, and the boot text of the ROM then stands behind it. `capture_join.py` stopped with a KeyError, and one byte that is not UTF-8 stopped `bench_acceptance.py`.
+- `log_privacy` looked for node IDs of four decimal digits. The firmware prints four hexadecimal digits, so it did not find the sample of node 10 (`000A`), and no sample printed as hexadecimal text.
+
+Fix: a callback takes the session of the `V10_DATA_RX` that follows it. One callback that the start, a reset or the end of the capture separates from its line is not counted. Both tools leave out cut and damaged lines and print their number, and the check `log_lines` is NOT MEASURED if a line is damaged. The privacy check knows all IDs and the hexadecimal form.
+
+Check: fixtures in `test_bench_acceptance.py` and `test_capture_join.py`. The old scorer reports "1 missing and 1 unexpected callbacks" for the capture that starts inside a span. A damaged `V10_DATA_RX` line can still make `application_delivery` fail, and `log_lines` then shows the reason.
+
+## ERR-258 — Pages and labels did not follow wire v10
+
+Severity LOW. Documents and tools. Status CLOSED — VERIFIED. Iteration 094, found by the same audit. The firmware does not change.
+
+- `EXPERIMENT_PROCEDURES.md` counted table slots below 128, and gave one start and one end of DATA for all slots. Table slots go to 215. The guard, and with it the start and the end, depends on the frame and on the kind of slot.
+- `CONFIGURATION.md` gave 216 as the slot limit of each span. It is 128 without a compact list. `check_consistency.py` enforced the wrong row. The bench scenario has nine fields, and the page named eight.
+- `platformio.ini` and `model_span_frame.py` named wire v9. The report of `regional_profiles.py` has the sizes of wire v8 and did not say that they are historical.
+- `OPERATIONS.md` did not state the wear of the flash queue or the limits of the display.
+
+Fix: the pages in both languages, the labels and the checker row. `check_copies` in `check_consistency.py` now compares the rescue times, the span rule, the queue, the flash limit and the event names with their copies in the engine, the tools and the pages.
+
+Check: `test_copies_of_firmware_values_follow_the_firmware` breaks 15 values one at a time and expects a message for each. `test_data_in_the_first_frame_starts_at_half_of_its_own_guard` scores a capture with DATA in frame 0. The wear in years is calculated with an ASSUMED 100,000 erase cycles and is not a measurement.
+
+## ERR-259 — A slow processor could stop every Beacon
+
+Severity MEDIUM. Gateway link. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, wire v10.
+
+The Gateway has 400 ms for the selection of a table. After a slower one the next 32 tables have no list, but they still need the search of the entries. If that search also took too long, there was no simpler table to fall back to. In a run of 1 h with 8 Clients and 3,000 ms for a table with a list, 1,300 ms for one without, the Gateway sent no Beacon and got no DATA (host test bench, one seed). Nothing in the log said why.
+It is not known if a board can be that slow.
+
+Fix: after a table without a list that takes longer than 400 ms, the next 32 tables are those of Rotation Mode, which need no search (`MulticlientLink::selectRoster`, `prepareBeacon`). Then the Gateway tries the entries again, which can cost one Beacon. `beacons_unprepared` in `HEALTH` counts each Beacon that was not ready, and the first of a row gives `V10_BEACON_TX` with `result=prepare_late`.
+
+Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
+
+## ERR-260 — The write of the restart history had too little time for an erase
+
+Severity LOW. Restart history. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094.
+
+After an abnormal reset and 10 min of operation the firmware clears the count of resets in NVS. It asked for 200 ms without a radio deadline, which covers an erase of typical length. If NVS has to free a page, the erase can take up to 400 ms, and one slot or Beacon could be late. This happens at most once per boot.
+
+Fix: `kHistoryWriteBudgetUs` is 500 ms, as for the delivery store.
+
+Check: `history_write_waits_for_500_ms_without_a_radio_deadline` in `test_recovery`. It fails with 200 ms.
+A full Gateway still finds the time: `a_full_gateway_has_room_for_a_flash_write_in_each_span` in `test_span_evidence`, 128 due Clients at SF7, a pending clear and 11 min for each case (`HOST_SM`). The clear was written in all four, and it needs no other way out.
+
+| Mode | Limit | Most table slots in a span | Least time in a span in which the write may begin |
+|---|---|---:|---:|
+| Adaptive | none | 28 | 736 ms |
+| Adaptive | 1 % | 212 | 6,380 ms |
+| Rotation | none | 25 | 580 ms |
+| Rotation | 1 % | 64 | 8,700 ms |
+
+The write time on a board is NOT MEASURED.
+
+Still open: `SecureLink::confirmSession` writes the new session number between the Beacon and the first slot, once per Gateway session. With an erase the Client can lose its first slot. A later write would leave a time in which a power cut loses the new number, and the Client would then take Beacons of the older session again after its reset. The late slot costs less, so the write stays where it is.
+
 ## ERR-261 — A Gateway with quiet Clients restarted its session again and again
 
 Severity MEDIUM. Radio supervisor and Gateway link. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
@@ -1329,6 +1480,16 @@ A change from short to long Beacon spacing does not reach the threshold. By the 
 
 Check: `a_client_repeats_the_restart_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
 
+## ERR-263 — Permanently refused records could fill the Client queue
+
+Severity MEDIUM. Gateway record delivery. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A Gateway application could only refuse a record for retry. With the default flash queue and no attempt limit, eight records that the application would never take could block later samples, even after a Client reset.
+
+Fix: the application can return `DISCARDED` for a permanent refusal. The Gateway acknowledges the record, remembers its identity in the record filter and counts it in `app_discarded`. The Client removes the record through the existing ACK path. `REFUSED` still keeps it eligible for retry.
+
+Check: `discarded_flash_record_leaves_the_queue_after_a_repeated_ack` in `test_delivery`. It fails without the fix. After a lost ACK the first record leaves flash and a later sample is accepted. No board has run it.
+
 ## ERR-264 — A replaced Client board can stay refused
 
 Severity MEDIUM. Operating procedure. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
@@ -1338,3 +1499,26 @@ A new board with the image of an existing Client starts its boot number at a ran
 Fix: a procedure to [replace a defective Client board](OPERATIONS.md#replace-a-defective-client-board), with the RESET of the Gateway, in both languages. The rule for boot numbers does not change: it refuses replayed DATA of an earlier boot.
 
 Check: scratch host test (`HOST_SM`), 2 Clients, board replaced at 3000 s, seeds 1 to 3. Without a Gateway reset the new board had no DATA accepted until the end at 9000 s. With a reset at 4000 s it delivered in all three. Its random source is fixed, so three of three is no estimate of the chance. The test is not in the tree. No board has run the procedure (B9).
+
+## ERR-265 — The table builder made a table that the Beacon cannot carry
+
+Severity MEDIUM. Span builder, wire v10. Status CLOSED — VERIFIED. Iteration 094.
+
+A Beacon carries at most 128 table slots, and up to 216 only with a compact list. The builder allowed 216 as soon as it tried a list, also if no Client entered the list. `sealSpan` refused such a table, so the Gateway sent no Beacon and waited one frame of 7.5 s.
+Random states with mixed report periods and a limit of 1 % gave 210 refused tables in 25,000 with 128 Clients and 33 in 25,000 with 60 Clients (`HOST`). Without a limit there was none. In the studies there was none: 0 of 254,327 tables in the 123 cells of plan 7 and 0 of 51,676 in the 40 cells of plan 8, seed 1.
+
+Fix: a table that ends without a member of a list and with more than 128 slots is filled again with the limit of 128. As a second line, a Gateway whose table is refused builds once more without a list and logs `V10_BEACON_TX` with `table_refused` (commit `aab5912`).
+
+Check: `every_built_table_fits_the_beacon` in `test_beacon_frame_v9` and `a_refused_table_is_built_again_without_a_list` in `test_wire_v9_pair`. Both fail without the fix.
+In the 243 repaired states the slots for each squared Beacon distance are 1.00 to 2.15 times those of a build without lists, so the plain table loses nothing by this measure. Of the 49,757 other tables 6 changed. In them a refused table had won the first search and so opened the search for turns.
+An engine with the fix gives the same files as before in all 123 cells of plan 7 and all 40 cells of plan 8, seed 1, except the three columns of computing time.
+
+## ERR-266 — The Gateway took new samples for old ones after a long gap
+
+Severity LOW. Demand estimator of the Gateway. Status CLOSED — VERIFIED. Iteration 094.
+
+Record numbers have 16 bits. The estimator took a record as an old one of the queue if its number was up to 32,768 behind the last one, without a look at the time. After a gap of 32,768 samples or more in one stream, new samples looked old. The estimator then ignored them until the numbers wrapped: 32,535 samples after a gap of 33,000 (`HOST`). The application received every sample. Only the schedule kept the old sample time and rate.
+
+Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
+
+Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.

@@ -193,7 +193,11 @@
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
 只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
-镜像含有密钥。每块板只能取得自己的镜像。
+镜像含有密钥。
+
+**每块板只能取得自己的镜像。** 两块板使用同一客户端镜像时，会在同一时隙发送。网关只接受其中一块的数据，另一块却可能收到它的 ACK，
+删除自己的样本并显示 `delivered`。安装工具把每个镜像对应的芯片地址保存在镜像旁的 `installed-boards.json` 中，并拒绝第二块板。
+请将此文件与镜像一起保密存放：只复制镜像而不复制此文件时没有这项保护。更换板卡时使用 `--allow-second-board`，且仅限第一块板已擦除或停用之后。
 
 <a name="migrate-a-board-provisioned-before-030"></a>
 

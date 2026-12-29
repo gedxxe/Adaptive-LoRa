@@ -13,11 +13,13 @@
 |---|---|---|
 | 收到 | 网关射频收到报文 | `rx_packets` |
 | 已认证 | 报文的密钥、时隙、帧和会话与客户端相符 | `authenticated` |
-| 已接收 | 网关应用取走样本。此时才置位 ACK。 | `app_accepted` |
+| 已接收 | 网关应用取走样本。 | `app_accepted` |
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
-客户端只能得知样本已接收，不能得知已保存。若 ACK 必须表示“已保存”，应用只在写入后返回 `PERSISTED`，
-只对已经保存的样本返回 `DUPLICATE`，其他情况返回 `REFUSED`。客户端从收到的下一个 Beacon 得知结果。被拒绝的样本留在客户端队列，在以后的时隙中重发。
+网关用 `app_discarded` 统计应用永久拒收的记录。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
+若要求 ACK 表示记录已持久保存，写入完成后才返回 `PERSISTED`，只对已经保存的记录返回 `DUPLICATE`，其他情况返回 `REFUSED`。
+客户端从 Beacon 得知结果。`REFUSED` 让样本保留在客户端队列中，等待后续重发。
+只有应用决定放弃该记录时才返回 `DISCARDED`。此时客户端仍得到链路结果 `ACCEPTED`，并释放该队列项。
 [协议细节](SCHEDULED_LINK.md#delivery-semantics)
 
 <a name="connect-an-application"></a>
@@ -94,7 +96,7 @@ python tools/app_ingest.py capture.stream --out received-records
 `status` 输出一行 `HEALTH`。`health` 命令另外输出 `DELIVERY`，有队列的板卡还输出 `QUEUE`。以下是格式示例，不是测量结果：
 
 ```text
-event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
+event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0,beacons_unprepared=0
 ```
 
 | 字段 | 含义 |
@@ -105,11 +107,27 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`、`radio_restarts`、`stall_restarts` | `ok`、`recovering` 或 `degraded`，以及射频重启次数 |
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整帧数，每帧 7.5 s。1 % 限制下不超过 18 属正常。 |
-| `auth_drops` | 认证失败的报文 |
+| `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V10_BEACON_TX`，`result=prepare_late`。 |
+| `auth_drops` | 认证失败的报文，或启动号低于该客户端先前启动号的报文 |
+| `lower_boots`、`result=lower_boot` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
+| `sector`、`skipped` | `DELIVERY_SECTOR`：队列无法写入 `alora_fifo` 的该扇区，将使用下一个扇区；并给出自启动以来的失败次数。遇到该扇区的调用返回 `STORE_FAILED`，请再次提交。每次重启后都出现同一扇区，说明它已磨损或损坏：请计划更换该板。 |
+| `sampled_ms`、`lost` | `SAMPLE_LOST`：内置采样器在下一个样本到期前未能存储该样本。给出该样本的采样时间（自启动起）和自启动以来丢失的样本数 |
+
+<a name="two-boards-with-one-client-image"></a>
+### 两块板使用同一客户端镜像
+
+每个客户端镜像只属于一块板。第二块板安装同一镜像后，两块板在相同时隙发送。网关接受较高的启动号，丢弃较低的，
+计入 `lower_boots` 并记录 `hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
+
+客户端无法发现这种情况。确认只指明时隙，不指明板卡，因此客户端可能把网关从未收到的样本计为 `delivered`。
+如果网关只解出启动号较高的那块板，就不会出现日志行。因此 `lower_boots=0` 不能证明没有第二块板。
+
+只保留一块使用该 `node_id` 的板卡，关闭其余板卡，并为另一块板安装它自己的客户端镜像。
+第二块板启动之后，该客户端的样本不计入结果。
 
 <a name="failure-states"></a>
 
@@ -152,7 +170,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
-   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
+   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
    客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
    客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
@@ -341,11 +359,12 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 **生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
 
-1. 会话下限取 `N`，继续使用旧网关时取 `N` 加 10。确认该值不超过 4294967294 后，从第 3 步起按
+1. 若安装工具无法读取该网关的会话记录，先完成[备份并擦除步骤](#if-the-installer-reports-ambiguous-data)。在此之前它拒绝所有镜像。
+2. 会话下限取 `N`，继续使用旧网关时取 `N` 加 10。确认该值不超过 4294967294 后，从第 3 步起按
    [更换或撤销凭据](#replace-or-revoke-credentials)操作，将所选值传给 `--gateway-session-floor`。
-2. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
+3. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。空队列不需要擦除。
-3. 确认网关的 `session` 大于 `N`。
+4. 确认网关的 `session` 大于 `N`。
 
 <a name="migrate-or-roll-back-firmware"></a>
 
@@ -448,6 +467,10 @@ reboot
 - 网关为每个客户端保留四个重复判定窗口，客户端队列使用固定存储。[内存限制](CONFIGURATION.md#schedulability-and-memory)
 - 每次异常复位，以及其后的每次稳定运行，写入 40 B 复位记录。加上重启等待，每天最多约 200 次写入，
   每个闪存页每天少于两次擦除。假定寿命为 100,000 次，则超过 100 年。磨损未经测量。
+- 客户端的闪存队列每接受一个样本擦除一个 4 KiB 扇区，移除样本时最多再擦除一个，64 个扇区轮流使用。
+  假定（ASSUMED）寿命为 100,000 次，每 60 s 一个样本时为 6.1 至 12.2 年，每 7.5 s 一个样本时为 0.8 至 1.5 年（计算值）。磨损未经测量。
+  队列会跳过写入失败的扇区，最多连续八个，并记录 `DELIVERY_SECTOR`。
+- 显示屏始终点亮且不会变暗。页面每 5 s 切换，但标题和故障画面位置不变，可能烧屏。未经测量。
 
 [内存限值](CONFIGURATION.md#schedulability-and-memory)
 
