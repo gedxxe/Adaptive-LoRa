@@ -94,6 +94,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B11 | ERR-273 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `result=lower_boot` with the right `source_id`. |
@@ -1509,3 +1510,17 @@ Record numbers have 16 bits. The estimator took a record as an old one of the qu
 Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
 
 Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.
+
+## ERR-273 — One failed read closed the flash queue until a reset
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, firmware `0.4.0-alpha.1`. Found with random faults in the complete firmware.
+
+The store reads each snapshot back after its commit word. If this read failed or gave a wrong byte, the store closed itself, because the snapshot could count or not. Nothing opened it again before a reset. The Client then stored no new sample and removed no delivered one, while the radio went on and `HEALTH` showed `state=OK`.
+ERR-252 covers a failed erase and a failed check before the commit word, not this case. In runs of 12 h with 8 Clients and random faults, 2 of 6 seeds ended with a Client that had delivered nothing in the last 4 h, all of them without a fault (`HOST_SM`, seeds 3 and 5).
+
+Fix: the next change of the queue first reads the commit word again. If the flash answers, the store clears the word, checks that, marks the sector as skipped and goes on in the next one (`FlashRecordStore::settle`). The caller had heard of a failure, so the state before that change is the right one. `DELIVERY_SECTOR` reports the sector. While the flash does not answer, the store stays closed as before.
+A store that `begin` refuses stays closed.
+
+Limit: a reset between the failed read and the next change can still find the snapshot valid. The sample is then in the queue although the caller got `STORE_FAILED`, as before this change.
+
+Check: `an_unreadable_commit_is_settled_when_the_flash_reads_again` in `test_delivery`, for a new sample and a removal at six places of the ring, each with a restart. It fails without the fix. The same two seeds then end with every Client delivering. How often a read fails on a board is NOT MEASURED.
