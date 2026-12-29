@@ -1291,7 +1291,8 @@ void display_step_over_its_budget_stops_the_display() {
 }
 
 // A slow display does not cost the next Beacon. After a Beacon without a normal end the Gateway opens no receive
-// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s, in a new session.
+// slot (ERR-035) and the display goes on (ERR-037). A failed start restarts the radio after 3 s. The session and
+// the calendar stay (ERR-261).
 void gateway_keeps_its_beacons_and_its_display_apart() {
     namespace v10 = beacon_frame::v10;
     enum { SLOW_DISPLAY, FAILED_START, LATE_END };
@@ -1335,12 +1336,11 @@ void gateway_keeps_its_beacons_and_its_display_apart() {
         run(first + kRadioFaultUs - 100000, false);
         TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, receives > 0);
         if (fault != SLOW_DISPLAY) TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
-        const bool restarts = fault == FAILED_START;
-        const uint64_t due = first + (restarts ? kRadioFaultUs + beacon_frame::kRestartHoldUs :
-                                                 beacon.frames * uint64_t(v10::kFrameUs));
+        const uint64_t due = first + beacon.frames * uint64_t(v10::kFrameUs);
         TEST_ASSERT_UINT64_WITHIN(20000, due, run(due + 20000, true));
-        TEST_ASSERT_EQUAL_UINT32(session + restarts, get32(gateway.radio.txBytes + 12));
-        TEST_ASSERT_EQUAL_UINT32(restarts ? 1 : frame + beacon.frames, get32(gateway.radio.txBytes + 16));
+        TEST_ASSERT_EQUAL_UINT32(session, get32(gateway.radio.txBytes + 12));
+        TEST_ASSERT_EQUAL_UINT32(frame + beacon.frames, get32(gateway.radio.txBytes + 16));
+        TEST_ASSERT_EQUAL_UINT32(fault == FAILED_START, gateway.runtime.radioSupervisor().restarts());
         TEST_ASSERT_GREATER_THAN_UINT(writes, Wire.writes);
         TEST_ASSERT_EQUAL(fault == SLOW_DISPLAY, gateway.logged("service_budget_overrun"));
     }

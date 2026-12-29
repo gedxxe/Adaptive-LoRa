@@ -319,7 +319,7 @@ pio device monitor --port COMx --baud 115200
 
 | 现象 | 检查 |
 |---|---|
-| `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
+| `CREDENTIAL MISSING`、`CREDENTIAL INVALID`、`PROFILE MISMATCH` | 该板的角色和 `generation`。空板安装它自己的镜像。若它[替换另一块客户端板卡](OPERATIONS.md#replace-a-defective-client-board)，随后在网关上按 RESET。安装工具拒绝时，为两块板[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)。 |
 | `RF PROFILE REFUSED`、`RF PROFILE MISSING` | `CONFIG_INVALID` 中的原因。[检查项](RF_PROFILES.md#checks-before-the-radio-starts) |
 | `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因见[启动错误表](CONFIGURATION.md#start-errors)。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |

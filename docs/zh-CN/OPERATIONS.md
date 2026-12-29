@@ -151,8 +151,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
 网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
-网关把所有客户端标为不可达时，在再次收到客户端之前只重启射频一次：若客户端在最近一次 DATA 之后预告的样本没有到来，则立即重启，否则在两小时没有 DATA 之后重启。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
-客户端达到阈值时重启射频一次，之后沉默每持续一小时再重启一次，因为接收机也可能在网关关闭期间停止工作。这些重启计入 `stall_restarts`。除非客户端拒绝了同一会话中签名有效、但不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。客户端已接受过的 Beacon 不会触发这一变化。客户端错过的 Beacon 若被迟到重放，则会触发（ADR-117）。
+网关把所有客户端标为不可达时会重启射频：若客户端在最近一次 DATA 之后预告的样本没有到来，则立即重启，否则在两小时没有 DATA 之后重启。此后每小时重复一次，直到再次收到客户端。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
+客户端达到阈值时重启射频一次，之后沉默每持续一小时再重启一次，因为接收机也可能在网关关闭期间停止工作。两种角色的这些重启都计入 `stall_restarts`。除非客户端拒绝了同一会话中签名有效、但不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。客户端已接受过的 Beacon 不会触发这一变化。客户端错过的 Beacon 若被迟到重放，则会触发（ADR-117）。
 
 <a name="diagnose-a-fault"></a>
 
@@ -164,7 +164,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    `security_missing` 或 `security_invalid_record` 时，需要该板自己的镜像。
    `delivery_store_unavailable` 表示存有旧凭据的样本、读取出错或存储已损坏。先不要擦除：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。
-2. 发送 `health`。`auth_drops` 增长：比较两块板的 ID 和 `generation`。`app_refused` 增长：网关应用拒绝样本。
+2. 发送 `health`。`auth_drops` 增长：比较两块板的 ID 和 `generation`。[更换客户端板卡](#replace-a-defective-client-board)后，在网关上按 RESET。`app_refused` 增长：网关应用拒绝样本。
    统计缺失的日志行前先查 `log_dropped`。
 3. 客户端处于 `LINK_LOST`：先检查网关，再检查天线和距离。网关也显示 `LINK_LOST` 时，检查其天线和 `radio`。
 4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
@@ -255,6 +255,22 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 否则用 `--replace` 安装它在同一代次中的镜像。对于客户端，随后在网关上按 RESET：该客户端的启动号从新的随机值开始，而运行中的网关拒绝比之前更小的启动号。
 板上保存的会话号大于镜像中的数值时，安装工具会拒绝。客户端镜像中为 0，网关镜像中为其 `SESSION_FLOOR`。
 因此，确认过会话的客户端和启动过会话的网关都会被拒绝，此时整个网络需要新代次。
+
+<a name="replace-a-defective-client-board"></a>
+
+### 更换有故障的客户端板卡
+
+此步骤保留当前代次。仅当旧板仍在手中且不再通电使用时才可执行。旧板丢失或被盗时，应生成[新代次](#replace-or-revoke-credentials)。
+
+1. 关闭旧板。其队列中的样本不会转移到新板。
+2. 在新板上[烧录固件](BENCH_RUNBOOK.md#flash-the-firmware)，并安装当前代次中同一客户端 ID 的镜像。
+3. 在网关上按 RESET。新板的启动号从随机值开始。若它小于旧板的启动号，运行中的网关会拒绝新板的所有 DATA，`auth_drops` 随之增长。
+   只有新的网关会话才能结束这种状态。有占空比限制时，按 1 % 计算，所有客户端都要等待[约 5 至 6 分钟](#recovery-procedures)才有第一个 Beacon。
+4. 确认新板有一个样本被接收：`V10_ACK` 显示 `result=accepted`。
+
+<a name="installer-refusals"></a>
+
+### 安装工具的拒绝
 
 安装工具拒绝以下情况：镜像与 `generation.json` 不符，代次并非板上代次的后代，会话号更低，网关镜像重新登记已撤销的客户端。
 下列选项可跳过检查。在测试记录中写明原因。
