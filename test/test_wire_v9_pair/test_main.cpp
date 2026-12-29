@@ -554,6 +554,34 @@ void a_refused_table_is_built_again_without_a_list() {
     TEST_ASSERT_GREATER_THAN_UINT8(0, beacon.n);
 }
 
+// A Client away for 27 h at a sample every 3 s comes back 33,000 numbers later. An old record of a queue comes soon
+// after a newer one and changes nothing (ERR-266).
+void a_long_gap_in_the_numbers_is_no_old_record() {
+    for (const uint32_t away : {13200u, 100u}) {
+        Sink sink;
+        LinkPair pair(1, Sink::deliver, &sink, 1, nullptr, ScheduleMode::ADAPTIVE);
+        auto& demand = MulticlientLinkTestAccess::demand(*pair.gateway().link)[0];
+        const auto deliver = [&](uint16_t record) {
+            uint8_t sample[8]{};
+            put32(sample, 7);
+            put16(sample + 4, record);
+            const auto calls = sink.calls;
+            const auto until = pair.now + 20 * kAdaptivePeriodUs;
+            while (pair.client().port->pending() && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
+            while (sink.calls == calls && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL_UINT(calls + 1, sink.calls);
+        };
+        deliver(10);
+        TEST_ASSERT_EQUAL_UINT16(10, demand.record);
+        demand.lastSample -= away;
+        const auto before = demand.lastSample;
+        deliver(33010);
+        TEST_ASSERT_EQUAL_UINT16(away == 13200 ? 33010 : 10, demand.record);
+        TEST_ASSERT_EQUAL(away == 13200, demand.lastSample != before);
+    }
+}
+
 void client_counts_failed_beacons_but_ignores_peer_data() {
     LinkPair pair(2, nullptr, nullptr);
     submit(pair.client());
@@ -1033,5 +1061,6 @@ int main() {
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     RUN_TEST(beacon_airtime_is_checked_for_the_launch_time);
     RUN_TEST(a_refused_table_is_built_again_without_a_list);
+    RUN_TEST(a_long_gap_in_the_numbers_is_no_old_record);
     return UNITY_END();
 }

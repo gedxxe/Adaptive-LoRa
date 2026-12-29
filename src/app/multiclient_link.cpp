@@ -614,7 +614,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const auto record = stream ? get16(bytes + 4) : uint16_t(0);
     const bool sameStream = stream && peer.stream == stream;
     const bool backfill = demand.delivered() &&
-        ((sameStream && uint16_t(record - demand.record) >= 0x8000) || (stream && stream < peer.stream));
+        ((sameStream && ds::olderRecord(demand, dataFrame_, record)) || (stream && stream < peer.stream));
     const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
     if (mode_ == ScheduleMode::ADAPTIVE) {
         ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));

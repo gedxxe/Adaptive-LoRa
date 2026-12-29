@@ -195,7 +195,7 @@ public:
         backlog_[p] = backlog;
         sent_[p] = frame;
         const bool sameStream = r.stream && r.stream == streams_[p];
-        const bool backfill = demand.delivered() && ((sameStream && uint16_t(r.record - demand.record) >= 0x8000)
+        const bool backfill = demand.delivered() && ((sameStream && ds::olderRecord(demand, frame, r.record))
                                                     || (r.stream && r.stream < streams_[p]));
         ss::slotAnswered(demand, frame, turn_, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint, accepts);
         if (!open) dead_.answer();
