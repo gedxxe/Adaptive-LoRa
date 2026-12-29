@@ -171,8 +171,8 @@ was started.
 | `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
 | `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
 | `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
-| `LINK_LOST` | A Client passed its link-loss threshold, or the Gateway marks every Client unreachable | A verified Beacon or DATA arrives |
-| `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends valid DATA |
+| `LINK_LOST` | A Client passed its link-loss threshold, or the Gateway marks every Client unreachable | A verified Beacon arrives. At the Gateway: DATA in a table slot or an SF9 open slot |
+| `PEERS_UNREACHABLE` | At least one Client does not answer in its table slots. The others are served. A Client that hears no Beacon stays in this state while its records arrive in the rescue slot (ADR-125). | That Client sends valid DATA in a table slot or an SF9 open slot |
 | `OK` | None of these | |
 
 Under the 1 % limit a full 237 B Beacon needs a spacing of 18 frames (135 s).
@@ -188,7 +188,7 @@ continuous timing reference. At 1 % the threshold is at most 405 s after a span 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
 A Gateway that marks every Client unreachable restarts its radio when
-a sample stayed away that a Client announced after the last DATA, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
+a sample that a Client announced after the last DATA is 480 s overdue, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
 its calendar and what it knows of the Clients stay valid. Clients that report rarely can show `LINK_LOST` at the Gateway between two reports.
 The Client restarts its radio once when it passes the threshold, then once in each hour of silence, because its receiver
 can also stop while the Gateway is off. `stall_restarts` counts the restarts of both roles. The Client keeps the

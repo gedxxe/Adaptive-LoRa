@@ -1670,7 +1670,7 @@ Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, w
 
 The scheduler treated rescue DATA as an answer to a table poll. This cleared misses and gave table time to Clients that could not hear the Beacon. The Gateway keeps the record and its timing and link information. Rescue DATA keeps the Client known for 1,920 frames and leaves its table poll and silence counters as they were (ADR-125). After this change the host bench counted 36 Gateway radio restarts instead of 3. The Gateway now requires a sample at least 480 s overdue for the missed-announcement restart path.
 
-Checks: `rescue_data_is_no_answer_to_a_table_slot`, `the_rescue_rule_counts_a_client_for_1920_frames`, and `a_gateway_that_hears_nobody_restarts_its_radio_each_hour`. B4 checks allocations and delivery on boards.
+Checks: `rescue_data_is_no_answer_to_a_table_slot`, `rescue_data_changes_only_the_next_sample`, `rescue_data_makes_a_client_count_that_never_answered`, `rescue_data_and_the_receiver_watch`, `the_rescue_rule_counts_a_client_for_1920_frames`, and `a_gateway_that_hears_nobody_restarts_its_radio_each_hour`. B4 checks allocations and delivery on boards.
 
 ## ERR-281 - The wire v11 study omitted samples refused by a full queue
 

@@ -145,8 +145,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `RESTART_HOLD` | 连续第三次或更多次异常复位。推迟射频启动，控制台可用。 | 30 s 后，每多一次复位加倍，最长 15 min |
 | `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s |
 | `RADIO_RECOVERING` | 射频已重启或尚未启动 | 射频正常工作 60 s |
-| `LINK_LOST` | 客户端超过其掉线阈值，或网关把所有客户端标为不可达 | 收到经验证的 Beacon 或 DATA |
-| `PEERS_UNREACHABLE` | 至少一个客户端沉默。其他客户端正常服务。 | 该客户端发送有效 DATA |
+| `LINK_LOST` | 客户端超过其掉线阈值，或网关把所有客户端标为不可达 | 收到经验证的 Beacon。网关侧：在表内时隙或 SF9 开放时隙收到 DATA |
+| `PEERS_UNREACHABLE` | 至少一个客户端未在其表内时隙应答。其他客户端正常服务。收不到 Beacon 的客户端即使其记录经救援时隙到达，仍保持此状态（ADR-125）。 | 该客户端在表内时隙或 SF9 开放时隙发送有效 DATA |
 | `OK` | 以上均不成立 | |
 
 在 1 % 限制下，237 B 的满长 Beacon 需要相隔 18 帧（135 s）。例如，观察到的间隔为 67.5 s 时，`LINK_LOST` 阈值为 202.5 s。
@@ -155,7 +155,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
 网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
-网关把所有客户端标为不可达时会重启射频：若客户端在最近一次 DATA 之后预告的样本没有到来，则立即重启，否则在两小时没有 DATA 之后重启。此后每小时重复一次，直到再次收到客户端。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
+网关把所有客户端标为不可达时会重启射频：若客户端在最近一次 DATA 之后预告的样本已逾期 480 s，则重启，否则在两小时没有 DATA 之后重启。此后每小时重复一次，直到再次收到客户端。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
 客户端达到阈值时重启射频一次，之后沉默每持续一小时再重启一次，因为接收机也可能在网关关闭期间停止工作。两种角色的这些重启都计入 `stall_restarts`。除非客户端拒绝了同一会话中签名有效、但不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。客户端已接受过的 Beacon 不会触发这一变化。客户端错过的 Beacon 若被迟到重放，则会触发（ADR-117）。
 
 <a name="diagnose-a-fault"></a>
