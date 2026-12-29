@@ -300,6 +300,15 @@ void refusing_store_does_not_make_unconfirmed_clients_unreachable() {
         health.link = gateway.telemetry();
         // Depending on the random waits one Client can miss eight turns (ERR-273). Never all of them, which would restart the radio.
         TEST_ASSERT_LESS_OR_EQUAL_UINT(1, health.link.unreachableClients);
+        TEST_ASSERT_FALSE(gateway.unheard(pair.now));
+        if (health.link.unreachableClients) {
+            const auto node = health.link.firstUnreachable;
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, node);
+            TEST_ASSERT_LESS_OR_EQUAL_UINT(kClients + 1, node);
+            const auto& peer = MulticlientLinkTestAccess::demand(gateway)[node - 2];
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT(8, peer.unanswered);
+            TEST_ASSERT_TRUE(peer.duePolls >= 8 || peer.silent());
+        }
         TEST_ASSERT_EQUAL_INT(int(health.link.unreachableClients ? NodeState::PEERS_UNREACHABLE : NodeState::OK), int(nodeState(health)));
         for (uint16_t i = 0; i < kClients; ++i)
             TEST_ASSERT_TRUE(MulticlientLinkTestAccess::dataLink(gateway, i).bias <= startBias);
