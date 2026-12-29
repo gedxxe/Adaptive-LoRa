@@ -104,12 +104,16 @@ def part_table():
     return markdown(["Without", "Plane, 21 cells", "The cells that it was made for"], rows)
 
 
+def bonferroni(values, count):
+    """The mean ratio of paired logs with a t interval. `count` such intervals together cover 95 %."""
+    mean = statistics.fmean(values)
+    half = t_quantile(1 - 0.05 / (2 * count), len(values) - 1) * statistics.stdev(values) / math.sqrt(len(values))
+    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+
+
 def simultaneous(cells, arm):
     """The interval of `pooled` with Bonferroni's correction for all cells of the plan: together they cover 95 %."""
-    values = logs(cells, arm)
-    mean = statistics.fmean(values)
-    half = t_quantile(1 - 0.05 / (2 * len(study.CELLS)), len(values) - 1) * statistics.stdev(values) / math.sqrt(len(values))
-    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+    return bonferroni(logs(cells, arm), len(study.CELLS))
 
 
 def count_cells(arm, bounds=pooled):
