@@ -688,3 +688,31 @@ The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.75
 **Open.** The time of the search on the board.
 
 **2026-12-29 follow-up.** With joint disturbances, Plan 8 finds older data with the schedule. The prespecified age ratio is 1.637 [1.380, 1.941]. The earlier comparison above used the stable periodic mix. [Joint results](../research/README.md#joint-disturbances-plan-8)
+
+## ADR-121 — A Client without a Beacon may send for 4 h
+
+2026-12-29. Accepted for the model, development seeds only. The firmware has the rule of ADR-120 until gate G4 of iteration 095. Written by one agent, without a second reader.
+
+**Root.** With joint disturbances the schedule loses because each slot depends on a Beacon that a weak link does not hear for hours ([root cause](../../logs/test/iteration-095-root-cause.md), cause A). The calendar goes on for 1 to 2 h without a sync.
+The rescue slot of ADR-120 was meant for this, but it ends after 2,400 s, comes once in 52.5 s, and all Clients without a Beacon use it at the same time.
+
+**Decision.** Three constants of the rescue slot change. The table, the other slots and the format of the packets stay.
+
+| Constant | ADR-120 | Now |
+|---|---|---|
+| Rescue frame | Every 7th | Every 3rd |
+| End after the last Beacon, also of the time reference | 2,400 s, 1 h | 4 h |
+| Who sends | Each Client without a Beacon for 480 s that has a new record | The same, with a chance of 1 in 8 in each rescue frame |
+
+**Why it does not cost the others.** ADR-119 refused slots that stay valid, because all Clients had them and the table paid for them. Here nothing is taken from the table: the rescue slot uses the room of the two reserved slots, which each frame has already.
+Only a Client that heard no Beacon for 480 s may use it. A Client that hears its Beacons does not see the change, except that it finds the two reserved SF9 slots in two of three frames, not in six of seven, after a missed Beacon.
+
+**Result (`MODEL`).** The data are 27 % younger than with ADR-120 in the 40 joint scenarios, 0.726 [0.695, 0.767], and 1.001 at most 1.004 in the stable mix of plan 7. Against the calendar 1.574 becomes 1.143 [1.064, 1.227], and 1.182 if the calendar has the same better clock. So it is still older. [Runs](../../logs/test/iteration-095-late-rescue.md)
+
+**Clock.** The room covers 100 ppm for 2,400 s. For 4 h it covers 16 ppm. So a Client may send after 2,400 s only if it has measured the error of its clock on earlier Beacons and corrects it. Else it stops at 2,400 s as now. A packet outside the room could hit a slot of another Client.
+Whether 16 ppm holds after the correction is NOT MEASURED (B3). A study must give the calendar the same clock and tune it with that.
+
+**Earlier entries on the same lines, to check in the firmware.** ERR-241 and ERR-262: the time reference also ends the session at a radio restart. ERR-242: repeats after a Gateway reset. ERR-244: pause of a Client that is not confirmed. ERR-255: airtime reserve at SF10. ERR-270: a radio restart must not cut a Beacon.
+TH8: a longer time reference must not make an old Beacon valid again.
+
+**Not adopted.** An owner for each place by ID, a chance that knows the reporting period, a test for weak links by SNR or SF: no gain or a cost for the others ([search](../../logs/test/iteration-095-late-rescue.md#the-search)). A place for each Client announced in the Beacon would remove the collisions (1.165 to 1.042 at best), but it needs a new wire version.

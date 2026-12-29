@@ -820,7 +820,7 @@ private:
         const double lastLength = seconds(ss::reservedSlotUs(e_.s.ceiling));
         const double room = stop - ss::kReserved * lastLength - start;
         const auto first = room > 0 ? std::min<unsigned>(limit - ss::kReserved, unsigned(room / length)) : 0u;
-        const bool rescue = e_.s.partRescue && frame % kRescueEvery == 0;
+        const bool rescue = e_.s.partRescue && frame % rescueEvery() == 0;
         if (rescue) rescueSlot(frame, stop);
         const auto slots = rescue ? first : first + ss::kReserved;
         start = stop - ss::kReserved * lastLength - first * length;
@@ -877,8 +877,12 @@ private:
     // One SF10 packet in the room of the two reserved slots of every 7th frame, for a Client that missed the Beacon and whose
     // last one is too old for these slots. It starts by its own clock from that Beacon, in the middle of the room. The
     // Gateway listens in the whole room, so there is place for the largest clock error in both directions.
-    static constexpr uint32_t kRescueEvery = 7;
-    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400;
+    // rescue=2: every 3rd frame, up to 4 h after the last Beacon, and with a chance of 1 in 8 for each Client, so that several of
+    // them share the slots. After 2,400 s the room holds the clock error only if the Client has measured its clock on Beacons
+    // before, to this many ppm.
+    static constexpr uint32_t kRescueEvery = 7, kLateEvery = 3;
+    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400, kLateUntilS = 14400, kLateChance = 0.125, kLatePpm = 16;
+    uint32_t rescueEvery() const { return e_.s.lateRescue ? kLateEvery : kRescueEvery; }
     static constexpr uint8_t kRescueSf = phy::maxDataSf;
     std::vector<uint8_t> rescued_;
     double rescueAt_ = 0, rescueSlack_ = 0;  // Start of the packet without a clock error, and the room that it leaves.
@@ -904,15 +908,16 @@ private:
             const double since = rescueAt_ - node.anchor.acceptedAt;
             // A Client that the Gateway has not confirmed yet waits for its open-slot backoff.
             if (!client.anchored || (!client.confirmed && rescueAt_ < client.hold[1].until) ||
-                node.anchor.session != e_.gatewayRestarts + 1 || since > kRescueUntilS ||
-                frame - node.anchor.lattice < client.heardFrames) continue;
+                node.anchor.session != e_.gatewayRestarts + 1 || since > (e_.s.lateRescue ? kLateUntilS : kRescueUntilS) ||
+                frame - node.anchor.lattice < client.heardFrames ||
+                (e_.s.lateRescue && frameStream(e_.seed, RESCUE_CHANCE, p, frame).unit() >= kLateChance)) continue;
             node.advance(e_.s, e_.measure, rescueAt_ - seconds(secure::cryptoTxBudgetUs));
             const auto sample = choose(node, client);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kRescueSf))) continue;
             if (node.air.availableUs(micros(rescueAt_)) < bf::dataAir(sample.bytes, kRescueSf) + uint64_t(e_.s.txReserveUs)) continue;
             if (client.openSerial == sample.serial && bf::later(client.openFrame, frame)) continue;
-            if (since * kClockDriftPpm / kUsPerSecond > rescueSlack_ / 2) continue;
+            if (since * (since > kRescueUntilS ? kLatePpm : kClockDriftPpm) / kUsPerSecond > rescueSlack_ / 2) continue;
             rescued_.push_back(uint8_t(p));
         }
     }
@@ -1021,7 +1026,7 @@ private:
     // The channel changes once in 15 s for each frame length.
     const uint32_t periodUs_ = e_.s.wireV9 || e_.s.fixedDense ? ss::kFrameUs : kAdaptivePeriodUs, fadeFrames_ = kAdaptivePeriodUs / periodUs_;
     const double frameS_ = seconds(periodUs_);
-    const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, micros(e_.s.fixedHoldS));  // Longer only for a calendar.
+    const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, micros(e_.s.lateRescue ? kLateUntilS : e_.s.fixedHoldS));  // Longer for a calendar and with rescue=2.
     std::array<Client, kPopulationLimit> clients_{};
     std::array<Peer, kPopulationLimit> peers_{};
     std::array<ds::Client, kPopulationLimit> demand_{};
