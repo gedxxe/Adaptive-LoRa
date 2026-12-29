@@ -78,7 +78,7 @@ Rules across fields:
 | `security_invalid_length`, `security_invalid_registry`, `security_duplicate_key`, `security_invalid_record` | A damaged credential record, or one that does not match the role record | Install the image of this board again with `--replace`. If the installer refuses, see [ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data). |
 | `security_profile_mismatch` | The role record does not match the `AL08` digest | [One board alone](OPERATIONS.md#replace-or-revoke-credentials) |
 | `client_boot_counter_unavailable` | The Client could not read or store its boot number: a flash fault, or a damaged or used-up counter | Press RESET. If it returns, new images, which start a new counter. If it still returns, replace the board. |
-| `delivery_store_unavailable` | Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
+| `delivery_store_unavailable` | Client only. Samples of old credentials, or damaged storage | [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). Do not erase first. |
 | `delivery_restore_failed` | The storage is readable, but a stored sample does not fit: it is larger than the payload limit, or two samples have the same record number | Do not erase first. If the payload limit was lowered, set the former `payload-bytes` and let the queue empty. Else copy the storage as in [step 2](OPERATIONS.md#if-the-sample-store-does-not-open) and keep the board for investigation. |
 | `volatile_queue_unavailable` | With `delivery off`: the queue in RAM did not start | Press RESET. If it returns, keep the board for investigation. |
 | `delivery_queue_conflict`, `record_queue_required` | Own firmware only: a queue attached beside the record delivery, or a queue without the record header | Correct the [integration](SCHEDULED_LINK.md#integration) |
@@ -271,7 +271,8 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
 The mode
 changes only the Client: a Gateway stores the setting, but it accepts Clients of
-either mode. Missing, unreadable or inconsistent storage keeps the link off.
+either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
+A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
 Check the partition table and the stored identity before trying again.
 
 `delivery on` and `delivery off` stop new samples, wait until the local
@@ -306,7 +307,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every DATA slot uses SF7, as a baseline | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 

@@ -194,6 +194,65 @@ void record_numbers_count_samples_not_submit_calls() {
     }
 }
 
+// A sample that cannot be stored yet waits with its sampling time. The next one never takes its place without a sign (ERR-251).
+void a_refused_sample_waits_and_a_lost_one_is_reported() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC);
+    config.helloIntervalMs = 60000;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    const uint64_t interval = uint64_t(config.helloIntervalMs) * 1000;
+    flash.available = false;  // Each write fails.
+    device.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    TEST_ASSERT_FALSE(device.logged("event=SAMPLE_LOST"));
+    host_clock::set(interval);
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("event=SAMPLE_LOST,sampled_ms=0,lost=1"));
+    TEST_ASSERT_TRUE(device.logged("event=DELIVERY_SECTOR,result=skipped,sector=1,skipped=2"));
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    flash.available = true;
+    host_clock::set(interval + 1000000);  // The store is tried again after one frame.
+    device.loops(80);
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    host_clock::set(interval + 8000000);
+    device.loops(80);
+    StoredRecord record{};
+    TEST_ASSERT_EQUAL_UINT(1, delivery.load(&record, 1));
+    TEST_ASSERT_EQUAL_UINT16(1, record.sequence);  // The lost sample leaves a gap.
+    TEST_ASSERT_EQUAL_MEMORY("ID=0002|SEQ=0002", record.bytes + kRecordHeaderBytes, 16);
+    TEST_ASSERT_FALSE(device.logged("lost=2"));
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("oldest_age_ms=8000"));  // From the sampling, not from the storing.
+}
+
+// A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
+void a_damaged_queue_store_stops_only_a_client() {
+    for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
+        Serial.reset();
+        host_clock::set(0);
+        MemoryDeliveryFlash flash;
+        FlashRecordStore delivery(flash);
+        StoredRecord record;
+        record.stream = 1;
+        TEST_ASSERT_TRUE(delivery.begin(1, 2, 1, 1));
+        TEST_ASSERT_TRUE(delivery.append(record));
+        flash.bytes[30] ^= 1;
+        Device device(false, &delivery);
+        device.nvs.provision(role(kind, kind == DeviceRole::CLIENT ? 2 : 1));
+        device.runtime.setup();
+        device.loops(80);
+        const bool client = kind == DeviceRole::CLIENT;
+        TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_MODE", "blocked"));
+        TEST_ASSERT_EQUAL(client, device.logged("delivery_store_unavailable"));
+        TEST_ASSERT_EQUAL(client, device.logged("mode=PROVISIONING"));
+    }
+}
+
 void factory_delivery_on_drains_before_disabling() {
     host_clock::set(0);
     MemoryDeliveryFlash flash;
@@ -1322,6 +1381,8 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
+    RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
+    RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);
     RUN_TEST(empty_queue_mode_switch_survives_restart);

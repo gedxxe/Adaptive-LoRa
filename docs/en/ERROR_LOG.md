@@ -89,6 +89,11 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-263 | The Gateway counts a permanent refusal and the Client removes the record from flash after the ACK. The next sample is delivered. |
 | B11, B6 | ERR-243 | After power cuts during the erase of a queue sector the Client starts with all accepted records. |
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
+| B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
+| B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
+| B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `result=lower_boot` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1384,3 +1389,75 @@ Record numbers have 16 bits. The estimator took a record as an old one of the qu
 Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
 
 Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.
+
+## ERR-251 — The built-in sampler lost samples at some phases of the frame
+
+Severity HIGH. Firmware runtime, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The queue in flash refuses a write with `BUSY` in the parts of a frame where a sector erase could delay a radio task. The sampler offered each sample once and gave a refused one up. No line reported it.
+A sample interval of a whole number of frames meets the same part of the frame each time, so a Client could lose most of its samples.
+In a scan of 30 phases with one Client, at both 60 s and 15 s three phases lost at least two samples, up to 10 of 15 and 43 of 60 respectively. At 10 s, 13 phases lost samples, 375 of 2,700 in total (`HOST_SM`).
+
+Fix: the sampler keeps one sample with its sampling time and offers it again in each loop, after a failed write once per frame. If the next sample is due first, the old one is given up, its record number is skipped and `SAMPLE_LOST` reports the time and the count. A sample that finds the queue full is refused as before and counts in `rejected_full`.
+An application that calls `submitPayload` still repeats a `BUSY` itself. After a failed write the sample waits one frame, so with an interval below 7.5 s one passing write fault still loses it, with a line.
+A waiting sample can enter the queue behind a younger one of the application or of `probe`. `oldest_age_ms` therefore takes the smallest time among the records.
+
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age. The time of a real sector erase is NOT MEASURED.
+
+## ERR-252 — One worn flash sector stopped the queue for ever
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+The store writes its snapshots around a ring of 64 sectors. After a failed erase or a failed check it tried the same sector again, also after a restart. One bad sector then refused each new sample and each removal.
+With a sector that cannot be erased, a test program made 10 writes and then failed 990 times, and again after the restart.
+
+Fix: `FlashRecordStore::commit` tries one sector in a call. After a failure it marks the sector in RAM and clears its commit word if it can, and the next call goes on with the next sector. The serial number moves with the sector, so `begin` finds the newest snapshot over the gap and the format on flash stays the same.
+After eight bad sectors in a row the marks are dropped, because the cause can be a passing one. After a restart the store tries each bad sector once more. `DELIVERY_SECTOR` gives the sector and the count.
+A change of the delivery mode passes the bad sectors in one call, because a reboot follows it.
+
+Check: `a_bad_sector_is_stepped_over` in `test_delivery` with three kinds of fault, one or eight sectors, four places, with and without restarts and with a cut erase beside them. `a_passing_fault_of_the_flash_loses_nothing` covers a fault of all sectors. The test flash now changes nothing after a power cut until the next start. A worn sector of a real board and the time of a failed erase are NOT MEASURED.
+
+## ERR-253 — One damaged old sector stopped the store, and a Gateway with it
+
+Severity MEDIUM. Queue in flash, both roles. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`.
+
+`begin` refused the store when any sector had a commit word and wrong contents, except the sector after the newest snapshot. One flipped bit in 63 of the 64 sectors kept the link off with `delivery_store_unavailable`. Of these, 62 hold only old snapshots. A Gateway stopped too, although it keeps no records there.
+
+Fix: a damaged sector stops the store only if it can be the newest snapshot. That is one of the nine sectors which the next commit after the newest valid snapshot can reach (ERR-252), with a serial number that is not older, or with a checksum that fits the next serial number. The commit word of any other damaged sector is cleared at the start. If no valid snapshot is left, the store stays closed.
+A Gateway starts with a closed store and shows `DELIVERY_MODE blocked`.
+
+Limit: a flipped bit in the commit word of the newest snapshot still makes it look like a cut write. The store then starts with the snapshot before it, as before this change.
+
+Check: `a_damaged_old_sector_never_stops_the_store` in `test_delivery` flips bits in each used sector, with none, one or eight dead sectors before the newest, and damages all old sectors at once. `a_damaged_queue_store_stops_only_a_client` in `test_runtime`. NOT MEASURED on a board.
+
+## ERR-255 — The image with a fixed SF could not send in open and rescue slots under a limit
+
+Severity MEDIUM. Both roles, only with `ADAPTIVE_LORA_FIXED_SF_COMPARISON`. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10. Found twice in the same audit.
+
+The airtime account of a Client had room for one DATA at SF7 and the reserve of 2 s. Open slots use SF9 and rescue slots SF10 in every image. Such a packet was larger than the full account, so under a 1 % limit it was refused for ever.
+With this image only on the Client, one Client under a default Gateway sent 0 DATA in 3,600 s, against 55 with the default image. The Gateway and the Client also computed different pauses at 30 of the 64 payload ceilings. The comparison with a fixed SF was thus too bad for the fixed SF.
+
+Fix: the account, the admission check, the reported worst airtime and the pauses always use the longest DATA, that of SF10. The default image computed them so before, and the output of `test_virtual_bench` with it is the same to the byte.
+
+Check: `test_virtual_bench` built with the option, before and after (`HOST_SM`, 1 %, seed 1):
+
+| Case | Open packets | Rescue packets heard | Delivery | Mean age in periods |
+|---|---:|---:|---:|---:|
+| `mixed`, 48 Clients | 0, then 518 | 0, then 0 | 0.717, then 0.910 | 3.25, then 0.99 |
+| `rescue`, 12 Clients | 0, then 48 | 0, then 14 | 0.892, then 0.942 | 1.67, then 0.68 |
+| `full_registry`, 128 Clients | 0, then 3,792 | 0, then 0 | 0.428, then 0.509 | 2.01, then 2.09 |
+
+`clients_without_a_beacon_use_the_rescue_slot` fails before and passes after. Two other tests of this suite set bounds for the default image and do not hold with the option: `a_long_span_is_not_a_lost_link` before and after, and `a_full_registry_shares_the_channel_by_lists` only after, with 13 lists where it asks for more than 14. CI compiles this image and does not run the suite with it. The case with the option only on the Client was not run again. NOT MEASURED on a board.
+
+## ERR-256 — Two boards with one Client image lost samples without a sign
+
+Severity MEDIUM. Gateway link and operation. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The operator can install the image of one Client on two boards. Both then send in the same slots. The Gateway refuses the lower boot number, but counted it only in `auth_drops`, like noise or a wrong key.
+In a run of 6,000 s with samples every 10 s and the second board from 2,500 s, the first Client showed `delivered=246`, and the Gateway had accepted 103 of them (`HOST_SM`, two copies of the firmware on a modeled channel, the second board stronger). Both Clients showed `OK`.
+
+Fix: the Gateway checks the tag of such a packet first. If it is authentic, it counts it in `lower_boots` and logs `result=lower_boot,hint=possible_twin` with the Client and both boot numbers. It still drops the packet and gives no acknowledgment for it. The wire format does not change.
+
+What stays: the Client cannot see the second board. The acknowledgment bit names a slot, and only a Client whose boot is not confirmed asks for the echo of its tag. A confirmed Client removes its record after the packet of the other board was accepted. A correct sign for it needs a change of the wire format. The Gateway sees nothing if it decodes only packets of the higher boot number. A Client with erased flash gives the same line. The check of the installer is a separate change.
+
+Check: `a_lower_boot_number_is_reported_as_a_possible_twin` in `test_wire_v9_span`, with an authentic and a damaged packet. It fails without the fix. Two real boards are NOT MEASURED.

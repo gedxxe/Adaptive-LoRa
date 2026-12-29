@@ -78,7 +78,7 @@
 | `security_invalid_length`、`security_invalid_registry`、`security_duplicate_key`、`security_invalid_record` | 凭据记录损坏，或与角色记录不一致 | 用 `--replace` 重新安装本板卡的镜像。若安装工具拒绝，见[数据含义不明确时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。 |
 | `security_profile_mismatch` | 角色记录与 `AL08` 摘要不一致 | [单块板卡的处理](OPERATIONS.md#replace-or-revoke-credentials) |
 | `client_boot_counter_unavailable` | 客户端无法读取或保存启动号。闪存故障，或计数器损坏或耗尽。 | 按 RESET。若仍有错误，安装新镜像以启用新计数器。若问题仍然存在，更换板卡。 |
-| `delivery_store_unavailable` | 有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
+| `delivery_store_unavailable` | 仅客户端。有旧凭据的样本，或存储已损坏 | 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。先不要擦除。 |
 | `delivery_restore_failed` | 存储可读，但已存样本不符合要求：样本大于载荷上限，或两个样本的记录序号相同 | 先不要擦除。若载荷上限曾被调低，恢复原来的 `payload-bytes` 并等待队列排空。否则按[第 2 步](OPERATIONS.md#if-the-sample-store-does-not-open)复制存储，保留板卡待查。 |
 | `volatile_queue_unavailable` | 使用 `delivery off` 时，RAM 队列未能启动 | 按 RESET。若仍有错误，保留板卡待查。 |
 | `delivery_queue_conflict`、`record_queue_required` | 仅限自定义固件。在记录交付之外还挂接了队列，或队列缺少记录头。 | 修正[应用接入](SCHEDULED_LINK.md#integration) |
@@ -253,7 +253,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 不使用闪存的交付（`off`） | RAM 中保留一条记录。新样本会替换它，即使旧记录正在等待 ACK。八次尝试失败后丢弃，复位也会丢失。 | 同上 |
 
 `alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。上限为 6 B 时，端口直接保存仅含记录头的记录。记录未结束时，再提交返回 `BUSY`。
-模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。存储缺失、不可读或不一致时，链路保持关闭。
+模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。在客户端上，存储缺失、不可读或最新条目损坏时，链路保持关闭。损坏的旧条目在启动时丢弃。网关在任何情况下都会启动，并显示 `DELIVERY_MODE` 为 `blocked`。
 重试前请检查分区表和所存身份。
 
 `delivery on` 和 `delivery off` 停止接收新样本，等待本机待发样本发送完毕，保存设置并重启。
@@ -285,7 +285,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 宏 | 取值 | 默认 | 作用 | 串口状态 |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`、`1` | `0` | 网关的[时隙选择](SCHEDULED_LINK.md#slot-selection)：`0` 自适应模式，`1` 轮换模式。`heltec_rotation` 构建会设置它。 | `scheduler=adaptive` 或 `rotation` |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有 DATA 时隙使用 SF7，作为基线 | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有表内时隙使用 SF7，作为基线。开放时隙仍为 SF9，救援时隙仍为 SF10。 | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 

@@ -240,7 +240,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 | `INACTIVE` | 检查角色、配置和待重启状态。FIFO 有效时，射频停用期间仍可提交。 |
 
 只有 `QUEUED` 占用记录序号，因此同一样本可以反复重试。网关从这些序号学习上报速率。
-放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。内置的周期采样器对每个被拒绝的样本都会调用它。
+放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。样本得到 `BUSY` 或 `STORE_FAILED` 时，内置的周期采样器保留该样本及其采样时间，在下一个样本到期前重试，`STORE_FAILED` 后至少等待一帧。只有 FIFO 已满，或下一个样本先到期（`SAMPLE_LOST`）时，它才调用 `skipSample`。
 一段空位最多增长到 32,000 个序号，仍在 FIFO 中的序号不会再次使用。
 
 `payloadResult()` 返回最近一次链路结果，不是某条提交记录的回执。

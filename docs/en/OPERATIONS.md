@@ -129,11 +129,30 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
-| `auth_drops` | Packets that failed authentication |
+| `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
+| `lower_boots`, `result=lower_boot` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
 | `rejected_full`, `evicted`, `oldest_age_ms` | `QUEUE`: samples refused because the queue was full, samples dropped by the overflow rule, and age of the oldest one |
+| `sector`, `skipped` | `DELIVERY_SECTOR`: the queue could not write this sector of `alora_fifo` and goes on with the next one, and the failed tries since the start. The call that met the sector gave `STORE_FAILED`, so submit again. The same sector after each restart is worn out or damaged: plan to replace the board. |
+| `sampled_ms`, `lost` | `SAMPLE_LOST`: the built-in sampler could not store a sample before the next one was due. Time of the sample since the start, and number lost since the start |
+
+### Two boards with one Client image
+
+Each Client image belongs to one board. If a second board gets the same one, both
+send in the same slots. The Gateway accepts the higher boot number, drops the
+lower one, counts it in `lower_boots` and logs `hint=possible_twin`. A Client whose
+flash was erased gives the same sign until the Gateway starts again.
+
+The Clients cannot see it. An acknowledgment names a slot, not a board, so a
+Client can count a sample as `delivered` that the Gateway never took from it.
+No line appears if the Gateway only decodes the board with the higher number.
+So `lower_boots=0` does not prove that there is no second board.
+
+Switch off all boards with this `node_id` but one. Give the other its own
+Client image. Do not count the samples of this Client since the second board
+was started.
 
 ### Failure states
 
@@ -579,7 +598,8 @@ Host analysis and compiler output, no board value.
 - The flash queue of a Client erases one 4 KiB sector for each accepted sample and up to one more
   when samples are removed, in turn over 64 sectors. With an ASSUMED endurance of 100,000 cycles
   that is 6.1 to 12.2 years at one sample per 60 s, and 0.8 to 1.5 years at one per 7.5 s
-  (calculated). Wear was not measured.
+  (calculated). Wear was not measured. The queue steps over a sector that fails, up to eight in
+  a row, and logs `DELIVERY_SECTOR`.
 - The display is always on and does not dim. The pages change every 5 s, but titles and
   fault screens stay in place and can burn in. This was not measured.
 

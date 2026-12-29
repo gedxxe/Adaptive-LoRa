@@ -442,7 +442,7 @@ void health_line_fits_with_every_field_at_its_widest() {
     TEST_ASSERT_TRUE_MESSAGE(std::strlen(line) + 3 * 9 + 1 < kLogLineBytes, line);
     TEST_ASSERT_NOT_NULL(std::strstr(line, "history=history_write_failed"));
     MulticlientTelemetry t;
-    t.rxPackets = t.authenticated = t.authDrops = t.accepted = t.persisted = t.refused = UINT32_MAX;
+    t.rxPackets = t.authenticated = t.authDrops = t.lowerBoots = t.accepted = t.persisted = t.refused = UINT32_MAX;
     t.duplicates = t.recordDuplicates = t.worstSinkUs = UINT32_MAX;
     TEST_ASSERT_TRUE(formatDelivery(line, sizeof(line), t, true));
     TEST_ASSERT_TRUE(std::strlen(line) + 1 < kLogLineBytes);

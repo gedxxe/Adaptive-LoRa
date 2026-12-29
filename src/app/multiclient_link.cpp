@@ -36,8 +36,9 @@ uint32_t spacing(const regulatory::AccessRules& rules, uint32_t air, uint32_t bu
     return uint32_t(std::min<uint64_t>(UINT32_MAX, std::max(forRule(rules.duty), forRule(rules.dwell))));
 }
 
-constexpr uint32_t clientBurst(uint8_t ceiling, bool adapt) {
-    return bf::dataAir(ceiling, adapt ? phy::maxDataSf : kBaseSf) + kTxTimeoutUs;
+// The longest DATA is that of a rescue slot, also when the table slots have a fixed SF (ERR-255).
+constexpr uint32_t clientBurst(uint8_t ceiling) {
+    return bf::dataAir(ceiling, phy::maxDataSf) + kTxTimeoutUs;
 }
 
 uint64_t initialBeaconGap(const regulatory::AccessRules& rules) {
@@ -77,7 +78,7 @@ MulticlientLink::MulticlientLink(const DeviceConfig& config, RadioTransport& rad
 v10::Rest MulticlientLink::restFrames() const {
     v10::Rest rest;
     for (uint8_t sf = kBaseSf; sf <= phy::maxDataSf; ++sf)
-        rest.frames[sf - kBaseSf] = spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_, adaptDataSf_));
+        rest.frames[sf - kBaseSf] = spacing(clientRules_, bf::dataAir(ceiling_, sf), clientBurst(ceiling_));
     return rest;
 }
 
@@ -570,6 +571,15 @@ uint32_t MulticlientLink::slotGuard() const {
 
 const v10::TableSlot& MulticlientLink::tableSlot() const { return frameSlots_.slots[slot_ - frameSlots_.first]; }
 
+// A Client only counts up. Two boards with one Client image give this sign, or a Client whose flash was erased (ERR-256).
+void MulticlientLink::lowerBoot(const DataIdentity& data, uint32_t last) {
+    ++telemetry_.lowerBoots;
+    char line[160];
+    std::snprintf(line, sizeof(line), "event=V10_DATA_RX,result=lower_boot,hint=possible_twin,source_id=%u,client_boot=%" PRIu32
+        ",last_boot=%" PRIu32 ",lower_boots=%" PRIu32, unsigned(data.source), data.boot, last, telemetry_.lowerBoots);
+    log_.text(line);
+}
+
 void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     DataIdentity data;
     const auto at = event.completedAt(now);
@@ -586,16 +596,13 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         ++telemetry_.duplicates;
         return;
     }
-    if (data.boot < peer.boot) {
-        ++telemetry_.authDrops;
-        return;
-    }
     uint8_t bytes[64];
     const auto cryptoAt = clockAtLeast(now);
     const bool valid = security_.openSpanData(event.bytes, event.length, data, bytes);
     measure(telemetry_.worstCryptoRxUs, cryptoAt);
-    if (!valid) {
+    if (!valid || data.boot < peer.boot) {
         ++telemetry_.authDrops;
+        if (valid) lowerBoot(data, peer.boot);
         return;
     }
     seen |= bit;
@@ -888,7 +895,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
     const bool stale = offset >= beacon_.frames, rescue = stale && hasRescue(frame);
     if (stale ? (!rescue && (!confirmed_ || beacon_.frames <= v10::kMinFrames)) :
         hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset)) return;
-    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_, adaptDataSf_));
+    const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_));
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
     const auto candidate = payload_.candidate();
     if (!candidate) return;
