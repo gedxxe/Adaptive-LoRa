@@ -25,6 +25,7 @@ struct MulticlientLinkTestAccess {
     static void confirmAnchor(MulticlientLink& link) { link.confirmed_ = true; }
     static bool confirmed(const MulticlientLink& link) { return link.confirmed_; }
     static const demand_schedule::Link& dataLink(const MulticlientLink& link, uint16_t position) { return link.peers_[position].link; }
+    static void breakTurns(MulticlientLink& link) { link.turns_.start = 200; }
     static bool spare(const MulticlientLink& link) { return link.spare_; }
 };
 }
@@ -534,6 +535,53 @@ void rotation_checks_priority_past_the_first_omitted_client() {
     }
 }
 
+void a_refused_table_is_built_again_without_a_list() {
+    LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tick();  // Open a session before populating demand.
+    auto& gateway = *pair.gateway().link;
+    for (uint16_t p = 0; p < 128; ++p) {
+        auto& demand = MulticlientLinkTestAccess::demand(gateway)[p];
+        demand.flags = demand_schedule::Client::kSample | demand_schedule::Client::kAnswer;
+        demand.rate = 1.0f / 8;
+    }
+    MulticlientLinkTestAccess::breakTurns(gateway);  // A start outside the registry: no Client accepts such a list.
+    pair.runUntil(bf::kRestartHoldUs + 1000000);
+    TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
+    const auto& packet = pair.history.front();
+    v10::Beacon beacon;
+    TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], beacon));
+    TEST_ASSERT_EQUAL_UINT8(v10::List::NONE, beacon.list.form);
+    TEST_ASSERT_GREATER_THAN_UINT8(0, beacon.n);
+}
+
+// A Client away for 27 h at a sample every 3 s comes back 33,000 numbers later. An old record of a queue comes soon
+// after a newer one and changes nothing (ERR-266).
+void a_long_gap_in_the_numbers_is_no_old_record() {
+    for (const uint32_t away : {13200u, 100u}) {
+        Sink sink;
+        LinkPair pair(1, Sink::deliver, &sink, 1, nullptr, ScheduleMode::ADAPTIVE);
+        auto& demand = MulticlientLinkTestAccess::demand(*pair.gateway().link)[0];
+        const auto deliver = [&](uint16_t record) {
+            uint8_t sample[8]{};
+            put32(sample, 7);
+            put16(sample + 4, record);
+            const auto calls = sink.calls;
+            const auto until = pair.now + 20 * kAdaptivePeriodUs;
+            while (pair.client().port->pending() && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
+            while (sink.calls == calls && pair.now < until) pair.tick();
+            TEST_ASSERT_EQUAL_UINT(calls + 1, sink.calls);
+        };
+        deliver(10);
+        TEST_ASSERT_EQUAL_UINT16(10, demand.record);
+        demand.lastSample -= away;
+        const auto before = demand.lastSample;
+        deliver(33010);
+        TEST_ASSERT_EQUAL_UINT16(away == 13200 ? 33010 : 10, demand.record);
+        TEST_ASSERT_EQUAL(away == 13200, demand.lastSample != before);
+    }
+}
+
 void client_counts_failed_beacons_but_ignores_peer_data() {
     LinkPair pair(2, nullptr, nullptr);
     submit(pair.client());
@@ -1012,5 +1060,7 @@ int main() {
     RUN_TEST(gateway_freshness_follows_the_beacon_spacing);
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     RUN_TEST(beacon_airtime_is_checked_for_the_launch_time);
+    RUN_TEST(a_refused_table_is_built_again_without_a_list);
+    RUN_TEST(a_long_gap_in_the_numbers_is_no_old_record);
     return UNITY_END();
 }

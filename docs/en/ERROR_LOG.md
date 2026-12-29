@@ -1326,3 +1326,26 @@ Severity LOW. Documents and tools. Status CLOSED — VERIFIED. Iteration 094, fo
 Fix: the pages in both languages, the labels and the checker row. `check_copies` in `check_consistency.py` now compares the rescue times, the span rule, the queue, the flash limit and the event names with their copies in the engine, the tools and the pages.
 
 Check: `test_copies_of_firmware_values_follow_the_firmware` breaks 15 values one at a time and expects a message for each. `test_data_in_the_first_frame_starts_at_half_of_its_own_guard` scores a capture with DATA in frame 0. The wear in years is calculated with an ASSUMED 100,000 erase cycles and is not a measurement.
+
+## ERR-265 — The table builder made a table that the Beacon cannot carry
+
+Severity MEDIUM. Span builder, wire v10. Status CLOSED — VERIFIED. Iteration 094.
+
+A Beacon carries at most 128 table slots, and up to 216 only with a compact list. The builder allowed 216 as soon as it tried a list, also if no Client entered the list. `sealSpan` refused such a table, so the Gateway sent no Beacon and waited one frame of 7.5 s.
+Random states with mixed report periods and a limit of 1 % gave 210 refused tables in 25,000 with 128 Clients and 33 in 25,000 with 60 Clients (`HOST`). Without a limit there was none. In the studies there was none: 0 of 254,327 tables in the 123 cells of plan 7 and 0 of 51,676 in the 40 cells of plan 8, seed 1.
+
+Fix: a table that ends without a member of a list and with more than 128 slots is filled again with the limit of 128. As a second line, a Gateway whose table is refused builds once more without a list and logs `V10_BEACON_TX` with `table_refused` (commit `aab5912`).
+
+Check: `every_built_table_fits_the_beacon` in `test_beacon_frame_v9` and `a_refused_table_is_built_again_without_a_list` in `test_wire_v9_pair`. Both fail without the fix.
+In the 243 repaired states the slots for each squared Beacon distance are 1.00 to 2.15 times those of a build without lists, so the plain table loses nothing by this measure. Of the 49,757 other tables 6 changed. In them a refused table had won the first search and so opened the search for turns.
+An engine with the fix gives the same files as before in all 123 cells of plan 7 and all 40 cells of plan 8, seed 1, except the three columns of computing time.
+
+## ERR-266 — The Gateway took new samples for old ones after a long gap
+
+Severity LOW. Demand estimator of the Gateway. Status CLOSED — VERIFIED. Iteration 094.
+
+Record numbers have 16 bits. The estimator took a record as an old one of the queue if its number was up to 32,768 behind the last one, without a look at the time. After a gap of 32,768 samples or more in one stream, new samples looked old. The estimator then ignored them until the numbers wrapped: 32,535 samples after a gap of 33,000 (`HOST`). The application received every sample. Only the schedule kept the old sample time and rate.
+
+Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
+
+Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.

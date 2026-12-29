@@ -383,6 +383,13 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     const BeaconIdentity next{boot_, uint32_t(nextFrame_)};
     const auto selectionAt = clockAtLeast(now);
     selectRoster(next);
+    if (mode_ == ScheduleMode::ADAPTIVE && !v10::validCalendar(beacon_)) {
+        // sealSpan() would refuse it. A table without a list needs no state of the last one.
+        log_.event("V10_BEACON_TX", "table_refused");
+        plainTables_ = std::max<uint8_t>(plainTables_, 1);
+        turns_ = {};
+        selectRoster(next);
+    }
     measure(telemetry_.worstSelectionUs, selectionAt);
     // The list needs about twice the time of the entries. A processor that is too slow for it must not miss every Beacon.
     if (clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) plainTables_ = kPlainTables;
@@ -607,7 +614,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const auto record = stream ? get16(bytes + 4) : uint16_t(0);
     const bool sameStream = stream && peer.stream == stream;
     const bool backfill = demand.delivered() &&
-        ((sameStream && uint16_t(record - demand.record) >= 0x8000) || (stream && stream < peer.stream));
+        ((sameStream && ds::olderRecord(demand, dataFrame_, record)) || (stream && stream < peer.stream));
     const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
     if (mode_ == ScheduleMode::ADAPTIVE) {
         ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
