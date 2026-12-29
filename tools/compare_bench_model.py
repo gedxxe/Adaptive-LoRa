@@ -115,10 +115,9 @@ def ratio_interval(host, engine, family_size):
     return ratio, ratio * math.exp(-width), ratio * math.exp(width)
 
 
-def compare(program, engine, name, start, end, host_count, engine_count, pool, intervals):
+def compare(program, engine, name, start, end, host_count, engine_count, engine_first_seed, pool):
     host_seeds = range(1, host_count + 1)
-    engine_offset = ENGINE_SEED_OFFSET if intervals else 0
-    engine_seeds = range(engine_offset + 1, engine_offset + engine_count + 1)
+    engine_seeds = range(engine_first_seed, engine_first_seed + engine_count)
     scenario = SCENARIOS[name]
     host = list(pool.map(lambda seed: bench(program, scenario, seed, start, end), host_seeds))
     model_rows = list(pool.map(lambda seed: model(engine, scenario, seed, start, end), engine_seeds))
@@ -132,6 +131,8 @@ def main():
     parser.add_argument("--hours", type=int, default=3)
     parser.add_argument("--seeds", type=int, default=4)
     parser.add_argument("--engine-seeds", type=int, help="number of engine runs, defaulting to --seeds")
+    parser.add_argument("--engine-first-seed", type=int,
+                        help="first engine seed, defaulting to 100001 with intervals or 1 otherwise")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--only", nargs="+", choices=SCENARIOS)
     parser.add_argument("--window", nargs=2, type=int, metavar=("START", "END"), help="measurement window in seconds")
@@ -141,10 +142,13 @@ def main():
     args = parser.parse_args()
     engine_count = args.seeds if args.engine_seeds is None else args.engine_seeds
     intervals = args.intervals or args.gap_table
+    engine_first_seed = args.engine_first_seed
+    if engine_first_seed is None:
+        engine_first_seed = ENGINE_SEED_OFFSET + 1 if intervals else 1
     if min(args.seeds, engine_count) < (2 if intervals else 1) or args.jobs < 1:
         parser.error("need positive job and seed counts, and at least two seeds per side for intervals")
-    if intervals and args.seeds > ENGINE_SEED_OFFSET:
-        parser.error("host seed count overlaps the engine seed range")
+    if engine_first_seed < 1:
+        parser.error("--engine-first-seed must be positive")
     if args.gap_table:
         if args.window or args.only:
             parser.error("--gap-table supplies its own scenarios and windows")
@@ -165,7 +169,7 @@ def main():
     with ThreadPoolExecutor(args.jobs) as pool:
         for name, start, end in cases:
             (host, host_delivery), (engine, engine_delivery) = compare(
-                args.program, args.engine, name, start, end, args.seeds, engine_count, pool, intervals)
+                args.program, args.engine, name, start, end, args.seeds, engine_count, engine_first_seed, pool)
             a, b = statistics.fmean(host), statistics.fmean(engine)
             c, d = statistics.fmean(host_delivery), statistics.fmean(engine_delivery)
             row = [name, f"{a:.4f}", f"{b:.4f}", f"{a / b:.3f}", f"{c:.4f}", f"{d:.4f}"]

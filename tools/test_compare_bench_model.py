@@ -18,16 +18,18 @@ class CompareBenchModelTest(unittest.TestCase):
         self.assertEqual(ratio, 1.25)
         self.assertAlmostEqual(lower, ratio * math.exp(-width))
         self.assertAlmostEqual(upper, ratio * math.exp(width))
-        adjusted, adjusted_lower, adjusted_upper = compare.ratio_interval(host, engine[::-1], 10)
+        adjusted, adjusted_lower, adjusted_upper = compare.ratio_interval(host, engine, 10)
         self.assertEqual(adjusted, ratio)
         self.assertLess(adjusted_lower, lower)
         self.assertGreater(adjusted_upper, upper)
+        self.assertEqual(compare.ratio_interval(host, [3, 4, 5], 1),
+                         compare.ratio_interval(host, [5, 4, 3], 1))
 
     def test_window_and_disjoint_seed_ranges(self):
         with patch.object(compare, "bench", return_value=(2, 0.75)) as bench, \
              patch.object(compare, "model", return_value=(1.9, 0.8)) as model, \
              ThreadPoolExecutor(1) as pool:
-            host, engine = compare.compare("bench", "engine", "128-60", 0, 3600, 2, 3, pool, True)
+            host, engine = compare.compare("bench", "engine", "128-60", 0, 3600, 2, 3, 100001, pool)
         self.assertEqual(host, ((2, 2), (0.75, 0.75)))
         self.assertEqual(engine, ((1.9, 1.9, 1.9), (0.8, 0.8, 0.8)))
         self.assertEqual([c.args[2:] for c in bench.call_args_list], [(1, 0, 3600), (2, 0, 3600)])
