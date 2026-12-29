@@ -862,6 +862,7 @@ struct RuleRun {
     uint64_t next[16]{};
     uint16_t clients;
     uint32_t frame = 0, beacons = 0, often = 0;
+    std::function<void(const v10::Beacon&)> onBeacon;
 
     RuleRun(uint16_t count, float snrDb)
         : pair(count, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE), clients(count) {
@@ -877,7 +878,8 @@ struct RuleRun {
                 uint8_t bytes[4]{};
                 put32(bytes, uint32_t(next[i] / 1000000));
                 next[i] += period[i];
-                pair.client(i).port->submit(bytes, sizeof(bytes));
+                if (pair.client(i).queue) pair.client(i).queue->submit(bytes, sizeof(bytes));
+                else pair.client(i).port->submit(bytes, sizeof(bytes));
                 pair.client(i).port->setNextSampleAt(next[i]);
             }
             pair.runFrames(1);
@@ -887,6 +889,7 @@ struct RuleRun {
             frame = get32(packet.bytes + 16);
             ++beacons;
             often += body.rescue.often;
+            if (onBeacon) onBeacon(body);
         }
     }
 };
@@ -905,6 +908,41 @@ void a_dead_client_counts_for_4_hours_in_the_rescue_rule() {
     net.run(900);
     TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
     TEST_ASSERT_EQUAL_UINT(0, net.often);
+}
+
+// One of nine Clients hears no Beacon and sends in the rescue slot. The Gateway takes its records, but they are no answer to a slot
+// (ERR-280): the Client stays silent for the rule, and the table treats it as a Client that sends nothing.
+void rescue_data_is_no_answer_to_a_table_slot() {
+    unsigned slots[2]{}, rescued = 0;
+    bool often = true;
+    for (const bool sends : {false, true}) {
+        RuleRun net(9, 5);
+        PayloadQueue queue;  // As in the firmware, or the record without an answer would block the next one.
+        QueueSettings newest;
+        newest.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(queue.begin(newest, 32, 4));
+        net.pair.client(8).queue = &queue;
+        net.run(1200);
+        const auto deaf = net.pair.size() - 1;
+        const auto position = uint8_t(registryPosition(net.pair.node(deaf).id, net.pair.gateway().id));
+        net.pair.drop = [&](MessageType type, size_t from, size_t to, uint64_t) {
+            if (from == deaf) rescued += net.pair.node(deaf).radio.sf == v10::kRescueSf;
+            return (type == MessageType::BEACON && to == deaf) || (from == deaf && !sends);
+        };
+        net.run(1800);
+        net.onBeacon = [&](const v10::Beacon& body) {
+            for (uint8_t f = 0; f < body.frames; ++f) {
+                const auto frame = v10::frameSlots(body, f);
+                for (unsigned i = 0; i < frame.count; ++i) slots[sends] += frame.slots[i].position == position;
+            }
+        };
+        net.run(3600);
+        TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
+        often = often && net.often == net.beacons;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(40, rescued);
+    TEST_ASSERT_EQUAL_UINT(slots[false], slots[true]);
+    TEST_ASSERT_TRUE(often);
 }
 
 // An image with a fixed SF measures no SNR. Its Beacons carry the rule too (ERR-279).
@@ -1319,6 +1357,7 @@ int main() {
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(a_dead_client_counts_for_4_hours_in_the_rescue_rule);
+    RUN_TEST(rescue_data_is_no_answer_to_a_table_slot);
     RUN_TEST(the_rescue_rule_needs_no_snr);
     RUN_TEST(clients_that_report_each_hour_are_not_silent_in_the_rescue_rule);
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);

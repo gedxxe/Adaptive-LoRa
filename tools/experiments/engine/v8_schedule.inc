@@ -165,6 +165,7 @@ private:
         fixedGroups_.clear();
         span_ = {};
         sent_ = {};
+        rescuedAt_ = {};
         deadSpan_.reset();
         if (fixed_ && feasible(e_.s, e_.sf, access_, e_.seed)) {
             ds::Pacer cadence;
@@ -638,10 +639,14 @@ private:
                 : ds::hint(micros(node.anchor.start) + uint64_t(frame - node.anchor.lattice) * periodUs_,
                            micros(node.source.next()), periodUs_);
         }
+        // With rescue=3 DATA in a rescue slot is no answer to a slot (ERR-280).
+        const bool noAnswer = rescuing_ && e_.s.toldRescue;
+        if (noAnswer) rescuedAt_[p] = frame;
         if (e_.sf.outerLoop)
-            ds::linkAnswer(peer.link, float(snr), entry.sf, demand_[p].duePolls, sameBoot, spare_, linkParams_);
+            ds::linkAnswer(peer.link, float(snr), entry.sf, noAnswer ? 0 : demand_[p].duePolls, sameBoot, spare_, linkParams_);
         // The functions of span_schedule hold the constants of the new rule. A part that is off keeps the line of study 6.
-        if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
+        if (noAnswer) ss::rescueTaken(demand_[p], frame, next);
+        else if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
         else ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
@@ -721,7 +726,7 @@ private:
             if (!std::exchange(echoed[feedback_.positions[i]], true)) echo[echoes++] = i;
         }
         const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
-        if (e_.s.toldRescue) rescueRule_ = ss::rescueRule(rescueRule_, demand_.data(), count, frame);
+        if (e_.s.toldRescue) rescueRule_ = ss::rescueRule(rescueRule_, demand_.data(), rescuedAt_.data(), count, frame);
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting), uint8_t(e_.s.toldRescue ? RescueRule::kBits : 0)};
         ++turn_;
         Span next;
@@ -1130,6 +1135,7 @@ private:
     std::vector<Group> fixedGroups_;
     Feedback feedback_;
     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
+    std::array<uint32_t, kPopulationLimit> rescuedAt_{};  // Frame of the last DATA in a rescue slot, or 0.
     ds::Pacer pacer_;
     Span span_;
     ss::DeadSpan deadSpan_;

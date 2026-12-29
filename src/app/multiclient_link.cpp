@@ -260,7 +260,7 @@ void MulticlientLink::startSession(uint64_t now) {
     for (uint16_t p = 0; p < population_; ++p) {
         demand_[p] = {};
         peers_[p] = {};
-        sent_[p] = 0;
+        sent_[p] = rescued_[p] = 0;
     }
     deadSpan_.reset();
     turn_ = cursor_ = 0;
@@ -340,7 +340,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     beacon_ = v10::Beacon();
     beacon_.ceiling = ceiling_;
     beacon_.rest = rest_;
-    if (mode_ == ScheduleMode::ADAPTIVE) beacon_.rescue = ss::rescueRule(lastRescue, demand_, population_, next.frame);
+    if (mode_ == ScheduleMode::ADAPTIVE) beacon_.rescue = ss::rescueRule(lastRescue, demand_, rescued_, population_, next.frame);
     if (feedback_.frame && next.frame - feedback_.frame <= UINT8_MAX) {
         beacon_.ackBack = uint8_t(next.frame - feedback_.frame);
         beacon_.m = feedback_.count;
@@ -704,8 +704,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     peer.boot = data.boot;
     peer.backlog = data.backlog;
     sent_[position] = dataFrame_;
+    const bool rescue = rescueSlot();
+    if (rescue) rescued_[position] = dataFrame_;
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
-        ds::linkAnswer(peer.link, event.snr, data.sf, demand.duePolls, sameBoot, spare_, ss::kLink);
+        ds::linkAnswer(peer.link, event.snr, data.sf, rescue ? uint8_t(0) : demand.duePolls, sameBoot, spare_, ss::kLink);
     const auto sinkAt = clockAtLeast(now);
     const auto stage = payload_.deliver({data.source, data.boot, boot_, dataFrame_, data.slot, bytes, data.size});
     measure(telemetry_.worstSinkUs, sinkAt);
@@ -716,7 +718,8 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         ((sameStream && ds::olderRecord(demand, dataFrame_, record)) || (stream && stream < peer.stream));
     const auto next = sinkAcknowledges(stage) ? data.next : data.confirmed ? uint8_t(1) : ds::kNoHint;
     if (mode_ == ScheduleMode::ADAPTIVE) {
-        ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
+        if (!rescue) ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
+        else if (sinkAcknowledges(stage)) ss::rescueTaken(demand, dataFrame_, next);
         if (!openPart_) deadSpan_.answer();
     } else ds::poll(demand, dataFrame_, turn_, true, false, next);
     bool fresh = false;

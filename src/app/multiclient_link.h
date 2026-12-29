@@ -154,6 +154,7 @@ private:
     uint64_t frameReceived_[2]{};
     bool spareEntries_[beacon_frame::v10::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
+    uint32_t rescued_[multiclient::kPopulationLimit]{};  // Frame of the last DATA in a rescue slot in this session, or 0.
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;
     uint64_t nextFrame_ = 1;
