@@ -85,7 +85,7 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
 | A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
 
-Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. On development seeds (`MODEL`), the wire v11 to v10 age ratio is 0.661 [0.608, 0.728] under joint disturbances and 1.000 in the stable mix (maximum cell ratio 1.002). No confirming study has tested wire v11. The results below are for wire v10. [Development runs](logs/test/iteration-095-wire-v11.md)
+Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. On development seeds (`MODEL`), the wire v11 to v10 age ratio under joint disturbances is 0.667 [0.615, 0.731] when the queue keeps only the newest sample. With the default eight-record queue it is 0.937 [0.906, 0.972], and some cells have older data than v10. In the stable mix with the newest sample only the ratio is 1.000 (maximum cell ratio 1.0021). A confirming study is pending. The results below are for wire v10. [Development runs](logs/test/iteration-095-who-counts.md#results)
 
 ## Frame
 

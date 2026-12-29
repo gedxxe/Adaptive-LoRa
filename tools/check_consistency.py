@@ -543,11 +543,14 @@ def check_copies(root):
 
     engine, rules = "tools/experiments/engine/v8_schedule.inc", "src/common/protocol/span_schedule.h"
     every, start, end = (number(WIRE_HEADER, key) for key in ("kRescueEvery", "kRescueFromUs", "kRescueUntilUs"))
+    rescue = {key: number(WIRE_HEADER, key) for key in (
+        "kRescueLongUs", "kOftenPercent", "kSeldomPercent", "kLoad", "kDriftChangePpm", "kDriftLeastUs", "kBits"
+    )}
     queue = number("include/project_config.h", "kPayloadQueueDepth")
     limits = {key: number(rules, key, "struct Rules {")
               for key in ("load", "margin", "steady", "open", "turnMin", "turnMax", "quiet", "steadyMax")}
     flash = json.loads(read("tools/ci/size_budget.json"))["flash"]["max_bytes"]
-    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits}
+    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits, **rescue}
     lost = [name for name, value in source.items() if value is None]
     if lost:
         return [f"check_copies cannot read {name} in the firmware" for name in lost]
@@ -558,6 +561,7 @@ def check_copies(root):
     search = "tools/experiments/bounds/wait_search.cpp"
     for name, found, value in (
             ("tools/model_span_frame.py: RESCUE_EVERY", span["RESCUE_EVERY"], every),
+            ("tools/model_span_frame.py: rescue rule bits", span["header_bits"](11) - span["header_bits"](10), rescue["kBits"]),
             ("tools/model_span_frame.py: RESCUE_FROM_US", span["RESCUE_FROM_US"], start),
             ("tools/model_span_frame.py: RESCUE_US", span["RESCUE_US"], end),
             ("tools/model_span_frame.py: DRIFT_PPM", span["DRIFT_PPM"], drift),
@@ -573,13 +577,26 @@ def check_copies(root):
     times = (f"{start / 1e6:,.0f} s", f"{end / 1e6:,.0f} s")
     words = {8: ("eight", "八")}.get(int(queue), (f"{queue:g}",) * 2)
     algorithm = "docs/research/figures/adaptive-algorithm.tex"
+    hours = rescue["kRescueLongUs"] / 3.6e9
+    baseline = rescue["kDriftLeastUs"] / 1e6
+    ppm = rescue["kDriftChangePpm"]
+    often, seldom = rescue["kOftenPercent"], rescue["kSeldomPercent"]
+    silent = {2: ("two", "两个")}.get(rescue["kLoad"], (f"{rescue['kLoad']:g}",) * 2)
     for page, texts in (
-            (PROTOCOLS[0], (*times, f"a multiple of {every:g},")),
-            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数")),
+            (PROTOCOLS[0], (*times, f"a multiple of {every:g},", f"gives {hours:g} h", f"at least {baseline:g} s",
+                            f"{ppm:g} ppm for later change", rf"{ppm:g}\cdot10^{{-6}}",
+                            f"at {often:g} % or more silent", f"cleared below {seldom:g} %",
+                            f"at most {silent[0]} silent Clients")),
+            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数", f"达到 {hours:g} h", f"至少相隔 {baseline:g} s",
+                            f"变化的 {ppm:g} ppm", rf"{ppm:g}\cdot10^{{-6}}",
+                            f"静默比例达到 {often:g} %", f"低于 {seldom:g} %", f"最多有{silent[1]}静默客户端")),
             (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"each {every:g}rd frame",
                       f"The limits of {limits['load'] * 100:g} % and {limits['margin']:g}",
                       f"$`g_{{\\mathrm{{s}}}}`$ is {limits['steady']:g},", f"only where {limits['open']:g} open slots")),
-            (algorithm, (f"$S<{limits['load']:g}\\,F", f"is above {limits['margin']:g} times the best")),
+            (algorithm, (rf"$S<{limits['load']:g}\,F", f"is above {limits['margin']:g} times the best",
+                         rf"\texttt{{often}}$ or $k'\bmod{every:g}=0$",
+                         f"let $T={end / 1e6:,.0f}".replace(",", "{,}"), f"at most {hours:g} h",
+                         rf"{start / 1e6:g}\ \mathrm{{s}}<a\le T", r"chance $2^{-(1+\texttt{shift})}$")),
             ("docs/en/OPERATIONS.md", (f"The queue in flash holds {words[0]} records",)),
             ("docs/zh-CN/OPERATIONS.md", (f"闪存队列可存{words[1]}条记录",)),
             *((page, (f"{flash:,} B",)) for page in CONFIGURATIONS)):

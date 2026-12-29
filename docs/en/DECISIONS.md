@@ -731,12 +731,29 @@ TH8: a longer time reference must not make an old Beacon valid again.
 | 1 | The rescue slot comes in each frame, else in every 3rd | On when 10 % of the Clients that it knows are silent, off below 5 % |
 | 2 | Chance to send in a rescue slot: 1/2, 1/4, 1/8 or 1/16 | The largest of them that lets at most two silent Clients send on average, else 1/16 |
 
-A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. It never reaches a table slot, because the rescue slot stays in the room that each frame reserves anyway.
+A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. Within one session it stays in the room that each frame reserves. After a Gateway restart a Client using the old grid can overlap new Beacons or slots. See ADR-124.
 
-**Result (`MODEL`).** In the 40 joint scenarios the data are 0.661 [0.608, 0.728] times as old as with v10 and 0.918 [0.888, 0.948] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.000, at most 1.002.
+**Result (`MODEL`, newest sample only).** In the 40 joint scenarios the data are 0.661 [0.608, 0.728] times as old as with v10 and 0.918 [0.888, 0.948] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.000, at most 1.002.
 Against the tuned calendar it is 1.125 [1.015, 1.254], and 1.198 [1.080, 1.341] if the calendar has a clock of 16 ppm. At a Gateway limit of 1.3 % and more the schedule is younger, 0.922 [0.859, 0.988], or level with the better clock, 0.985 [0.902, 1.077]. Under 1 % it stays older, 1.325 [1.182, 1.495]. [Runs](../../logs/test/iteration-095-wire-v11.md), [search](../../logs/test/iteration-095-told-rescue.md)
 
 **Consequences in the firmware.** Boards with wire v10 and v11 refuse each other. A Beacon is 3 bits longer, which is one byte or none.
 If the Clients do not hear the Gateway but it hears them, it hears them for up to 4 h. So it restarts its radio later than with v10, because it does that only when it hears nobody. The Clients restart theirs as before.
 
 **Refused.** Places by registry ID, leases, a shorter Beacon and fewer polls of silent Clients gave less or made other Clients older. A calendar as a second mode is 1.08 to 1.77 times as old as v10 in stable cells, and a perfect choice between the two only reaches 0.996.
+
+
+## ADR-123 - Count Clients that can use the rescue slot
+
+2026-12-29. Accepted in wire v11. No change to the thresholds or the wire.
+
+Counting boards that have stopped permanently can hold `often` on for hours. Counting periodic Clients with no known due time can do the same while they wait for their next sample. Using SNR history also leaves out Clients for which the Gateway receives no SNR measurements.
+
+Count a Client as known if it answered in the current session within 1,920 frames (4 h). Count it as silent only if it meets the silence rule and either has a known due time or reports irregularly. The firmware and model use the same `span_schedule::rescueRule` function. This estimate uses the last answer as the reference for reachability.
+
+The development runs met all three acceptance limits. With the newest sample only, wire v11 to v10 mean age was 0.667 [0.615, 0.731] in the joint scenarios. With the default queue it was 0.937 [0.906, 0.972], with older data than v10 in some cells. [Acceptance record and results](../../logs/test/iteration-095-who-counts.md#results)
+
+## ADR-124 - Place the new session on the old rescue grid
+
+2026-12-29. In Adaptive Mode, listen at SF10 during the hold before the first Beacon. The first received old rescue packet can move the first Beacon later by less than one frame. Use its measured end and airtime to place its launch in the center of the reserved rescue slot on the new grid. Each CRC error adds one listening frame, up to six. If airtime delays the first Beacon, resume listening between launch attempts until the grid is found or a Beacon goes out (ERR-276).
+
+If the hold yields no usable old packet, the Gateway keeps its original grid. Blind Clients can still cause collisions. An old table can also overlap the beginning of the new session. Rotation Mode skips the SF10 listening hold. On-air timing and collision behavior are NOT MEASURED.
