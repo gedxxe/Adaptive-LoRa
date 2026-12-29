@@ -10,7 +10,7 @@ const char* radioHealthName(RadioHealth health);
 // Pure: the runtime reports what it sees and performs the restart.
 //
 // A fault is a radio that stays unhealthy for kRadioFaultUs (RadioDriver in
-// FAULT, a failed start, a TX that never completes) or that was never
+// FAULT, a failed start, two failed TX in a row) or that was never
 // started. The runtime then restarts it with RadioDriver::begin, at most
 // kRadioRestartLimit times, 1 s and then 4 s apart, then reports DEGRADED
 // and probes once every kRadioProbeUs. A healthy minute returns it to OK. A silent link (a Client

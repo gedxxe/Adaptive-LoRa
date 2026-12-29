@@ -269,7 +269,7 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
         if (kLoopWatchdog) enableLoopWDT();
         return;
     }
-    const bool running = bool(link_) && radio_.healthy();
+    const bool running = bool(link_) && radio_.healthy() && !radio_.txStalled();
     const auto in = healthInputs(now);
     if (supervisor_.review(now, running, receiverSuspect(in))) {
         if (kLoopWatchdog) disableLoopWDT();

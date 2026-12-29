@@ -316,6 +316,36 @@ void test_tx_deadline_after_uint32_wrap() {
     eventIs(f.d.poll(start + kTxTimeoutUs + 1), RadioEventType::ERROR, radio_status::txTimeout);
     state(f.d, true, true);
 }
+// A transmission that never completes leaves the driver healthy, and a retune ends the FAULT of a failed start (ERR-267).
+void test_two_failed_transmissions_in_a_row_stall_the_transmitter() {
+    for (const bool starts : {true, false}) {
+        Fixture f; f.init();
+        uint64_t now = 100;
+        const auto fail = [&] {
+            f.h.startTxCode = starts ? 0 : injected;
+            TEST_ASSERT_EQUAL_INT16(f.h.startTxCode, f.d.transmit(f.packet, kHeaderSize, now));
+            now += kTxTimeoutUs;
+            if (starts) eventIs(f.d.poll(now), RadioEventType::ERROR, radio_status::txTimeout);
+            f.h.startTxCode = 0;
+            TEST_ASSERT_EQUAL_INT16(0, f.d.setSpreadingFactor(9));
+            TEST_ASSERT_EQUAL_INT16(0, f.d.receive());
+            state(f.d, true, true, true);
+        };
+        fail();
+        TEST_ASSERT_FALSE(f.d.txStalled());
+        TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
+        f.h.signal(radio_irq::txDone);
+        eventIs(f.d.poll(++now), RadioEventType::TX_DONE, 0);  // One that ends clears the count.
+        f.h.signal(0, false);
+        fail();
+        TEST_ASSERT_FALSE(f.d.txStalled());
+        fail();
+        TEST_ASSERT_TRUE(f.d.txStalled());
+        TEST_ASSERT_EQUAL_INT16(0, f.d.begin({}));
+        TEST_ASSERT_FALSE(f.d.txStalled());
+        f.h.resetTrace();
+    }
+}
 void test_irrelevant_irq_does_not_extend_tx_deadline() {
     Fixture f; f.tx(); f.h.signal(unrelated);
     eventIs(f.d.poll(100 + kTxTimeoutUs - 1), RadioEventType::NONE, 0);
@@ -856,6 +886,7 @@ int main(int, char**) {
     RUN_TEST(test_tx_deadline_standby_failure_and_receive_recovery);
     RUN_TEST(test_tx_deadline_across_uint32_wrap);
     RUN_TEST(test_tx_deadline_after_uint32_wrap);
+    RUN_TEST(test_two_failed_transmissions_in_a_row_stall_the_transmitter);
     RUN_TEST(test_irrelevant_irq_does_not_extend_tx_deadline);
     RUN_TEST(test_rx_minimum_packet_and_call_order);
     RUN_TEST(test_rx_maximum_packet_no_buffer_overrun);

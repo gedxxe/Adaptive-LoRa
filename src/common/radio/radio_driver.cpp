@@ -6,6 +6,7 @@
 
 namespace adaptive_lora {
 namespace {
+void countFailure(uint8_t& failures) { if (failures < UINT8_MAX) ++failures; }
 uint64_t clockAtLeast(uint64_t floor) {
     const auto now = static_cast<uint64_t>(esp_timer_get_time());
     return now > floor ? now : floor;
@@ -30,6 +31,7 @@ int16_t RadioDriver::begin(const phy::RfSettings& rf) {
     if (code != radio_status::none) { state_ = State::FAULT; return code; }
     hardware_.enableDio1();
     sf_ = phy::dataSf;
+    txFailures_ = 0;
     initialized_ = true;
     state_ = State::IDLE;
     return code;
@@ -58,6 +60,7 @@ int16_t RadioDriver::transmit(const uint8_t* bytes, size_t length, uint64_t now,
     }
     if (code == radio_status::none) state_ = State::TX;
     else state_ = code == radio_status::txLaunchExpired ? State::IDLE : State::FAULT;
+    if (state_ == State::FAULT) countFailure(txFailures_);
     // A failed standby or a launch that expired before SET_TX sent nothing. A start error can
     // also come from the post-command BUSY wait after SET_TX went through.
     if (standby != radio_status::none || code == radio_status::txLaunchExpired) airtime_.refund();
@@ -100,6 +103,7 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
     const uint32_t flags = !expired || capturedInTxWindow ? hardware_.getIrqFlags() : 0;
     if (expired && (!(flags & radio_irq::txDone) || (flags & radio_irq::timeout))) {
         const int16_t stopped = stop();
+        countFailure(txFailures_);
         if (stopped == 0) airtime_.deferCompletion(clockAtLeast(nowUs));
         event.type = RadioEventType::ERROR;
         event.code = stopped ? stopped : radio_status::txTimeout;
@@ -122,6 +126,8 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
         }
         if (event.code == 0 && (flags & radio_irq::timeout)) event.code = radio_status::txTimeout;
         event.type = event.code == 0 ? RadioEventType::TX_DONE : RadioEventType::ERROR;
+        if (event.code == 0) txFailures_ = 0;
+        else countFailure(txFailures_);
         return event;
     }
     // Match RadioLib readData: HEADER_ERR with a valid header can be stale.

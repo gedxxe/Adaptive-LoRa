@@ -38,6 +38,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - The radio restart of a Client waits until the Beacon that is due then has ended (ERR-270).
 - A Gateway that hears no Client restarts its radio once an hour and keeps its session (ERR-261).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
+- A radio whose transmissions fail twice in a row is restarted, also if the driver looks healthy (ERR-267).
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).
 - The built-in sampler no longer loses samples at some phases of the frame. It logs a sample that it could not store as `SAMPLE_LOST` (ERR-251).
 - The queue goes on with the next flash sector when it cannot write one, and logs `DELIVERY_SECTOR` (ERR-252).
