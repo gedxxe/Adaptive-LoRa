@@ -99,7 +99,8 @@ uint64_t MulticlientLink::beaconPaceUs() const {
 bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const {
     if (!started_) return false;  // The radio has not listened yet.
     const auto since = identity_.session ? anchorAt_ : startedAt_;
-    return now >= since && now - since > std::max(minimumUs, periods * beaconPaceUs());
+    const auto limit = std::max(minimumUs, periods * beaconPaceUs());
+    return now >= since && now - since > limit + lastBeaconUs(limit, periods);
 }
 
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {

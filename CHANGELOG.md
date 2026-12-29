@@ -35,6 +35,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - The random wait of an unconfirmed Client for an open slot begins only in a frame that has one (ERR-248).
 - A Beacon no longer waits one frame for transmit time that comes back before its launch (ERR-249).
+- The radio restart of a Client waits until the Beacon that is due then has ended (ERR-270).
 - A Gateway that hears no Client restarts its radio once an hour and keeps its session (ERR-261).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).

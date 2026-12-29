@@ -31,6 +31,12 @@ public:
     static constexpr uint32_t kDeliveryWriteBudgetUs = 500000;
     bool searchingForBeacon(uint64_t now) const;
     bool beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const;
+    // Beacons come on the frame grid, so such a time ends where one can be on air. It must have come to its end before the
+    // Client restarts its radio: launch windows, clock error and the longest Beacon (ERR-270).
+    static constexpr uint64_t lastBeaconUs(uint64_t limitUs, unsigned periods) {
+        return multiclient::beaconToleranceUs(limitUs) + uint64_t(periods) * multiclient::kBeaconLaunchUs +
+            multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf);
+    }
     // Gateway: hears no Client although a receiver that works would. Either a sample that was announced after the last
     // DATA stayed away from every Client, or no DATA came for longer than two of the longest report intervals.
     bool unheard(uint64_t now) const;

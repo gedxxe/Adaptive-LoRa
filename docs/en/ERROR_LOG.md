@@ -72,6 +72,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
 | B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
+| B6 | ERR-270 | After three lost Beacons in a row a Client accepts the fourth one and logs no `RADIO_RESTART`. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
@@ -1523,3 +1525,14 @@ Record numbers have 16 bits. The estimator took a record as an old one of the qu
 Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
 
 Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.
+
+## ERR-270 — The radio restart of a Client cut the Beacon that ended its outage
+
+Severity MEDIUM. Radio supervisor. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, wire v10, found by audit.
+
+A Client without a Beacon restarts its radio after three observed Beacon spacings, but not before 60 s. It counted this time from the end of its last Beacon. Beacons start on a grid of 7.5 s, so the time ended just when another Beacon could be on air. A Beacon that started a little later than the last one, or was longer, was still in reception, and the restart cut it.
+Without a transmit-time limit this hit the fourth Beacon after three lost ones. Under a limit with even spacing it hit the third one after two lost ones, which costs another spacing, up to minutes. In a scratch copy of the virtual bench with bursts of lost Beacons (`HOST_SM`, 8 seeds of 5,400 s, 1 to 24 Clients) the Clients missed 48 Beacons in this way, with 706 restarts. At 1 % with 6 Clients that lose two Beacons in each nine, it was 18 Beacons in 8 h. No packet was sent at a wrong time.
+
+Fix: the time without a Beacon now also covers the launch windows, the clock error and the longest Beacon, 1.4 to 1.5 s together (`MulticlientLink::lastBeaconUs`). The states `LINK_LOST` and "searching" of a Client come later by the same time.
+
+Check: `a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage` in `test_virtual_bench`, 8 Clients with a clock error of 100 ppm and three outages of three Beacons each. There is no restart, and 21 without the fix. The same runs of the scratch bench miss no Beacon with the fix. No board has run it (B6).
