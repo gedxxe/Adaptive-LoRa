@@ -73,6 +73,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
+| B9 | ERR-264 | A new board with the image of an existing Client delivers after a RESET of the Gateway. |
 | B9, B12 | ERR-126, ERR-149 | Migration fills only an unused or identical destination. The installer refuses older or foreign data. |
 | B10 | ERR-125, ERR-134, ERR-135, ERR-145 | The airtime charge stays correct through a failed standby, an uncertain start, a timeout, a bucket change, a stop and a reset. |
 | B10 | ERR-133 | `airtime_wait=1` and `AIR WAIT` during a wait, then normal operation. |
@@ -1325,3 +1326,13 @@ In a scratch host test (`HOST_SM`) the Gateway was off from 3000 to 10000 s and 
 Fix: a silent Client repeats the restart once an hour (`kSilentRepeatUs`). The restart itself keeps the session and the time reference, except after a refused Beacon with a valid signature (ERR-241). The time reference still ends 3600 s after the last Beacon. The Gateway does not repeat its restart (ERR-261), so a receiver that stops there after the restart stays deaf until a reset.
 
 Check: `a_client_repeats_the_restart_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
+
+## ERR-264 — A replaced Client board can stay refused
+
+Severity MEDIUM. Operating procedure. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A new board with the image of an existing Client starts its boot number at a random value. Within a session the Gateway refuses DATA with a boot number below the last one of that Client, and nothing but a new session ends this. For two uniform random starts the chance is about one half (`ANALYTICAL`). The operations page named the RESET of the Gateway only for a repeated installation on the same board, not for a new one.
+
+Fix: a procedure to [replace a defective Client board](OPERATIONS.md#replace-a-defective-client-board), with the RESET of the Gateway, in both languages. The rule for boot numbers does not change: it refuses replayed DATA of an earlier boot.
+
+Check: scratch host test (`HOST_SM`), 2 Clients, board replaced at 3000 s, seeds 1 to 3. Without a Gateway reset the new board had no DATA accepted until the end at 9000 s. With a reset at 4000 s it delivered in all three. Its random source is fixed, so three of three is no estimate of the chance. The test is not in the tree. No board has run the procedure (B9).
