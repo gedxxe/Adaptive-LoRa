@@ -588,20 +588,20 @@ original logs and the CSV. The replay compares the Adaptive Mode table with the 
 
 | Line | Board | Meaning |
 |---|---|---|
-| `V11_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table entries (`entries`), table slots including repeats (`slots`), and span length (`frames`) |
+| `V11_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table entries (`entries`), table slots including repeats (`slots`), span length (`frames`), rescue interval (`rescue_every`) and inverse send probability (`rescue_choices`). Rotation Mode reports field defaults and has no rescue slots. |
 | `V11_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 215 are table slots, 216 to 245 open slots, 246 and 247 reserved ones, and 246 at SF10 the rescue slot. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
 | `V11_SLOT` | Gateway | One for each table slot without valid DATA: `result=unanswered`, or `not_heard` if the Gateway did not listen in time |
-| `V11_OPEN` | Gateway | One for each frame: number of open slots, and the DATA in them that was authenticated, accepted and can be acknowledged |
-| `V11_DATA_TX`, `result=started` | Client | One for each sent DATA, with the slot as `sequence` |
-| `V11_ACK` | Client | One for each sent DATA after the next Beacon: `accepted`, `missing` if the next Beacon does not acknowledge a table slot, or `unknown` for an open slot without acknowledgment, a new boot without its echo, or no Beacon |
+| `V11_OPEN` | Gateway | One for each frame of the span. Fields are `slots`, `authenticated`, `accepted` and `acknowledgeable`. In a rescue frame `slots` counts the SF10 slot once. A rescue slot during a pause has no `V11_OPEN` line. |
+| `V11_DATA_TX`, `result=started` | Client | One for each successful start of DATA, with the slot as `sequence` |
+| `V11_ACK` | Client | One per pending attempt when the Client processes feedback from a continuous Beacon. `accepted` means a matching ACK. `missing` means a matching table feedback bit is clear. `unknown` covers the other cases, including missing open feedback or a required echo. A lost time reference can end attempts without this line. |
 
 The table slots of a Client are its `V11_DATA_RX` lines with a slot below 216 plus its `V11_SLOT` lines.
 DATA that is lost in an open slot leaves no matching receive line on the Gateway. Check the Client start and the Gateway open summary.
 
-Example format for a two-frame span with one entry and no feedback (ANALYTICAL airtime):
+Example format for a two-frame Adaptive Mode span with one entry and no feedback (ANALYTICAL airtime):
 
 ```text
-event=V11_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us=615424
+event=V11_BEACON_TX,result=sent,session=1,frame_id=1,entries=1,slots=1,frames=2,ceiling=32,ack_back=0,ack_slots=0,open_acks=0,echoes=0,rescue_every=3,rescue_choices=2,airtime_us=615424
 ```
 
 For a distance run, record the Gateway and, when possible, the Client. Copy the logs to a join directory. Run
