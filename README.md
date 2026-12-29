@@ -31,9 +31,9 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Result in simulation (`MODEL`).** With 64 or 128 Clients and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
-The calendar stays younger with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or lost Beacons at tight limits and with thresholds 3 dB higher. With drifting links the comparison is open.
-Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. The calendar also has fewer very old readings nearly everywhere. [Main result](#main-result)
+**Result in simulation (`MODEL`).** With 64 or 128 Clients, of which a fifth report every minute and the others every 15 minutes on stable links, and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
+The calendar stays younger in this mix with 16 Clients and with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or blockage and lost Beacons for 16 Clients or at limits up to 0.7 %, and in three of four cases with thresholds 3 dB higher, with one open. With drifting links the comparison is open.
+Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. In 93 cases the calendar has less time with readings older than two periods. [Main result](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
 > NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
@@ -126,7 +126,7 @@ In this table each Client reports every 60 s with a chance of 20 % and else ever
 | Reception thresholds 3 dB higher | **1.09** |
 | Links that drift | 1.02, open (0.98 to 1.07) |
 
-- **Very old readings.** The calendar has fewer of them nearly everywhere. With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
+- **Very old readings.** The calendar has less time with readings older than two periods in 93 of 123 cases. With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
 - **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
 - **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client hears every other one perfectly, 1.04.
 - **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
