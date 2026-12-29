@@ -232,7 +232,13 @@ If the tool refuses the board after an interrupted installation, see
 Otherwise stop and keep the board as it is. Only a board that never held
 Adaptive-LoRa credentials may be erased as in step 3 of
 [Flash the firmware](#flash-the-firmware) and set up again. The images
-contain keys. Give each board only its own image.
+contain keys.
+
+**Give each board only its own image.** Two boards with one Client image send in the same slot. The Gateway accepts one of
+them, and the other can take its ACK, delete its own sample and show `delivered`. The installer keeps the chip address of
+each image in `installed-boards.json` beside the images and refuses a second board. Keep this file private and with the
+images: a copy of the images without it is not protected. For a replacement board use `--allow-second-board`, only after
+the first board is erased or out of service.
 
 ## Migrate a board provisioned before 0.3.0
 

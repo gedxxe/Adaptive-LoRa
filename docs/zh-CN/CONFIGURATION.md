@@ -334,7 +334,7 @@ pio run -e heltec_wifi_lora_32_V3_secure
 | `ADAPTIVE_LORA_NATIVE_TEST` | 由 `env:native` 设置的宏 | 用主机替身构建正式模块。固件构建不得设置。 |
 | `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 个静止客户端的全覆盖测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | 环境变量 | `test_schedule_replay` 重放的网关日志 |
-| `ADAPTIVE_LORA_BENCH_SCENARIO` | 环境变量 | 使 `test_virtual_bench` 只运行一个场景，而不运行其测试：登记客户端数、工作客户端数、秒数、预热秒数、上报间隔秒数、丢包比例、1 % 限额（`1` 或 `0`）、种子 |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | 环境变量 | 使 `test_virtual_bench` 只运行一个场景，而不运行其测试：登记客户端数、工作客户端数、秒数、预热秒数、上报间隔秒数、Beacon 丢失比例、1 % 限额（`1` 或 `0`）、种子、闪存队列（`1` 或 `0`）。九项都必须给出，用逗号分隔 |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | 环境变量 | 主机测试使用的 Mbed TLS 3.6.6 源码目录，用于源码不在 PlatformIO 包目录时。[CI 设置（英文）](../en/CI.md#set-up-the-tools) |
 
 主机测试通过 `PLATFORMIO_BUILD_FLAGS` 传入宏，例如
@@ -375,7 +375,8 @@ flowchart TD
 | 帧 | 7.5 秒，最多 32 个表内时隙和 32 个开放时隙，帧尾 400 ms | `beacon_frame.h` |
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
-| 每个跨度的最大表内时隙数 | 216 | `kMaxSlots` |
+| 无紧凑列表时每个跨度的最大表内时隙数 | 128 | `kPlainSlots` |
+| 有紧凑列表时每个跨度的最大表内时隙数 | 216 | `kMaxSlots` |
 | 有名单时 | 216，名单之外最多 62 个表项 | `span_schedule.h` |
 | 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | [协议](SCHEDULED_LINK.md#rescue-slot) |
 | 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |

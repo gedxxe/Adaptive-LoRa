@@ -355,7 +355,7 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
 | `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
-| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost packets, limit of 1 % (`1` or `0`), seed |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
@@ -394,7 +394,8 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Frame | 7.5 s, at most 32 table slots and 32 open slots, a 400 ms tail | `beacon_frame.h` |
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
-| Maximum table slots per span | 216 | `kMaxSlots` |
+| Maximum table slots per span without a compact list | 128 | `kPlainSlots` |
+| Maximum table slots per span with a compact list | 216 | `kMaxSlots` |
 | The same with a list | 216, with at most 62 entries beside it | `span_schedule.h` |
 | Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |

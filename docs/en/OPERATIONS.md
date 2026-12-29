@@ -569,6 +569,12 @@ Host analysis and compiler output, no board value.
   one. With the restart hold this is at most about 200 writes a day, less
   than two erases per flash page and day. With an assumed endurance of
   100,000 cycles that is more than 100 years. Wear was not measured.
+- The flash queue of a Client erases one 4 KiB sector for each accepted sample and up to one more
+  when samples are removed, in turn over 64 sectors. With an ASSUMED endurance of 100,000 cycles
+  that is 6.1 to 12.2 years at one sample per 60 s, and 0.8 to 1.5 years at one per 7.5 s
+  (calculated). Wear was not measured.
+- The display is always on and does not dim. The pages change every 5 s, but titles and
+  fault screens stay in place and can burn in. This was not measured.
 
 [Memory limits](CONFIGURATION.md#schedulability-and-memory)
 
