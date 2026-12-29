@@ -247,7 +247,7 @@ the Client heard. The full clock guard covers 100 ppm over 240 s in both directi
 The rescue slot covers the same error over 2,400 s ([calculation](../research/README.md#rescue-slot)). The prediction of the next Beacon drifts over
 every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
 example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
-until the reference expires after one hour.
+until the reference expires. With a [clock estimate](SCHEDULED_LINK.md#measured-clock) the reference expires after the longer of 1 h or the rescue limit plus one frame (7.5 s).
 
 The radio is half duplex. After TX_DONE or an error the link starts receiving at the
 next loop, or after 1 s if the start fails. A transmission that passes the 2 s timeout
