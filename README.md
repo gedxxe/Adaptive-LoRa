@@ -83,9 +83,23 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 | Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
 | Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
-| A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
+| A Client no longer hears the Beacon at SF9 | After 8 min without a Beacon it may use the rescue slot at SF10. The limit is 40 min without a clock estimate and up to 4 h with one. |
 
-Wire v11 changes the last one ([decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). The Beacon tells how often the slot comes and with which chance a Client uses it, and a Client that has measured its clock may use it for up to 4 h. In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. Evidence class `MODEL`. A confirming study is pending. The results below are for wire v10. [Development runs](logs/test/iteration-095-wire-v11-launch.md)
+In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
+
+Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Results of a model on development seeds (`MODEL`), with 95 % intervals.
+
+| Cells and queue | Baseline | Ratio | Younger / within 1 % / older |
+|---|---|---:|---:|
+| 40 with joint disturbances, newest sample only | Wire v10 | 0.665 [0.609, 0.730] | 38 / 0 / 2 |
+| The same 40, default queue of eight records | Wire v10 | 0.936 [0.907, 0.966] | 30 / 2 / 8 |
+| 123 of Plan 7 | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
+| 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
+
+- With the default queue the best half of the Clients stays as in v10 (1.003 [0.983, 1.019]), and the share of records delivered is 0.985 [0.972, 1.000] times that of v10. The data get oldest in P17-L1 (1.148) and P02-L1 (1.117).
+- Against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
+
+In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
 
 ## Frame
 

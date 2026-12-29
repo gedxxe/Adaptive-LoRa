@@ -171,11 +171,12 @@ def frame():
     many = [[] for _ in range(frames)]
     for index in range(len(group)):
         many[index % frames].append(group[(index * 11) % len(group)])
-    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, range(1, frames, span.RESCUE_EVERY))
+    rescue_offsets = range(span.RESCUE_EVERY - 1, frames, span.RESCUE_EVERY)  # The first frame has ID 1.
+    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, rescue_offsets)
 
     f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without a transmit-time limit and at 1 %, to scale",
                f"Example of the time between two Beacons, 32 B payload, to scale. (a) Without a limit: 2 frames, {n} table slots. Blue is the Beacon, orange is DATA in table slots, and a "
-               f"dashed box is an open slot at SF9. The last two in each frame are longer. In every 3rd frame, or in each if the Beacon says so, one rescue slot at SF10 takes their place, drawn in (b) with a grey fill. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
+               f"dashed box is an open slot at SF9. The last two slots are reserved. In (b) one SF10 rescue slot replaces them on frames whose number is divisible by 3. If the Beacon sets often, every frame uses that slot. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
                "The next Beacon acknowledges the span.")
     x0 = 142
 

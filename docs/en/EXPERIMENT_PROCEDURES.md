@@ -250,8 +250,8 @@ stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot, 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
-| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
+| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. Half the guard is 24 ms in an open slot, 108 ms in each reserved open slot, and 326.960 ms in the rescue slot at a ceiling of 32 B. |
+| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot, 276 ms in a reserved open slot and 713.920 ms in the rescue slot at a ceiling of 32 B. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 200 ms. The calendar leaves 220 ms with the change of the SF. |
@@ -425,7 +425,7 @@ Keep the original traces: the tool cannot check calibration.
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
 log, and `sequence` is 0 for a Beacon. `slot_us` is the start of the launch window: the grid point for a Beacon, the slot start plus
-half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot and 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
+half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot, 108 ms in a reserved open slot and 326.960 ms in a rescue slot with a 32 B ceiling. The last two columns are the edges of the detected RF signal. They
 are optional, and required for the measured duty cycle.
 
 ```text

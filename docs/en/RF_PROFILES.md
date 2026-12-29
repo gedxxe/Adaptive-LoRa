@@ -244,7 +244,9 @@ replace with a measurement.
 
 A table slot is at most 240 s after its Beacon, and a reserved open slot at most 480 s after the last Beacon that
 the Client heard. The full clock guard covers 100 ppm over 240 s in both directions, and a reserved slot has it twice.
-The rescue slot covers the same error over 2,400 s ([calculation](../research/README.md#rescue-slot)). The prediction of the next Beacon drifts over
+The rescue slot covers the same error over 2,400 s. With a clock estimate the same room can cover up to 4 h, depending on the Beacon baseline. [Rescue budget](../research/README.md#rescue-slot) · [Clock estimate](SCHEDULED_LINK.md#measured-clock)
+
+The prediction of the next Beacon drifts over
 every frame since the last accepted Beacon. The check allows 100 ppm for this gap, for
 example 80 ms + 40 ms after 400 s. A larger clock error would refuse valid Beacons
 until the reference expires. With a [clock estimate](SCHEDULED_LINK.md#measured-clock) the reference expires after the longer of 1 h or the rescue limit plus one frame (7.5 s).

@@ -11,6 +11,8 @@ The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-
 
 In the earlier simulation of 123 cells (Plan 7) we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
 
+In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development model results. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Wire v11 development results](#wire-v11-development-results)
+
 Plan 7 repeats its development cells on 40 new seeds. Plan 8 tests new combinations on 24 paired seeds per scenario. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
@@ -382,7 +384,7 @@ time budgets are taken from the firmware and are NOT MEASURED on a board.
 
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. The model treats simultaneous transmissions in one open slot as a collision with no reception. The table never takes the last two slots of a frame. A Client that missed the Beacon
-does not know the table and uses only these two. In each 3rd frame, or in each frame while many Clients are silent, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
+does not know the table and uses only these two. In frames whose number is a multiple of 3, or in each frame if the Beacon sets `often`, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
 until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears.
@@ -565,7 +567,7 @@ The table is the rule of wire v11. The study of Sections 8 to 10 ran wire v10, w
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. One SF10 slot takes the place of the two
 reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause. The Gateway passes valid DATA to the application. The list of open acknowledgments ends at frame offset 31 from the Gateway Beacon.
 
-**Why the Beacon tells the rule.** The model and the host tests count two colliding packets in one rescue slot as both lost. Collisions on air are NOT MEASURED. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes in each frame while at least 10 % of the known Clients are silent, until it is below 5 %, else in each 3rd frame. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean. For more than 32 silent Clients it stays at 1/16 ([ADR-122](../en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)). A Client that has measured its clock over at least 900 s may go on for up to 4 h ([protocol](../en/SCHEDULED_LINK.md#measured-clock)).
+**Why the Beacon tells the rule.** The model and the host tests count two colliding packets in one rescue slot as both lost. Collisions on air are NOT MEASURED. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes every third frame by default. It switches to every frame at 10 % silent among known Clients. It switches back below 5 % or when no Clients are known. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean. For more than 32 silent Clients it stays at 1/16. The Gateway counts recent answers and uses the last transmitted rule during pauses. A Client that has measured its clock over at least 900 s may go on for up to 4 h. [Rescue rule](../en/SCHEDULED_LINK.md#rescue-slot) · [Clock estimate](../en/SCHEDULED_LINK.md#measured-clock)
 
 ### Data rate
 
@@ -679,7 +681,7 @@ The wait of a Client counts the sent Beacons since the last one that gave it a s
 
 *Proof.* *Entry.* A Client enters the group after 16 sent Beacons without service. At its first Beacon in the group its last DATA is at least $`2(16+1)-1=33`$ frames old, so its pacing has expired. The same holds for the Clients ahead. Later entrants follow it. Service removes a Client ahead of it.
 
-*Entries.* For each size of the feedback, up to 216 acknowledged slots, 31 open receptions and one echo, let the Builder reserve the airtime of the largest table that it permits. Let $`c_f`$ be the number of SF10 slots that fit in frame $`f`$ beside it. While fewer than $`\sum_fc_f`$ entries are placed, some frame holds fewer than $`c_f`$ of them, and each takes at most the time of an SF10 slot in this frame. So one more slot of any SF fits there. The guard of a slot depends on its frame but not on its Client, which keeps this count valid. So at least the smaller of the entry cap and $`\sum_fc_f`$ Clients are placed in the order of wait before one is skipped. The time kept free for open slots and the repeats of Clients with random samples do not matter here, because both apply only after the group is placed. The rescue packet uses the room of the reserved slots, which no table takes.
+*Entries.* For each size of the feedback, up to 216 acknowledged slots, 31 open receptions and one echo, let the Builder reserve the airtime of the largest table that it permits. Let $`c_f`$ be the number of SF10 slots that fit in frame $`f`$ beside it. While fewer than $`\sum_fc_f`$ entries are placed, some frame holds fewer than $`c_f`$ of them, and each takes at most the time of an SF10 slot in this frame. So one more slot of any SF fits there. The guard of a slot depends on its frame but not on its Client, which keeps this count valid. So at least the smaller of the entry cap and $`\sum_fc_f`$ Clients are placed in the order of wait before one is skipped. The time kept free for open slots and the repeats of Clients with random samples do not matter here, because both apply only after the group is placed. Within one session the rescue packet uses the room of the reserved slots, which no table takes. After a restart the old grid can overlap the new one. [Frame grid](../en/SCHEDULED_LINK.md#frame-grid)
 
 *Choice.* The search ends early only at a table that serves the whole group. The first candidate at which the SF7 count allows this belongs to the required prefix. Each required candidate has at least the score of its guaranteed slots, divided by the square of its largest gap. Repeats and list slots can only raise that score. A table that leaves out a member of the group although its entry cap is reached holds single slots of the group and nothing else: with fewer than 64 entries less than ten bits are left, and with 64 entries no list is allowed. Its score is therefore known, and it is ruled out if this is below a required score. Every other table of entries, also with a list of first frames, places the group first and gives at least its guaranteed number. A table of turns, with or without a pause after it, is refused if it leaves out a Client of the group, and a Client of the group is never a member of the list. Such a table serves the whole group. A complete table of up to eight frames does so too.
 
@@ -761,13 +763,13 @@ The Poisson illustration assumes independent misses. A common Beacon outage can 
 
 ### Rescue slot
 
-The room of the two reserved slots is 1,656.1 ms at a 32 B ceiling. The SF10 packet takes 862.2 ms, the usual slot budget 140 ms (launch of the Client 60, receive work 60, retune 20) and the launch of the two Beacons that the devices count from 120 ms. The slack is
+The room of the two reserved slots is 1,656.128 ms at a 32 B ceiling. The SF10 packet takes 862.208 ms, the usual slot budget 140 ms (launch of the Client 60, receive work 60, retune 20) and the launch of the two Beacons that the devices count from 120 ms. The slack is
 
 ```math
-1656.1-862.2-140-120=533.9\ \mathrm{ms},
+1656.128-862.208-140-120=533.920\ \mathrm{ms},
 ```
 
-or 266.960 ms on each side before adding the Beacon launch allowance. We allow one difference of at most 100 ppm between the clocks of a Client and the Gateway, in either direction. After 2,400 s this is 240 ms, so 26.960 ms stay free on each side. At a 1 B ceiling the slack is 493.0 ms and 6.5 ms stay free, at 64 B 574.9 ms and 47.4 ms. So 2,400 s hold for every ceiling. *Limits:* these are budgets. Launch, retune and receive times and the clock difference are NOT MEASURED.
+or 266.960 ms on each side before adding the Beacon launch allowance. We allow one difference of at most 100 ppm between the clocks of a Client and the Gateway, in either direction. After 2,400 s this is 240 ms, so 26.960 ms stay free on each side. At a 1 B ceiling the slack is 493.0 ms and 6.5 ms stay free, at 64 B 574.9 ms and 47.4 ms. So 2,400 s hold for every ceiling. A [clock estimate](../en/SCHEDULED_LINK.md#measured-clock) extends the limit up to 4 h with the same room. *Limits:* these are budgets. Launch, retune and receive times and the clock difference are NOT MEASURED.
 
 ### Correction of the thresholds
 
@@ -987,7 +989,25 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ## 9. Results
 
-The results in this section are from wire v10 and the earlier wire v9 study. Wire v11 results are from [development seeds](../../logs/test/iteration-095-wire-v11.md). No confirming study has tested wire v11. All on-air outcomes are NOT MEASURED.
+### Wire v11 development results
+
+The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
+
+| Cells | Queue | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
+|---|---|---|---:|---:|
+| 40 joint cells | Newest only | v10 | 38 / 0 / 2 | 0.665 [0.609, 0.730] |
+| 40 joint cells | Eight records | v10 | 30 / 2 / 8 | 0.936 [0.907, 0.966] |
+| 40 joint cells | Newest only | Tuned calendar | 16 / 1 / 23 | 1.132 [1.028, 1.249] |
+| 123 Plan 7 cells | Newest only | v10 | 13 / 100 / 10 | 0.985 [0.972, 0.996] |
+| 21 stable Plan 7 cells | Newest only | v10 | 0 / 21 / 0 | 1.000 [1.000, 1.001] |
+
+The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010.
+
+Against the tuned calendar with only the newest sample, the age ratio is 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit and 0.937 [0.868, 1.009] at 1 % or above. The second interval includes 1. This split is exploratory.
+
+In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. The host study uses 24 seeds and 192 restarts per case. In the earlier seed 23 fixture, the repair reduces Beacon hits from 99/158 and 150/240 to 0/159 and 0/240 in the first 2,400 s and from 2,400 to 6,000 s. [Restart decision](../en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
+
+The rest of this section reports the confirming studies of wire v10 and v9.
 
 ### Joint disturbances (Plan 8)
 

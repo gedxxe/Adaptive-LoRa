@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 094 |
-| Last error entry | ERR-279 |
-| Last decision | ADR-124 |
-| Next numbers | Iteration 095, ERR-280, ADR-125 |
+| Last error entry | ERR-282 |
+| Last decision | ADR-125 |
+| Next numbers | Iteration 095, ERR-283, ADR-126 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -32,9 +32,9 @@ The gates go in this order. Work for a later gate does not start before the supe
 | Gate | Done when | Result |
 |---|---|---|
 | G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
-| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used. ADR-123 narrows who counts for ADR-122. In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. The stable Plan 7 ratio to v10 is 1.000, with a maximum cell ratio of 1.003. [Development runs](../../logs/test/iteration-095-wire-v11-launch.md) |
+| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used. ADR-123 narrows who counts for ADR-122. In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). [Development runs](../research/README.md#wire-v11-development-results) |
 | G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
-| G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
+| G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Host restart test](../research/README.md#wire-v11-development-results) |
 | G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
 
 G3 has three possible results, and each ends the iteration. *Better*: the interval of the headline ratio lies below 1.
@@ -149,8 +149,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three accepted Gateway `V10_DATA_RX` lines with Client
-  `V10_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
+  boards. Match three accepted Gateway `V11_DATA_RX` lines with Client
+  `V11_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and
