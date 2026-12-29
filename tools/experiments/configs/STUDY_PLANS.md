@@ -619,7 +619,7 @@ Experiments show varying industrial links and conditional capture, and give no b
 
 ### Engine and arms
 
-- The engine is that of `5a90093`, after the repair of ERR-246. `v9_study.COMMON` holds the fixed inputs: periodic samples with random phases, 32 B, only the newest
+- The engine is that of `393e2d7`, after the repairs of ERR-246 and ERR-250. The plan first named `5a90093`. The base moved on 29 December 2026, before the preflight and before any tuning, so that the engine confirms an attempt as the firmware does. `v9_study.COMMON` holds the fixed inputs: periodic samples with random phases, 32 B, only the newest
   sample, 24 h of which the first 4 h do not count, paced transmit time and the watchdog reserve. Links are symmetric, fading is 1 dB, clock error and
   jitter are zero, and there is no extra DATA loss or blockage.
 - Options of a profile: `clients=N`, `period_mix=two_class:fast:slow:share`, `profile=MODEL_DUTY`, `model_duty_ppm`, `threshold_shift_db=Q/4`, `link_dynamics=random_walk:W/10`,

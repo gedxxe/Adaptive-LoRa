@@ -41,7 +41,7 @@ from tools.v10_tables import bonferroni
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE_COMMIT = "5a90093"
+ENGINE_COMMIT = "393e2d7"
 ENGINE_SOURCES = ("src", "include", "tools/experiments/engine")
 
 GENERATOR_SEED, BOOTSTRAP_SEED = 83124051, 83124052
