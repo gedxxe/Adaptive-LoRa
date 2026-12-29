@@ -384,7 +384,7 @@ void first_firmware_order_matches_shared_selection() {
     }
     demand_schedule::Client input[128];
     std::memcpy(input, state, sizeof(input));
-    pair.runUntil(v10::rescueHoldUs(kDefaultPayloadCeiling) + 1000000);
+    pair.runUntil(bf::kRestartHoldUs + 1000000);
     TEST_ASSERT_FALSE(pair.history.empty());
     const auto& packet = pair.history.front();
     v10::Beacon roster;
@@ -539,7 +539,7 @@ void rotation_checks_priority_past_the_first_omitted_client() {
             demand[p].nextDue = 2;
         }
         if (due) demand[population - 1].nextDue = 1;
-        pair.runUntil(v10::rescueHoldUs(kDefaultPayloadCeiling) + 1000000);
+        pair.runUntil(bf::kRestartHoldUs + 1000000);
 
         TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
         const auto& packet = pair.history.front();
@@ -562,7 +562,7 @@ void a_refused_table_is_built_again_without_a_list() {
         demand.rate = 1.0f / 8;
     }
     MulticlientLinkTestAccess::breakTurns(gateway);  // A start outside the registry: no Client accepts such a list.
-    pair.runUntil(v10::rescueHoldUs(kDefaultPayloadCeiling) + 1000000);
+    pair.runUntil(bf::kRestartHoldUs + 1000000);
     TEST_ASSERT_EQUAL_UINT(1, pair.history.size());
     const auto& packet = pair.history.front();
     v10::Beacon beacon;

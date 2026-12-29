@@ -225,8 +225,7 @@ void a_beacon_that_nobody_hears_changes_no_client() {
     bool lose = false;
     pair.drop = [&](MessageType type, size_t, size_t, uint64_t) { return lose && type == MessageType::BEACON; };
     uint64_t next[kClients];
-    // The first sample comes 4.84 s after the first Beacon is due. In some other phases a poll is empty without any fault.
-    for (uint16_t i = 0; i < kClients; ++i) next[i] = v10::rescueHoldUs(kDefaultPayloadCeiling) + 4840000ull + 500000ull * i;
+    for (uint16_t i = 0; i < kClients; ++i) next[i] = 20000000ull + 500000ull * i;
     const auto step = [&] {
         for (uint16_t i = 0; i < kClients; ++i) {
             if (pair.now < next[i]) continue;
@@ -1026,12 +1025,15 @@ void a_damaged_old_packet_shows_the_old_grid() {
     for (const uint8_t ceiling : {uint8_t(32), uint8_t(64)}) for (const bool header : {false, true}) for (unsigned phase = 0; phase < 10; ++phase) {
         LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
         pair.power(1, false);
+        pair.tick();
+        pair.restart(0);  // The very first session has a shorter wait.
         auto& gateway = pair.gateway();
         DeviceConfig config;
         config.role = DeviceRole::GATEWAY;
         config.nodeId = 1;
         config.site = attenuatedSite();
         gateway.link.reset(new MulticlientLink(config, gateway.radio, gateway.log, *gateway.port, 1, ceiling, *gateway.security, true, ScheduleMode::ADAPTIVE));
+        gateway.radio = FakeRadioTransport{};
         const auto longest = bf::dataAir(ceiling, v10::kRescueSf), shortest = bf::dataAir(kRecordHeaderBytes + 1, v10::kRescueSf);
         // Old packets start at this time of each frame. The damaged one is short, the others can be longer.
         const uint64_t old = 1000000 + phase * 750000;

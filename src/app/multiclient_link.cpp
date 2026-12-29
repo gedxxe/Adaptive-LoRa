@@ -271,7 +271,8 @@ void MulticlientLink::startSession(uint64_t now) {
     dataFrame_ = 0;
     oldGrid_ = mode_ == ScheduleMode::ADAPTIVE;
     damagedGrid_ = false;
-    nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(oldGrid_ ? v10::rescueHoldUs(ceiling_) : bf::kRestartHoldUs, initialBeaconGapUs_);
+    // The first session of a Gateway follows no older one.
+    nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(oldGrid_ && boot_ > 1 ? v10::rescueHoldUs(ceiling_) : bf::kRestartHoldUs, initialBeaconGapUs_);
     prepared_ = false;
     sealedLength_ = 0;
     lastBeaconStart_ = 0;

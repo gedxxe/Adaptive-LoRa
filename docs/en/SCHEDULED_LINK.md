@@ -215,7 +215,7 @@ In the same session, the Gateway sends Beacons on the 7.5 s grid after each anno
 Under a strict limit a pause can follow the span, with no slots assigned by the Gateway. A Client may
 still try a reserved slot by its last time reference, but during a pause the Adaptive Gateway schedules reception only in rescue slots. The frame number
 counts all grid points. After a restart, the Gateway waits for the airtime spacing of a full Beacon, but at least 24.022 s in Adaptive Mode
-(three frames and the longest rescue packet, for a ceiling of 32 bytes) and 15.160 s in Rotation Mode. An old table can cover up to 240 s and can still be in use after that
+(three frames and the longest rescue packet, for a ceiling of 32 bytes). In Rotation Mode and before the very first session it is 15.160 s. An old table can cover up to 240 s and can still be in use after that
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
