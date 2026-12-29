@@ -392,7 +392,8 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
         ++telemetry_.cryptoLate;
         return;
     }
-    if (!fitsGatewayAir(air) || !radio_.reserveFrame(start, air, uint64_t(v10::kFrameUs) * beacon_.frames)) {
+    // The account refills until the launch, which checks it again.
+    if (!fitsGatewayAir(air) || !radio_.reserveFrame(nextBeacon_, air, uint64_t(v10::kFrameUs) * beacon_.frames)) {
         if (!telemetry_.airtimeWaiting) log_.event("V10_BEACON_TX", "airtime_wait");
         telemetry_.airtimeWaiting = true;
         ++telemetry_.airtimeDeferrals;
