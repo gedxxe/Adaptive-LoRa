@@ -13,14 +13,17 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `10` |
 | Schedule revision | `7` |
-| Last iteration | 093 |
-| Last error entry | ERR-247 |
+| Last iteration | 094 |
+| Last error entry | ERR-250 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 094, ERR-248, ADR-121 |
+| Next numbers | Iteration 095, ERR-251, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Last iteration
+
+Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
+[Record](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model)
 
 Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
 The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. In the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s) the data are 3 to 9 % younger with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar has less time with data older than two periods in 93 of 123 cells. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
