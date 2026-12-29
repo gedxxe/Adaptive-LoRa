@@ -7,9 +7,11 @@
 
 We describe an adaptive TDMA schedule for periodic monitoring over one LoRa channel, with one half-duplex Gateway and up to 128 Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes the span from its transmit-time limit and the announced sampling times.
 
-In a simulation of 123 cells we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
+With joint disturbances (Plan 8), the schedule has older data than the tuned fixed calendar. The prespecified age ratio is 1.637 [1.380, 1.941] in ten profiles with packet-length-dependent reception and 64 or 128 Clients. Across all 40 scenarios the ratio is 1.664 [1.469, 1.884].
 
-The 40 new seeds repeat the development cells and test no new conditions. Performance on air is NOT MEASURED.
+In the earlier simulation of 123 cells (Plan 7) we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
+
+Plan 7 repeats its development cells on 40 new seeds. Plan 8 tests new combinations on 24 paired seeds per scenario. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -61,7 +63,7 @@ sampling times. The Gateway still needs its registry of Clients and its transmit
 2. **What the limit costs with this packet format.** We give the shortest span whose airtime is affordable, for entries with one slot, and a bound on the sent Beacons until a slot or an authenticated reception under the
    conditions of Proposition 3. It bounds neither the time in seconds nor the delivery. Proposition 4 proves a lower bound on the age, and we show a numerical estimate of it without a certified error. In the six
    cells compared at 1 % or more or without a limit the age with wire v10 is 5 to 8 % above this estimate, on other seeds. The estimate is itself close to the floor of 0.5 and ignores the cost of the Gateway's feedback, and most of the age above 0.5 is also above the estimate. The method is not new ([10], [71]).
-3. **When a schedule with announced samples and feedback beats a calendar without them.** We compare, in age of information and by simulation, a LoRa schedule whose gateway pays for grants and group acknowledgments
+3. **Where the calendar wins and where feedback pays.** Joint disturbances reverse the advantage seen in stable periodic cells ([Plan 8](#joint-disturbances-plan-8)). We compare, in age of information and by simulation, a LoRa schedule whose gateway pays for grants and group acknowledgments
    with a calendar with blind repeats tuned for each cell, over the limit, the number of nodes, the loss and the
    traffic. In our targeted search we found no earlier comparison of this kind. Several of the closest works were read only as abstracts. The two do not have the same information, so the result is not the value of feedback alone. A second calendar knows the sampling times
    beforehand, and it gives younger data than the schedule in all 14 cells of the plane with 64 or 128 Clients.
@@ -985,6 +987,41 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ## 9. Results
 
+### Joint disturbances (Plan 8)
+
+The prespecified comparison reverses the stable-case advantage of the schedule.
+The dense calendar uses fixed slots, blind repeats, the initial links and reporting
+periods, and its own setting in each scenario. Wire v10 uses the frozen rule in
+all scenarios. Both use the repaired engine of the [study commit](EXPERIMENTS.md#joint-disturbances-plan-8).
+
+Twenty randomly drawn profiles combine 32 to 128 Clients, fast reporting periods
+of 45 to 105 s and slow periods of 360 to 1,260 s, with 16 to 82 % fast in the
+realized profiles. The transmit-time limits range from 0.35 to 3.5 %. All profiles
+combine receiver threshold shifts of 0.25 to 3.5 dB, link walk of 0.2 to 1.5 dB
+per square root hour, interference bursts occupying 1 to 10 % of time, and
+extra Beacon loss of 2 to 22 %. Ten profiles use capture at 4 to 9 dB and ten
+disable capture. Each runs with packet-length correction off and on.
+
+| Comparison | v10 / dense age | Crossed bootstrap 95 % interval | Profile t 95 % interval |
+|---|---:|---:|---:|
+| Headline, length correction on | 1.637 | [1.431, 1.871] | [1.380, 1.941] |
+| All 40 scenarios | 1.664 | [1.494, 1.851] | [1.469, 1.884] |
+| Length on / off, ratio of ratios | 1.216 | [1.161, 1.277] | |
+
+The headline covers five profiles with 64 Clients at limits of 1.3 to 3.5 %
+and five with 128 at 0.85 to 2.5 %. The wider profile interval decides the
+prespecified verdict. Its lower endpoint is above 1. With simultaneous 95 %
+intervals over 40 scenarios, v10 wins in both length variants of P18, loses in
+34 scenarios, and has 4 open results. The above-two-period share is 23.22 %
+with v10 and 20.99 % with dense. The paired difference is 2.23 percentage
+points (bootstrap interval [−1.21, 5.56]).
+
+[Plan and reproduction](EXPERIMENTS.md#joint-disturbances-plan-8) ·
+[Complete scenario table](../../logs/test/iteration-094-joint-scenarios.csv) ·
+[Results](../../logs/test/iteration-094-joint-results.json)
+
+### Plan 7 results on the development grid
+
 The confirming run of plan 7 has 45,040 runs: 123 cells, 40 seeds, 24 h each, all `MODEL`. A ratio is the age with wire v10 divided by the age with the other design, so below 1 the schedule has the younger data.
 It is a geometric mean over the seeds, with a 95 % interval over them.
 
@@ -1271,6 +1308,22 @@ Its [hypotheses](#the-earlier-study-of-wire-v9) and [ages](../../logs/test/itera
 
 ## 10. Discussion
 
+The gain in the stable periodic mix does not extend to the joint stress
+distribution. In Plan 8, 28 of 40 calendar winners were outside the initial
+search grid and at an end of a search ladder, often using a 3,600 or 7,200 s
+hold and three extra SF steps. Initial link knowledge, per-scenario tuning
+and long holds with perfect model clocks favor the comparator. The reversal
+compares these two policies with their stated information and configuration.
+
+An exploratory check after the run used the 20 profiles with length correction
+off and four development seeds. With all disturbances the ratio was 1.459.
+Removing link walk, threshold shift, bursts or extra Beacon loss individually
+reduced it to 1.197, 1.263, 1.336 or 1.355, respectively. With only walk it was
+1.080, with only threshold shift 0.935, and with all four off 0.712. No single
+removal restored the gain. The calendar kept its settings from the disturbed
+profiles, which favors the schedule relative to retuning the calendar for the
+easier cases. [Exploratory record](../../logs/test/iteration-094-joint-ablation.md)
+
 **Choice of access.** For the stable periodic mix, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here. This holds under the assumptions of Section 8.
 
 **Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
@@ -1349,16 +1402,19 @@ The transmit profile must be permitted at the site.
 | Internal | With weak links or lost Beacons at a strict limit, a loss is seen only at the next Beacon, up to 30 frames later. The calendar sends blind repeats at once and pays with more airtime. | The calendar stays younger in all eight such cells: ratios of 1.02 to 1.07 at 0.5 and 0.7 %, and 1.06 and 1.02 with 16 Clients at 2 %. In the two cells that were traced, one seed each, only the Clients with 60 s lose. |
 | Internal | A Client that is heard only at SF10 receives no Beacon and must stop 2,400 s after its last one. The calendar goes on for up to 7,200 s. | With drifting links one or two such Clients decide the mean. The intervals are wide. Five of eight include 1, one is above it and two are below. That the shorter hold is the cause was not tested. |
 | Internal | Interference is bursts of 0.5 s, 5 % of the time, from random places, with 6 dB capture. These numbers are assumptions. | Without capture the calendar is younger by 3 %, with capture the schedule by 5 % (Table 10). |
-| Internal | In plan 7 the best hold time of the calendar can be 7,200 s, twice what the firmware allows. | This favors the calendar. |
+| Internal | The model calendar can hold a sync for 7,200 s, twice the firmware limit. | Perfect modeled clocks and the long hold favor the calendar. Plan 8 does not identify how much of the reversal comes from this advantage. |
+| External | Plan 8 samples a designed stress distribution and uses an uncalibrated length correction. | The intervals cover the sampled profiles and seeds. They do not estimate how common those conditions are on air. |
 | Conclusion | Cells share seeds, and some share runs. | The 28 ALOHA comparisons use 14 different sets of ALOHA ages. A count of cells is not a test over independent cases. |
 
 ## 13. Conclusion
 
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-In the simulation, in the stable periodic mix with 64 Clients at a limit of at least 1 % and with 128 at the tested limits from 0.7 % on, its data are 3 to 9 % younger in the mean than those of a tuned calendar that knows the links and periods. The calendar has the younger data in this mix with 16 Clients and with 128 at 0.5 %, with all 128 Clients at 60 s, with random samples, with weak links or blockage and lost Beacons for 16 Clients or at limits up to 0.7 %, and with thresholds 3 dB higher in three of four cells, with one open. With drifting links the comparison is open. Over the 123 cells the schedule is younger in 73, the calendar in 40, and 10 are open, and in 93 the calendar has less time with data older than two periods.
+With joint disturbances the dense calendar has the younger data. The prespecified age ratio is 1.637 [1.380, 1.941], and the all-scenario ratio is 1.664 [1.469, 1.884]. With simultaneous intervals the schedule wins in 2 of 40 scenarios, loses in 34, and 4 are open.
 
-A calendar that also knows the sampling times is younger than the schedule, and so is ALOHA with ideal carrier sense. The five parts of wire v10 change little in the stable periodic cells and help in the cells that they were made for. The rule was developed on seeds 1 to 20, and seeds 9900 to 9939 repeat the result in the same cells. New conditions were not tested.
+In Plan 7, in the stable periodic mix with 64 Clients at a limit of at least 1 % and with 128 at the tested limits from 0.7 % on, its data are 3 to 9 % younger in the mean than those of a tuned calendar that knows the links and periods. The calendar has the younger data in this mix with 16 Clients and with 128 at 0.5 %, with all 128 Clients at 60 s, with random samples, with weak links or blockage and lost Beacons for 16 Clients or at limits up to 0.7 %, and with thresholds 3 dB higher in three of four cells, with one open. With drifting links the comparison is open. Over the 123 cells the schedule is younger in 73, the calendar in 40, and 10 are open, and in 93 the calendar has less time with data older than two periods.
+
+A calendar that also knows the sampling times is younger than the schedule, and so is ALOHA with ideal carrier sense. The five parts of wire v10 change little in the stable periodic cells and help in the cells that they were made for. The rule was developed on seeds 1 to 20, and seeds 9900 to 9939 repeat the result in the same cells. Plan 8 tested new combinations of conditions with the same scheduling rule.
 
 The industrial validation steps are in [Section 11](#11-from-the-model-to-an-industrial-trial). Performance on air is NOT MEASURED.
 
