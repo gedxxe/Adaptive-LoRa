@@ -1207,8 +1207,13 @@ void the_rescue_rule_counts_a_client_for_1920_frames() {
     clients[0].unanswered = 2;
     clients[0].missed = 2;
     clients[0].lastAnswer = 100;
-    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, 1, 100 + 1920).often);
-    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, 1, 100 + 1921).often);
+    uint32_t rescued[1]{};
+    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, rescued, 1, 100 + 1920).often);
+    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, rescued, 1, 100 + 1921).often);
+    // DATA in a rescue slot is no answer, but its Client can still use the slot (ERR-280).
+    rescued[0] = 200;
+    TEST_ASSERT_TRUE(ss::rescueRule({}, clients, rescued, 1, 200 + 1920).often);
+    TEST_ASSERT_FALSE(ss::rescueRule({}, clients, rescued, 1, 200 + 1921).often);
 }
 
 // The times of "Measured clock" in SCHEDULED_LINK.md: 3,257 s with 900 s between the Beacons, 4 h from 6,207 s on.
