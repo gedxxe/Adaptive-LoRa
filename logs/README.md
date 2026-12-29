@@ -23,6 +23,7 @@ These files support retained results:
 | 094 | Plan 8, 40 joint scenarios: [scenarios](test/iteration-094-joint-scenarios.csv), [tuning](test/iteration-094-joint-tuning.csv.gz) and [settings](test/iteration-094-joint-settings.json) of the calendar, [runs](test/iteration-094-joint-runs.csv.gz), [rows for the analysis](test/iteration-094-joint-rows.jsonl.gz), [results](test/iteration-094-joint-results.json), [manifest](test/iteration-094-joint-manifest.json), [state of the runner](test/iteration-094-joint-state.json), [output](test/iteration-094-joint-run.log) |
 | 094 | [Ablation of the disturbances of plan 8](test/iteration-094-joint-ablation.md), exploring only, with its [rows](test/iteration-094-joint-ablation-rows.json.gz) |
 | 094 | Checks at `4d06e56`: [image](build/iteration-094-build.log), native tests in [Adaptive](test/iteration-094-native.log) and [Rotation Mode](test/iteration-094-native-rotation.log), [Python tests](test/iteration-094-python.log) |
+| 095 | [Root cause of the loss under joint disturbances](test/iteration-095-root-cause.md), exploring only, with its [rows](test/iteration-095-root-cause-rows.csv.gz) and [patch](test/iteration-095-root-cause.patch) |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

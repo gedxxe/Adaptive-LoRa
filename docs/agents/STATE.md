@@ -31,7 +31,7 @@ The gates go in this order. Work for a later gate does not start before the supe
 
 | Gate | Done when | Result |
 |---|---|---|
-| G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Open |
+| G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
 | G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Open |
 | G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open |
 | G4 Firmware | Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
@@ -58,7 +58,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ### Parked
 
-Nothing yet.
+- P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 
 ## Last iteration
 
@@ -97,7 +97,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | Not started. Iterations 091 to 094 are merged with pull requests 63 to 66. |
+| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | G1 waits for its second check. Iterations 091 to 094 are merged with pull requests 63 to 66. |
 
 ## Next
 
