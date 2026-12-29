@@ -68,6 +68,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
+| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
@@ -1326,6 +1328,28 @@ Severity LOW. Documents and tools. Status CLOSED — VERIFIED. Iteration 094, fo
 Fix: the pages in both languages, the labels and the checker row. `check_copies` in `check_consistency.py` now compares the rescue times, the span rule, the queue, the flash limit and the event names with their copies in the engine, the tools and the pages.
 
 Check: `test_copies_of_firmware_values_follow_the_firmware` breaks 15 values one at a time and expects a message for each. `test_data_in_the_first_frame_starts_at_half_of_its_own_guard` scores a capture with DATA in frame 0. The wear in years is calculated with an ASSUMED 100,000 erase cycles and is not a measurement.
+
+## ERR-261 — A Gateway with quiet Clients restarted its session again and again
+
+Severity MEDIUM. Radio supervisor and Gateway link. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A Gateway that marks every Client unreachable restarts its radio, once for each silent episode. The restart also began a new session and cleared what the Gateway knew of its Clients. So no Client counted as unreachable any more, and the next episode began.
+With all Clients off this gave a new session every 734 s at 1 %. A healthy network with one report an hour had 59 restarts in 12 h with one Client and 48 with four (`HOST_SM`, one seed): the first estimate is one report in 150 s, and each restart cleared the learned rate. Each new session also waits for transmit time and starts every Client at SF9.
+
+Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts the radio only if a sample stayed away that a Client announced after the last DATA of any Client, or after 2 h without DATA (`MulticlientLink::unheard`). `LINK_LOST` keeps its meaning, so it can still appear between rare reports. In Rotation Mode the Gateway uses no announcements and always waits 2 h.
+
+Check: `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_once` (11 without the fix) in `test_virtual_bench`. No board has run it (B6).
+
+## ERR-262 — A receiver that stopped during an outage stayed deaf
+
+Severity MEDIUM. Radio supervisor. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A Client restarted its radio once for each silence, and only a Beacon ended the silence. If the receiver stopped after that restart without an error, for example while the Gateway was off, the driver still reported reception. No Beacon could arrive, so the Client stayed deaf until a reset.
+In a scratch host test (`HOST_SM`) the Gateway was off from 3000 to 10000 s and one of two receivers stopped at 6000 s. That Client delivered nothing until the end at 50000 s. The other one delivered again. How often an SX1262 stops in this way is NOT MEASURED.
+
+Fix: a silent Client repeats the restart once an hour (`kSilentRepeatUs`). The restart itself keeps the session and the time reference, except after a refused Beacon with a valid signature (ERR-241). The time reference still ends 3600 s after the last Beacon. The Gateway does not repeat its restart (ERR-261), so a receiver that stops there after the restart stays deaf until a reset.
+
+Check: `a_client_repeats_the_restart_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
 
 ## ERR-265 — The table builder made a table that the Beacon cannot carry
 

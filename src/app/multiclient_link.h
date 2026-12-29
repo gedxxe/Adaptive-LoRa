@@ -31,6 +31,10 @@ public:
     static constexpr uint32_t kDeliveryWriteBudgetUs = 500000;
     bool searchingForBeacon(uint64_t now) const;
     bool beaconsMissing(uint64_t now, unsigned periods, uint64_t minimumUs) const;
+    // Gateway: hears no Client although a receiver that works would. Either a sample that was announced after the last
+    // DATA stayed away from every Client, or no DATA came for longer than two of the longest report intervals.
+    bool unheard(uint64_t now) const;
+    static constexpr uint64_t kUnheardUs = 2 * uint64_t(kMaxHelloIntervalMs) * 1000;
     void radioRestarted();
     static constexpr uint8_t kUnreachableTurns = 8;
 
@@ -142,6 +146,8 @@ private:
     uint64_t beaconLaunch_ = 0;
     size_t sealedLength_ = 0;
     uint8_t sealedBeacon_[kRadioPacketLimit]{};
+    uint32_t heardFrame_ = 0;     // Frame of the last DATA of any Client.
+    bool missedAnnounced_ = false;
     bool prepared_ = false;
     bool rxReady_ = false;
     bool answered_ = false;

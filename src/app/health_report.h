@@ -30,11 +30,14 @@ struct HealthInputs {
     MulticlientTelemetry link{};
     bool hasLink = false;
     bool clientBeaconsMissing = false;
+    bool gatewayUnheard = false;
 };
 NodeState nodeState(const HealthInputs& inputs);
-// A link that a radio restart might revive: a Client without Beacons, or a
-// Gateway that hears no registered Client at all.
+// LINK_LOST: a Client without Beacons, or a Gateway that marks every Client unreachable.
 bool linkSilent(const HealthInputs& inputs);
+// A link that a radio restart might revive. Clients that report rarely look unreachable to a Gateway that works, so there
+// it also needs MulticlientLink::unheard().
+bool receiverSuspect(const HealthInputs& inputs);
 
 // One status line each. Each returns false, writing nothing usable, if the
 // line would not fit: SerialLogger drops a line that it cannot queue whole.

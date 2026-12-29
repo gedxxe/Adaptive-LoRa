@@ -249,6 +249,7 @@ HealthInputs FirmwareRuntime::healthInputs(uint64_t now) const {
         in.link = link_->telemetry();
         in.clientBeaconsMissing = !in.gateway && link_->beaconsMissing(
             now, kLinkLostBeacons, uint64_t(kLinkLostPeriods) * v10::kFrameUs);
+        in.gatewayUnheard = link_->unheard(now);
     }
     return in;
 }
@@ -270,7 +271,7 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
     }
     const bool running = bool(link_) && radio_.healthy();
     const auto in = healthInputs(now);
-    if (supervisor_.review(now, running, linkSilent(in))) {
+    if (supervisor_.review(now, running, receiverSuspect(in), !in.gateway)) {
         if (kLoopWatchdog) disableLoopWDT();
         const int16_t code = radio_.begin(loaded_.rf);
         if (kLoopWatchdog) enableLoopWDT();
