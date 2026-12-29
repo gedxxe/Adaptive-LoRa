@@ -843,27 +843,35 @@ void the_gateway_hears_the_rescue_slot_in_a_pause() {
     TEST_ASSERT_EQUAL_UINT8(near, body.o);
 }
 
-// The clock of the Gateway runs 60 ppm slower than that of the Client, and each Beacon starts up to one launch window late.
+// The clocks differ by 60 or 100 ppm and each Beacon starts up to one launch window late. After the last Beacon the crystal
+// changes by the 7 ppm of the budget, in the direction that adds to the error of the measurement.
 // A Client that heard Beacons for some time measures this. It then sends in the rescue slot for up to 4 h, and each packet
 // stays inside the room that the Gateway counts. Without that time it stops after 2400 s.
 void a_measured_clock_keeps_the_rescue_slot_for_hours() {
-    struct Case { uint32_t beacons; uint64_t least, most; };
-    for (const auto& [beacons, least, most] : {Case{2, 0, v10::kRescueUntilUs}, Case{8, v10::kRescueUntilUs + 600000000, 9000000000},
-                                               Case{40, v10::kRescueLongUs - 600000000, v10::kRescueLongUs}}) {
+    struct Case { uint32_t beacons; int ppm, change; uint32_t late; uint64_t least, most; };
+    constexpr auto kSome = v10::kRescueUntilUs + 600000000, kMost = v10::kRescueLongUs - 600000000;
+    for (const auto& run :
+         {Case{2, 60, 0, 1, 0, v10::kRescueUntilUs}, Case{8, 60, 0, 1, kSome, 9000000000}, Case{8, 100, -7, 1, kSome, 9000000000},
+          Case{8, -100, 7, 0, kSome, 9000000000}, Case{40, 100, -7, 1, kMost, v10::kRescueLongUs}, Case{40, -100, 7, 0, kMost, v10::kRescueLongUs}}) {
         LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
         auto& client = pair.client();
         const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
         at(0);
         const auto session = pair.gateway().security->newBoot(0);
         constexpr uint32_t kGap = 32;
-        const auto grid = [](uint64_t frames) { return 20000000 + frames * v10::kFrameUs + frames * v10::kFrameUs * 6 / 100000; };
+        const uint64_t measured = (run.beacons - 1) * kGap;
+        const int ppm = run.ppm, change = run.change;
+        const auto grid = [&](uint64_t frames) {
+            const auto rest = frames > measured ? int64_t(frames - measured) : 0;
+            return uint64_t(20000000 + int64_t(frames * v10::kFrameUs) + (int64_t(frames) * ppm + rest * change) * int64_t(v10::kFrameUs) / 1000000);
+        };
         PayloadQueue queue;
         QueueSettings newest;
         newest.policy = QueuePolicy::LATEST_VALUE;
         TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
         const uint8_t sample[7]{1};
         uint64_t heard = 0;
-        for (uint32_t i = 0; i < beacons; ++i) {
+        for (uint32_t i = 0; i < run.beacons; ++i) {
             v10::Beacon beacon;
             beacon.ceiling = 32;
             beacon.frames = kGap;
@@ -873,7 +881,7 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
             auto event = client.radio.deliver(packet);
             event.hasCompletionTime = true;
             // The first and the last start at opposite ends of the window.
-            event.completionUs = heard = grid(frame - 1) + (i % 2 ? kLaunchUs - 1000 : 0) + v10::beaconAir(beacon);
+            event.completionUs = heard = grid(frame - 1) + (i % 2 == run.late ? kLaunchUs - 1000 : 0) + v10::beaconAir(beacon);
             at(event.completionUs, event);
         }
         unsigned sent = 0;
@@ -897,9 +905,9 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
             done.completionUs = now;
             at(now, done);
         }
-        std::printf("RESCUE_CLOCK,beacons=%u,packets=%u,last_s=%u\n", unsigned(beacons), sent, unsigned(last / 1000000));
+        std::printf("RESCUE_CLOCK,beacons=%u,ppm=%d,change=%d,packets=%u,last_s=%u\n", unsigned(run.beacons), ppm, change, sent, unsigned(last / 1000000));
         TEST_ASSERT_GREATER_THAN_UINT(5, sent);
-        TEST_ASSERT_TRUE(last > least && last <= most);
+        TEST_ASSERT_TRUE(last > run.least && last <= run.most);
     }
 }
 

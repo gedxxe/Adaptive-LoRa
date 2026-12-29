@@ -691,7 +691,7 @@ The ratio to wire v9 is 0.988 [0.987, 0.989] in the plane and 0.752 [0.749, 0.75
 
 ## ADR-121 — A Client without a Beacon may send for 4 h
 
-2026-12-29. Accepted for the model, development seeds only. The firmware has the rule of ADR-120 until gate G4 of iteration 095. Written by one agent, without a second reader.
+2026-12-29. Accepted for the model, development seeds only. In the firmware since wire v11, with the values of ADR-122. Written by one agent, without a second reader.
 
 **Root.** With joint disturbances the schedule loses because each slot depends on a Beacon that a weak link does not hear for hours ([root cause](../../logs/test/iteration-095-root-cause.md), cause A). The calendar goes on for 1 to 2 h without a sync.
 The rescue slot of ADR-120 was meant for this, but it ends after 2,400 s, comes once in 52.5 s, and all Clients without a Beacon use it at the same time.
@@ -710,6 +710,7 @@ Only a Client that heard no Beacon for 480 s may use it. A Client that hears its
 **Result (`MODEL`).** The data are 27 % younger than with ADR-120 in the 40 joint scenarios, 0.726 [0.695, 0.767], and 1.001 at most 1.004 in the stable mix of plan 7. Against the calendar 1.574 becomes 1.143 [1.064, 1.227], and 1.182 if the calendar has the same better clock. So it is still older. [Runs](../../logs/test/iteration-095-late-rescue.md)
 
 **Clock.** The room covers 100 ppm for 2,400 s. For 4 h it covers 16 ppm. So a Client may send after 2,400 s only if it has measured the error of its clock on earlier Beacons and corrects it. Else it stops at 2,400 s as now. A packet outside the room could hit a slot of another Client.
+In the firmware the Client compares two Beacons of one session at least 900 s apart. Each can start 60 ms late, and the crystal may change by 7 ppm since then. The time that it may send follows from the distance of the two Beacons: 3,258 s with 900 s, 4 h from 6,207 s on ([protocol](SCHEDULED_LINK.md#measured-clock)). The correction applies only after the end of the last span, so no table slot moves.
 Whether 16 ppm holds after the correction is NOT MEASURED (B3). A study must give the calendar the same clock and tune it with that.
 
 **Earlier entries on the same lines, to check in the firmware.** ERR-241 and ERR-262: the time reference also ends the session at a radio restart. ERR-242: repeats after a Gateway reset. ERR-244: pause of a Client that is not confirmed. ERR-255: airtime reserve at SF10. ERR-270: a radio restart must not cut a Beacon.
@@ -719,7 +720,7 @@ TH8: a longer time reference must not make an old Beacon valid again.
 
 ## ADR-122 — The Beacon tells the rule of the rescue slot
 
-2026-12-29. Accepted for the model, development seeds only. It needs wire v11, which the owner opened on this day and which no firmware has yet. Written by one agent, without a second reader.
+2026-12-29. Accepted, in the firmware as wire v11 with schedule revision 8. The owner opened the wire on this day. Model results on development seeds only. Written by one agent, without a second reader.
 
 **Root.** ADR-121 gives every network the same rescue slot. With many silent Clients every 3rd frame is too seldom, and one chance for all is wrong for both few and many senders. A rescue slot in each frame for all networks makes the data 10 % older in `64-1-weak`.
 
@@ -732,7 +733,10 @@ TH8: a longer time reference must not make an old Beacon valid again.
 
 A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. It never reaches a table slot, because the rescue slot stays in the room that each frame reserves anyway.
 
-**Result (`MODEL`).** In the 40 joint scenarios the data are 0.646 [0.590, 0.715] times as old as with v10 and 0.897 [0.867, 0.931] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.001, at most 1.002.
-Against the tuned calendar it is 1.099 [1.001, 1.216], and 1.170 [1.062, 1.299] if the calendar has the same better clock. At a Gateway limit of 1.3 % and more the schedule is younger, 0.926 [0.867, 0.987], or level with the better clock, 0.989 [0.912, 1.077]. Under 1 % it stays older, 1.265 [1.118, 1.425]. [Runs](../../logs/test/iteration-095-told-rescue.md)
+**Result (`MODEL`).** In the 40 joint scenarios the data are 0.661 [0.608, 0.728] times as old as with v10 and 0.918 [0.888, 0.948] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.000, at most 1.002.
+Against the tuned calendar it is 1.125 [1.015, 1.254], and 1.198 [1.080, 1.341] if the calendar has a clock of 16 ppm. At a Gateway limit of 1.3 % and more the schedule is younger, 0.922 [0.859, 0.988], or level with the better clock, 0.985 [0.902, 1.077]. Under 1 % it stays older, 1.325 [1.182, 1.495]. [Runs](../../logs/test/iteration-095-wire-v11.md), [search](../../logs/test/iteration-095-told-rescue.md)
+
+**Consequences in the firmware.** Boards with wire v10 and v11 refuse each other. A Beacon is 3 bits longer, which is one byte or none.
+If the Clients do not hear the Gateway but it hears them, it hears them for up to 4 h. So it restarts its radio later than with v10, because it does that only when it hears nobody. The Clients restart theirs as before.
 
 **Refused.** Places by registry ID, leases, a shorter Beacon and fewer polls of silent Clients gave less or made other Clients older. A calendar as a second mode is 1.08 to 1.77 times as old as v10 in stable cells, and a perfect choice between the two only reaches 0.996.

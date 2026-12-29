@@ -126,8 +126,8 @@ void wire_round_trip_and_authenticated_data_fields() {
     uint8_t bytes[kRadioPacketLimit];
     size_t length;
     TEST_ASSERT_TRUE(gateway.sealSpan({session, 1}, roster, bytes, length));
-    TEST_ASSERT_EQUAL(10, bytes[2]);
-    TEST_ASSERT_EQUAL(7, get16(bytes + 24));
+    TEST_ASSERT_EQUAL(11, bytes[2]);
+    TEST_ASSERT_EQUAL(8, get16(bytes + 24));
     TEST_ASSERT_EQUAL(v10::beaconBytes(1, 0, 2, 0, 0, 0), length);
     BeaconIdentity identity;
     v10::Beacon decoded;

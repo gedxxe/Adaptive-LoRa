@@ -569,16 +569,20 @@ void hourly_reports_are_no_reason_for_a_radio_restart() {
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
-// All Clients are silent for 3 h. The Gateway restarts its radio early, because a sample was announced, then once an hour,
+// With a clock measured over the first 1800 s a Client goes on in the rescue slot for 5950 s without a Beacon, not for
+// 2400 s. So the silence of the next two tests starts an hour later in Adaptive Mode.
+constexpr uint32_t kRescueLater = kScheduleMode == ScheduleMode::ADAPTIVE ? 3600 : 0;
+
+// No Client hears a Beacon for 3 h or more. The Gateway restarts its radio early, because a sample was announced, then once an hour,
 // and keeps its session (ERR-261). Afterwards the Clients deliver again.
 void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
     Settings s;
     s.registered = s.live = 2;
     s.idleTicks = 4;
-    s.seconds = 16200;
-    s.warmup = 14400;
+    s.seconds = 16200 + kRescueLater;
+    s.warmup = 14400 + kRescueLater;
     s.periods = {120};
-    s.deaf = {{1, 1800, 12600}, {2, 1800, 12600}};
+    s.deaf = {{1, 1800, 12600 + kRescueLater}, {2, 1800, 12600 + kRescueLater}};
     Bench bench(s);
     bench.run();
     bench.report("nobody_heard");
@@ -588,18 +592,18 @@ void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
-// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back at 9000 s, and the
+// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back after 2 h or more, and the
 // Gateway hears them within an hour. Rotation Mode uses no announcement, so its first restart comes later than the stop.
 void a_gateway_receiver_that_stops_in_a_silence_comes_back() {
     Settings s;
     s.registered = s.live = 2;
     s.idleTicks = 4;
-    s.seconds = 14400;
-    s.warmup = 12600;
+    s.seconds = 14400 + kRescueLater;
+    s.warmup = 12600 + kRescueLater;
     s.periods = {120};
-    s.deaf = {{1, 1800, 9000}, {2, 1800, 9000}};
+    s.deaf = {{1, 1800, 9000 + kRescueLater}, {2, 1800, 9000 + kRescueLater}};
     s.stalled = 0;
-    s.stallAt = 6000;
+    s.stallAt = 6000 + kRescueLater;
     Bench bench(s);
     bench.run();
     bench.report("stopped_gateway_receiver");

@@ -160,7 +160,7 @@ NOT MEASURED.
 | TD13 | LOW | No stored airtime record, so each reset costs a wait of 4 to 6 min at 1 % and the long-run share is 0.91 to 0.92 % | Deferred. Reopen when a clock that survives a power cycle is available. Needs an ADR. | none |
 | TD14 | LOW | With equal EIRP the SF9 downlink has 2.5 dB less margin than SF10 DATA | Accepted: a Beacon at SF10 takes about 1.8 times the airtime. Clients that miss the Beacon have a rescue slot (ADR-120, ADR-122). Reopen if B4 shows loss at the limit. [Coverage](RF_PROFILES.md#control-and-data-coverage) | B4 |
 | TD15 | LOW | The Beacon check, the clock guard of the slots and the room of the rescue slot (±267 ms for 2,400 s) assume 100 ppm drift. A measured clock assumes 7 ppm of change in up to 4 h | Measure and set the bound | B10 |
-| TD16 | LOW | The wire format does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Reopen with the next wire version. | none |
+| TD16 | LOW | The wire format does not tell the Client that a sample is stored | Accepted: acknowledge in the application. Not part of wire v11. Reopen with the next one. | none |
 | TD17 | LOW | The session and boot numbers are in plaintext flash | Flash encryption, deferred (ADR-074) | H18 |
-| TD19 | LOW | The Gateway estimates the age of a record from its reception. In the model the time of generation gave up to 4 % younger data with 128 Clients under a 1 % limit. | Reopen with the next wire version | none |
+| TD19 | LOW | The Gateway estimates the age of a record from its reception. In the model the time of generation gave up to 4 % younger data with 128 Clients under a 1 % limit. | Not part of wire v11. Reopen with the next one | none |
 | TD20 | MEDIUM | The Gateway has to receive at SF10 in the whole room of the rescue slot. The search for a preamble in ±267 ms and the retune are NOT MEASURED | Measure | B3 |

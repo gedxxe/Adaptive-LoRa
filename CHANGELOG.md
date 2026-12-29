@@ -6,13 +6,21 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 10 and the
-schedule revision 7. **Flash all boards of a network together: wire v7, v8, v9 and v10 do
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 11 and the
+schedule revision 8. **Flash all boards of a network together: wire v7 to v11 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
 so every older role record needs a regional profile before it transmits. A board that
 transmitted with older firmware under a duty-cycle limit stays off for one hour before the update
 ([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
+
+### Wire v11
+
+- The Beacon has three bits more. They tell whether the rescue slot at SF10 comes in each frame or in every 3rd, and with which chance a Client uses it (ADR-122).
+- A Client that has measured its clock on two Beacons at least 15 min apart can use the rescue slot for up to 4 h without a Beacon, not for 40 min (ADR-121). Without the measurement it stops after 40 min as before.
+- `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.
+- If the Clients do not hear the Gateway but it hears them, it restarts its radio later than before, because it now hears them longer.
+- In development runs under joint disturbances (`MODEL`) the data are 34 % younger than with wire v10, 0.661 [0.608, 0.728], and unchanged in the stable mix. The tuned calendar is still younger in the mean, 1.125 [1.015, 1.254], and older where the Gateway may send 1.3 % or more. No confirming study yet. [Runs](logs/test/iteration-095-wire-v11.md)
 
 ### Wire v10
 

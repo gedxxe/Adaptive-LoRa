@@ -1598,3 +1598,12 @@ A store that `begin` refuses stays closed.
 Limit: a reset between the failed read and the next change can still find the snapshot valid. The sample is then in the queue although the caller got `STORE_FAILED`, as before this change.
 
 Check: `an_unreadable_commit_is_settled_when_the_flash_reads_again` in `test_delivery`, for a new sample and a removal at six places of the ring, each with a restart. It fails without the fix. The same two seeds then end with every Client delivering. How often a read fails on a board is NOT MEASURED.
+
+## ERR-273 — A test of the unreachable alarm passed or failed by the random waits
+
+Severity LOW. Host test, no fault of the firmware. Status CLOSED — VERIFIED on the host. Iteration 095, firmware `0.4.0-alpha.1`.
+
+`refusing_store_does_not_make_unconfirmed_clients_unreachable` in `test_wire_v9_pair` expects that no Client counts as unreachable while the application refuses each record. It ran one sequence of random waits. With wire v11 the sequence is another one and the test failed.
+With 150 sequences one Client misses eight turns in 24 of them with the rescue rule of wire v10 and in 36 with wire v11. In none are all Clients unreachable, and only this restarts the radio of the Gateway.
+
+Fix: the test accepts one unreachable Client and checks that `HEALTH` then shows it. What still needs a board: nothing.

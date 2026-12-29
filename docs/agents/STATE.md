@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 094 |
-| Last error entry | ERR-272 |
+| Last error entry | ERR-273 |
 | Last decision | ADR-122 |
-| Next numbers | Iteration 095, ERR-273, ADR-123 |
+| Next numbers | Iteration 095, ERR-274, ADR-123 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -32,7 +32,7 @@ The gates go in this order. Work for a later gate does not start before the supe
 | Gate | Done when | Result |
 |---|---|---|
 | G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
-| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used, rule frozen in the engine as `rescue=3` (ADR-121, ADR-122, wire v11): 35 % younger than v10 under joint disturbances, 1.001 and at most 1.002 in the stable mix. Against the calendar 1.10 to 1.17 in all, 0.93 to 0.99 at a Gateway limit of 1.3 % and more, 1.27 to 1.34 under 1 %. No second agent has read it. [Round 1](../../logs/test/iteration-095-late-rescue.md), [round 2](../../logs/test/iteration-095-told-rescue.md) |
+| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used, rule frozen in the engine as `rescue=3` (ADR-121, ADR-122, wire v11): 34 % younger than v10 under joint disturbances, 1.000 and at most 1.002 in the stable mix. Against the calendar 1.13 to 1.20 in all, 0.92 to 0.99 at a Gateway limit of 1.3 % and more, 1.33 to 1.41 under 1 %. No second agent has read it. [Round 1](../../logs/test/iteration-095-late-rescue.md), [round 2](../../logs/test/iteration-095-told-rescue.md), [final numbers](../../logs/test/iteration-095-wire-v11.md) |
 | G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
 | G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Open |
 | G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
@@ -106,7 +106,7 @@ Work on boards starts when the owner asks for it.
 
 1. Flash both boards with the wire-v11 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7, v8 or v9 do not
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 to v10 do not
    understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the

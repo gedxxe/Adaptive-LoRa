@@ -1,5 +1,7 @@
 # The Beacon tells how often and how likely to use the rescue slot
 
+**The final numbers are in the [record of wire v11](iteration-095-wire-v11.md).** These runs give the Client a perfect clock.
+
 Gate G2 of iteration 095, round 2, 29 December 2026. Evidence class MODEL, development seeds, no confirmation. Written and checked by one agent. The rule is [ADR-122](../../docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot).
 [Rows](iteration-095-told-rescue-rows.csv.gz) (2,276 runs). `v10` is the rule of the firmware, `late` has `rescue=2` (ADR-121) and `told` has `rescue=3`. The search used seeds 734109104 to 734109107 and 1 to 3 with a scratch engine.
 The rule was frozen before the runs below, on seeds 734109400 to 734109403 and 31 to 34. Without `rescue=3` the new engine gave the same files as the one of `51d7c40` in 28 of 28 pairs, apart from the time of the run.

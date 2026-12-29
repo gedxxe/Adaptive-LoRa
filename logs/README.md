@@ -26,6 +26,7 @@ These files support retained results:
 | 095 | [Root cause of the loss under joint disturbances](test/iteration-095-root-cause.md), exploring only, with its [rows](test/iteration-095-root-cause-rows.csv.gz) and [patch](test/iteration-095-root-cause.patch) |
 | 095 | [Longer rescue for Clients without a Beacon](test/iteration-095-late-rescue.md), development runs of ADR-121, with their [rows](test/iteration-095-late-rescue-rows.csv.gz) |
 | 095 | [Rescue rule told by the Beacon](test/iteration-095-told-rescue.md), development runs of ADR-122, with their [rows](test/iteration-095-told-rescue-rows.csv.gz) |
+| 095 | [Rule of wire v11 as the firmware can run it](test/iteration-095-wire-v11.md), development runs, with their [rows](test/iteration-095-wire-v11-rows.csv.gz). They replace the runs of the line before |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 
