@@ -46,6 +46,7 @@ struct MulticlientLinkTestAccess {
         link.planClientFrame(frame, now);
         return link.clientOpenAt_ != 0;
     }
+    static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
 };
 }
 
@@ -921,6 +922,9 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
             if (packet.bytes[20] == v10::kRescueSlot && client.radio.sf == v10::kRescueSf) {
                 const auto opens = grid(frame - 1) + v10::reservedStartUs(v10::kRescueSlot, 32);
                 TEST_ASSERT_TRUE(now >= opens && now < opens + v10::rescueGuardUs(32) + kLaunchUs);
+                const auto& attempts = MulticlientLinkTestAccess::attempts(*client.link);
+                TEST_ASSERT_GREATER_THAN_UINT(0, attempts.count);
+                TEST_ASSERT_EQUAL_UINT(frame, attempts.entries[attempts.count - 1].frame);
                 last = now - heard;
                 ++sent;
             }
