@@ -1622,11 +1622,13 @@ The first fix cleared it only when the time reference went after a refused Beaco
 - The wrong reference expired in silence, so no Beacon was refused. Three live Beacons and silence followed: 52 of 110 rescue packets lay outside their slot.
 - The first two Beacons of a new reference were 300 ms late. The Client refused the live ones until the tolerance had grown, and then measured from the late one: 278 of 439 packets lay outside.
 
-Fix: each later Beacon of the session must start where the last one and the measured clock put it, within 80 ms + 60 ms × gap / baseline + 7 ppm × gap. Otherwise the measurement ends (`measureDrift`). A new baseline does not begin at a late Beacon: until there is a new measurement a gap above 480 s begins it again, and a refused Beacon always does. This replaces the first fix.
+Fix: each later Beacon of the session must start where the last one and the measured clock put it, within 80 ms + 60 ms × gap / baseline + 7 ppm × gap. Otherwise the measurement ends (`measureDrift`). The next baseline is less likely to begin at a late Beacon: until there is a new measurement a gap above 480 s begins it again, and a refused Beacon always does. This replaces the first fix.
 
 Checks in `test_span_evidence`: both cases, the case of the first fix, the start of the next baseline, and two controls. A plain expiry keeps the 4 h. 1,280 honest runs with up to ±100 ppm, launches 0 to 60 ms late and a later change of ±7 ppm keep the measurement.
 
-Limits: see RR7 in the [threat model](THREAT_MODEL.md). A real late time stamp and the 7 ppm are NOT MEASURED. B10 must show on two boards that the measurement stays over hours.
+An independent sweep of 2,352 runs with late Beacons, clock changes, losses and resets (`HOST_SM`) had 12,759 of 692,988 rescue packets outside before the fix and 980 of 648,312 after it. None of 336 honest measurements was lost.
+
+Limits: 625 of these 980 come from a first Beacon that is late at a Client without a measurement. Nothing tells the Client that. A short baseline gives a wide bound after a long silence: with a baseline of 464 frames and a gap of 928 frames it is 249 ms, so a Beacon 200 ms late passes. Delays of 100 to 200 ms can still start a wrong baseline, and in a few classes more packets lie outside than before, at most 165 of 539. See RR7 in the [threat model](THREAT_MODEL.md). A real late time stamp and the 7 ppm are NOT MEASURED. B10 must show on two boards that the measurement stays over hours.
 
 ## ERR-275 - The Gateway used the rescue rule of an unsent Beacon
 
