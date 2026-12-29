@@ -1045,6 +1045,32 @@ void damaged_old_packets_lengthen_the_hold() {
     }
 }
 
+// An airtime deferral leaves another gap in which the Adaptive Gateway can listen
+// for the old grid. Rotation Mode does not listen for old rescue packets.
+void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
+    for (const auto mode : {ScheduleMode::ADAPTIVE, ScheduleMode::ROTATION}) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, mode, limitedSite());
+        pair.power(1, false);
+        auto& radio = pair.gateway().radio;
+        radio.admitFrames = false;
+        const auto timeout = uint64_t{900000000};
+        while (!pair.gateway().link->telemetry().airtimeDeferrals && pair.now < timeout) pair.tick();
+        TEST_ASSERT_GREATER_THAN_UINT(0, pair.gateway().link->telemetry().airtimeDeferrals);
+        TEST_ASSERT_TRUE(pair.history.empty());
+        const auto before = radio.frameReservations;
+        while (radio.frameReservations == before && pair.now < timeout) pair.tick();
+        TEST_ASSERT_GREATER_THAN_UINT(before, radio.frameReservations);
+        pair.runUntil(pair.now + 1000000);
+        TEST_ASSERT_EQUAL(mode == ScheduleMode::ADAPTIVE, radio.receiving() && radio.sf == v10::kRescueSf);
+
+        radio.admitFrames = true;
+        while (pair.history.empty() && pair.now < timeout) pair.tick();
+        TEST_ASSERT_FALSE(pair.history.empty());
+        TEST_ASSERT_EQUAL_UINT8(kControlSf, radio.sf);
+        TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::BEACON), pair.history.front().bytes[3]);
+    }
+}
+
 void rescue_starts_after_480_seconds() {
     LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
     auto& client = pair.client();
@@ -1298,6 +1324,7 @@ int main() {
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
     RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
     RUN_TEST(damaged_old_packets_lengthen_the_hold);
+    RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);

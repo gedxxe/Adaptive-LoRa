@@ -20,7 +20,9 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - A Client can estimate its clock drift from two Beacons at least 900 s apart on the same time reference. Its rescue limit can then reach 4 h, depending on the baseline. The limit without an estimate is 2,400 s (ADR-121).
 - `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.
 - If the Clients do not hear the Gateway but it hears them, it restarts its radio later than before, because it now hears them longer.
-- In development runs under joint disturbances (`MODEL`) the data are 34 % younger than with wire v10, 0.661 [0.608, 0.728], and the ratio in the stable mix is 1.000, at most 1.002 in a single cell. The ratio against the tuned calendar is 1.125 [1.015, 1.254] across all joint scenarios. In the split chosen after earlier results, the ratio at Gateway limits of 1.3 % or more is 0.922 [0.859, 0.988], or 0.985 [0.902, 1.077] with the 16 ppm calendar. No confirming study has tested wire v11. On-air results are NOT MEASURED. [Runs](logs/test/iteration-095-wire-v11.md)
+- The Gateway uses the rescue rule from the last transmitted Beacon during its pauses (ERR-275). Only Clients with a recent answer in the session count toward the rule. A periodic Client with no known due time does not count as silent (ADR-123).
+- At the start of an Adaptive session, the Gateway listens for SF10 rescue packets from the old grid. A received old rescue packet can shift the first Beacon. A damaged reception can extend the hold, with a limit of six extra frames (ADR-124, ERR-276).
+- In the 40 development scenarios with joint disturbances (`MODEL`), wire v11 to v10 mean age is 0.667 [0.615, 0.731] with the newest sample only. With the default eight-record queue the ratio is 0.937 [0.906, 0.972]. P12-L0 and P17-L0 have older data, at 1.163 and 1.106. A confirming study is pending. On-air results are NOT MEASURED. [Runs](logs/test/iteration-095-who-counts.md#results)
 
 ### Wire v10
 

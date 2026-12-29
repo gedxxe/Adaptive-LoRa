@@ -104,6 +104,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
+| B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
+| B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
 
 ## Index
 
@@ -1607,3 +1609,40 @@ Severity LOW. Host test, no fault of the firmware. Status CLOSED — VERIFIED on
 With 150 sequences one Client misses eight turns in 24 of them with the rescue rule of wire v10 and in 36 with wire v11. In none are all Clients unreachable, and only this restarts the radio of the Gateway.
 
 Fix: the test accepts one unreachable Client and checks that `HEALTH` then shows it. What still needs a board: nothing.
+
+
+## ERR-274
+
+entry follows
+
+## ERR-275 - The Gateway used the rescue rule of an unsent Beacon
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
+
+If Beacon preparation or launch failed, the Gateway listened for rescue DATA during the pause using the newly selected rule. Clients still followed the last rule sent. The Gateway now retains the sent rule and restores it in `waitForBeacon`. Check `an_unsent_beacon_does_not_change_the_rescue_frames`. B4 must check listening across a deferred Beacon.
+
+## ERR-276 - Old rescue DATA can overlap the restarted Gateway
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
+
+Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. A damaged packet adds one frame of listening, up to six. Resume listening between first-Beacon attempts if airtime delays the launch. Without a usable old packet, collisions remain possible. See ADR-124.
+
+Checks in `test_span_evidence` cover an old packet received in the hold, the extension limit, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
+
+## ERR-277 - A departed Client held the rescue slot open
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The rescue rule counted boards that had stopped answering permanently. The count now expires 4 h after the last answer in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
+
+## ERR-278 - A periodic Client with no due hint counted as silent
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+A Client whose next sample lay beyond the hint range could count as silent during the wait. Count a missing sample only with a known due time or irregular traffic (ADR-123). Check `clients_that_report_each_hour_are_not_silent_in_the_rescue_rule`. B4 must check the advertised rule with hourly reporters.
+
+## ERR-279 - Missing SNR kept an answering Client out of the rescue count
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The old count used the SF adaptation history, which is empty when SNR is unavailable. Count answer history from the demand state (ADR-123). Check `the_rescue_rule_needs_no_snr`. B4 must check the rule on a fixed-SF image.

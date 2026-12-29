@@ -588,6 +588,7 @@ original logs and the CSV. The replay compares the Adaptive Mode table with the 
 
 | Line | Board | Meaning |
 |---|---|---|
+| `V11_SESSION`, `result=old_grid` | Gateway | The Adaptive Gateway located an old rescue grid before the first Beacon. `session` is the new session, `old_session` is the old one, and `shift_ms` is the added delay rounded down to whole milliseconds. |
 | `V11_BEACON_TX`, `result=sent` | Gateway | One for each Beacon: first frame of the span (`frame_id`), table entries (`entries`), table slots including repeats (`slots`), span length (`frames`), rescue interval (`rescue_every`) and inverse send probability (`rescue_choices`). Rotation Mode reports field defaults and has no rescue slots. |
 | `V11_DATA_RX` | Gateway | One for each authenticated DATA: `beacon_frame`, `frame_id`, `slot`, `source_id`, `sf`, `rssi_dbm`, `snr_db`. Slots 0 to 215 are table slots, 216 to 245 open slots, 246 and 247 reserved ones, and 246 at SF10 the rescue slot. `result` is the answer of the application, and `fresh` is 1 for a record that was new to the Gateway. |
 | `V11_SLOT` | Gateway | One for each table slot without valid DATA: `result=unanswered`, or `not_heard` if the Gateway did not listen in time |
