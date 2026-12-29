@@ -103,7 +103,8 @@ firmware and its tests. Above all:
 - Never publish credentials, local configuration, private backups, field
   captures, device numbers, names of people, customers or sites, private
   systems, workstation paths, binaries, caches or research PDFs without a
-  licence.
+  licence. One exception: the name and ORCID of the author stand in the
+  `CITATION` files, `NOTICE`, both README pages and copyright lines.
 - Project code is [GPL-3.0-only](LICENSE). Keep license references. Read the
   [third-party terms](THIRD_PARTY.md) before you distribute firmware.
 - End with the [final report](docs/agents/VERIFY.md#final-report).

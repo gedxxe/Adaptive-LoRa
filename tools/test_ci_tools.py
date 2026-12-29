@@ -13,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools/ci"))
+sys.path[:0] = [str(ROOT / "tools/ci"), str(ROOT / "tools")]
 
+import check_consistency  # noqa: E402
 import firmware_report  # noqa: E402
 import inventory  # noqa: E402
 import osv_check  # noqa: E402
@@ -190,10 +191,31 @@ class ReleaseManifestTests(unittest.TestCase):
     def test_versions_come_from_the_source(self):
         facts = release_manifest.versions(ROOT)
         self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), facts["firmware"])
-        self.assertEqual(8, facts["wire_version"])
-        self.assertEqual(5, facts["schedule_version"])
+        # The consistency check compares these two with the firmware and the current pages.
+        self.assertEqual(int(check_consistency.WIRE_SETTINGS["kWireVersion"]), facts["wire_version"])
+        self.assertEqual(int(check_consistency.WIRE_SETTINGS["kScheduleVersion"]), facts["schedule_version"])
         self.assertEqual(3, facts["role_record_schema"])
         self.assertEqual("alora_nvs", facts["nvs_partition"])
+
+    def test_versions_follow_the_namespace_of_the_packet_header(self):
+        """The next wire version is named without a change of the tool (ERR-247)."""
+        for folder in ("src", "include"):
+            shutil.copytree(ROOT / folder, self.work / folder, ignore=shutil.ignore_patterns("*.local.h"))
+        header = self.work / "src/common/protocol/beacon_frame.h"
+        header.write_text(header.read_text(encoding="utf-8") + """
+namespace adaptive_lora::beacon_frame::v99 {
+constexpr uint8_t kWireVersion = 99;
+constexpr uint16_t kScheduleVersion = 96;
+}  // namespace adaptive_lora::beacon_frame::v99
+""", encoding="utf-8")
+        sender = self.work / "src/app/secure_link.cpp"
+        source = sender.read_text(encoding="utf-8")
+        sender.write_text(source.replace("v10::", "v99::"), encoding="utf-8")
+        facts = release_manifest.versions(self.work)
+        self.assertEqual((99, 96), (facts["wire_version"], facts["schedule_version"]))
+        sender.write_text(source.replace("v10::", "v98::"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "v98"):
+            release_manifest.versions(self.work)
 
     def test_release_directory_is_complete_and_checksummed(self):
         dist = self.work / "dist"

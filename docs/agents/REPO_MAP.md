@@ -3,6 +3,8 @@
 | Path | Contents |
 |---|---|
 | `VERSION`, `platformio.ini`, `partitions.csv` | Release, build environments, flash layout |
+| `LICENSE`, `NOTICE`, `THIRD_PARTY.md` | License, copyright line with attribution terms, terms of dependencies |
+| `CITATION.cff`, `CITATION.bib`, `CITATION.ris` | Citation data |
 | `docs/` | `en/` with the records, `zh-CN/` for operators, `research/`, `references/` |
 | `logs/` | Output that a page, claim or test uses. [Index](../../logs/README.md) |
 | `.github/` | [Workflows](../en/CI.md), pull request form |
@@ -92,6 +94,7 @@ Change a fact at its source, then its copies in the same change.
 |---|---|---|
 | Firmware version | `VERSION`, `include/project_config.h` | Every current page. The checker finds them. |
 | Wire version, schedule revision, calendar | `beacon_frame.h` and referenced timing constants | [Route](README.md#change-a-frame-timing-constant) |
+| Author, title, version date, address of the citation | `CITATION.cff` | `CITATION.bib`, `CITATION.ris`, `NOTICE`, both README pages. The checker compares them. |
 | Flash layout | `partitions.csv`, `include/project_config.h` | `tools/secure_provision.py`, setup guides |
 | Build option defaults | The `#define` beside each option in `src/` and `include/` | [Configuration](../en/CONFIGURATION.md) |
 | Defaults of the role record | `include/project_config.h`, `radio_config.h`, `src/common/config/device_config.h` | Configuration, `tools/secure_provision.py`, `tools/model_multiclient.py` |

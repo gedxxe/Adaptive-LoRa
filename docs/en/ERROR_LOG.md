@@ -1247,3 +1247,13 @@ Fix: the engine keeps the new cursor only when the Beacon goes out, and resets i
 
 Check: on seeds 1 and 2 the age changes in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that includes 1, with means from 0.996 to 1.002 (`MODEL`).
 The confirming run of commit `2f65e7a` was not repeated, and its numbers stay as they are. No test fails without this repair.
+
+## ERR-247 — The release manifest named an old wire version
+
+Severity LOW. Release tool. Status CLOSED — VERIFIED. Iteration 094, found while the citation files were added. Firmware `0.4.0-alpha.1`, wire v10.
+
+`tools/ci/release_manifest.py` wrote wire 8 and schedule version 5 into `release-manifest.json` and `DEPLOY.md`. The firmware runs wire v10 and schedule version 7. The tool took the first `kWireVersion` in `beacon_frame.h`, which belongs to wire v8 and stays there as a reference. `test_ci_tools.py` expected 8 and 5, so it kept the fault. No release has been made with these values.
+
+Fix: the tool reads the namespace from the lines of `src/app/secure_link.cpp` that write the packet header, and then the constants of that namespace. If one of them is missing, it stops. No other tool reads the first `kWireVersion`.
+
+Check: `test_ci_tools.py` compares both values with the settings that `check_consistency.py` approves, and a copy of the source with a wire v99 gives 99 and 96. Both tests fail without the fix.
