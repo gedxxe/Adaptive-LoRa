@@ -82,15 +82,16 @@ void search_and_display_follow_an_observed_beacon_pace() {
         TEST_ASSERT_TRUE(link.searchingForBeacon(0));
         clock.deliver(1, start);
         // Before the first gap is known, a Client counts with the longest one that the limit asks for.
-        TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 31000000));
+        TEST_ASSERT_EQUAL(!limitedPace, link.searchingForBeacon(start + air + 32000000));
         const uint32_t steps = limitedPace ? 5 : 1;
         const uint64_t gap = uint64_t(steps) * kAdaptivePeriodUs;
         const uint64_t second = start + gap;
         clock.deliver(1 + 2 * steps, second);  // A period is two frames.
         TEST_ASSERT_EQUAL_UINT32(1 + 2 * steps, link.telemetry().frame);
         TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + gap + 1));
-        TEST_ASSERT_FALSE(link.searchingForBeacon(second + air + 2 * gap));
-        TEST_ASSERT_TRUE(link.searchingForBeacon(second + air + 2 * gap + 1));
+        const auto search = second + air + 2 * gap + MulticlientLink::lastBeaconUs(2 * gap, 2);
+        TEST_ASSERT_FALSE(link.searchingForBeacon(search));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(search + 1));
         TEST_ASSERT_FALSE(link.safeToRefreshDisplay(second + kAdaptivePeriodUs, 1000));
         host_clock::set(second + kAdaptivePeriodUs + 2900000);
         link.update(second + kAdaptivePeriodUs + 2900000, {});
@@ -118,10 +119,14 @@ void lost_beacons_do_not_stretch_the_loss_deadline() {
         TEST_ASSERT_EQUAL_UINT32(83 + 2 * pace, link.telemetry().frame);
         const uint64_t longest = (limitedPace ? 9 : 1) * uint64_t(kAdaptivePeriodUs);
         const auto lost = std::max(floor, 3 * longest);
-        TEST_ASSERT_FALSE(link.searchingForBeacon(last + air + 2 * longest));
-        TEST_ASSERT_TRUE(link.searchingForBeacon(last + air + 2 * longest + 1));
-        TEST_ASSERT_FALSE(link.beaconsMissing(last + air + lost, 3, floor));
-        TEST_ASSERT_TRUE(link.beaconsMissing(last + air + lost + 1, 3, floor));
+        // The Beacon that is due at the end of this time can still be on air.
+        const auto search = last + air + 2 * longest + MulticlientLink::lastBeaconUs(2 * longest, 2);
+        const auto missing = last + air + lost + MulticlientLink::lastBeaconUs(lost, 3);
+        TEST_ASSERT_TRUE(missing > last + lost + kBeaconLaunchUs + airAtSf(kRadioPacketLimit, kControlSf));
+        TEST_ASSERT_FALSE(link.searchingForBeacon(search));
+        TEST_ASSERT_TRUE(link.searchingForBeacon(search + 1));
+        TEST_ASSERT_FALSE(link.beaconsMissing(missing, 3, floor));
+        TEST_ASSERT_TRUE(link.beaconsMissing(missing + 1, 3, floor));
     }
 }
 
@@ -133,8 +138,9 @@ void beacons_are_not_missing_before_the_radio_has_listened() {
     TEST_ASSERT_TRUE(link.searchingForBeacon(released));
     host_clock::set(released);
     link.update(released, {});
-    TEST_ASSERT_FALSE(link.beaconsMissing(released + floor, 3, floor));
-    TEST_ASSERT_TRUE(link.beaconsMissing(released + floor + 1, 3, floor));
+    const auto missing = released + floor + MulticlientLink::lastBeaconUs(floor, 3);
+    TEST_ASSERT_FALSE(link.beaconsMissing(missing, 3, floor));
+    TEST_ASSERT_TRUE(link.beaconsMissing(missing + 1, 3, floor));
 }
 
 void beacon_reference_tracks_drift_but_not_launch_jitter() {

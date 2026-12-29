@@ -621,6 +621,24 @@ void a_receiver_that_stops_during_an_outage_comes_back() {
     TEST_ASSERT_TRUE(bench.delivery(1) > share(0.9));
 }
 
+// Each Client loses three Beacons in a row, at another place of the time than the others. The loss limit of 60 s ends when
+// the fourth one is on air. A radio restart there would cut it (ERR-270).
+void a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage() {
+    Settings s;
+    s.registered = s.live = 8;
+    s.duty = false;
+    s.seconds = 1800;
+    s.periods = {120};
+    s.driftPpm = 100;
+    for (uint32_t i = 1; i <= s.live; ++i) for (uint32_t k = 0; k < 3; ++k) s.deaf.push_back({i, 700 + 300 * k + 2 * i, 745 + 300 * k + 2 * i});
+    Bench bench(s);
+    bench.run();
+    bench.report("restart_and_beacon");
+    TEST_ASSERT_GREATER_THAN_UINT(100, bench.beacons);  // One in 15 s.
+    TEST_ASSERT_EQUAL_UINT(0, bench.restarts);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
 // The built-in sampler with the flash queue, both factory defaults. An interval of whole frames keeps its place in the
 // frame, also where no flash write is possible (ERR-251).
 void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
@@ -686,6 +704,7 @@ int main() {
     RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_each_hour);
     RUN_TEST(a_gateway_receiver_that_stops_in_a_silence_comes_back);
     RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
+    RUN_TEST(a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     return UNITY_END();
 }

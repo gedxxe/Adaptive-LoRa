@@ -172,7 +172,8 @@ was started.
 Under the 1 % limit a full 237 B Beacon needs a spacing of 18 frames (135 s).
 For example, a spacing of 67.5 s gives a `LINK_LOST` threshold of 202.5 s.
 The threshold is three times the Client's observed Beacon spacing, but never below 60 s and never
-below three lengths of the last span that the Client heard.
+below three lengths of the last span that the Client heard. The Beacon that is due at the end of this
+time gets another 1.5 s to end, so the radio restart does not cut it (ERR-270).
 The firmware uses time since the last verified Beacon arrived. It caps the observed spacing at
 the full-Beacon spacing of the RF profile and uses that spacing before the Client has a
 continuous timing reference. At 1 % the threshold is at most 405 s after a span of up to 18 frames, and 720 s after the longest one of 32 frames.

@@ -680,7 +680,12 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
     TEST_ASSERT_EQUAL_INT(int(NodeState::OK), int(client.runtime.nodeState()));
 
-    host_clock::set(lastAt + 3 * gap + 1);
+    // The third Beacon can come up to one launch window late.
+    host_clock::set(lastAt + 3 * gap + kBeaconLaunchUs);
+    client.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
+
+    host_clock::set(lastAt + 3 * gap + MulticlientLink::lastBeaconUs(3 * gap, 3) + 1);
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(2, client.radio.count(HardwareCall::BEGIN));
 }
@@ -735,8 +740,9 @@ void radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace() {
     const auto burst = air + kTxTimeoutUs;
     const auto refill = AirtimeAccountant::refillWindow(rule, burst);
     const auto frames = 1 + (uint64_t(air) * refill - 1) / ((rule.limitUs - burst) * beacon_frame::v10::kFrameUs);
-    const auto limit = std::max<uint64_t>(uint64_t(kLinkLostPeriods) * beacon_frame::v10::kFrameUs,
-                                         kLinkLostBeacons * std::min<uint64_t>(75000000, frames * beacon_frame::v10::kFrameUs));
+    const auto lost = std::max<uint64_t>(uint64_t(kLinkLostPeriods) * beacon_frame::v10::kFrameUs,
+                                        kLinkLostBeacons * std::min<uint64_t>(75000000, frames * beacon_frame::v10::kFrameUs));
+    const auto limit = lost + MulticlientLink::lastBeaconUs(lost, kLinkLostBeacons);
     host_clock::set(last + limit);
     client.runtime.loop();
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));

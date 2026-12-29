@@ -146,7 +146,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `OK` | 以上均不成立 | |
 
 在 1 % 限制下，237 B 的满长 Beacon 需要相隔 18 帧（135 s）。例如，观察到的间隔为 67.5 s 时，`LINK_LOST` 阈值为 202.5 s。
-阈值为观察到的 Beacon 间隔的三倍，但不低于 60 s，也不低于客户端最近收到的跨度长度的三倍，从最近一个验证通过的 Beacon 到达时起算。
+阈值为观察到的 Beacon 间隔的三倍，但不低于 60 s，也不低于客户端最近收到的跨度长度的三倍，从最近一个验证通过的 Beacon 到达时起算。阈值结束时应到的 Beacon 另有约 1.5 s 的接收时间，因此无线电重启不会切断它（ERR-270）。
 观察到的间隔以该射频配置下满长 Beacon 的间隔为上限。在客户端尚无连续时间基准前，直接采用此间隔。1 % 时，最近的跨度不超过 18 帧则阈值最长 405 s，最长跨度 32 帧之后为 720 s。
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
