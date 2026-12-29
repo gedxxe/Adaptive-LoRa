@@ -27,6 +27,7 @@ enum class ClientScheduleIssue : uint8_t { NONE, NO_DATA_TX, GROUP_WAIT, AIRTIME
 
 struct MulticlientTelemetry {
     uint32_t authDrops = 0;
+    uint32_t lowerBoots = 0;  // Gateway: authentic DATA with a boot number below the last one of its Client.
     uint32_t cryptoLate = 0;
     uint32_t worstCryptoTxUs = 0;
     uint32_t worstCryptoRxUs = 0;

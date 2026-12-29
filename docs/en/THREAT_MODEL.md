@@ -73,7 +73,8 @@ and prevention of jamming.
   confirms the boot. Before that an acknowledgment bit alone does not remove a record.
   The pauses between attempts double up to 16 frames.
 - **Lower boot number.** Within a session the Gateway refuses DATA with a boot number
-  below the last one of this Client.
+  below the last one of this Client. If the packet is authentic, it counts and logs it
+  as a possible second board with the same image. The Client cannot see this (ERR-256).
 - **Counters.** After frame number `UINT32_MAX` the Gateway starts a new
   session. After session number `UINT32_MAX` it refuses to start and needs
   new credentials. The flash counter of a Client allows at least 524,000 resets

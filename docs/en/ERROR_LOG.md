@@ -90,6 +90,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `result=lower_boot` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1364,3 +1365,16 @@ Check: `test_virtual_bench` built with the option, before and after (`HOST_SM`, 
 | `full_registry`, 128 Clients | 0, then 3,792 | 0, then 0 | 0.428, then 0.509 | 2.01, then 2.09 |
 
 `clients_without_a_beacon_use_the_rescue_slot` fails before and passes after. Two other tests of this suite set bounds for the default image and do not hold with the option: `a_long_span_is_not_a_lost_link` before and after, and `a_full_registry_shares_the_channel_by_lists` only after, with 13 lists where it asks for more than 14. CI compiles this image and does not run the suite with it. The case with the option only on the Client was not run again. NOT MEASURED on a board.
+
+## ERR-256 — Two boards with one Client image lost samples without a sign
+
+Severity MEDIUM. Gateway link and operation. Status FIXED — UNVERIFIED. Iteration 094, firmware `0.4.0-alpha.1`, wire v10.
+
+The operator can install the image of one Client on two boards. Both then send in the same slots. The Gateway refuses the lower boot number, but counted it only in `auth_drops`, like noise or a wrong key.
+In a run of 6,000 s with samples every 10 s and the second board from 2,500 s, the first Client showed `delivered=246`, and the Gateway had accepted 103 of them (`HOST_SM`, two copies of the firmware on a modeled channel, the second board stronger). Both Clients showed `OK`.
+
+Fix: the Gateway checks the tag of such a packet first. If it is authentic, it counts it in `lower_boots` and logs `result=lower_boot,hint=possible_twin` with the Client and both boot numbers. It still drops the packet and gives no acknowledgment for it. The wire format does not change.
+
+What stays: the Client cannot see the second board. The acknowledgment bit names a slot, and only a Client whose boot is not confirmed asks for the echo of its tag. A confirmed Client removes its record after the packet of the other board was accepted. A correct sign for it needs a change of the wire format. The Gateway sees nothing if it decodes only packets of the higher boot number. A Client with erased flash gives the same line. The check of the installer is a separate change.
+
+Check: `a_lower_boot_number_is_reported_as_a_possible_twin` in `test_wire_v9_span`, with an authentic and a damaged packet. It fails without the fix. Two real boards are NOT MEASURED.

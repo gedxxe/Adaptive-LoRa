@@ -68,6 +68,7 @@ private:
     void beginOpen();
     void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);
+    void lowerBoot(const DataIdentity& data, uint32_t last);
     void receiveData(const RadioEvent& event, uint64_t now);
     void reviewReachability();
     uint8_t slotSf() const;

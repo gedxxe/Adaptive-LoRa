@@ -105,13 +105,26 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`、`radio_restarts`、`stall_restarts` | `ok`、`recovering` 或 `degraded`，以及射频重启次数 |
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整帧数，每帧 7.5 s。1 % 限制下不超过 18 属正常。 |
-| `auth_drops` | 认证失败的报文 |
+| `auth_drops` | 认证失败的报文，或启动号低于该客户端先前启动号的报文 |
+| `lower_boots`、`result=lower_boot` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
 | `sector`、`skipped` | `DELIVERY_SECTOR`：队列无法写入 `alora_fifo` 的该扇区，将使用下一个扇区；并给出自启动以来的失败次数。遇到该扇区的调用返回 `STORE_FAILED`，请再次提交。每次重启后都出现同一扇区，说明它已磨损或损坏：请计划更换该板。 |
 | `sampled_ms`、`lost` | `SAMPLE_LOST`：内置采样器在下一个样本到期前未能存储该样本。给出该样本的采样时间（自启动起）和自启动以来丢失的样本数 |
+
+<a name="two-boards-with-one-client-image"></a>
+### 两块板使用同一客户端镜像
+
+每个客户端镜像只属于一块板。第二块板安装同一镜像后，两块板在相同时隙发送。网关接受较高的启动号，丢弃较低的，
+计入 `lower_boots` 并记录 `hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
+
+客户端无法发现这种情况。确认只指明时隙，不指明板卡，因此客户端可能把网关从未收到的样本计为 `delivered`。
+如果网关只解出启动号较高的那块板，就不会出现日志行。因此 `lower_boots=0` 不能证明没有第二块板。
+
+只保留一块使用该 `node_id` 的板卡，关闭其余板卡，并为另一块板安装它自己的客户端镜像。
+第二块板启动之后，该客户端的样本不计入结果。
 
 <a name="failure-states"></a>
 

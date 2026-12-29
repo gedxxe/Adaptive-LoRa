@@ -558,6 +558,15 @@ uint32_t MulticlientLink::slotGuard() const {
 
 const v10::TableSlot& MulticlientLink::tableSlot() const { return frameSlots_.slots[slot_ - frameSlots_.first]; }
 
+// A Client only counts up. Two boards with one Client image give this sign, or a Client whose flash was erased (ERR-256).
+void MulticlientLink::lowerBoot(const DataIdentity& data, uint32_t last) {
+    ++telemetry_.lowerBoots;
+    char line[160];
+    std::snprintf(line, sizeof(line), "event=V10_DATA_RX,result=lower_boot,hint=possible_twin,source_id=%u,client_boot=%" PRIu32
+        ",last_boot=%" PRIu32 ",lower_boots=%" PRIu32, unsigned(data.source), data.boot, last, telemetry_.lowerBoots);
+    log_.text(line);
+}
+
 void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     DataIdentity data;
     const auto at = event.completedAt(now);
@@ -574,16 +583,13 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         ++telemetry_.duplicates;
         return;
     }
-    if (data.boot < peer.boot) {
-        ++telemetry_.authDrops;
-        return;
-    }
     uint8_t bytes[64];
     const auto cryptoAt = clockAtLeast(now);
     const bool valid = security_.openSpanData(event.bytes, event.length, data, bytes);
     measure(telemetry_.worstCryptoRxUs, cryptoAt);
-    if (!valid) {
+    if (!valid || data.boot < peer.boot) {
         ++telemetry_.authDrops;
+        if (valid) lowerBoot(data, peer.boot);
         return;
     }
     seen |= bit;
