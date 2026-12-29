@@ -13,13 +13,13 @@ from pathlib import Path
 import re
 
 try:
-    from .capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
-    from capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -1178,9 +1178,9 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     names = stream_names(nodes)
     streams = load_capture(directory, record, names)
     lines, logs, cut, damaged = parse_logs(streams)
-    joined = read_csv(joined_path, COLUMNS)
     clients = [lines[name] for name in names[1:]]
     wire = capture_wire(lines["gateway"], clients)
+    joined = read_csv(joined_path, COLUMNS)
     computed_join = join(record["run_id"], lines["gateway"], clients)
     results = [check("capture_join", bool(joined) and joined == computed_join,
                      f"{len(joined)} rows compared with a fresh join of the raw streams")]
@@ -1225,6 +1225,9 @@ def main(argv=None):
     try:
         evidence, results = evaluate(args.capture, args.joined_csv, args.timing, args.instruments,
                                      args.reliability, args.deliveries, args.timebase)
+    except MixedWireVersions as exc:
+        print(f"FAIL          input                 {exc}")
+        return 2
     except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, InvalidOperation) as exc:
         # Raw captures can contain leaked material. Do not print the input line or value.
         print(f"FAIL          input                 Invalid or incomplete evidence ({type(exc).__name__})")

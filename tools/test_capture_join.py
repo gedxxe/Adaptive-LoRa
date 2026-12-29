@@ -53,29 +53,38 @@ class CaptureJoinTests(unittest.TestCase):
         incomplete = join("v9", gateway[1:], [contender])
         self.assertEqual("unknown", incomplete[0]["outcome"])
 
-    def test_v11_distinguishes_last_table_slot_and_rescue_slot(self):
+    def test_span_join_distinguishes_last_table_slot_and_rescue_slot(self):
+        for wire, frame, every in ((10, 7, 7), (11, 9, 3), (11, 8, 1)):
+            with self.subTest(wire=wire, every=every):
+                self.check_rescue_slot(wire, frame, every)
+
+    def check_rescue_slot(self, wire, frame, every):
+        prefix = f"V{wire}_"
+        run = f"v{wire}"
+        rescue_rule = f",rescue_every={every}" if wire == 11 else ""
         gateway = [
             "event=SCHEDULE_CONFIG,scheduler=adaptive",
-            "event=V11_BEACON_TX,result=sent,session=11,frame_id=9,slots=216,rescue_every=3",
-            "event=V11_SLOT,result=unanswered,session=11,beacon_frame=9,frame_id=9,slot=215,source_id=2,sf=9,spare=0",
-            "event=V11_OPEN,session=11,beacon_frame=9,frame_id=9,slots=2,authenticated=0",
+            f"event={prefix}BEACON_TX,result=sent,session=11,frame_id={frame},slots=216{rescue_rule}",
+            f"event={prefix}SLOT,result=unanswered,session=11,beacon_frame={frame},frame_id={frame},slot=215,source_id=2,sf=9,spare=0",
+            f"event={prefix}OPEN,session=11,beacon_frame={frame},frame_id={frame},slots=2,authenticated=0",
         ]
         client = [
-            event("V11_BEACON_RX", 2, 11, 9, 0, "anchor_only", 9),
-            event("V11_DATA_TX", 2, 21, 9, 215, "started", 9),
-            event("V11_DATA_TX", 2, 21, 9, 216, "started", 9),
-            event("V11_DATA_TX", 2, 21, 9, 246, "started", 10),
-            event("V11_DATA_TX", 2, 21, 9, 247, "started", 9),
+            event(prefix + "BEACON_RX", 2, 11, frame, 0, "anchor_only", 9),
+            event(prefix + "DATA_TX", 2, 21, frame, 215, "started", 9),
+            event(prefix + "DATA_TX", 2, 21, frame, 216, "started", 9),
+            event(prefix + "DATA_TX", 2, 21, frame, 246, "started", 10),
+            event(prefix + "DATA_TX", 2, 21, frame, 247, "started", 9),
         ]
-        rows = join("v11", gateway, [client])
+        rows = join(run, gateway, [client])
         self.assertEqual(["unanswered", "lost_open", "lost_open", "unknown"], [row["outcome"] for row in rows])
         self.assertEqual(["216", "2", "2", "2"], [row["slots"] for row in rows])
         # Lines of the firmware that report no transmission and no reception (ERR-256, ERR-259).
-        source = (Path(__file__).resolve().parents[1] / "src/app/multiclient_link.cpp").read_text(encoding="utf-8")
-        self.assertIn('"event=V11_LOWER_BOOT,hint=possible_twin,', source)
-        extra = ["event=V11_BEACON_TX,result=prepare_late", "event=V11_LOWER_BOOT,hint=possible_twin,source_id=2,"
+        if wire == 11:
+            source = (Path(__file__).resolve().parents[1] / "src/app/multiclient_link.cpp").read_text(encoding="utf-8")
+            self.assertIn('"event=V11_LOWER_BOOT,hint=possible_twin,', source)
+        extra = [f"event={prefix}BEACON_TX,result=prepare_late", f"event={prefix}LOWER_BOOT,hint=possible_twin,source_id=2,"
                  "client_boot=5,last_boot=9,lower_boots=1"]
-        self.assertEqual(rows, join("v11", gateway + extra, [client]))
+        self.assertEqual(rows, join(run, gateway + extra, [client]))
 
     def test_accepted_slot_joins_both_logs(self):
         client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),

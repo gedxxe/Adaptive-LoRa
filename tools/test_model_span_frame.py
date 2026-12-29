@@ -20,6 +20,7 @@ class SpanFrameModel(unittest.TestCase):
         self.assertEqual(span.beacon_bytes(20, 32, 60, repeats=20), 166)
         self.assertRaises(ValueError, span.beacon_bytes, 54, 32, 128, 31, 1)
         self.assertEqual(span.beacon_bytes(54, 32, 128, 31, wire=10), 236)
+        self.assertEqual(span.beacon_bytes(20, 32, 60, repeats=20, wire=10), 165)
         self.assertRaises(ValueError, span.beacon_bytes, 65, 16)
         self.assertRaises(ValueError, span.beacon_bytes, 8, 1)
         self.assertRaises(ValueError, span.beacon_bytes, 8, 16, repeats=9)
@@ -40,6 +41,7 @@ class SpanFrameModel(unittest.TestCase):
         self.assertEqual([span.list_bits(n, cycle=8, clients=n) for n in (64, 128)], [396, 780])
         self.assertEqual(span.list_bits(128, rounds=8), 536)
         self.assertEqual(span.list_beacon_bytes(108, 14, 214), 108 + (46 + 14 + 368 + 214 + 7) // 8)
+        self.assertEqual(span.list_beacon_bytes(108, 14, 214, wire=10), 188)
         self.assertRaises(ValueError, span.list_bits, 0)
         self.assertRaises(ValueError, span.list_bits, 65, clients=64)
         self.assertRaises(ValueError, span.list_beacon_bytes, 64, 16, 217)
@@ -64,6 +66,8 @@ class SpanFrameModel(unittest.TestCase):
         self.assertEqual(span.decode_span(span.encode_span(beacon)), beacon)
         self.assertEqual(sum(map(len, span.span_slots(beacon.table))), 128)
         self.assertEqual(span.spacing(span.beacon_us(30, 14, 128, repeats=25), 0.01), 15)
+        size = span.beacon_bytes(30, 14, 128, repeats=25, wire=10)
+        self.assertEqual(span.spacing(span.airtime_us(size, span.Phy(sf=span.BEACON_SF)), 0.01), 14)
 
     def test_rescue_slot_covers_its_clock_error(self):
         self.assertEqual([span.rescue_slack_us(c) for c in (1, 32, 64)], [492_960, 533_920, 574_880])
