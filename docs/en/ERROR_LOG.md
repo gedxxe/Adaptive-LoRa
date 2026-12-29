@@ -1359,11 +1359,11 @@ Severity MEDIUM. Gateway credentials. Status FIXED — UNVERIFIED: fixed, not ch
 
 The pages say that a Gateway with an unreadable session number starts no session. ESP-IDF 5.5 erases a blob with a wrong data CRC while it reads it. The Gateway tried again each second, found no entry at the third try and began with session 1. Every Client with a higher floor then refused its Beacons. No key was used twice, because each session has a new epoch.
 
-Fix: `SecureLink::allocateGatewaySession` reads a second time. If the entry is gone after that, it writes a record of 1 B in its place and starts no session, also after a reset. The installer refuses this length as unreadable. The way back is [Recover a Gateway session](OPERATIONS.md#recover-a-gateway-session). A read that fails while the entry stays is tried again and writes nothing.
+Fix: `SecureLink::allocateGatewaySession` reads a second time. If the entry is gone after that, it writes a record of 1 B in its place and starts no session, also after a reset. The installer refuses this length as unreadable. The way back is [Recover a Gateway session](OPERATIONS.md#recover-a-gateway-session). A read fault makes NVS mark the whole page as invalid until the next reset. The Gateway is then silent until that reset. If the number lies on an older page, the record of 1 B can take the place of a good number, and the Gateway needs the recovery. In a host test with the NVS sources and one read fault at each of 18 places this happened at 3.
 
 Check: `damaged_gateway_session_number_never_starts_again` in `test_secure_link`, with a storage that erases as ESP-IDF does. It fails without the fix with session 1.
 
-Not covered: if the header of the entry is damaged, NVS drops the entry before the firmware can see it, and the Gateway starts at 1. The same follows from a power cut between the erase and the new record. A second copy of the number would show both, but it changes the stored layout and needs an ADR.
+Not covered: if the header of the entry is damaged, or a read fault hits it, NVS drops the entry before the firmware can see it, and the Gateway starts at 1. The same follows from a power cut between the erase and the new record. A second copy of the number would show both, but it changes the stored layout and needs an ADR.
 
 ## ERR-255 — The image with a fixed SF could not send in open and rescue slots under a limit
 

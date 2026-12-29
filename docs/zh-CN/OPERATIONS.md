@@ -170,7 +170,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 4. `rejected_full` 增长，或使用 `delivery off` 时 `superseded` 增长：客户端产生的样本多于其时隙所能承载，或链路中断。
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
-   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。
+   需要[恢复会话](#recover-a-gateway-session)。`V10_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
    客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
    客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
@@ -343,11 +343,12 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 
 **生成新代次**：网关丢失或被盗，或 `N` 太大而无法靠复位达到时使用。
 
-1. 会话下限取 `N`，继续使用旧网关时取 `N` 加 10。确认该值不超过 4294967294 后，从第 3 步起按
+1. 若安装工具无法读取该网关的会话记录，先完成[备份并擦除步骤](#if-the-installer-reports-ambiguous-data)。在此之前它拒绝所有镜像。
+2. 会话下限取 `N`，继续使用旧网关时取 `N` 加 10。确认该值不超过 4294967294 后，从第 3 步起按
    [更换或撤销凭据](#replace-or-revoke-credentials)操作，将所选值传给 `--gateway-session-floor`。
-2. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
+3. 客户端队列中等待的样本已无法发送。有这种样本的客户端显示 `delivery_store_unavailable`：
    见[样本存储无法打开时](#if-the-sample-store-does-not-open)。空队列不需要擦除。
-3. 确认网关的 `session` 大于 `N`。
+4. 确认网关的 `session` 大于 `N`。
 
 <a name="migrate-or-roll-back-firmware"></a>
 

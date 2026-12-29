@@ -214,7 +214,8 @@ missed can, if somebody replays it late (ADR-117).
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
    `V10_SESSION` with `result=unavailable` means that the Gateway could not
-   start a session and stays silent. `result=boot_unavailable` on a Client
+   start a session and stays silent. Press RESET once, because a passing read
+   fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
    `session_floor` that falls means that the Client could not store the session
    number. It still works, but after a reset it can accept old Beacons
@@ -466,15 +467,17 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 **Create a new generation** if the Gateway was lost or stolen, or if `N` is
 too high for so many resets.
 
-1. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
+1. If the installer cannot read the session record of this Gateway, first follow the
+   [backup and erase steps](#if-the-installer-reports-ambiguous-data). It refuses every image until then.
+2. Use `N` as the floor, or `N` plus 10 if the old Gateway stays in use,
    and confirm it is at most 4294967294 before following
    [Replace or revoke credentials](#replace-or-revoke-credentials) from step 3
    with the chosen `--gateway-session-floor` value.
-2. Samples that wait in the Client queues cannot be sent any more. A Client
+3. Samples that wait in the Client queues cannot be sent any more. A Client
    with such samples shows `delivery_store_unavailable`: see
    [If the sample store does not open](#if-the-sample-store-does-not-open).
    An empty queue needs no erase.
-3. Check that `session` on the Gateway is above `N`.
+4. Check that `session` on the Gateway is above `N`.
 
 ## Migrate or roll back firmware
 
