@@ -241,7 +241,7 @@ missed can, if somebody replays it late (ADR-117).
 | Condition | Firmware | Operator |
 |---|---|---|
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
-| Radio fault while running | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
+| Radio fault while running, or two transmissions in a row that fail | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
 | Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
 | Client silent | It gets a slot more and more rarely, and also places that no other Client needs. Every third one uses SF10. | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |

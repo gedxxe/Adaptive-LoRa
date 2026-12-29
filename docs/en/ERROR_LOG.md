@@ -81,6 +81,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-133 | `airtime_wait=1` and `AIR WAIT` during a wait, then normal operation. |
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
+| B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
@@ -1523,3 +1524,24 @@ Record numbers have 16 bits. The estimator took a record as an old one of the qu
 Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the last sample. At the shortest interval of the built-in sampler, 1 s, that time holds at most 32,768 samples (commit `856a6b8`). A true old record that comes later than that counts as new until the next sample, and does not change the rate. An application that submits more often than once a second is not covered.
 
 Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.
+
+## ERR-267 — A transmitter that stopped was never restarted
+
+Severity MEDIUM. Radio driver and radio supervisor. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+If no TX_DONE comes, the driver ends the transmission after 2 s. It then sets the chip to standby and is healthy again, so the supervisor saw no fault, although its header promised a restart for this case. A Gateway sent no Beacon any more. It also counted no slots, so it never took its Clients for unreachable and never restarted. A Client sent nothing any more and still showed `OK`. A failed start of a transmission had the same end at a Client: the next retune or reception cleared the fault before the 3 s of the supervisor were over.
+Seen in a scratch bench with RadioLib 7.8.1 on a model of the SX1262 at the level of its SPI commands (`HOST_SM`): the last Beacon left just before the fault, and none followed in the remaining 2400 s. How often an SX1262 fails in this way is NOT MEASURED.
+
+Fix: the driver counts transmissions that fail in a row (`RadioDriver::txStalled`). After two the supervisor treats the radio as faulty and restarts it with its usual pace and limits. TX_DONE and a restart clear the count. One lost TX_DONE costs no restart. A refusal by the airtime account and a missed launch time do not count.
+
+Check: `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver` and `a_transmitter_that_stops_comes_back` in `test_virtual_bench`, for both roles. The second one fails without the fix. No board has run it (B11).
+
+## ERR-268 — Failed retunes filled the log
+
+Severity LOW. Gateway and Client link. Status CLOSED — VERIFIED. Iteration 094.
+
+The link tries a failed retune again after 5 ms and logged each failure. A chip that lost its settings while the supervisor waited 300 s for its next attempt gave about 60 lines a second on the host. The log queue has 16 lines, so other events could be dropped.
+
+Fix: one `retune_error` line for each row of failures. `radio_errors` still counts all of them.
+
+Check: `a_row_of_failed_retunes_gives_one_log_line` in `test_runtime`. It counts 124 lines in 2 s without the fix.
