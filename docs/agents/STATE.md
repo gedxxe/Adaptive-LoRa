@@ -121,6 +121,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
+  Check a DATA packet that starts 55 to 60 ms after its slot opens: SET_TX is allowed until 60 ms, and then the TCXO takes 5 ms, so the Gateway may drop it without a line.
+  Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
   Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
@@ -149,6 +151,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [acceptance table](../en/OPERATIONS.md#acceptance-criteria) with the real
   application store at the Gateway, and power cuts during flash erase, body
   and commit writes.
+  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client gets one radio restart in each silent episode.
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
@@ -164,7 +167,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
+  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
 
 ### On the host
 

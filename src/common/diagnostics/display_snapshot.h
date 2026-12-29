@@ -68,6 +68,7 @@ struct MulticlientTelemetry {
     uint16_t unreachableClients = 0;
     uint16_t firstUnreachable = 0;
     uint32_t beaconMissedPeriods = 0;
+    uint32_t beaconsUnprepared = 0;  // Gateway: Beacons that were not ready in time.
 
     LinkFreshness freshness(uint64_t now) const {
         if (!peer.seen) return LinkFreshness::WAIT;

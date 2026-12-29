@@ -118,7 +118,7 @@ sample that the application accepted but did not store.
 on a board with a queue, `QUEUE`. Format example, not a measurement:
 
 ```text
-event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
+event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0,beacons_unprepared=0
 ```
 
 | Field | Meaning |
@@ -129,6 +129,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
+| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
 | `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
 | `lower_boots`, `result=lower_boot` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |

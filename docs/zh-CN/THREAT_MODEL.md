@@ -105,7 +105,7 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 | SR6 | 客户端保存确认下限后，复位也会拒绝更早的网关会话 | `confirmSession`、`inspectSpan`。见 `client_session_floor_survives_a_reset`。 |
 | SR7 | 计数器不因回绕而复用 | 帧号用尽后启动新会话，会话号用尽后拒绝启动。见 `gateway_renews_epoch_before_frame_wrap`。 |
 | SR8 | 熵源卡住或有偏置时射频保持关闭 | 启动熵检查。见 `stuck_or_biased_entropy_keeps_the_radio_off`。 |
-| SR9 | 凭据或 RF 配置缺失、损坏时射频关闭。网关会话号不可读或用尽时网关不发送 | `SecureLink::load`、`validateConfig`、`newBoot` 和失败关闭测试。 |
+| SR9 | 凭据或 RF 配置缺失、损坏时射频关闭。网关会话号不可读或用尽时网关不发送 | `SecureLink::load`、`validateConfig`、`newBoot` 和失败关闭测试。若 NVS 在读取前已丢弃整个条目，则无法识别（ERR-254） |
 | SR10 | 解析器拒绝畸形输入，或无损解码 | `test_fuzz`、`test_beacon_frame_v9`、`fuzz_span_beacon`、`fuzz_span_data`，以及角色记录、凭据和控制台的模糊测试。 |
 | SR11 | 诊断日志不含密钥或载荷，样本走独立的应用输出 | `SerialLogger`、`secure_logs_carry_no_payload_or_credential_bytes`。 |
 | SR12 | 无显式选项时，安装器拒绝旧代次或已吊销的客户端。镜像必须与清单相符 | `secure_provision.py`、`install_secure_nvs.py` 的沿革和清单检查及其测试。 |

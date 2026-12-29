@@ -78,6 +78,9 @@ struct Storage final : ConfigStorage {
     soak::Credentials::Map sessionValues;
     bool sessionOpen = false;
     bool failSessionWrites = false;
+    // As ESP-IDF 5.5: the read that finds a wrong CRC erases the data, the next one erases the index.
+    std::string damagedKey;
+    unsigned damagedReads = 0;
     bool begin(const char* name, bool) override {
         sessionOpen = !std::strcmp(name, "alora_ses");
         if (sessionOpen) return true;
@@ -95,6 +98,10 @@ struct Storage final : ConfigStorage {
         if (sessionOpen) {
             const auto it = sessionValues.find(key);
             if (it == sessionValues.end() || capacity < it->second.size()) return 0;
+            if (damagedKey == key) {
+                if (++damagedReads == 2) { sessionValues.erase(it); damagedKey.clear(); }
+                return 0;
+            }
             std::memcpy(output, it->second.data(), it->second.size());
             return it->second.size();
         }
@@ -230,6 +237,35 @@ void gateway_session_numbers_persist_and_fail_closed() {
     TEST_ASSERT_EQUAL_HEX32((uint32_t(digest[0]) << 24) | (uint32_t(digest[1]) << 16) | (uint32_t(digest[2]) << 8) |
                             digest[3], restarted.generationTag());
     TEST_ASSERT_NOT_EQUAL(0, restarted.generationTag());
+}
+
+// NVS erases an entry with damaged data while it reads it. The number is lost, but the Gateway does not start at 1 again.
+void damaged_gateway_session_number_never_starts_again() {
+    for (const bool writeFails : {false, true}) {
+        Storage storage(config(1), 1);
+        storage.sessionValues["gateway"] = {40, 0, 0, 0};
+        storage.damagedKey = "gateway";
+        storage.failSessionWrites = writeFails;
+        SecureLink link;
+        TEST_ASSERT_NULL(link.load(storage, config(1), entropy));
+        for (unsigned i = 0; i < 5; ++i) TEST_ASSERT_EQUAL_UINT32(0, link.newBoot(0));
+        storage.failSessionWrites = false;
+        TEST_ASSERT_EQUAL_UINT32(0, link.newBoot(0));
+        SecureLink restarted;
+        TEST_ASSERT_NULL(restarted.load(storage, config(1), entropy));
+        for (unsigned i = 0; i < 5; ++i) TEST_ASSERT_EQUAL_UINT32(0, restarted.newBoot(0));
+        TEST_ASSERT_EQUAL_UINT(1, storage.sessionValues["gateway"].size());  // The installer refuses this length too.
+    }
+    // One failed read of a good entry costs one try and writes nothing.
+    Storage storage(config(1), 1);
+    storage.sessionValues["gateway"] = {40, 0, 0, 0};
+    storage.damagedKey = "gateway";
+    storage.damagedReads = 2;  // Never erased.
+    SecureLink link;
+    TEST_ASSERT_NULL(link.load(storage, config(1), entropy));
+    TEST_ASSERT_EQUAL_UINT32(0, link.newBoot(0));
+    storage.damagedKey.clear();
+    TEST_ASSERT_EQUAL_UINT32(41, link.newBoot(0));
 }
 
 // A Client saves its highest confirmed Gateway session and loads it after a
@@ -704,6 +740,7 @@ int main() {
     RUN_TEST(rfc4231_hmac_sha256_known_answer);
     RUN_TEST(stuck_or_biased_entropy_keeps_the_radio_off);
     RUN_TEST(gateway_session_numbers_persist_and_fail_closed);
+    RUN_TEST(damaged_gateway_session_number_never_starts_again);
     RUN_TEST(client_session_floor_survives_a_reset);
     RUN_TEST(rfc5869_hkdf_known_answer);
     RUN_TEST(failed_read_and_invalid_provisioning_keep_radio_off);
