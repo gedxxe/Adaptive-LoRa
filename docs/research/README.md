@@ -991,7 +991,7 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ### Wire v11 development results
 
-The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](https://github.com/gedxxe/Adaptive-LoRa/blob/0e7ed563a9ab4937ff6820968504c2529c8d60aa/logs/test/iteration-095-wire-v11-comparison.md)
+The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
 
 | Cells | Queue | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
 |---|---|---|---:|---:|

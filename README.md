@@ -87,7 +87,17 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 
 In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
 
-In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`).
+Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Results of a model on development seeds (`MODEL`), with 95 % intervals.
+
+| Cells and queue | Baseline | Ratio | Younger / within 1 % / older |
+|---|---|---:|---:|
+| 40 with joint disturbances, newest sample only | Wire v10 | 0.665 [0.609, 0.730] | 38 / 0 / 2 |
+| The same 40, default queue of eight records | Wire v10 | 0.936 [0.907, 0.966] | 30 / 2 / 8 |
+| 123 of Plan 7 | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
+| 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
+
+- With the default queue the best half of the Clients stays as in v10 (1.003 [0.983, 1.019]), and the share of records delivered is 0.985 [0.972, 1.000] times that of v10. The data get oldest in P17-L1 (1.148) and P02-L1 (1.117).
+- Against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
 
 In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
 
