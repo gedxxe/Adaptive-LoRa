@@ -1016,6 +1016,35 @@ void a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots() {
     }
 }
 
+// Old packets that collide tell the Gateway that such Clients exist, but not where their slot is. It listens one frame longer for
+// each damaged packet, at most 6 times (ERR-276).
+void damaged_old_packets_lengthen_the_hold() {
+    for (const unsigned damaged : {0u, 2u, 40u}) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.power(1, false);
+        pair.runFrames(20);
+        pair.restart(0);
+        const auto restarted = pair.now;
+        const auto from = pair.history.size();
+        for (unsigned i = 0; i < damaged; ++i) {
+            pair.runUntil(restarted + 1000000 + i * 3000000ull);
+            auto& gateway = pair.gateway();
+            if (!gateway.radio.receiving() || gateway.radio.sf != v10::kRescueSf) break;
+            gateway.radio.mode = FakeRadioTransport::Mode::IDLE;
+            gateway.pending = {};
+            gateway.pending.type = RadioEventType::CRC_ERROR;
+            gateway.pending.hasCompletionTime = true;
+            gateway.pending.completionUs = pair.now;
+            gateway.hasPending = true;
+        }
+        pair.runUntil(restarted + 90000000);
+        TEST_ASSERT_GREATER_THAN_UINT(from, pair.history.size());
+        const auto hold = beacon_frame::kRestartHoldUs + std::min(damaged, 6u) * v10::kFrameUs;
+        const auto first = pair.historyStarts[from] - restarted;
+        TEST_ASSERT_TRUE(first >= hold && first < hold + 100000);
+    }
+}
+
 void rescue_starts_after_480_seconds() {
     LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
     auto& client = pair.client();
@@ -1268,6 +1297,7 @@ int main() {
     RUN_TEST(clients_that_report_each_hour_are_not_silent_in_the_rescue_rule);
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
     RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
+    RUN_TEST(damaged_old_packets_lengthen_the_hold);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);

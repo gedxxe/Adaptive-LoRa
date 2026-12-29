@@ -276,6 +276,7 @@ void MulticlientLink::startSession(uint64_t now) {
     quietStart_ = now;
     quietEnd_ = nextBeacon_ - bf::kPrepareUs - kRetuneLeadUs;
     oldGrid_ = mode_ == ScheduleMode::ADAPTIVE;
+    longerHold_ = 6;
     char line[80];
     std::snprintf(line, sizeof(line), "event=V11_SESSION,result=started,session=%" PRIu32, boot_);
     log_.text(line);
@@ -285,7 +286,8 @@ void MulticlientLink::startSession(uint64_t now) {
 // phase of the new grid each of these packets lies on a Beacon or on table slots (ERR-276, ADR-124). So before its first Beacon
 // the Gateway listens at SF10, and the first such packet moves that Beacon later by less than one frame, once. The new grid then
 // begins half a rescue guard before the old one: the packets of all these Clients start in or after the reserved room and end
-// before the next Beacon. True while it listens.
+// before the next Beacon. Often two of them collide. Each damaged packet lets the Gateway listen one frame longer, up to 6 times.
+// True while it listens.
 bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
     if (!oldGrid_) return false;
     DataIdentity data;
@@ -302,6 +304,10 @@ bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
         std::snprintf(line, sizeof(line), "event=V11_SESSION,result=old_grid,session=%" PRIu32 ",old_session=%" PRIu32 ",shift_ms=%" PRIu32,
             boot_, data.beacon.session, shift / 1000);
         log_.text(line);
+    } else if (event.type == RadioEventType::CRC_ERROR && radioSf_ == v10::kRescueSf && longerHold_) {
+        --longerHold_;
+        nextBeacon_ += v10::kFrameUs;
+        quietEnd_ += v10::kFrameUs;
     } else if (nextBeacon_ - now <= uint64_t(bf::kTailUs) + bf::kPrepareUs + kRetuneLeadUs || now >= nextBeacon_) oldGrid_ = false;
     return oldGrid_;
 }
