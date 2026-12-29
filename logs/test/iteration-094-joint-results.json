@@ -1,0 +1,89 @@
+{
+ "evidence": "MODEL",
+ "completed": true,
+ "identity": {
+  "mode": "study",
+  "design_sha256": "3390506f78c659228ecae3f29a7e381ab3e0a3fb10ea56067e79dff93f1a3566",
+  "generator_sha256": "dcec9f0cc5de62e9917748e8055b4da17f3b28b3e66c22d11c8b09d34167dcbd",
+  "engine_sha256": "8324a7db0ae11dc528768c28bccdf1dbfa041c10b91ee96484c1bd01fd0e94b4",
+  "git_commit": "9c277daa9ae27a3fd55772da3bb651595d8e0906"
+ },
+ "settings_sha256": "9994bc7ce60c85bc660ee039f3c708cca8f7081b5126d902d9867759b877bad5",
+ "runs": 28336,
+ "run_seconds": 3822.8637000000067,
+ "elapsed_s": 1002.3,
+ "sessions": 1,
+ "estimates": {
+  "primary": {
+   "estimate": 1.6635450663296738,
+   "bootstrap": {
+    "low": 1.4943594211058868,
+    "high": 1.8509191380279277
+   },
+   "profile_t": {
+    "df": 16,
+    "low": 1.4686286906355457,
+    "high": 1.8843307402037885
+   },
+   "verdict": "reversal",
+   "verdict_is": "descriptive"
+  },
+  "headline_L1": {
+   "estimate": 1.636815338230635,
+   "bootstrap": {
+    "low": 1.430847304558646,
+    "high": 1.8708050785553876
+   },
+   "profile_t": {
+    "df": 8,
+    "low": 1.3799944258365269,
+    "high": 1.9414313574803093
+   },
+   "verdict": "reversal",
+   "verdict_is": "prespecified"
+  },
+  "L1_over_L0": {
+   "estimate": 1.2161180690477216,
+   "bootstrap": {
+    "low": 1.1608250706489442,
+    "high": 1.2767344883927345
+   }
+  },
+  "over_two_periods_percent_v10": {
+   "estimate": 23.220079762469002,
+   "bootstrap": {
+    "low": 17.34503721088642,
+    "high": 29.418359906767428
+   }
+  },
+  "over_two_periods_percent_dense": {
+   "estimate": 20.991369997859287,
+   "bootstrap": {
+    "low": 14.367034254007745,
+    "high": 27.919286799595866
+   }
+  },
+  "over_two_periods_points_v10_minus_dense": {
+   "estimate": 2.2287097646097127,
+   "bootstrap": {
+    "low": -1.2060662801678332,
+    "high": 5.557044630014235
+   }
+  }
+ },
+ "mean_age_periods": {
+  "v10": 13.682985442107421,
+  "dense": 7.099605689377607
+ },
+ "strata_ratio_descriptive": {
+  "P01-P05": 2.1991495052719174,
+  "P06-P10": 1.5131928492312452,
+  "P11-P15": 1.752423754761586,
+  "P16-P20": 1.3132581828434535
+ },
+ "count": {
+  "win": 2,
+  "loss": 34,
+  "open": 4
+ }
+}
