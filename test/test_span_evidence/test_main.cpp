@@ -873,12 +873,13 @@ void rescue_starts_after_480_seconds() {
 // A Client that heard Beacons for some time measures this. It then sends in the rescue slot for up to 4 h, and each packet
 // stays inside the room that the Gateway counts. Without that time it stops after 2400 s.
 void a_measured_clock_keeps_the_rescue_slot_for_hours() {
-    struct Case { uint32_t beacons; int ppm, change; uint32_t late; uint64_t least, most; };
+    struct Case { uint32_t beacons; int ppm, change; uint32_t late; uint64_t least, most; uint8_t shift = 0; };
     constexpr uint64_t kEnd = 14400000000, kSome = 3000000000, kMost = 13800000000;
     TEST_ASSERT_EQUAL_UINT64(kEnd, v10::rescueUntilUs(7200000000));
     for (const auto& run :
          {Case{2, 60, 0, 1, 0, v10::kRescueUntilUs}, Case{8, 60, 0, 1, kSome, 9000000000}, Case{8, 100, -7, 1, kSome, 9000000000},
-          Case{8, -100, 7, 0, kSome, 9000000000}, Case{40, 100, -7, 1, kMost, kEnd}, Case{40, -100, 7, 0, kMost, kEnd}}) {
+          Case{8, -100, 7, 0, kSome, 9000000000}, Case{40, 100, -7, 1, kMost, kEnd}, Case{40, -100, 7, 0, kMost, kEnd},
+          Case{40, 100, -7, 1, kSome, kEnd, 3}}) {
         LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
         auto& client = pair.client();
         const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
@@ -901,6 +902,7 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
             v10::Beacon beacon;
             beacon.ceiling = 32;
             beacon.frames = kGap;
+            beacon.rescue.shift = run.shift;
             const uint32_t frame = 1 + i * kGap;
             CapturedPacket packet;
             TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
@@ -937,6 +939,8 @@ void a_measured_clock_keeps_the_rescue_slot_for_hours() {
         std::printf("RESCUE_CLOCK,beacons=%u,ppm=%d,change=%d,packets=%u,last_s=%u\n", unsigned(run.beacons), ppm, change, sent, unsigned(last / 1000000));
         TEST_ASSERT_GREATER_THAN_UINT(5, sent);
         TEST_ASSERT_TRUE(last > run.least && last <= run.most);
+        // This fixed run offers hundreds of slots at 1/16. Using the default 1/2 sends about 90 times.
+        if (run.shift == 3) TEST_ASSERT_LESS_THAN_UINT(65, sent);
     }
 }
 
