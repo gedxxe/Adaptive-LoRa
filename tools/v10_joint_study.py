@@ -18,6 +18,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import hashlib
+import io
 import itertools
 import json
 import math
@@ -110,6 +111,13 @@ def compact(value):
 
 def sha256(data):
     return hashlib.sha256(data if isinstance(data, bytes) else data.encode("ascii")).hexdigest()
+
+
+def publish(path, text):
+    """Writes a file as a whole or not at all."""
+    fresh = path.with_name(path.name + ".new")
+    fresh.write_text(text, encoding="ascii")
+    fresh.replace(path)
 
 
 def candidates():
@@ -246,9 +254,11 @@ class Supervisor:
             {"identity": identity, "elapsed_s": 0, "sessions": 0, "status": "new"}
         if self.state["identity"] != identity:
             raise SystemExit(f"{out}: started with another plan, commit, engine or mode")
+        self.before = self.state["elapsed_s"]
+        if self.published() and self.state["status"] != "complete":
+            self.save("complete")  # The last session ended between the output and this line of the state.
         if self.state["status"] in ("incomplete", "complete"):
             raise SystemExit(f"{out}: the study is {self.state['status']}")
-        self.before = self.state["elapsed_s"]
         self.state["sessions"] += 1
         self.load()
         self.save("running")
@@ -265,14 +275,15 @@ class Supervisor:
             row = json.loads(line)
             self.rows[as_job(row["job"])] = row
 
+    def published(self):
+        return (self.out / "results").exists()
+
     def elapsed(self):
         return self.before + time.monotonic() - self.started
 
     def save(self, status, **more):
         self.state |= {"elapsed_s": round(self.elapsed(), 2), "status": status} | more
-        fresh = self.state_file.with_suffix(".new")
-        fresh.write_text(json.dumps(self.state, indent=1) + "\n", encoding="ascii")
-        fresh.replace(self.state_file)
+        publish(self.state_file, json.dumps(self.state, indent=1) + "\n")
         self.saved = time.monotonic()
 
     def tick(self):
@@ -341,7 +352,8 @@ class Supervisor:
                 pass
             process.wait()
         self.workers.clear()
-        shutil.rmtree(self.out / "tmp", ignore_errors=True)
+        for folder in ("tmp", "results.new"):
+            shutil.rmtree(self.out / folder, ignore_errors=True)
 
     def value(self, cell, arm, seed, setting, field="age"):
         return self.rows[cell, arm, seed, setting]["values"][field]
@@ -391,10 +403,11 @@ def edges(table):
 
 
 def write_csv(path, head, rows):
-    with path.open("w", encoding="ascii", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(head)
-        writer.writerows(rows)
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(head)
+    writer.writerows(rows)
+    publish(path, stream.getvalue())
 
 
 def freeze(out, identity, scores, finalists, winners):
@@ -402,11 +415,13 @@ def freeze(out, identity, scores, finalists, winners):
     write_csv(out / "tuning.csv", ("cell", "arm", "stage", "n_seeds", "setting", "age_geomean"), scores)
     text = json.dumps({"identity": identity, "seeds": list(TUNING_SEEDS), "settings": winners,
                        "edge_winners": edges({cell: [setting] for cell, setting in winners.items()}),
-                       "edge_finalists": edges(finalists)}, indent=1) + "\n"
+                       "edge_finalists": edges(finalists),
+                       "finalists_outside_the_grid": [[cell, setting] for cell, settings in finalists.items() for setting in settings
+                                                      if setting not in GRID]}, indent=1) + "\n"
     path = out / "settings.json"
     if path.exists() and path.read_text(encoding="ascii") != text:
         raise Stopped("blocked", "the frozen settings differ from the rows of the tuning")
-    path.write_text(text, encoding="ascii")
+    publish(path, text)
     return sha256(text)
 
 
@@ -505,19 +520,25 @@ def analyse(rows, draws=DRAWS):
 
 
 def write_results(supervisor, settings, settings_sha256):
-    out = supervisor.out
+    """Writes all files with ages or verdicts to a side folder. It gets its name `results` in one step, if there is time left."""
     rows = {(cell, arm, seed): supervisor.rows[cell, arm, seed, setting]["values"] for cell, arm, seed, setting in evaluation_jobs(settings)}
     fields = list(plan7.FIELDS)
-    write_csv(out / "runs.csv", ("cell", "arm", "seed", *fields), ((*key, *(row[field] for field in fields)) for key, row in rows.items()))
     found = analyse(rows)
-    write_csv(out / "scenarios.csv", ("cell", "age_v10", "age_dense", "ratio", "low", "high", "result"), found.pop("scenarios"))
-    if supervisor.elapsed() >= BUDGET_S:
-        raise Stopped("incomplete", "the time ended before the output")
-    seconds = [row["seconds"] for row in supervisor.rows.values()]
-    (out / "results.json").write_text(json.dumps({
-        "evidence": "MODEL", "completed": True, "identity": supervisor.state["identity"], "settings_sha256": settings_sha256,
-        "runs": len(supervisor.rows), "run_seconds": sum(seconds), "elapsed_s": round(supervisor.elapsed(), 1),
-        "sessions": supervisor.state["sessions"], **found}, indent=1) + "\n", encoding="ascii")
+    side = supervisor.out / "results.new"
+    shutil.rmtree(side, ignore_errors=True)
+    side.mkdir()
+    try:
+        write_csv(side / "runs.csv", ("cell", "arm", "seed", *fields), ((*key, *(row[field] for field in fields)) for key, row in rows.items()))
+        write_csv(side / "scenarios.csv", ("cell", "age_v10", "age_dense", "ratio", "low", "high", "result"), found.pop("scenarios"))
+        publish(side / "results.json", json.dumps({
+            "evidence": "MODEL", "completed": True, "identity": supervisor.state["identity"], "settings_sha256": settings_sha256,
+            "runs": len(supervisor.rows), "run_seconds": sum(row["seconds"] for row in supervisor.rows.values()),
+            "elapsed_s": round(supervisor.elapsed(), 1), "sessions": supervisor.state["sessions"], **found}, indent=1) + "\n")
+        if supervisor.elapsed() >= BUDGET_S:
+            raise Stopped("incomplete", "the time ended before the output")
+        side.replace(supervisor.out / "results")
+    finally:
+        shutil.rmtree(side, ignore_errors=True)
 
 
 def execute(supervisor, until):
@@ -592,7 +613,7 @@ def main():
             raise SystemExit("stopped. The same command goes on") from None
         finally:
             supervisor.close()
-            supervisor.save(status)
+            supervisor.save("complete" if supervisor.published() else status)
     print(f"{status} after {args.until}, {supervisor.elapsed() / 60:.1f} min used")
 
 

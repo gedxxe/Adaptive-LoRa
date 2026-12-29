@@ -189,7 +189,7 @@ class Stages(unittest.TestCase):
         self.assertEqual(len(supervisor.rows), 28336)
         self.assertEqual(supervisor.state["status"], "complete")
         self.assertNotIn("age", printed)
-        result = json.loads((self.out / "results.json").read_text())
+        result = json.loads((self.out / "results/results.json").read_text())
         self.assertTrue(result["completed"])
         self.assertEqual((result["sessions"], result["runs"]), (2, 28336))
         frozen = json.loads((self.out / "settings.json").read_text())
@@ -199,6 +199,47 @@ class Stages(unittest.TestCase):
         self.assertEqual(frozen["edge_winners"], [])
         with self.assertRaises(SystemExit):
             Direct(self.out, None, IDENTITY)
+
+    def verdicts(self):
+        return [path.name for path in self.out.rglob("*") if path.name in ("scenarios.csv", "runs.csv", "results.json")]
+
+    def test_the_deadline_at_the_output_leaves_no_verdict(self):
+        supervisor = Direct(self.out, None, IDENTITY)
+        analyse = study.analyse
+
+        def slow(rows):
+            supervisor.before = study.BUDGET_S
+            return analyse(rows)
+        with mock.patch.object(study, "analyse", slow), contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(study.Stopped, "incomplete"):
+            study.execute(supervisor, "evaluation")
+        self.assertEqual(self.verdicts(), [])
+        self.assertTrue((self.out / "rows.jsonl").stat().st_size)
+
+    def test_a_kill_after_the_output_keeps_the_study_complete(self):
+        supervisor = Direct(self.out, None, IDENTITY)
+        with contextlib.redirect_stdout(io.StringIO()):
+            study.execute(supervisor, "evaluation")
+        self.assertEqual(json.loads((self.out / "state.json").read_text())["status"], "running")
+        before = {path: path.read_bytes() for path in self.out.rglob("*") if path.name in self.verdicts()}
+        self.assertEqual(len(before), 3)
+        with self.assertRaisesRegex(SystemExit, "complete"):
+            Direct(self.out, None, IDENTITY)
+        self.assertEqual(json.loads((self.out / "state.json").read_text())["status"], "complete")
+        self.assertEqual(before, {path: path.read_bytes() for path in before})
+
+    def test_a_kill_during_the_freeze_does_not_block(self):
+        winners, finalists = dict.fromkeys(study.CELLS, study.SETTINGS[0]), dict.fromkeys(study.CELLS, [study.SETTINGS[0]])
+        whole = Path.write_text
+
+        def half(path, text, **options):
+            whole(path, text[:len(text) // 2], **options)
+            raise KeyboardInterrupt
+        with mock.patch.object(Path, "write_text", half), self.assertRaises(KeyboardInterrupt):
+            study.freeze(self.out, IDENTITY, [], finalists, winners)
+        self.assertFalse((self.out / "settings.json").exists())
+        first = study.freeze(self.out, IDENTITY, [], finalists, winners)
+        self.assertEqual(study.sha256((self.out / "settings.json").read_bytes()), first)
 
     def test_budget_and_identity(self):
         supervisor, printed = self.session("preflight")

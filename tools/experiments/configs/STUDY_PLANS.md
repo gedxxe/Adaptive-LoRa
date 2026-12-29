@@ -638,7 +638,7 @@ SHA-256 hex digest of the setting as a compact ASCII JSON array, then by the set
 
 The score is the mean log normalized age over the same seeds. Ties go to the smaller tuple. All 184 settings run on the first 3 tuning seeds, the best 12 on the first 8, the best 4 on all 20.
 Each run is made once, always with 24 h. The winners and their hash are saved before the evaluation. A run that is missing, invalid, infeasible or not finite blocks the report. Winners
-and finalists at an end of a ladder are listed. The claim is the best setting found by this search.
+and finalists at an end of a ladder of plan 7 are listed, and finalists outside the grid. The claim is the best setting found by this search.
 
 ### Seeds, runs and time
 
@@ -667,7 +667,7 @@ in the result. A preflight that finds too little time may be repeated in a new f
   interval holds for modeled scenarios and seeds, given the frozen settings.
 - Added by the supervisor of the iteration before the freeze: five profiles in a stratum make this bootstrap too narrow. The primary and the headline estimate also get a t interval with the
   profile as the unit: the mean of d of each profile, the variance within the strata pooled, 16 and 8 degrees of freedom. If the two intervals disagree about a threshold, the
-  wider one on the log scale decides.
+  wider one on the log scale decides. If both are equally wide, the bootstrap decides.
 - Secondary, from the same draws: the ratio of the 10 headline profiles with the length correction, the ratio of ratios with and without the correction over all 20 profiles, the share of
   time beyond two periods in each arm, and its paired difference in percentage points. These intervals have no correction for their number. The ratio of each stratum is a description.
 - Wins, losses and open results: 40 paired t intervals of d, 23 degrees of freedom, quantile 1 - 0.05/80, so that together they cover 95 %. Upper end below 1 is a win, lower end above 1 a
