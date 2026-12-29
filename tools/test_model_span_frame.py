@@ -98,6 +98,13 @@ class SpanFrameModel(unittest.TestCase):
 
 
 class SpanBeaconModel(unittest.TestCase):
+    def test_cpp_frame_guard(self):
+        body = bytes.fromhex("2a100000001000040403020140c0704024140b060341c0f0804424130a0fffff80")
+        beacon = span.SpanBeacon(1, ((), tuple((p, 7, 0) for p in range(21))))
+        self.assertEqual(span.encode_span(beacon), body)
+        self.assertEqual(span.decode_span(body), beacon)
+        self.assertEqual(span.span_calendar(beacon), ((1_078_304, 1_316_960, 10), (340_000, 5_450_592, 2)))
+
     def test_cpp_vector_and_calendar(self):
         vector = bytes.fromhex("0717c800c4b4013ffc1568000281030000000100020001020304050607d908090a0b0c0d0e0f")
         beacon = span.SpanBeacon(

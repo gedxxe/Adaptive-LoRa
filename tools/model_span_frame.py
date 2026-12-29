@@ -196,7 +196,7 @@ def span_calendar(beacon):
     result = []
     for f, row in enumerate(span_slots(beacon.table)):
         first = frame.VERIFY_US + (0 if f else air)
-        end = first + sum(slot_us(beacon.ceiling, sf) for _, sf in row)
+        end = first + sum(slot_us(beacon.ceiling, sf, f) for _, sf in row)
         regular = min(30, (OPEN_END_US - end - reserved) // open_us)
         if regular < 0:
             result.append((first, OPEN_END_US, 0))
