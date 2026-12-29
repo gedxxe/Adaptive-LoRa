@@ -1625,7 +1625,7 @@ If Beacon preparation or launch failed, the Gateway listened for rescue DATA dur
 
 Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
 
-Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. A damaged packet adds one frame of listening, up to six. Resume listening between first-Beacon attempts if airtime delays the launch. Without a usable old packet, collisions remain possible. See ADR-124.
+Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. Each CRC error adds one frame of listening, up to six extra frames. Resume listening between first-Beacon attempts if airtime delays the launch. Without a usable old packet, collisions remain possible. The host restart test still finds v11 Beacon collisions in one of 24 seeds. See ADR-124.
 
 Checks in `test_span_evidence` cover an old packet received in the hold, the extension limit, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
@@ -1633,7 +1633,7 @@ Checks in `test_span_evidence` cover an old packet received in the hold, the ext
 
 Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
 
-The rescue rule counted boards that had stopped answering permanently. The count now expires 4 h after the last answer in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
+The rescue rule counted boards that had stopped answering permanently. The Client no longer counts once more than 1,920 frames (4 h) have elapsed since its last answer in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
 
 ## ERR-278 - A periodic Client with no due hint counted as silent
 

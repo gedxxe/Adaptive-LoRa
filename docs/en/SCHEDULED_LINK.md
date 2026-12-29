@@ -179,9 +179,9 @@ The 168 ms cover the older time reference (48 ms) and the launch windows of two 
 
 <a name="rescue-slot"></a>
 
-**Rescue slot.** In Adaptive Mode the Gateway schedules SF10 reception in the space of the two reserved slots when the frame number is a multiple of 3, or in every frame if `often` is set. This also applies during a pause between spans. A Client uses the rule from the last Beacon it accepted. After the announced span, it may try the rescue slot if its planned launch is more than 480 s and at most 2,400 s after the end of that Beacon, or later with a [measured clock](#measured-clock). It draws the chance from `shift` for an eligible slot. An older rule can make the Client miss a rescue frame, send at SF10 while the Gateway listens at SF9, or send at SF9 while the Gateway listens at SF10.
+**Rescue slot (ADR-122).** In Adaptive Mode the Gateway schedules SF10 reception in the space of the two reserved slots when the frame number is a multiple of 3, or in every frame if `often` is set. This also applies during a pause between spans. A Client uses the rule from the last Beacon it accepted. After the announced span, it may try the rescue slot if its planned launch is more than 480 s and at most 2,400 s after the end of that Beacon, or later with a [measured clock](#measured-clock). It draws the chance from `shift` for an eligible slot. An older rule can make the Client miss a rescue frame, send at SF10 while the Gateway listens at SF9, or send at SF9 while the Gateway listens at SF10. Within one session these transmissions stay in the reserved part of the frame. After a restart, see the [frame grid](#frame-grid).
 
-The Gateway sets the rule in each Beacon and uses the last rule sent during a pause. Known Clients have answered in the current session in the past 4 h (1,920 frames). Among them, a *silent* Client has missed at least two polls in a row and at least two expected samples if it has a known due time, or four if it reports irregularly.
+The Gateway sets the rule in each Beacon and uses the last rule sent during a pause (ERR-275). Known Clients have answered in the current session in the past 4 h (1,920 frames). Among them, a *silent* Client has missed at least two polls in a row and at least two expected samples if it has a known due time, or four if it reports irregularly. The Gateway uses the demand history even when it has no SNR measurements (ADR-123, ERR-277 to ERR-279).
 
 | Field | Rule |
 |---|---|
@@ -196,13 +196,13 @@ The Gateway passes valid DATA to the application. Open acknowledgments have room
 
 <a name="measured-clock"></a>
 
-**Measured clock.** The Client compares the start times of two accepted Beacons on the same time reference with their frame numbers. It needs at least 900 s of nominal frame time between the two. It applies the estimate only to frame timing after the last announced span. The error budget is 60 ms of Beacon launch spread divided by the baseline, plus 7 ppm for later change. Let $`b`$ be the baseline in nominal frame time, rounded down to whole seconds. The rescue limit measured from the end of the last accepted Beacon is
+**Measured clock (ADR-121).** The Client compares the start times of two accepted Beacons on the same time reference with their frame numbers. It needs at least 900 s of nominal frame time between the two. It applies the estimate only to frame timing after the last announced span. The error budget is 60 ms of Beacon launch spread divided by the baseline, plus 7 ppm for later change. Let $`b`$ be the baseline in nominal frame time, rounded down to whole seconds. The rescue limit measured from the end of the last accepted Beacon is
 
 ```math
 T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \left\lfloor\frac{240\ \mathrm{ms}\cdot b}{60\ \mathrm{ms}+7\cdot10^{-6}\,b}\right\rfloor_{\mathrm{s}}\right).
 ```
 
-The floor rounds down to whole seconds. A 120-frame baseline (900 s) gives 3,257 s. The first baseline that gives 4 h is 828 frames (6,210 s). The limit is 2,400 s until there is an estimate. A Client restart or a new Gateway session clears the estimate. The Client can reuse it over hours without a Beacon from that session. The 7 ppm budget for later change is NOT MEASURED.
+The floor rounds down to whole seconds. A 120-frame baseline (900 s) gives 3,257 s. The first baseline that gives 4 h is 828 frames (6,210 s). The limit is 2,400 s until there is an estimate. A Client device restart or acceptance of a Beacon from a new Gateway session clears the estimate. The Client can reuse it over hours without a Beacon from that session. The 7 ppm budget for later change is NOT MEASURED.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
@@ -219,7 +219,7 @@ full Beacon, whichever is longer. An old table can cover up to 240 s and can sti
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. A damaged packet can extend listening by one frame, up to six extra frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame. The estimated start of that packet falls one full rescue guard after the new reserved rescue slot opens. Each CRC error can extend listening by one frame, up to six extra frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. Without a usable packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See [ADR-124](DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid) and ERR-276.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity

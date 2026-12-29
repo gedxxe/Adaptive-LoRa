@@ -16,7 +16,7 @@
 | `src/main.cpp` | Arduino `setup` and `loop` |
 | `src/app/esp32_firmware.h` | Owns the storage, radio and display adapters and the entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, watchdog, role, console, status lines |
-| `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and v10 events |
+| `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and `V11_*` events |
 | `src/app/secure_link.*` | Credential load, Beacon signatures, session and boot numbers, DATA encryption, ACK matching |
 | `src/app/payload_port.h`, `payload_queue.*`, `record_filter.*` | Port between queue and link, the bounded queue, duplicate suppression on the Gateway |
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client queue in `alora_fifo` |
