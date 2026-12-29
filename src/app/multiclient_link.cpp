@@ -383,6 +383,13 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     const BeaconIdentity next{boot_, uint32_t(nextFrame_)};
     const auto selectionAt = clockAtLeast(now);
     selectRoster(next);
+    if (mode_ == ScheduleMode::ADAPTIVE && !v10::validCalendar(beacon_)) {
+        // sealSpan() would refuse it. A table without a list needs no state of the last one.
+        log_.event("V10_BEACON_TX", "table_refused");
+        plainTables_ = std::max<uint8_t>(plainTables_, 1);
+        turns_ = {};
+        selectRoster(next);
+    }
     measure(telemetry_.worstSelectionUs, selectionAt);
     // The list needs about twice the time of the entries. A processor that is too slow for it must not miss every Beacon.
     if (clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) plainTables_ = kPlainTables;
