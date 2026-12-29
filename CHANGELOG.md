@@ -28,6 +28,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - That wait also begins only in a frame that has an open slot (ERR-248).
 - A Beacon no longer waits one frame for transmit time that comes back before its launch (ERR-249).
 - A Gateway that hears no Client restarts its radio once and keeps its session (ERR-261).
+- The radio restart of a Client waits until the Beacon that is due then has ended (ERR-270).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
 - Under joint disturbances (Plan 8), the tuned dense calendar has younger data. The prespecified ratio is 1.637 [1.380, 1.941]. Over all 40 scenarios the ratio is 1.664 [1.469, 1.884], with 2 schedule wins, 34 losses and 4 open by simultaneous intervals. [Results](docs/research/README.md#joint-disturbances-plan-8)
 - In the earlier Plan 7 model the data are 3 to 9 % younger than with a tuned calendar in the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s), for 64 Clients at 1 % or more and for 128 at the tested limits from 0.7 %. The calendar is younger in 40 of 123 cells and has less time with readings older than two periods in 93 of 123 cells ([results](docs/research/README.md#9-results)).
