@@ -1586,7 +1586,7 @@ void a_plain_expiry_keeps_the_clock_measurement() {
 // whatever the gap. The two Beacons of the measurement and the next one take each combination of the extreme launch times.
 void honest_beacons_never_end_the_clock_measurement() {
     unsigned runs = 0, expired = 0;
-    for (const auto [ppm, change] : {std::pair{-100, 0}, {-100, 7}, {-93, -7}, {0, -7}, {0, 7}, {93, 7}, {100, -7}, {100, 0}}) {
+    for (const auto& [ppm, change] : {std::pair{-100, 0}, {-100, 7}, {-93, -7}, {0, -7}, {0, 7}, {93, 7}, {100, -7}, {100, 0}}) {
         for (const uint32_t base : {120u, 300u, 828u, 960u}) for (const uint32_t gap : {2u, 32u, 400u, 1900u, 20000u})
             for (const unsigned launches : {0b000u, 0b001u, 0b010u, 0b011u, 0b100u, 0b101u, 0b110u, 0b111u}) {
                 ClockRun run;
