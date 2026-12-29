@@ -66,27 +66,31 @@
   \Line{3}{$\eta_i\gets$ first $\eta_i+jc_i$ after the last slot of $i$}
 \end{algorithm}
 
-\begin{algorithm}{2}{Span at Client $i$}
+\begin{algorithm}{2}{Span at Client $i$ (wire v11, Adaptive Mode)}
   \Input{record queue; attempts $\mathcal A$ of the last span; flag $\mathit{conf}$: this boot is confirmed}
   \Line{0}{\If a Beacon arrives with a valid signature, session and grid\Then}
-  \Line{1}{\If it sets a new time reference\Then$\mathit{conf}\gets0$, $\mathcal A\gets\varnothing$, \Return}
+  \Line{1}{remember \texttt{often} and \texttt{shift}; update the clock estimate if the Beacon continues the time reference}
+  \Line{1}{\If it sets a new time reference\Then clear $\mathit{conf}$ and $\mathcal A$; skip its feedback and use the time reference for rescue only}
   \Line{1}{\For each attempt in $\mathcal A$ that the Beacon acknowledges\Do}
   \Line{2}{\If its echo equals the tag that was sent\Then$\mathit{conf}\gets1$}
   \Line{2}{\If$\mathit{conf}=1$\Then remove the record from the queue}
   \Line{1}{$\mathcal A\gets\varnothing$;\enspace take the table $\mathcal S$ of the span, with its turns from Algorithm 4}
-  \Line{0}{\For each frame $f$ of the span\Do}
+  \Line{0}{\For each frame $f$ of the span with a continuous time reference\Do}
   \Line{1}{$D\gets$ newest record, or the oldest that is not in $\mathcal A$ if the newest is\quad(\textit{none: send nothing})}
   \Line{1}{\If$i$ has a slot in frame $f$\Then send $D$ in it at SF $s_i$}
   \Line{1}{\Elif$i$ has no later slot in the span and its random delay has ended\Then}
   \Line{2}{send $D$ at SF9 in a random open slot of the frame\quad(\textit{not the rescue slot})}
   \Line{1}{add the attempt to $\mathcal A$}
-  \Line{0}{\For each frame $k'$ after the span without a new Beacon, $a$ seconds after the last one\Do}
+  \Line{0}{\For each frame $k'$ after the span without a new Beacon\Do}
   \Line{1}{choose $D$ as above, but only a record that is not in $\mathcal A$}
-  \Line{1}{\If$k'\bmod7\ne0$, $a\le480$, $\mathit{conf}=1$ and the span had $F>2$\Then}
-  \Line{2}{send $D$ at SF9 in one of the last two slots of the frame\quad(\textit{until 480 s after the last Beacon})}
-  \Line{1}{\Elif$k'\bmod7=0$, $480<a\le2400$ and the pause of a new boot has ended\Then}
-  \Line{2}{send $D$ at SF10 in the rescue slot}
-  \Line{1}{add the attempt to $\mathcal A$}
+  \Line{1}{$R\gets\texttt{often}$ or $k'\bmod3=0$; use the last accepted Beacon}
+  \Line{1}{\If $R$ is false, $\mathit{conf}=1$, and $F>2$\Then}
+  \Line{2}{try one of the last two slots at SF9 if its launch window ends by the limit (until 480 s after the last Beacon starts)}
+  \Line{1}{\Elif $R$ is true and the Client backoff has ended\Then}
+  \Line{2}{let $a$ be the planned launch time since Beacon end, with the clock correction if available}
+  \Line{2}{let $T=2{,}400$ s without a clock estimate, or the measured-clock limit (at most 4 h)}
+  \Line{2}{\If $480\ \mathrm{s}<a\le T$\Then try slot 246 at SF10 with chance $2^{-(1+\texttt{shift})}$}
+  \Line{1}{add the attempt to $\mathcal A$ if transmission starts}
   \vspace{4pt}
   \Line{0}{\textbf{send} $D$ means: $\nu\gets$ frames to the next sample (0 unknown, at most 255);}
   \Line{1}{encrypt $(D,\nu,\mathit{conf})$ for boot number and frame; transmit if the airtime account allows it}

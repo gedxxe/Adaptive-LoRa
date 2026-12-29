@@ -558,7 +558,7 @@ A Client that missed the Beacon does not know the table. It may use the last two
 | Time since the last Beacon | Frames | Slot | Condition |
 |---|---|---|---|
 | Until 480 s, after the span | Without a rescue slot | One of the last two open slots, SF9 | Confirmed boot, last span longer than two frames |
-| More than 480 s from Beacon end, up to 2,400 s or the [measured-clock limit](../en/SCHEDULED_LINK.md#measured-clock) | $`k\bmod3=0`$, or every frame if `often` is set | The rescue slot, SF10 | Use `shift` from the last accepted Beacon for the send chance. If unconfirmed, wait for the Client backoff to end. |
+| 480 to 2,400 s | $`k\bmod3=0`$ or every frame if `often` is set | The rescue slot, SF10 | Count from Beacon end. Launch must be planned after 480 s. An estimate can extend the [limit to 4 h](../en/SCHEDULED_LINK.md#measured-clock). Draw the chance from `shift` in the last accepted Beacon. If unconfirmed, wait for the Client backoff to end. |
 
 The table is the rule of wire v11. The study of Sections 8 to 10 ran wire v10, with the rescue slot in each 7th frame, no chance and an end at 2,400 s.
 
@@ -802,9 +802,9 @@ The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rh
 
 ## 7. Delivery and security
 
-<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, and use an assigned or open slot in wire v10." width="620">
+<img src="figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, and use an assigned, open or rescue slot in wire v11." width="620">
 
-Algorithm 2 shows the wire v10 Client used in the study. The [wire v11 rescue rule](#open-slots-and-the-rescue-slot) changes the last branch.
+Algorithm 2 shows the Adaptive Mode Client of wire v11. The wire v10 study uses the [earlier rescue rule](#open-slots-and-the-rescue-slot). The [clock estimate and limit](../en/SCHEDULED_LINK.md#measured-clock) apply to wire v11.
 
 A record stays in the queue of the Client until a Beacon acknowledges it. The
 Gateway sets the bit only after its application has accepted the record or has
