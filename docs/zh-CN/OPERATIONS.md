@@ -115,14 +115,14 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
 | `rejected_full`、`evicted`、`oldest_age_ms` | `QUEUE`：因队列满而拒绝的样本、按溢出规则删除的样本，以及最老样本的等待时间 |
-| `sector`、`skipped` | `DELIVERY_SECTOR`：队列无法写入 `alora_fifo` 的该扇区，将使用下一个扇区；并给出自启动以来的失败次数。遇到该扇区的调用返回 `STORE_FAILED`，请再次提交。每次重启后都出现同一扇区，说明它已磨损或损坏：请计划更换该板。 |
+| `sector`、`skipped` | `DELIVERY_SECTOR`：队列无法写入或读回 `alora_fifo` 的该扇区，将使用下一个扇区；并给出自启动以来的失败次数。遇到该扇区的调用返回 `STORE_FAILED`，请再次提交。每次重启后都出现同一扇区，说明它已磨损或损坏：请计划更换该板。 |
 | `sampled_ms`、`lost` | `SAMPLE_LOST`：内置采样器在下一个样本到期前未能存储该样本。给出该样本的采样时间（自启动起）和自启动以来丢失的样本数 |
 
 <a name="two-boards-with-one-client-image"></a>
 ### 两块板使用同一客户端镜像
 
 每个客户端镜像只属于一块板。第二块板安装同一镜像后，两块板在相同时隙发送。网关接受较高的启动号，丢弃较低的，
-计入 `lower_boots` 并记录 `hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
+计入 `lower_boots` 并记录 `V10_LOWER_BOOT`，`hint=possible_twin`。闪存被擦除过的客户端也会产生同样的迹象，直到网关重新启动。
 
 客户端无法发现这种情况。确认只指明时隙，不指明板卡，因此客户端可能把网关从未收到的样本计为 `delivered`。
 如果网关只解出启动号较高的那块板，就不会出现日志行。因此 `lower_boots=0` 不能证明没有第二块板。
