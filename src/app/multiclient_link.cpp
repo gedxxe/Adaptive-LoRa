@@ -880,7 +880,9 @@ void MulticlientLink::reviewReachability() {
             (demand.duePolls < kUnreachableTurns && !demand.silent())) continue;
         if (!telemetry_.unreachableClients) telemetry_.firstUnreachable = registeredId(p, config_.gatewayId);
         ++telemetry_.unreachableClients;
-        missedAnnounced_ = missedAnnounced_ || (demand.knownDue() && bf::later(demand.nextDue, heardFrame_));
+        // A Client in the rescue slot answers no poll but still sends (ERR-280), a frame of its choice after the sample. So the
+        // sample is missed only if nobody was heard until kStaleUs after it was due.
+        missedAnnounced_ = missedAnnounced_ || (bf::later(demand.nextDue, heardFrame_) && demand.due(dataFrame_ - uint32_t(ss::kStaleUs / v10::kFrameUs)));
     }
 }
 
