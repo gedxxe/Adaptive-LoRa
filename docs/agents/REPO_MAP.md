@@ -69,7 +69,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `independent_model/` | Independent stable-periodic age model and comparison with the archived wire-v9 study | `test_independent_model.py` |
 | `v9_study.py`, `v9_tables.py` | Plan, runner and report tables of the wire-v9 study | `test_v9_study.py`, `test_v9_tables.py` |
 | `v10_study.py` | Study plan 7 of wire v10: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py` | `test_v10_study.py` |
-| `v10_joint_study.py` | Study plan 8: 40 joint scenarios that the rule had not seen, calendar tuned for each, crossed bootstrap and profile interval. Test: `test_v10_joint_study.py` |
+| `v10_joint_study.py` | Study plan 8: 40 joint scenarios that the rule had not seen, calendar tuned for each, crossed bootstrap and profile interval | `test_v10_joint_study.py` |
 | `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | `test_wait_bound.py` |
 | `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | none |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |

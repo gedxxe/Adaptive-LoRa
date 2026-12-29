@@ -500,7 +500,7 @@ The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTI
 
 ## Iteration 094 agreement of firmware and model
 
-2026-12-29. Branch `gedxxe/094-g1` from `main` at `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10, PHY and NVS schema unchanged. This entry covers the comparison of firmware and engine only.
+2026-12-29. Branch `gedxxe/094-g1` from `main` at `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10, PHY and NVS schema unchanged. This first part covers the comparison of firmware and engine.
 
 **Ages with independent draws**, on the code of `5a90093`, before the repairs. Virtual boards (`HOST_SM`) against the engine (`MODEL`). Welch intervals of the ratio of the means, simultaneous 95 % for the six rows.
 
@@ -519,7 +519,7 @@ All six intervals include 1. The first row leaves both equality and 3 % open.
 
 **Checks**, macOS arm64, at `f706814`. `pio test -e native` with `-O2`: `test_span_evidence` 22 cases, `test_wire_v9_pair` 32, `test_wire_v9_span` 15, `test_beacon_frame_v9` 10, `test_schedule_replay` 2, `test_virtual_bench` 8, all pass. Rotation Mode: `test_span_evidence` and `test_wire_v9_pair`, 54 cases pass. No log of these runs is saved. The other native suites and the firmware image were not run. No board was used. Nothing on air was measured.
 
-## Iteration 094 joint scenarios, audit and repairs
+### Joint scenarios, audit and repairs of iteration 094
 
 2026-12-29. Branch `claude/094-model-gap` from `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10 and schedule revision 7 unchanged. No board was used. Nothing on air was measured.
 
