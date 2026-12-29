@@ -32,7 +32,7 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
 **Result in simulation (`MODEL`).** With 64 or 128 Clients, of which a fifth report every minute and the others every 15 minutes on stable links, and a transmit-time limit of at least 1 % (0.7 % for 128), the newest readings at the Gateway are 3 to 9 % younger in the mean than with a fixed calendar that is tuned for each case and knows links and reporting periods.
-The calendar stays younger with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or lost Beacons at tight limits and with thresholds 3 dB higher. With drifting links the comparison is open.
+The calendar stays younger in this mix with 16 Clients and with 128 at 0.5 %, with all 128 reporting every minute, with readings at random times, with weak links or blockage and lost Beacons for 16 Clients or at limits up to 0.7 %, and in three of four cases with thresholds 3 dB higher, with one open. With drifting links the comparison is open.
 Over 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open. In 93 cases the calendar has less time with readings older than two periods. [Main result](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are

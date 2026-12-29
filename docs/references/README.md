@@ -111,7 +111,7 @@ Found, but not used in the report, because they do not change an argument. Read 
 - A. K. Nugroho et al., integer programming for one-channel gateways, *IEEE Access*, 2026. [DOI](https://doi.org/10.1109/ACCESS.2026.3681393)
 - E. I. Shayo et al., multi-frame scheduling over several SFs, 2023. [DOI](https://doi.org/10.1186/s43067-023-00077-2)
 - A. Dossa and E. M. Amhoud, synchronization under a duty cycle, 2024. [arXiv:2405.14740](https://arxiv.org/abs/2405.14740)
-- L. Chasserat et al., LoRaSync, slot synchronization with a clock drift model from measurements, *Trans. Emerg. Telecommun. Technol.*, 2024. [DOI](https://doi.org/10.1002/ett.4940). Only the abstract was read on 29 December. To read next, for the assumption of 100 ppm and the cost of the sync.
+- L. Chasserat et al., LoRaSync, slot synchronization with a clock drift model from measurements, *Trans. Emerg. Telecommun. Technol.*, 2024. [DOI](https://doi.org/10.1002/ett.4940). The manuscript was opened on 29 December ([HAL](https://hal.science/hal-03694383v3/document)).
 - Age over LoRa: Kumari et al., [2022](https://doi.org/10.1109/WoWMoM54355.2022.00025) and [2023](https://doi.org/10.1109/ICC45041.2023.10278736), Kim et al., [2024](https://doi.org/10.1109/ACCESS.2024.3510776), Chache et al., [2024](https://doi.org/10.1109/JSEN.2024.3442917)
 
 For wire v10, on 28 December, a third targeted search (3 queries with Consensus and 10 with a general web search returned results, metadata from Crossref) looked for precedents of the rescue slot, the list, the weighed losses and the default cells.
@@ -119,7 +119,8 @@ It added works 80 to 83. No part is new as an idea. Three more works were found 
 [2006](https://doi.org/10.1145/1161089.1161107) (rate adaptation in Wi-Fi), and J. Song et al., [2008](https://doi.org/10.1109/RTAS.2008.15) (WirelessHART). R. Marini et al., [2021](https://doi.org/10.1109/JIOT.2020.3020189), assign data rates from a collision model and do not judge single losses. The exact strings were not kept.
 
 On 29 December a review of the report named three missing works. LMAC (84) and Croce et al. (85) were read and added.
-The full text of LoRaSync could not be opened, so the report does not cite it.
+A second reader opened the manuscript of LoRaSync, which the report does not cite. It skips sync Beacons with a drift model from two LoPy devices, with fitted slopes of -1.5 and 3.6 ppm
+and a noise margin of 11 ms. Its assumed worst case of 20 ppm does not establish the 100 ppm of this design.
 
 The follow-up search of 26 to 28 December included “LoRa single-radio gateway TDMA duty cycle adaptive
 superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot
