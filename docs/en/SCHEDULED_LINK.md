@@ -204,6 +204,14 @@ T(b)=\min\!\left(14{,}400\ \mathrm{s},\ \left\lfloor\frac{240\ \mathrm{ms}\cdot 
 
 The floor rounds down to whole seconds. A 120-frame baseline (900 s) gives 3,257 s. The first baseline that gives 4 h is 828 frames (6,210 s). The limit is 2,400 s until there is an estimate. A Client restart or a new Gateway session clears the estimate. The Client can reuse it over hours without a Beacon from that session. The 7 ppm budget for later change is NOT MEASURED.
 
+Each later Beacon of the session checks the estimate, also after the time reference expired. Let $`g`$ be the nominal frame time since the last accepted Beacon. The start of the new one may differ from the start that the last one and the estimate predict by at most
+
+```math
+80\ \mathrm{ms}+60\ \mathrm{ms}\cdot\frac{g}{b}+7\cdot10^{-6}\,g .
+```
+
+Otherwise one of the Beacons was late. The Client then drops the estimate, returns to the limit of 2,400 s and begins a new baseline at this Beacon. Until the next estimate a gap of more than 480 s begins the baseline again. A signed Beacon that the Client refused always does.
+
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
 once between two Beacons that it hears, in any kind of slot. After $`j`$ spans with unacknowledged open attempts a new record first
 waits a random number of frames below $`2^{\min(j,3)}`$. In a reserved slot after a missed Beacon it does not wait. The Client picks the

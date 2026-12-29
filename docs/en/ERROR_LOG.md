@@ -105,6 +105,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
+| B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
 | B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
 
 ## Index
@@ -1611,9 +1612,21 @@ With 150 sequences one Client misses eight turns in 24 of them with the rescue r
 Fix: the test accepts one unreachable Client and checks that `HEALTH` then shows it. What still needs a board: nothing.
 
 
-## ERR-274
+## ERR-274 - A late Beacon left a wrong clock measurement
 
-entry follows
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Client, wire v11. It needs a Beacon that comes late, as over a relay or by a replay.
+
+The Client measures its clock on two Beacons and then uses the rescue slot for up to 4 h. If one of the two was late but inside the tolerance, the measurement is wrong. Nothing removed it, also not when later Beacons proved the time reference wrong.
+The first fix cleared it only when the time reference went after a refused Beacon. Two cases stayed (`HOST_SM`, one packet at most each 20 s):
+
+- The wrong reference expired in silence, so no Beacon was refused. Three live Beacons and silence followed: 52 of 110 rescue packets lay outside their slot.
+- The first two Beacons of a new reference were 300 ms late. The Client refused the live ones until the tolerance had grown, and then measured from the late one: 278 of 439 packets lay outside.
+
+Fix: each later Beacon of the session must start where the last one and the measured clock put it, within 80 ms + 60 ms × gap / baseline + 7 ppm × gap. Otherwise the measurement ends (`measureDrift`). A new baseline does not begin at a late Beacon: until there is a new measurement a gap above 480 s begins it again, and a refused Beacon always does. This replaces the first fix.
+
+Checks in `test_span_evidence`: both cases, the case of the first fix, the start of the next baseline, and two controls. A plain expiry keeps the 4 h. 1,280 honest runs with up to ±100 ppm, launches 0 to 60 ms late and a later change of ±7 ppm keep the measurement.
+
+Limits: see RR7 in the [threat model](THREAT_MODEL.md). A real late time stamp and the 7 ppm are NOT MEASURED. B10 must show on two boards that the measurement stays over hours.
 
 ## ERR-275 - The Gateway used the rescue rule of an unsent Beacon
 

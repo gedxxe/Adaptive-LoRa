@@ -505,18 +505,40 @@ uint64_t MulticlientLink::frameStart(uint32_t frame) const {
     return lastBeaconStart_ + uint64_t(frames) * v10::kFrameUs + (frames >= beacon_.frames ? driftUs(frames) : 0);
 }
 
-void MulticlientLink::measureDrift(bool continuous, uint32_t session) {
-    if (session != driftSession_) driftFrames_ = 0;
-    driftSession_ = session;
-    const DriftReference present{identity_.frame, lastBeaconStart_};
-    if (!continuous) {
+// Runs before the reference changes. A Beacon that came late, for example over a relay, makes the measurement wrong if it was
+// one of its two Beacons. So each later Beacon of the session has to start where the last one and the measured clock put it,
+// also after the time reference was lost (ERR-274). An honest one is off by at most
+//   kBeaconToleranceUs            launch windows of this Beacon and the last one, plus the time stamp error,
+//   kBeaconLaunchUs * gap / base  launch windows of the two measured Beacons, carried from their distance to this gap,
+//   kDriftChangePpm * gap         change of the clocks since the measurement.
+// Outside of it one of the Beacons came late, and nothing tells which. The measurement goes and begins again here. This
+// Beacon can be the late one. A long gap would hide that, because the tolerance grows with it, so until there is a new
+// measurement a gap above kStaleUs begins it again. A refused Beacon always does.
+void MulticlientLink::measureDrift(BeaconIdentity next, uint64_t start, bool continuous) {
+    const auto apart = [&](const DriftReference& x) { return uint64_t(next.frame - x.frame) * v10::kFrameUs; };
+    const DriftReference present{next.frame, start}, previous{identity_.frame, lastBeaconStart_};
+    if (next.session != identity_.session) {
+        driftFrames_ = 0;
+        driftDoubt_ = false;
+    } else if (driftFrames_) {
+        const auto frames = next.frame - previous.frame;
+        const auto gap = apart(previous);
+        const auto error = int64_t(start - previous.start) - int64_t(gap) - driftUs(frames);
+        const auto bound = kBeaconToleranceUs + uint64_t(kBeaconLaunchUs) * frames / driftFrames_ + gap / 1000000 * v10::kDriftChangePpm;
+        if (uint64_t(error < 0 ? -error : error) > bound) {
+            driftFrames_ = 0;
+            driftDoubt_ = true;
+            continuous = false;
+        }
+    }
+    if (!continuous || refusedBeacon_ || (driftDoubt_ && apart(previous) > ss::kStaleUs)) {
         driftOld_ = driftNew_ = present;
         return;
     }
-    const auto apart = [&](const DriftReference& x) { return uint64_t(present.frame - x.frame) * v10::kFrameUs; };
     if (apart(driftOld_) >= std::clamp(uint64_t(driftFrames_) * v10::kFrameUs, v10::kDriftLeastUs, v10::kDriftBaseUs)) {
-        driftFrames_ = present.frame - driftOld_.frame;
-        drift_ = int32_t(int64_t(present.start - driftOld_.start) - int64_t(apart(driftOld_)));
+        driftFrames_ = next.frame - driftOld_.frame;
+        driftDoubt_ = false;
+        drift_ = int32_t(int64_t(start - driftOld_.start) - int64_t(apart(driftOld_)));
     }
     if (apart(driftNew_) >= v10::kDriftBaseUs) {
         driftOld_ = driftNew_;
@@ -862,8 +884,6 @@ void MulticlientLink::finishAttempts() {
 
 void MulticlientLink::loseAnchor() {
     rotateBoot_ = rotateBoot_ || (anchored_ && boot_);
-    // Beacons that prove the time reference wrong also prove the clock measurement wrong that was taken on it (ERR-274).
-    if (refusedBeacon_) driftFrames_ = 0;
     anchored_ = confirmed_ = clientContinuous_ = false;
     finishAttempts();
     phase_ = Phase::WAIT;
@@ -958,20 +978,17 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     ++telemetry_.authenticated;
     if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
     if (continuous) acceptFeedback(next, incoming);
-    else if (anchored_) {
-        refusedBeacon_ = refusedBeacon_ || sameSession;  // It came too early for the time reference.
-        loseAnchor();
-    }
+    else if (anchored_) loseAnchor();
     security_.acceptEpoch(epoch);
     anchored_ = true;
     clientContinuous_ = continuous;
+    measureDrift(next, start, continuous);
     identity_ = next;
     anchorStart_ = continuous ? reference : start;
     anchorAt_ = at;
     refusedBeacon_ = false;
     beaconGapUs_ = continuous && start > lastBeaconStart_ ? start - lastBeaconStart_ : 0;
     lastBeaconStart_ = start;
-    measureDrift(continuous, next.session);
     beacon_ = incoming;
     spanSlots_ = uint8_t(v10::slotCount(beacon_));
     lastOwnFrame_ = v10::lastSlotFrame(beacon_, registryPosition(config_.nodeId, config_.gatewayId));
