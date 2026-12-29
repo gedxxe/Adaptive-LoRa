@@ -242,6 +242,15 @@ class ExperimentEngine(unittest.TestCase):
                                           if frame["beacon_tx"] == "1"))
         self.assertLess(first_beacons[1], first_beacons[0])
 
+    def test_each_packet_before_the_confirmation_needs_its_own_echo(self):
+        # The new Client sends two records in one span and gets one echo. The other record comes again, once.
+        scenario = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0, "duty_metrics": 1,
+                    "period_mix": "fixed:30", "queue_depth": 8, "newest_first": 1, "profile": "MODEL_DUTY",
+                    "model_duty_ppm": 10000, "paced_duty": 1, "tx_watchdog_reserve": 1, "rf": "homogeneous:20"}
+        _, _, output = self.run_model(scenario, access="ADAPTIVE", sf="OUTER_LOOP")
+        with (output / "duty.csv").open(newline="", encoding="ascii") as stream:
+            self.assertEqual(next(csv.DictReader(stream))["duplicates"], "1")
+
     def test_interference_capture_place_and_dead_spans(self):
         # Development seeds, MODEL. One limit of 1 %, 32 Clients.
         scenario = {"frame_format": "v9", "clients": 32, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
