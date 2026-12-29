@@ -73,7 +73,6 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
 | B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
 | B6 | ERR-270 | After three lost Beacons in a row a Client accepts the fourth one and logs no `RADIO_RESTART`. |
-| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |

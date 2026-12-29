@@ -143,7 +143,7 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
 
-自适应模式镜像使用 70,616 B 静态 RAM 和 491,500 B 闪存（提交 `f840f63`，[日志](../../logs/build/iteration-093-build.log)）。轮换模式镜像未测。
+自适应模式镜像使用 70,816 B 静态 RAM 和 494,344 B 闪存（提交 `4d06e56`，[日志](../../logs/build/iteration-094-build.log)）。轮换模式镜像未测。
 为失效跨度保存的客户端状态副本约占 5 KB，时隙表约占 2 KB。图中为迭代 090 的镜像：61,288 B 和 473,224 B。
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。

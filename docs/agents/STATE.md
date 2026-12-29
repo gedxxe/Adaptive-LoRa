@@ -57,7 +57,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| None | | Iterations 091 to 093 are merged with pull requests 63 to 65. |
+| None | | Iterations 091 to 094 came with pull requests 63 to 66. |
 
 ## Next
 
@@ -191,6 +191,13 @@ belong to the owner.
   by measured values with a margin. With slots that are 39 ms shorter the first frame of a span holds one
   more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
   be saved.
+- **H33. Joint disturbances.** In plan 8 the calendar has younger data. The ablation names the walk of the link levels
+  as the largest single cause, and it is exploratory. A changed rule needs an ADR and a new study on scenarios that nobody has seen.
+- **H34. Silent Clients at 0.35 %.** After a fault or a Gateway restart single Clients stay silent for hours, because a Beacon
+  confirms at most 6 Clients and open SF9 packets use the budget of the SF10 slot. A repair changes the schedule rule.
+  [Limits](../en/OPERATIONS.md#limits-that-remain)
+- **H35. Second copy of the Gateway session.** A damaged NVS entry header, or a power cut between erase and marker, lets
+  the Gateway start at session 1 (ERR-254). A second copy needs an ADR.
 
 ### Limits of a 128-Client claim
 
