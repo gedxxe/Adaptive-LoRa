@@ -398,6 +398,16 @@ separate timers, waiting `(2^min(attempt_index,4) - 0.5)` frames after a send, c
 each slot class as index zero. A matching acknowledged echo confirms the Client. See `choose`, `data`,
 `spanBeacon` and `openPart` in [v8_schedule.inc](v8_schedule.inc).
 
+With `rescue=3`, the initial hold uses the full airtime spacing of the longest
+Beacon, even at a limit that makes the spacing longer than 32 frames. An open
+attempt needs a sample when the Client plans the slot. The Client selects the
+record again and checks airtime at launch. Table attempts also read the queue
+at launch. For a reserved SF9 slot the 480 s
+limit applies to the end of the chosen launch window, measured from the start
+of the last heard Beacon. Loss of a time reference clears pending attempts.
+A Client reset also clears the open retry count. The model uses ideal radios
+and omits the firmware's periodic restart of a silent radio.
+
 ### Credit and launch
 
 For a limited transmitter use a token bucket initially empty. A limit of fraction `d` gives `L = 3600*d`
