@@ -192,6 +192,7 @@ bool MulticlientLink::prepareSf(uint8_t sf, uint64_t now) {
     if (radioSf_ == sf) return true;
     if (radio_.transmitting() || now < nextRetune_) return false;
     const auto code = radio_.setSpreadingFactor(sf);
+    const bool first = radioSf_;  // One line for a row of failures. The next try comes after 5 ms (ERR-268).
     radioSf_ = code ? 0 : sf;
     retunePending_ = !code;
     retuneStarted_ = now;
@@ -199,7 +200,7 @@ bool MulticlientLink::prepareSf(uint8_t sf, uint64_t now) {
     else {
         nextRetune_ = now + kRetuneRetryUs;
         ++telemetry_.radioErrors;
-        log_.event("V10_RADIO", "retune_error", nullptr, nullptr, code);
+        if (first) log_.event("V10_RADIO", "retune_error", nullptr, nullptr, code);
     }
     return false;
 }
