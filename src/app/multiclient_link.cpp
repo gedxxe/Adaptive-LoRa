@@ -822,6 +822,8 @@ void MulticlientLink::finishAttempts() {
 
 void MulticlientLink::loseAnchor() {
     rotateBoot_ = rotateBoot_ || (anchored_ && boot_);
+    // Beacons that prove the time reference wrong also prove the clock measurement wrong that was taken on it (ERR-274).
+    if (refusedBeacon_) driftFrames_ = 0;
     anchored_ = confirmed_ = clientContinuous_ = false;
     finishAttempts();
     phase_ = Phase::WAIT;
@@ -916,7 +918,10 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     ++telemetry_.authenticated;
     if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
     if (continuous) acceptFeedback(next, incoming);
-    else if (anchored_) loseAnchor();
+    else if (anchored_) {
+        refusedBeacon_ = refusedBeacon_ || sameSession;  // It came too early for the time reference.
+        loseAnchor();
+    }
     security_.acceptEpoch(epoch);
     anchored_ = true;
     clientContinuous_ = continuous;
