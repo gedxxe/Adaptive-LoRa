@@ -548,7 +548,8 @@ void sample_generated_during_table_time_can_use_open_time() {
 void prints_native_state_sizes() {
     std::printf("WIRE10_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v10::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(21000, sizeof(MulticlientLink));
+    // Wire 11 keeps the frame of the last rescue DATA of 128 Clients, 512 B (ERR-280). The RAM limit of the image is in size_budget.json.
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(21500, sizeof(MulticlientLink));
     TEST_ASSERT_LESS_OR_EQUAL_UINT(1300, sizeof(SpanAttempts));
 }
 }  // namespace

@@ -545,7 +545,8 @@ void replayed_old_session_beacons_are_refused_by_the_session_floor() {
     TEST_ASSERT_EQUAL_UINT(transmitted, net.client().radio.successfulTxStarts);
     TEST_ASSERT_EQUAL_UINT32(0, net.client().link->telemetry().frame);
     net.power(0, true);  // A new Gateway session, number 4.
-    net.runFrames(4);
+    // Its first Beacon comes 24 s after the start (ERR-276), and the exchange that confirms the session ends 55 s after it.
+    net.runFrames(5);
     TEST_ASSERT_FALSE_MESSAGE(net.client().port->pending(), "The Client did not confirm the returning Gateway");
     TEST_ASSERT_EQUAL_UINT32(4, net.client().security->sessionFloor());
 }
