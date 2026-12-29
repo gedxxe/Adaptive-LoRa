@@ -71,10 +71,11 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
-| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
+| B9 | ERR-264 | A new board with the image of an existing Client delivers after a RESET of the Gateway. |
 | B9, B12 | ERR-126, ERR-149 | Migration fills only an unused or identical destination. The installer refuses older or foreign data. |
 | B10 | ERR-125, ERR-134, ERR-135, ERR-145 | The airtime charge stays correct through a failed standby, an uncertain start, a timeout, a bucket change, a stop and a reset. |
 | B10 | ERR-133 | `airtime_wait=1` and `AIR WAIT` during a wait, then normal operation. |
@@ -1326,7 +1327,8 @@ Fix: the sampler keeps one sample with its sampling time and offers it again in 
 An application that calls `submitPayload` still repeats a `BUSY` itself. After a failed write the sample waits one frame, so with an interval below 7.5 s one passing write fault still loses it, with a line.
 A waiting sample can enter the queue behind a younger one of the application or of `probe`. `oldest_age_ms` therefore takes the smallest time among the records.
 
-Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age. The time of a real sector erase is NOT MEASURED.
+Check: `the_sampler_loses_no_sample_at_any_phase_of_the_frame` in `test_virtual_bench` with 8 phases at 60 s and 10 s, in Rotation Mode at 60 s and 20 s, and `a_refused_sample_waits_and_a_lost_one_is_reported` in `test_runtime`. The first fails without the fix at 60 s. `the_age_is_that_of_the_oldest_sample` in `test_delivery` covers the age.
+Rotation Mode cannot carry one sample in 10 s: without a limit it gives a Client one slot in a span of 2 frames, one record in 15 s. In 900 s the Client used 58 of 59 slots at each of 8 phases, the full queue refused 25 of 90 samples, and `SAMPLE_LOST` stayed at 0 (`HOST_SM`). The time of a real sector erase is NOT MEASURED.
 
 ## ERR-252 — One worn flash sector stopped the queue for ever
 
@@ -1432,7 +1434,7 @@ It is not known if a board can be that slow.
 
 Fix: after a table without a list that takes longer than 400 ms, the next 32 tables are those of Rotation Mode, which need no search (`MulticlientLink::selectRoster`, `prepareBeacon`). Then the Gateway tries the entries again, which can cost one Beacon. `beacons_unprepared` in `HEALTH` counts each Beacon that was not ready, and the first of a row gives `V10_BEACON_TX` with `result=prepare_late`.
 
-Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
+Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. The test always runs in Adaptive Mode. The image of Rotation Mode never searches: at most 64 entries in one pass, 0.06 million host instructions for the worst of 2,000 random states against 2.7 million without a list and 7.5 million with one. 400 ms are 96 million cycles at 240 MHz, so its selection cannot take that long. The time on a board is NOT MEASURED. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
 
 ## ERR-260 — The write of the restart history had too little time for an erase
 
@@ -1463,9 +1465,10 @@ Severity MEDIUM. Radio supervisor and Gateway link. Status FIXED — UNVERIFIED.
 A Gateway that marks every Client unreachable restarts its radio, once for each silent episode. The restart also began a new session and cleared what the Gateway knew of its Clients. So no Client counted as unreachable any more, and the next episode began.
 With all Clients off this gave a new session every 734 s at 1 %. A healthy network with one report an hour had 59 restarts in 12 h with one Client and 48 with four (`HOST_SM`, one seed): the first estimate is one report in 150 s, and each restart cleared the learned rate. Each new session also waits for transmit time and starts every Client at SF9.
 
-Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts the radio only if a sample stayed away that a Client announced after the last DATA of any Client, or after 2 h without DATA (`MulticlientLink::unheard`). `LINK_LOST` keeps its meaning, so it can still appear between rare reports. In Rotation Mode the Gateway uses no announcements and always waits 2 h.
+Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts the radio only if a sample stayed away that a Client announced after the last DATA of any Client, or after 2 h without DATA (`MulticlientLink::unheard`). `LINK_LOST` keeps its meaning, so it can still appear between rare reports. In Rotation Mode the Gateway uses no announcements and always waits 2 h. While the silence goes on, it repeats the restart once an hour (`kSilentRepeatUs`). The Gateway is the only receiver of the network, and its receiver can also stop after the first restart.
+The restart after a radio fault keeps the session too. When the start of a Beacon failed, the next one now comes at the end of the span, in place of 15.16 s after the restart. The failed start keeps its full charge of transmit time, because `RadioDriver::begin` does not touch the account. Its frame number and its spacing count as used, so no number repeats.
 
-Check: `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_once` (11 without the fix) in `test_virtual_bench`. No board has run it (B6).
+Check: `gateway_keeps_its_beacons_and_its_display_apart` in `test_runtime` for the failed start, `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_each_hour` (11 restarts without the fix, 3 with it in 3 h) in `test_virtual_bench`. In `a_gateway_receiver_that_stops_in_a_silence_comes_back` the receiver stops after the first restart. With only one restart the Gateway stayed deaf. No board has run it (B6).
 
 ## ERR-262 — A receiver that stopped during an outage stayed deaf
 
@@ -1474,9 +1477,10 @@ Severity MEDIUM. Radio supervisor. Status FIXED — UNVERIFIED. Iteration 094, f
 A Client restarted its radio once for each silence, and only a Beacon ended the silence. If the receiver stopped after that restart without an error, for example while the Gateway was off, the driver still reported reception. No Beacon could arrive, so the Client stayed deaf until a reset.
 In a scratch host test (`HOST_SM`) the Gateway was off from 3000 to 10000 s and one of two receivers stopped at 6000 s. That Client delivered nothing until the end at 50000 s. The other one delivered again. How often an SX1262 stops in this way is NOT MEASURED.
 
-Fix: a silent Client repeats the restart once an hour (`kSilentRepeatUs`). The restart itself keeps the session and the time reference, except after a refused Beacon with a valid signature (ERR-241). The time reference still ends 3600 s after the last Beacon. The Gateway does not repeat its restart (ERR-261), so a receiver that stops there after the restart stays deaf until a reset.
+Fix: a silent Client repeats the restart once an hour (`kSilentRepeatUs`). The restart itself keeps the session and the time reference, except after a refused Beacon with a valid signature (ERR-241). The time reference still ends 3600 s after the last Beacon. The Gateway repeats its restart in the same way (ERR-261).
+A change from short to long Beacon spacing does not reach the threshold. By the limit the spacing is 9 to 18 frames at 1 % and 32 to 60 at 0.35 %, a factor of at most 2, and the threshold is three times the observed one and three spans (`ANALYTICAL`). On a scratch bench (`HOST_SM`, no loss, three seeds for each limit) 2 or 20 Clients became 128 and then 2 or 20 again: no radio restart, largest step 1.50 at 1 % and 1.31 at 0.35 %.
 
-Check: `a_client_repeats_the_restart_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
+Check: `the_restart_repeats_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
 
 ## ERR-263 — Permanently refused records could fill the Client queue
 
@@ -1487,6 +1491,16 @@ A Gateway application could only refuse a record for retry. With the default fla
 Fix: the application can return `DISCARDED` for a permanent refusal. The Gateway acknowledges the record, remembers its identity in the record filter and counts it in `app_discarded`. The Client removes the record through the existing ACK path. `REFUSED` still keeps it eligible for retry.
 
 Check: `discarded_flash_record_leaves_the_queue_after_a_repeated_ack` in `test_delivery`. It fails without the fix. After a lost ACK the first record leaves flash and a later sample is accepted. No board has run it.
+
+## ERR-264 — A replaced Client board can stay refused
+
+Severity MEDIUM. Operating procedure. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+A new board with the image of an existing Client starts its boot number at a random value. Within a session the Gateway refuses DATA with a boot number below the last one of that Client, and nothing but a new session ends this. For two uniform random starts the chance is about one half (`ANALYTICAL`). The operations page named the RESET of the Gateway only for a repeated installation on the same board, not for a new one.
+
+Fix: a procedure to [replace a defective Client board](OPERATIONS.md#replace-a-defective-client-board), with the RESET of the Gateway, in both languages. The rule for boot numbers does not change: it refuses replayed DATA of an earlier boot.
+
+Check: scratch host test (`HOST_SM`), 2 Clients, board replaced at 3000 s, seeds 1 to 3. Without a Gateway reset the new board had no DATA accepted until the end at 9000 s. With a reset at 4000 s it delivered in all three. Its random source is fixed, so three of three is no estimate of the chance. The test is not in the tree. No board has run the procedure (B9).
 
 ## ERR-265 — The table builder made a table that the Beacon cannot carry
 

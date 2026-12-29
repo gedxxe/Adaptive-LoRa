@@ -180,11 +180,11 @@ continuous timing reference. At 1 % the threshold is at most 405 s after a span 
 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
-A Gateway that marks every Client unreachable restarts its radio once until it hears a Client again. It does so when
-a sample stayed away that a Client announced after the last DATA, else after two hours without DATA. Its session,
+A Gateway that marks every Client unreachable restarts its radio when
+a sample stayed away that a Client announced after the last DATA, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
 its calendar and what it knows of the Clients stay valid. Clients that report rarely can show `LINK_LOST` at the Gateway between two reports.
 The Client restarts its radio once when it passes the threshold, then once in each hour of silence, because its receiver
-can also stop while the Gateway is off. `stall_restarts` counts them. It keeps the
+can also stop while the Gateway is off. `stall_restarts` counts the restarts of both roles. The Client keeps the
 session and time reference unless it refused a newer Beacon from that session that did not
 fit its time reference and had a valid signature. A Beacon that it accepted before cannot cause this change. One that it
 missed can, if somebody replays it late (ADR-117).
@@ -201,7 +201,7 @@ missed can, if somebody replays it late (ADR-117).
    credentials, a read error or damaged storage. Do not erase yet:
    [If the sample store does not open](#if-the-sample-store-does-not-open).
 2. Send `health`. Rising `auth_drops`: compare IDs and `generation` on both
-   boards. Rising `app_refused`: the Gateway application refuses samples.
+   boards. After a [Client board was replaced](#replace-a-defective-client-board) press RESET on the Gateway. Rising `app_refused`: the Gateway application refuses samples.
    Check `log_dropped` before you count missing log lines.
 3. Client in `LINK_LOST`: check the Gateway first, then antenna and
    distance. If the Gateway shows `LINK_LOST` too, check its antenna and
@@ -343,6 +343,20 @@ number stored on the board is higher than the one in the image. The image
 of a Client holds 0, and the image of a Gateway holds its `SESSION_FLOOR`.
 So a Client that confirmed a session and a Gateway that started one are
 refused, and the whole network needs a new generation.
+
+### Replace a defective Client board
+
+This keeps the generation. Use it only if you still have the old board and it stays off for good. If it is lost or
+stolen, create a [new generation](#replace-or-revoke-credentials).
+
+1. Switch the old board off. Samples in its queue do not move to the new one.
+2. [Flash the firmware](BENCH_RUNBOOK.md#flash-the-firmware) on the new board and install the image of the same Client ID from the current generation.
+3. Press RESET on the Gateway. The new board starts its boot numbers at a random value. If that is lower than the number
+   of the old board, a running Gateway refuses all its DATA, and `auth_drops` rises. Only a new Gateway session ends this.
+   Under a duty-cycle limit the first Beacon then takes [about 5 to 6 min](#recovery-procedures) at 1 %, for all Clients.
+4. Confirm one accepted sample of the new board: `V10_ACK` with `result=accepted`.
+
+### Installer refusals
 
 The installer refuses an image that differs from `generation.json`, a
 generation that does not descend from the one on the board, a lower session
