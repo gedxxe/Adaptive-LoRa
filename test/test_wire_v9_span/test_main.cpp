@@ -247,10 +247,12 @@ void link_loss_waits_three_announced_maximum_spans() {
     client.hear(1, start, beacon);
     const auto received = start + v10::beaconAir(beacon);
     const auto& link = *client.pair.client().link;
-    TEST_ASSERT_FALSE(link.searchingForBeacon(received + 480000000));
-    TEST_ASSERT_TRUE(link.searchingForBeacon(received + 480000001));
-    TEST_ASSERT_FALSE(link.beaconsMissing(received + 720000000, 3, 60000000));
-    TEST_ASSERT_TRUE(link.beaconsMissing(received + 720000001, 3, 60000000));
+    const auto search = received + 480000000 + MulticlientLink::lastBeaconUs(480000000, 2);
+    const auto missing = received + 720000000 + MulticlientLink::lastBeaconUs(720000000, 3);
+    TEST_ASSERT_FALSE(link.searchingForBeacon(search));
+    TEST_ASSERT_TRUE(link.searchingForBeacon(search + 1));
+    TEST_ASSERT_FALSE(link.beaconsMissing(missing, 3, 60000000));
+    TEST_ASSERT_TRUE(link.beaconsMissing(missing + 1, 3, 60000000));
 }
 
 v10::Beacon listOf(uint8_t form, uint8_t position, uint8_t bytes, uint8_t ceiling) {
