@@ -1292,7 +1292,7 @@ void a_beacon_in_the_grown_tolerance_leaves_no_wrong_clock_measurement() {
         ClockRun run;
         for (uint32_t i = 0; i <= (ends ? 30 : 4); ++i) run.beacon(1 + 32 * i);
         const auto late = ends ? 961 + 928 : 129 + 2000;
-        const auto delay = ends ? 500000 : 380000;
+        const auto delay = ends ? 500000 : 300000;
         const auto accepted = late + (ends ? 632 : 480);
         run.beacon(late, delay);
         if (!ends) run.beacon(late + 32, delay);
@@ -1309,25 +1309,32 @@ void a_beacon_in_the_grown_tolerance_leaves_no_wrong_clock_measurement() {
 }
 
 // The honest measurement ends at two late Beacons after the expiry. The Client then refuses the true ones, or hears none, until
-// the tolerance has grown over their 500 ms. The next measurement must not begin at a late one (ERR-274). It would be wrong by
-// 500 ms in 4,500 s, and nothing would end it.
+// the tolerance has grown over their 380 ms. The next measurement must not begin at a late one (ERR-274). It would be wrong by
+// 380 ms in 3,600 s, and no later Beacon would end it.
 void a_late_beacon_does_not_begin_the_next_clock_measurement() {
     for (const bool heard : {false, true}) {
         ClockRun run;
         const auto late = run.measure(false) + 2000;
-        run.beacon(late, 500000);
+        run.beacon(late, 380000);
         TEST_ASSERT_EQUAL_UINT(0, run.measured());
-        run.beacon(late + 32, 500000);
+        run.beacon(late + 32, 380000);
         MulticlientLinkTestAccess::confirm(*run.client.link);
         for (uint32_t i = 2; heard && i <= 4; ++i) run.beacon(late + 32 * i);
         TEST_ASSERT_EQUAL_UINT(heard ? 3 : 0, run.refused());
-        for (uint32_t i = 0; i <= 2; ++i) run.beacon(late + 632 + 32 * i);
+        for (uint32_t i = 0; i <= 2; ++i) run.beacon(late + 480 + 32 * i);
         TEST_ASSERT_EQUAL_UINT(heard ? 3 : 0, run.refused());
-        run.silence(late + 696);
+        TEST_ASSERT_EQUAL_UINT(0, run.measured());
+        run.silence(late + 544);
         run.expect(heard ? "start_refused" : "start_hidden", false);
         for (uint32_t i = 0; i <= 31; ++i) run.beacon(late + 3000 + 32 * i);
         TEST_ASSERT_GREATER_OR_EQUAL_UINT(960, run.measured());  // The doubt ends with the next measurement.
     }
+    // A late Beacon in the usual distance does not become the end of a new measurement either.
+    ClockRun run;
+    const auto heard = run.measure(true);
+    run.beacon(heard + 32, 100000);
+    TEST_ASSERT_EQUAL_UINT(0, run.refused());
+    TEST_ASSERT_EQUAL_UINT(0, run.measured());
 }
 
 // Hours without a Beacon end the time reference, but say nothing against the measurement. The Client keeps its 4 h.
