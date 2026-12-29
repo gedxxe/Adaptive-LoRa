@@ -694,7 +694,7 @@ private:
             if (!std::exchange(echoed[feedback_.positions[i]], true)) echo[echoes++] = i;
         }
         const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
-        if (e_.s.toldRescue) setRescueRule();
+        if (e_.s.toldRescue) rescueRule_ = ss::rescueRule(rescueRule_, demand_.data(), count, frame);
         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting), uint8_t(e_.s.toldRescue ? RescueRule::kBits : 0)};
         ++turn_;
         Span next;
@@ -912,11 +912,6 @@ private:
     // the Clients that it knows are silent and clears it below 5 %. Two give the chance to send, 1/2 to 1/16, so that about
     // two silent Clients send in one slot. A Client uses the values of the last Beacon that it heard,
     // and goes on after 2,400 s only if it has compared its clock with two Beacons.
-    void setRescueRule() {
-        unsigned known = 0, silent = 0;
-        for (uint16_t p = 0; p < e_.s.clients; ++p) if (peers_[p].link.heard) ++known, silent += demand_[p].silent();
-        rescueRule_ = RescueRule::next(rescueRule_, known, silent);
-    }
     RescueRule rescueRule_;
     uint32_t rescueEvery() const { return e_.s.lateRescue ? kLateEvery : kRescueEvery; }
     static constexpr uint8_t kRescueSf = phy::maxDataSf;

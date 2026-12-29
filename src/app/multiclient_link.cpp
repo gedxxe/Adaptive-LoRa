@@ -333,11 +333,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     beacon_ = v10::Beacon();
     beacon_.ceiling = ceiling_;
     beacon_.rest = rest_;
-    if (mode_ == ScheduleMode::ADAPTIVE) {
-        unsigned known = 0, silent = 0;
-        for (uint16_t p = 0; p < population_; ++p) if (peers_[p].link.heard) ++known, silent += demand_[p].silent();
-        beacon_.rescue = v10::RescueRule::next(lastRescue, known, silent);
-    }
+    if (mode_ == ScheduleMode::ADAPTIVE) beacon_.rescue = ss::rescueRule(lastRescue, demand_, population_, next.frame);
     if (feedback_.frame && next.frame - feedback_.frame <= UINT8_MAX) {
         beacon_.ackBack = uint8_t(next.frame - feedback_.frame);
         beacon_.m = feedback_.count;

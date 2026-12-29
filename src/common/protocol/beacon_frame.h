@@ -249,7 +249,8 @@ struct RescueRule {
     bool often = false;
     uint8_t shift = 0;  // The chance is 1 / (2 << shift).
     constexpr uint8_t choices() const { return uint8_t(2u << shift); }
-    // About kLoad of the silent Clients send in one slot. The limits of often differ, so that one Client does not flip it.
+    // About kLoad of the silent Clients send in one slot. The limits of often differ: with 11 to 20 known
+    // Clients one silent Client does not change it, with 10 or fewer it sets it. span_schedule::rescueRule() counts them.
     static constexpr RescueRule next(RescueRule last, unsigned known, unsigned silent) {
         RescueRule rule;
         rule.often = known && silent * 100 >= (last.often ? kSeldomPercent : kOftenPercent) * known;

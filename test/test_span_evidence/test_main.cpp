@@ -855,6 +855,82 @@ void the_gateway_hears_the_rescue_slot_in_a_pause() {
     TEST_ASSERT_EQUAL_UINT8(near, body.o);
 }
 
+// Runs an Adaptive Gateway whose Clients send samples at fixed times. Counts the Beacons with the rescue slot in each frame.
+struct RuleRun {
+    LinkPair pair;
+    uint32_t period[16]{};
+    uint64_t next[16]{};
+    uint16_t clients;
+    uint32_t frame = 0, beacons = 0, often = 0;
+
+    RuleRun(uint16_t count, float snrDb)
+        : pair(count, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE), clients(count) {
+        pair.tickUs = 4000;
+        pair.snrDb = snrDb;
+        for (uint16_t i = 0; i < count; ++i) period[i] = 60000000, next[i] = 20000000ull + 500000ull * i;
+    }
+    void run(uint64_t seconds) {
+        beacons = often = 0;
+        for (const auto end = pair.now + seconds * 1000000; pair.now < end;) {
+            for (uint16_t i = 0; i < clients; ++i) {
+                if (pair.now < next[i]) continue;
+                uint8_t bytes[4]{};
+                put32(bytes, uint32_t(next[i] / 1000000));
+                next[i] += period[i];
+                pair.client(i).port->submit(bytes, sizeof(bytes));
+                pair.client(i).port->setNextSampleAt(next[i]);
+            }
+            pair.runFrames(1);
+            const auto& packet = pair.gateway().radio.lastTx;
+            v10::Beacon body;
+            if (packet.length <= kHeaderSize || get32(packet.bytes + 16) == frame || !v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body)) continue;
+            frame = get32(packet.bytes + 16);
+            ++beacons;
+            often += body.rescue.often;
+        }
+    }
+};
+
+// One of nine Clients is switched off. The running Gateway opens the rescue slot in each frame. After 4 h that Client has no
+// time reference any more, and the Gateway stops counting it (ERR-277).
+void a_dead_client_counts_for_4_hours_in_the_rescue_rule() {
+    RuleRun net(9, 5);
+    net.run(1200);
+    net.pair.power(9, false);
+    net.run(1800);
+    net.run(1800);
+    TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
+    TEST_ASSERT_EQUAL_UINT(net.beacons, net.often);
+    net.run(14400 - 3600 + 300);
+    net.run(900);
+    TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
+    TEST_ASSERT_EQUAL_UINT(0, net.often);
+}
+
+// An image with a fixed SF measures no SNR. Its Beacons carry the rule too (ERR-279).
+void the_rescue_rule_needs_no_snr() {
+    RuleRun net(9, NAN);
+    net.run(1200);
+    TEST_ASSERT_EQUAL_UINT(0, net.often);
+    net.pair.power(9, false);
+    net.run(1800);
+    net.run(900);
+    TEST_ASSERT_GREATER_THAN_UINT(20, net.beacons);
+    TEST_ASSERT_EQUAL_UINT(net.beacons, net.often);
+}
+
+// Seven of ten Clients report once in an hour, and all of them hear the Beacons. Nobody needs the rescue slot in each frame
+// (ERR-278).
+void clients_that_report_each_hour_are_not_silent_in_the_rescue_rule() {
+    RuleRun net(10, 5);
+    for (unsigned i = 3; i < 10; ++i) net.period[i] = 3600000000u, net.next[i] = 20000000ull + 40000000ull * i;
+    for (const unsigned seconds : {3600, 1200}) {
+        net.run(seconds);
+        TEST_ASSERT_GREATER_THAN_UINT(40, net.beacons);
+        TEST_ASSERT_EQUAL_UINT(0, net.often);
+    }
+}
+
 // A silent Client knows the rule of the last Beacon on air. The Gateway keeps to it while a later Beacon with another rule was
 // prepared but refused, for example by the airtime account (ERR-275).
 void an_unsent_beacon_does_not_change_the_rescue_frames() {
@@ -1187,6 +1263,9 @@ int main() {
     RUN_TEST(the_random_wait_begins_after_the_backoff);
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
+    RUN_TEST(a_dead_client_counts_for_4_hours_in_the_rescue_rule);
+    RUN_TEST(the_rescue_rule_needs_no_snr);
+    RUN_TEST(clients_that_report_each_hour_are_not_silent_in_the_rescue_rule);
     RUN_TEST(an_unsent_beacon_does_not_change_the_rescue_frames);
     RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
     RUN_TEST(rescue_starts_after_480_seconds);

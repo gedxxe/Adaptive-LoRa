@@ -40,6 +40,19 @@ constexpr uint32_t openSlotUs(uint8_t ceiling) { return spanSlotUs({0, multiclie
 // A Client that missed the Beacon counts from an older one, which it heard up to 480 s ago. Each of the two started up
 // to one launch window after its grid time. The reserved slots have that room in both directions.
 constexpr uint64_t kStaleUs = 2 * kAnchorUs;
+// The rule of the rescue slot for the Beacon of this frame (ADR-122). Only Clients that can use the slot count (ADR-123): a
+// Client without an answer for 4 h has no time reference any more, and one whose next sample nobody knows is not silent.
+inline bf::v10::RescueRule rescueRule(bf::v10::RescueRule last, const ds::Client* clients, uint16_t count, uint32_t frame) {
+    constexpr uint32_t kReach = uint32_t(bf::v10::kRescueLongUs / bf::v10::kFrameUs);
+    unsigned known = 0, silent = 0;
+    for (uint16_t p = 0; p < count; ++p) {
+        const auto& client = clients[p];
+        if (!client.answered() || frame - client.lastAnswer > kReach) continue;
+        ++known;
+        silent += client.silent() && (client.knownDue() || client.irregular());
+    }
+    return bf::v10::RescueRule::next(last, known, silent);
+}
 constexpr uint32_t reservedSlotUs(uint8_t ceiling) {
     return openSlotUs(ceiling) + kClockGuardUs + 2 * bf::kBeaconLaunchUs;
 }
