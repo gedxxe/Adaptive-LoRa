@@ -270,7 +270,8 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 ## 编译选项
 
-两块板可以使用同一镜像。表内时隙由网关选择。轮换模式镜像的客户端不声明采样时间，只有在整个跨度内没有表内时隙时才使用开放时隙。主机测试在两侧使用同一镜像。
+网关和所有客户端须使用同一模式：自适应客户端在轮换网关下发出的 SF10 救援报文不会被接收。主机测试中，2,700 s 没有 Beacon 时发出 18 个，没有一个能到达。
+两种角色使用同一镜像，表内时隙由网关选择。轮换模式镜像的客户端不声明采样时间，只有在整个跨度内没有表内时隙时才使用开放时隙。主机测试在两侧使用同一镜像。
 
 | 环境 | 模式 |
 |---|---|
@@ -289,7 +290,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。网关和所有客户端须使用同一模式：自适应客户端在轮换网关下发出的 SF10 救援报文不会被接收。主机测试中，2,700 s 没有 Beacon 时发出 18 个，没有一个能到达。
+关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
 两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。计划 8 的联合扰动仿真中，调优的固定日历数据比自适应模式更新鲜。仿真采用独立的日历基线，与固件轮换模式有别。[结果（英文）](../research/README.md#joint-disturbances-plan-8)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
@@ -375,9 +376,8 @@ flowchart TD
 | 帧 | 7.5 秒，最多 32 个表内时隙和 32 个开放时隙，帧尾 400 ms | `beacon_frame.h` |
 | 每个跨度的最大帧数（自适应模式） | 32 | `kMaxFrames` |
 | 每个 Beacon 的最大表项数 | 64 | `kMaxEntries` |
-| 无紧凑列表时每个跨度的最大表内时隙数 | 128 | `kPlainSlots` |
-| 有紧凑列表时每个跨度的最大表内时隙数 | 216 | `kMaxSlots` |
-| 有名单时 | 216，名单之外最多 62 个表项 | `span_schedule.h` |
+| 无名单时每个跨度的最大表内时隙数 | 128 | `kPlainSlots` |
+| 有名单时每个跨度的最大表内时隙数，名单之外最多 62 个表项 | 216 | `kMaxSlots` |
 | 救援时隙 | SF10，每第 7 帧，最近一个 Beacon 之后 480 至 2,400 s | [协议](SCHEDULED_LINK.md#rescue-slot) |
 | 每个客户端最多保留的 DATA 尝试数 | 64 | `secure_link.h` 中的 `SpanAttempts` |
 | 时隙的启动时间、SF 切换提前量和时钟保护 | 60 ms、20 ms，以及自 Beacon 起每帧 1.5 ms，最多 48 ms；开放时隙固定为 48 ms | `multiclient_protocol.h`、`span_schedule.h` |

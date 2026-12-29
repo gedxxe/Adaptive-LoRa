@@ -139,7 +139,6 @@ A test shows the behavior for its cases, under the assumptions above.
 | SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
 | SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
 
-
 ## ESP32-S3 platform security
 
 The chip supports the following features. This build uses none of them,

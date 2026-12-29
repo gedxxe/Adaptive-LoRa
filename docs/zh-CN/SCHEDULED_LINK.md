@@ -2,7 +2,7 @@
 
 [配置](CONFIGURATION.md) · [射频配置](RF_PROFILES.md) · [威胁模型](THREAT_MODEL.md) · [English](../en/SCHEDULED_LINK.md)
 
-空口 v10，调度版本 7，由 v9 改来。半双工网关在一个 LoRa 信道上服务最多 128 个登记客户端。空口表现未测量（NOT MEASURED）。
+空口 v10，调度版本 7。半双工网关在一个 LoRa 信道上服务最多 128 个登记客户端。空口表现未测量（NOT MEASURED）。
 
 <a name="wire-format"></a>
 
