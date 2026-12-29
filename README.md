@@ -217,12 +217,44 @@ python -m tools.v9_tables
 The report on the earlier format, wire v7, is at commit
 [`07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md).
 
-## Citation and licence
+## Citation and license
 
-Cite the repository with the commit you used:
+Author: I Gede Bagus Jayendra ([ORCID](https://orcid.org/0009-0003-5797-5538)), short form I. G. B. Jayendra.
 
-> Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks
-> with a Single-Radio Gateway, version 0.4.0-alpha.1, 2026.
-> https://github.com/gedxxe/Adaptive-LoRa
+| You used | Cite |
+|---|---|
+| The firmware, the tools or a result that you made with them | `adaptive_lora`, below |
+| A number, a figure, a proof or the design from the [report](docs/research/README.md) | `adaptive_lora_report` in [BibTeX](CITATION.bib) or [RIS](CITATION.ris) |
+| The paper | Not published. Its entry will be added here. |
 
-[GPL-3.0-only](LICENSE) · [Third-party terms](THIRD_PARTY.md) · [Security policy](SECURITY.md)
+```bibtex
+@misc{adaptive_lora,
+  author       = {Jayendra, I Gede Bagus},
+  title        = {{Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway}},
+  year         = {2026},
+  month        = dec,
+  howpublished = {Software, version 0.4.0-alpha.1},
+  url          = {https://github.com/gedxxe/Adaptive-LoRa}
+}
+```
+
+```text
+TY  - COMP
+AU  - Jayendra, I Gede Bagus
+TI  - Adaptive-LoRa: Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway
+PY  - 2026
+DA  - 2026/12/27
+ET  - 0.4.0-alpha.1
+UR  - https://github.com/gedxxe/Adaptive-LoRa
+ER  -
+```
+
+Name the commit too, because the version number alone covers many states. `git rev-parse HEAD`
+prints it. Add `note = {Commit <hash>}` in BibTeX or `N1  - Commit <hash>` in RIS, and link
+`https://github.com/gedxxe/Adaptive-LoRa/tree/<hash>`. Other tools read [CITATION.cff](CITATION.cff).
+
+A copy or a modified version must keep the copyright and the [notices](NOTICE), under
+[GPL-3.0-only](LICENSE). The license [cannot demand a citation](https://www.gnu.org/licenses/gpl-faq.html#RequireCitation)
+in a publication. We ask for it.
+
+[Third-party terms](THIRD_PARTY.md) · [Security policy](SECURITY.md)

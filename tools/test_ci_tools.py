@@ -199,7 +199,7 @@ class ReleaseManifestTests(unittest.TestCase):
         dist = self.work / "dist"
         manifest = release_manifest.build(ROOT, self.report_path, dist, "a" * 40, "example/adaptive-lora")
         names = sorted(path.name for path in dist.iterdir())
-        self.assertEqual(sorted(["DEPLOY.md", "LICENSE", "SHA256SUMS", "THIRD_PARTY.md", "bootloader.bin",
+        self.assertEqual(sorted(["DEPLOY.md", "LICENSE", "NOTICE", "SHA256SUMS", "THIRD_PARTY.md", "bootloader.bin",
                                  "firmware.bin", "firmware.elf", "partitions.bin", "partitions.csv",
                                  "release-manifest.json", "sbom.cdx.json"]), names)
         sums = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()

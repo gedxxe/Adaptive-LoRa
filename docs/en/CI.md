@@ -169,7 +169,7 @@ UTC. An expired, malformed or unused entry fails the check (ADR-107).
 
 The prerelease holds the default image (`firmware.bin`, `bootloader.bin`,
 `partitions.bin`, `firmware.elf`), `release-manifest.json`, the CycloneDX file
-`sbom.cdx.json`, `partitions.csv`, `THIRD_PARTY.md`, `LICENSE`, `DEPLOY.md` and
+`sbom.cdx.json`, `partitions.csv`, `THIRD_PARTY.md`, `LICENSE`, `NOTICE`, `DEPLOY.md` and
 `SHA256SUMS`. Check its origin with
 `gh attestation verify firmware.bin --repo OWNER/REPOSITORY`. A release never
 marks a hardware check as passed.

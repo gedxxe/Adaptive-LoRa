@@ -9,7 +9,7 @@ build of a clean, tagged commit. Output in ``--dist``:
   record schema, NVS layout, commit, source epoch, toolchain packages and
   the SHA-256 of every file;
 - ``sbom.cdx.json``: a CycloneDX 1.5 SBOM of the linked components;
-- ``partitions.csv``, ``THIRD_PARTY.md``, ``LICENSE`` and ``DEPLOY.md``;
+- ``partitions.csv``, ``THIRD_PARTY.md``, ``LICENSE``, ``NOTICE`` and ``DEPLOY.md``;
 - ``SHA256SUMS`` over every other file.
 
 The manifest states what the build is. It is not hardware evidence.
@@ -29,7 +29,7 @@ import inventory  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ("firmware.bin", "bootloader.bin", "partitions.bin", "firmware.elf")
-COPIES = ("partitions.csv", "THIRD_PARTY.md", "LICENSE")
+COPIES = ("partitions.csv", "THIRD_PARTY.md", "LICENSE", "NOTICE")
 DEPLOY = """# Deploying {name}
 
 Release `{version}`, commit `{commit}`. Wire v{wire}, schedule version
