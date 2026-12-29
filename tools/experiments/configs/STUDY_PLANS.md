@@ -677,3 +677,13 @@ in the result. A preflight that finds too little time may be repeated in a new f
 
 Before the evaluation the program checks 40 different scenarios, 20 different profiles, both length settings of each, valid settings, separate seed blocks and that no scenario equals one of
 plan 7. It saves the generator, manifest, hashes, source commit, scores, rows, times, estimates and whether the run was complete.
+
+**Result, 2026-12-29.** Completed on `9c277da` in 1,002.3 s, 28,336 runs.
+The prespecified headline ratio at length correction on was 1.637
+(bootstrap 95 % interval [1.431, 1.871], wider profile t interval [1.380, 1.941]).
+The verdict was reversal. Over all 40 scenarios the ratio was 1.664
+(bootstrap [1.494, 1.851], profile t [1.469, 1.884]).
+Simultaneous intervals give 2 schedule wins, 34 losses and 4 open.
+[Results](../../../logs/test/iteration-094-joint-results.json) ·
+[Scenarios](../../../logs/test/iteration-094-joint-scenarios.csv) ·
+[Run log](../../../logs/test/iteration-094-joint-run.log)
