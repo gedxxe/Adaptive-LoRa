@@ -133,6 +133,25 @@ class AcceptanceTests(unittest.TestCase):
         self.assertNotEqual(initial, modified)
         path.write_bytes(modified.encode("utf-8"))
 
+    def test_mixed_wire_capture_reports_the_reason_without_a_joined_csv(self):
+        self.fixtures()
+        for name, wire in (("gateway", 11), ("client", 10)):
+            path = self.run / f"{name}.log"
+            raw = f"event=V{wire}_BEACON_TX,result=sent\n".encode("ascii")
+            path.write_bytes(raw)
+            self.manifest["streams"][name].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+        (self.run / "capture.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+        missing = self.run / "missing.csv"
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error), self.assertRaises(SystemExit) as rejected:
+            join_main([str(self.run), "--out", str(missing)])
+        self.assertEqual(1, rejected.exception.code)
+        self.assertIn("capture contains more than one wire version", error.getvalue())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(2, main([str(self.run), str(missing)]))
+        self.assertIn("capture contains more than one wire version", output.getvalue())
+
     def test_production_fixtures_of_both_modes_and_of_a_reset_pass(self):
         for scenario in ("host-rotation", "host-adaptive", "host-reset", "host-repeat"):
             with self.subTest(scenario=scenario):

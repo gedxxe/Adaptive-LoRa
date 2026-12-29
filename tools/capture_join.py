@@ -227,11 +227,16 @@ def join_span(run_id, gateway_lines, client_logs, wire):
     return output
 
 
+class MixedWireVersions(ValueError):
+    def __init__(self):
+        super().__init__("capture contains more than one wire version")
+
+
 def capture_wire(gateway_lines, client_logs):
     versions = {int(match[1]) for lines in (gateway_lines, *client_logs) for line in lines
                 if (match := re.search(r"(?:^|[ ,])event=V(8|9|10|11)_", line))}
     if len(versions) > 1:
-        raise ValueError("capture contains more than one wire version")
+        raise MixedWireVersions()
     return next(iter(versions), 8)
 
 
