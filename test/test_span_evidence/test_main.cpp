@@ -1090,6 +1090,37 @@ void a_restarted_gateway_listens_for_a_whole_rescue_period() {
     }
 }
 
+// The loop stops for 9 s at the end of the wait, and the radio receives an old packet meanwhile. It can end almost one frame after
+// the time of the first Beacon. The Gateway still finds the right grid (ERR-276).
+void a_stalled_gateway_still_finds_the_old_grid() {
+    LinkPair source(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    source.runFrames(8);
+    const auto session = MulticlientLinkTestAccess::session(*source.gateway().link);
+    for (const bool damaged : {false, true}) for (unsigned phase = 0; phase < 16; ++phase) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.power(1, false);
+        pair.tick();
+        pair.restart(0);
+        CapturedPacket packet;
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_TRUE(source.client().security->sealSpanData({{session, 1000u + 100u * damaged + phase}, source.client().security->clientBoot(), 2,
+            v10::kRescueSlot, v10::kRescueSf, sizeof(sample), ds::kNoHint, false, false}, sample, packet.bytes, packet.length));
+        const uint64_t stops = v10::rescueHoldUs(kDefaultPayloadCeiling) - bf::kTailUs - bf::kPrepareUs - 100000;
+        const auto end = stops + 1000000 + phase * 500000;
+        auto& gateway = pair.gateway();
+        pair.runUntil(stops);
+        gateway.pausedUntil = stops + 9000000;
+        pair.runUntil(end);
+        TEST_ASSERT_TRUE(gateway.radio.sf == v10::kRescueSf && pair.inject(0, packet));
+        if (damaged) gateway.pending.type = RadioEventType::CRC_ERROR;
+        pair.runUntil(end + 60000000);
+        TEST_ASSERT_FALSE(pair.history.empty());
+        const auto start = (end - airAtSf(packet.length, v10::kRescueSf) + 100 * uint64_t(v10::kFrameUs) - pair.historyStarts[0]) % v10::kFrameUs;
+        TEST_ASSERT_GREATER_THAN_UINT32(v10::reservedStartUs(v10::kRescueSlot, kDefaultPayloadCeiling) + 200000, start);
+        TEST_ASSERT_LESS_THAN_UINT32(v10::kOpenEndUs, start + airAtSf(packet.length, v10::kRescueSf));
+    }
+}
+
 // An airtime deferral leaves another gap in which the Adaptive Gateway can listen
 // for the old grid. Rotation Mode does not listen for old rescue packets.
 void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
@@ -1370,6 +1401,7 @@ int main() {
     RUN_TEST(a_restarted_gateway_keeps_its_beacons_off_the_old_rescue_slots);
     RUN_TEST(a_damaged_old_packet_shows_the_old_grid);
     RUN_TEST(a_restarted_gateway_listens_for_a_whole_rescue_period);
+    RUN_TEST(a_stalled_gateway_still_finds_the_old_grid);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
     RUN_TEST(rescue_starts_after_480_seconds);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);

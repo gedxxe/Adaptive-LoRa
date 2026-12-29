@@ -1627,9 +1627,9 @@ Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
 
 Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. The first damaged packet moves it too. Resume listening between first-Beacon attempts if airtime delays the launch. Without a usable old packet, collisions remain possible. See ADR-124.
 
-The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well.
+The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well. A loop that stopped for more than about 7 s at the end of the wait gave a wrong shift, because the unsigned time difference went below zero. The 5 s watchdog restarts a board before that.
 
-Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
+Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
 ## ERR-277 - A departed Client held the rescue slot open
 

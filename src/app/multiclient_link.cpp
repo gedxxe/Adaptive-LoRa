@@ -306,7 +306,8 @@ bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
             damagedGrid_ = true;
         }
         if (lead) {
-            const auto late = uint32_t((nextBeacon_ + lead - event.completedAt(now)) % v10::kFrameUs);
+            // After a stalled loop the packet can have ended later than nextBeacon_ + lead.
+            const auto late = uint32_t(((nextBeacon_ + lead) % v10::kFrameUs + v10::kFrameUs - event.completedAt(now) % v10::kFrameUs) % v10::kFrameUs);
             const auto shift = late ? v10::kFrameUs - late : 0;
             nextBeacon_ += shift;
             quietEnd_ += shift;
