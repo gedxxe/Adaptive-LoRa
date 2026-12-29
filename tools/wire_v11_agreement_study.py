@@ -38,7 +38,7 @@ def schedule(kind, cell, arm):
     if arm in ("v11", "before", "after"):
         options["rescue"] = 3
     if kind == "queue":
-        options.update(queue_depth=8, newest_first=1)
+        options.update(queue_depth=8, newest_first=1, count_refused=1)
     return options, PLAN7.ARMS[policy][:2]
 
 
