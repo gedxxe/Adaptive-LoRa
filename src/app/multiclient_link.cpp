@@ -239,7 +239,7 @@ void MulticlientLink::update(uint64_t now, const RadioEvent& event, bool allowTx
     }
     if (config_.role == DeviceRole::GATEWAY) gateway(now, event);
     else client(now, event);
-    if (config_.role == DeviceRole::CLIENT || phase_ == Phase::DATA || oldGrid_) armRx(clockAtLeast(now));
+    if (config_.role == DeviceRole::CLIENT || phase_ == Phase::DATA) armRx(clockAtLeast(now));
 }
 
 bool MulticlientLink::fitsGatewayAir(uint32_t air) const {
@@ -308,8 +308,9 @@ bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
         --longerHold_;
         nextBeacon_ += v10::kFrameUs;
         quietEnd_ += v10::kFrameUs;
-    } else if (nextBeacon_ - now <= uint64_t(bf::kTailUs) + bf::kPrepareUs + kRetuneLeadUs || now >= nextBeacon_) oldGrid_ = false;
-    return oldGrid_;
+    }
+    // Leave time to prepare the Beacon. If airtime defers it, listen again in the next gap.
+    return oldGrid_ && now < nextBeacon_ && nextBeacon_ - now > uint64_t(bf::kTailUs) + bf::kPrepareUs + kRetuneLeadUs;
 }
 
 void MulticlientLink::snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const {
@@ -596,6 +597,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     }
     if (followOldGrid(now, event)) {
         prepareSf(v10::kRescueSf, now);
+        armRx(clockAtLeast(now));
         return;
     }
     prepareSf(kControlSf, now);
@@ -625,6 +627,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
     const auto code = tx(now, start, header, nullptr, sealedBeacon_, length);
     if (!code) {
+        oldGrid_ = false;
         phase_ = Phase::BEACON_TX;
         return;
     }
@@ -632,7 +635,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
         // Nothing went on air, so the next frame can carry a new Beacon.
         nextFrame_ = frame + elapsed;
         nextBeacon_ = start + elapsed * v10::kFrameUs;
-    }
+    } else oldGrid_ = false;
     waitForBeacon(now);
 }
 
