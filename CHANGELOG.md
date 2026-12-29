@@ -25,6 +25,8 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - Gateway and Clients must run the same scheduling mode, because only an Adaptive Gateway hears the rescue slot.
 - The log events `V9_*` are now `V10_*`.
 - The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
+- That wait also begins only in a frame that has an open slot (ERR-248).
+- A Beacon no longer waits one frame for transmit time that comes back before its launch (ERR-249).
 - In the model the data are 3 to 9 % younger than with a tuned calendar in the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s), for 64 Clients at 1 % or more and for 128 at the tested limits from 0.7 %. The calendar is younger in 40 of 123 cells and has less time with readings older than two periods in 93 of 123 cells ([results](docs/research/README.md#9-results)).
 - Static RAM is 70,616 B, up from 61,288 B, and the limit of CI is 71,680 B. Flash is 491,500 B.
 - The clock guard of a table slot grows from 1.5 to 48 ms with the time since the Beacon.

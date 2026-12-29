@@ -28,7 +28,7 @@ measurement on boards or in the field.
 |---|---|
 | `ANALYTICAL` | Frame capacity, bound on the wait for a slot or an open reception, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against other access methods over a modeled channel. [Research report](../research/README.md) |
-| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
+| `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). With 128 Clients at 60 s and 1 %, without loss, both send the same packets once the draws are common and the named differences are matched: seeds 1 to 4 for 1 h, seeds 1 and 2 for 3 h ([log](../../logs/test/iteration-094-event-agreement.md)). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
 | `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
 | `FIELD` | None. |
 

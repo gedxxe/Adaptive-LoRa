@@ -1224,6 +1224,8 @@ Fix: `MulticlientLink::planOpen` draws the wait only after the pause (commit `c3
 
 Check: `the_random_wait_begins_after_the_backoff` in `test_span_evidence`. With the repair taken out all 16 trials sent in one frame and the test failed. It passes with the repair (macOS arm64). It shows that the wait starts after the pause and that the first packets spread over more than two frames in 16 trials, not that two Clients never send together. NOT MEASURED on a board.
 
+Correction, 2026-12-29: the sentence "about 3 % above the model remain without a found cause" is out of date. With 60 seeds on each side the first hour is 1.42 % older than in the model, 95 % interval -0.34 to 3.22 %, corrected for six comparisons. The causes that were found are ERR-248, ERR-249, ERR-250 and the time at which the test channel sees the end of a packet. With them and two sample cut-off times matched, both programs send the same packets ([log](../../logs/test/iteration-094-event-agreement.md)).
+
 ## ERR-245 — The calendar could send a sample from its near future
 
 Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 093, in the calendars of studies 6 and 7.
@@ -1257,3 +1259,45 @@ Severity LOW. Release tool. Status CLOSED — VERIFIED. Iteration 094, found whi
 Fix: the tool reads the namespace from the lines of `src/app/secure_link.cpp` that write the packet header, and then the constants of that namespace. If one of them is missing, it stops. No other tool reads the first `kWireVersion`.
 
 Check: `test_ci_tools.py` compares both values with the settings that `check_consistency.py` approves, and a copy of the source with a wire v99 gives 99 and 96. Both tests fail without the fix.
+
+## ERR-248 — A rescue frame without an open slot used up the random wait
+
+Severity LOW. Client link. Status CLOSED — VERIFIED. Iteration 094, in the firmware since wire v10.
+
+Every seventh frame gives its two reserved slots to the rescue slot. If its table is full, no open slot is left. A Client without a table slot drew its random wait there all the same. Waits of 0 and of 1 frame then both ended in the next frame, and Clients met there. The engine draws the wait in the first frame that has an open slot.
+With 128 Clients at 60 s and 1 % the fault makes the data of the first hour 0.43 +-0.34 % older (`MODEL`, 400 seeds, pointwise 95 % interval).
+
+Fix: `MulticlientLink::planOpen` returns before the draw if the frame has no open slot (commit `2593b72`).
+
+Check: `the_random_wait_begins_in_a_frame_with_an_open_slot` in `test_span_evidence`. It fails without the fix. Event agreement with the engine after the fix ([log](../../logs/test/iteration-094-event-agreement.md)). NOT MEASURED on a board.
+
+## ERR-249 — The Gateway checked the airtime of a Beacon too early
+
+Severity LOW. Gateway link. Status CLOSED — VERIFIED. Iteration 094.
+
+The Gateway asked the airtime account when it prepared a Beacon, about 0.6 s before the launch. Transmit time that came back in between did not count, so a Beacon could wait one frame of 7.5 s without need. The engine checks at the launch.
+In the first hour with 128 Clients at 60 s and 1 % the early check makes the data 0.46 +-0.31 % older in one set of 400 seeds and 0.69 +-0.30 % in another (`MODEL`, pointwise 95 % intervals). No effect was seen in the two hours after it. The limit was never exceeded.
+
+Fix: `MulticlientLink::prepareBeacon` asks the account for the launch time (commit `4b72670`). The radio still checks at the launch.
+
+Check: `beacon_airtime_is_checked_for_the_launch_time` in `test_wire_v9_pair`. It fails without the fix. The charge of a real radio, from the call to standby, is NOT MEASURED.
+
+## ERR-250 — The engine confirmed several packets with one echo
+
+Severity LOW. Model engine. Status CLOSED — VERIFIED. Iteration 094, in studies 6 and 7.
+
+A Client whose boot is not confirmed can send several packets in one span, and the Gateway echoes the tag of one. The firmware takes the acknowledgment of such a packet only with the echo of its own tag, so it sends the other records again. The engine took all of them after the first echo.
+
+Fix: the engine asks for the echo of each packet that went out before the confirmation (commit `2843b63`). The rule and the firmware do not change.
+
+Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_experiment_engine.py`. It fails without the fix. Ratio of new to old age in 10 cells of plan 7, wire v10, 24 h, seeds 1 to 20 (`MODEL`, exploration, +-2.36 standard errors):
+
+| Cell | Ratio | Cell | Ratio |
+|---|---:|---|---:|
+| `16-1` | 1.0000 +-0.0000 | `128-2` | 1.0001 +-0.0002 |
+| `64-05` | 1.0010 +-0.0018 | `64-1-all60` | 0.9997 +-0.0026 |
+| `64-1` | 1.0002 +-0.0008 | `128-1-all60` | 1.0013 +-0.0049 |
+| `128-05` | 0.9979 +-0.0030 | `128-1-bdloss` | 0.9993 +-0.0012 |
+| `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
+
+No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.

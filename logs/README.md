@@ -19,6 +19,7 @@ These files support retained results:
 | 092 | [Slots with a lifetime](test/iteration-092-slot-lifetime.md), a prototype that was not adopted |
 | 092 | [Repeat filter and flash store](test/iteration-092-record-filter-and-store.md), two host tests |
 | 093 | [Development of the schedule for wire v10](test/iteration-093-development.md): the five parts, their merge in all 121 cells, open findings, and corrections to three earlier logs |
+| 094 | [Event agreement of firmware and engine](test/iteration-094-event-agreement.md) with 128 Clients, with the scripts and the patches of both programs |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

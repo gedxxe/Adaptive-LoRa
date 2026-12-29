@@ -497,3 +497,24 @@ The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTI
 **Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. At `672f2f1` the author of the firmware reports 31 of 31 native suites in each mode and one build of the default image: 70,616 B of RAM and 491,456 B of flash. RAM is 9,176 B above the old RAM limit of CI, which is raised to 71,680 B: the copy of the Client states for the undo takes about 5 KB, the table 2 KB, the rest is mostly the larger Beacon, held twice. A second reader fuzzed the Beacon decoder for 190 s with ASan and UBSan without a report. No log of these runs is saved. After the last repairs, at `f840f63`, all 31 suites pass with 567 cases in each mode, the long soak passes for seeds 41 to 48, and the image has 491,500 B of flash and the same RAM ([build](../../logs/build/iteration-093-build.log), [Adaptive](../../logs/test/iteration-093-native.log), [Rotation](../../logs/test/iteration-093-native-rotation.log), [soak](../../logs/test/iteration-093-long-soak.log)). No board was used. Nothing on air was measured.
 
 **Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. A second session audited the rule, and a third one the firmware at `d705b9a`. It found no fault that blocks the merge and four guards without a test, which `672f2f1` adds. A later audit found three faults in cases outside plan 7 or without a known effect on it, and wrong or loose statements in the pages. The pages are corrected. No person reviewed the change.
+
+## Iteration 094 agreement of firmware and model
+
+2026-12-29. Branch `gedxxe/094-g1` from `main` at `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10, PHY and NVS schema unchanged. This entry covers the comparison of firmware and engine only.
+
+**Ages with independent draws**, on the code of `5a90093`, before the repairs. Virtual boards (`HOST_SM`) against the engine (`MODEL`). Welch intervals of the ratio of the means, simultaneous 95 % for the six rows.
+
+| Case | Window (h) | Runs FW/engine | FW age | Engine age | FW/engine [95 % CI] | Delivery FW/engine |
+|---|---:|---:|---:|---:|---:|---:|
+| `128-60` | 0–1 | 60/60 | 4.4893 | 4.4264 | 1.0142 [0.9966, 1.0322] | 0.3050/0.3041 |
+| `128-60` | 1–3 | 16/16 | 1.0681 | 1.0626 | 1.0052 [0.9985, 1.0119] | 0.8932/0.8948 |
+| `64-60` | 0–1 | 20/512 | 1.7146 | 1.6858 | 1.0171 [0.9797, 1.0559] | 0.7872/0.7843 |
+| `96-60` | 0–1 | 20/512 | 3.0383 | 3.0065 | 1.0106 [0.9804, 1.0416] | 0.5302/0.5314 |
+| `128-90` | 0–1 | 20/512 | 2.7422 | 2.7428 | 0.9998 [0.9838, 1.0160] | 0.3972/0.4002 |
+| `128-60none` | 0–1 | 8/128 | 0.9922 | 0.9869 | 1.0054 [0.9955, 1.0153] | 0.8674/0.8663 |
+
+All six intervals include 1. The first row leaves both equality and 3 % open.
+
+**Event agreement.** With common draws and each named difference matched, both programs send the same packets in `128-60` ([log](../../logs/test/iteration-094-event-agreement.md)). Found and repaired: ERR-248 and ERR-249 in the firmware, ERR-250 in the engine. Plan 7 was not repeated.
+
+**Checks**, macOS arm64, at `f706814`. `pio test -e native` with `-O2`: `test_span_evidence` 22 cases, `test_wire_v9_pair` 32, `test_wire_v9_span` 15, `test_beacon_frame_v9` 10, `test_schedule_replay` 2, `test_virtual_bench` 8, all pass. Rotation Mode: `test_span_evidence` and `test_wire_v9_pair`, 54 cases pass. No log of these runs is saved. The other native suites and the firmware image were not run. No board was used. Nothing on air was measured.
