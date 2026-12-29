@@ -639,6 +639,22 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
 
 }
 
+// A chip that refuses each retune is tried again after 5 ms. One line for the row leaves the log to the other events (ERR-268).
+void a_row_of_failed_retunes_gives_one_log_line() {
+    host_clock::set(0);
+    Device device;
+    device.nvs.provision(role(DeviceRole::GATEWAY, 1));
+    device.runtime.setup();
+    Serial.capacity = 4096;
+    const auto lines = [] {
+        unsigned count = 0;
+        for (size_t at = 0; (at = Serial.output.find("retune_error", at)) != std::string::npos; ++at) ++count;
+        return count;
+    };
+    device.radio.retuneCode = -707;
+    for (unsigned i = 0; i < 400; ++i) { host_clock::advance(5000); device.radio.resetTrace(); device.runtime.loop(); }
+    TEST_ASSERT_EQUAL_UINT(1, lines());
+}
 void radio_supervisor_waits_for_the_observed_beacon_pace() {
     auto config = role(DeviceRole::CLIENT, 2);
     config.rf.frequencyKhz = 921500;
@@ -1398,6 +1414,7 @@ int main() {
     RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
+    RUN_TEST(a_row_of_failed_retunes_gives_one_log_line);
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
     RUN_TEST(radio_supervisor_tolerates_single_long_gaps_and_caps_the_pace);
     RUN_TEST(deferred_store_counts_a_record_once_and_polls_for_it_again);
