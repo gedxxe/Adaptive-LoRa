@@ -733,8 +733,7 @@ TH8: a longer time reference must not make an old Beacon valid again.
 
 A Client uses the values of the last Beacon that it heard. An old value can cost its own packet and the two reserved slots of one frame. Within one session it stays in the room that each frame reserves. After a Gateway restart a Client using the old grid can overlap new Beacons or slots. See ADR-124.
 
-**Result (`MODEL`, newest sample only).** In the 40 joint scenarios the data are 0.661 [0.608, 0.728] times as old as with v10 and 0.918 [0.888, 0.948] times as old as with ADR-121. In the stable mix of plan 7 the ratio to v10 is 1.000, at most 1.002.
-Against the tuned calendar it is 1.125 [1.015, 1.254], and 1.198 [1.080, 1.341] if the calendar has a clock of 16 ppm. At a Gateway limit of 1.3 % and more the schedule is younger, 0.922 [0.859, 0.988], or level with the better clock, 0.985 [0.902, 1.077]. Under 1 % it stays older, 1.325 [1.182, 1.495]. [Runs](../../logs/test/iteration-095-wire-v11.md), [search](../../logs/test/iteration-095-told-rescue.md)
+**Result (`MODEL`).** In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. In the stable mix of Plan 7, the ratio to v10 is 1.000, with a maximum cell ratio of 1.003. [Runs](../../logs/test/iteration-095-wire-v11-launch.md), [search](../../logs/test/iteration-095-told-rescue.md)
 
 **Consequences in the firmware.** Boards with wire v10 and v11 refuse each other. A Beacon is 3 bits longer, which is one byte or none.
 If the Clients do not hear the Gateway but it hears them, it hears them for up to 4 h. So it restarts its radio later than with v10, because it does that only when it hears nobody. The Clients restart theirs as before.
@@ -750,7 +749,7 @@ Counting boards that have stopped permanently can hold `often` on for hours. Cou
 
 Count a Client as known if it answered in the current session within 1,920 frames (4 h). Count it as silent only if it meets the silence rule and either has a known due time or reports irregularly. The firmware and model use the same `span_schedule::rescueRule` function. This estimate uses the last answer as the reference for reachability.
 
-The development runs met all three acceptance limits. With the newest sample only, wire v11 to v10 mean age was 0.667 [0.615, 0.731] in the joint scenarios. With the default queue it was 0.937 [0.906, 0.972], with older data than v10 in some cells. [Acceptance record and results](../../logs/test/iteration-095-who-counts.md#results)
+The [original acceptance record](../../logs/test/iteration-095-who-counts.md#results) covers the three rule acceptance limits. The corrected engine gives these development results (`MODEL`). In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. [Runs](../../logs/test/iteration-095-wire-v11-launch.md)
 
 ## ADR-124 - Place the new session on the old rescue grid
 

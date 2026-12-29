@@ -22,7 +22,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - If the Clients do not hear the Gateway but it hears them, it restarts its radio later than before, because it now hears them longer.
 - The Gateway uses the rescue rule from the last transmitted Beacon during its pauses (ERR-275). Only Clients with a recent answer in the session count toward the rule. A periodic Client with no known due time does not count as silent (ADR-123).
 - At the start of an Adaptive session, the Gateway listens for SF10 rescue packets from the old grid. A received old rescue packet can shift the first Beacon. A damaged reception can extend the hold, with a limit of six extra frames (ADR-124, ERR-276).
-- In the 40 development scenarios with joint disturbances (`MODEL`), wire v11 to v10 mean age is 0.667 [0.615, 0.731] with the newest sample only. With the default eight-record queue the ratio is 0.937 [0.906, 0.972]. P12-L0 and P17-L0 have older data, at 1.163 and 1.106. A confirming study is pending. On-air results are NOT MEASURED. [Runs](logs/test/iteration-095-who-counts.md#results)
+- In 40 development scenarios with joint disturbances and only the newest sample, v11/v10 mean age is 0.666 [0.615, 0.728]. The ratio is 0.583, 0.606 and 0.637 for the worst 10 %, 25 % and 50 % of Clients in each arm. Against the calendar the mean ratio is 1.134 [1.023, 1.256], with 1.351 below a 1 % Gateway airtime limit and 0.915 at 1 % or above. With the default eight-record queue and 24 fresh seeds, P12-L0 gives v11/v10 1.175 [1.096, 1.259]. Evidence class `MODEL`. A confirming study is pending. On-air results are NOT MEASURED. [Runs](logs/test/iteration-095-wire-v11-launch.md)
 
 ### Wire v10
 
