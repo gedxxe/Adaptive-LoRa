@@ -7,6 +7,8 @@
 #include <vector>
 #include <map>
 #include <set>
+#include <string>
+#include "app/health_report.h"
 #include "../support/link_pair.h"
 #include "common/protocol/span_schedule.h"
 
@@ -26,6 +28,7 @@ struct MulticlientLinkTestAccess {
     static ss::Cursor turns(const MulticlientLink& link) { return link.turns_; }
     static uint16_t turn(const MulticlientLink& link) { return link.turn_; }
     static ss::Cursor nextTurns(const MulticlientLink& link) { return link.nextTurns_; }
+    static bool rotationNext(const MulticlientLink& link) { return link.rotationTables_ > 0; }
     static bool prepared(const MulticlientLink& link) { return link.prepared_; }
     static void startAt(MulticlientLink& link, uint32_t frame) { link.nextFrame_ = frame; }
     static void pause(MulticlientLink& link, uint32_t frames) {
@@ -490,6 +493,50 @@ void a_slow_selection_goes_on_without_lists() {
     TEST_ASSERT_GREATER_THAN_UINT(0, listed(8));
 }
 
+// If the entries alone also take too long, the tables of Rotation Mode follow. The Gateway never stays silent.
+void a_selection_that_is_always_slow_falls_back_to_rotation() {
+    for (const uint32_t slowUs : {0u, 450000u, 1300000u}) {
+        LinkPair pair(1, nullptr, nullptr, 128);
+        pair.tickUs = 4000;
+        std::string log;
+        pair.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) log += bytes; };
+        auto& gateway = *pair.gateway().link;
+        uint64_t due = 0;
+        unsigned beacons = 0, slow = 0, rotated = 0;
+        while (beacons < 80) {
+            const auto before = pair.history.size();
+            if (beacons && !MulticlientLinkTestAccess::prepared(gateway) && pair.now >= MulticlientLinkTestAccess::selection(gateway)) {
+                const bool rotation = MulticlientLinkTestAccess::rotationNext(gateway);
+                rotated += rotation;
+                if (slowUs && !rotation) {
+                    ++slow;
+                    host_clock::delayAfterNextRead(slowUs);
+                }
+            }
+            pair.tick();
+            TEST_ASSERT_TRUE_MESSAGE(!due || pair.now < due + 3 * v10::kFrameUs, "No Beacon within three frames");
+            if (pair.history.size() == before || pair.history.back().bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(pair.history.back().bytes + kHeaderSize, pair.history.back().bytes[26], body));
+            due = pair.now + uint64_t(body.frames) * v10::kFrameUs;
+            ++beacons;
+        }
+        const auto telemetry = gateway.telemetry();
+        TEST_ASSERT_EQUAL_UINT32(slow, telemetry.beaconsUnprepared);
+        unsigned lines = 0;
+        for (size_t at = 0; (at = log.find("result=prepare_late", at)) != std::string::npos; ++at) ++lines;
+        TEST_ASSERT_EQUAL(slowUs > 0, rotated > 0);
+        TEST_ASSERT_EQUAL(slowUs > 0, lines > 0);
+        TEST_ASSERT_TRUE(!slowUs || lines < slow);  // Two late ones in a row give one line.
+        HealthInputs health;
+        health.link = telemetry;
+        char line[kLogLineBytes];
+        TEST_ASSERT_TRUE(formatHealth(line, sizeof(line), health));
+        TEST_ASSERT_NOT_NULL(std::strstr(line, (",beacons_unprepared=" + std::to_string(slow)).c_str()));
+        TEST_ASSERT_EQUAL_UINT32(telemetry.session, pair.client().link->telemetry().session);
+    }
+}
+
 // The Clients never saw the turns of a Beacon that did not go out, so the next list begins at the same place.
 void only_a_sent_beacon_moves_the_turns() {
     LinkPair pair(1, nullptr, nullptr, 128, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
@@ -826,6 +873,7 @@ int main() {
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
+    RUN_TEST(a_selection_that_is_always_slow_falls_back_to_rotation);
     RUN_TEST(only_a_sent_beacon_moves_the_turns);
     RUN_TEST(a_restart_inside_a_long_span_with_entries);
     RUN_TEST(a_restart_inside_a_long_span_with_turns);

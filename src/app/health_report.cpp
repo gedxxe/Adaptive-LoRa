@@ -41,13 +41,13 @@ bool formatHealth(char* line, size_t size, const HealthInputs& in) {
         "event=HEALTH,state=%s,reset=%s,abnormal_streak=%u,abnormal_total=%" PRIu32 ",watchdogs=%" PRIu32
         ",panics=%" PRIu32 ",brownouts=%" PRIu32 ",history_writes=%" PRIu32 ",history=%s,hold_ms=%" PRIu64
         ",radio=%s,radio_restarts=%" PRIu32 ",radio_restart_failures=%" PRIu32 ",stall_restarts=%" PRIu32
-        ",unreachable_clients=%u,first_unreachable=%u,beacon_missed_periods=%" PRIu32,
+        ",unreachable_clients=%u,first_unreachable=%u,beacon_missed_periods=%" PRIu32 ",beacons_unprepared=%" PRIu32,
         nodeStateName(nodeState(in)), in.restart ? resetClassName(in.restart->lastReset()) : "N/A",
         unsigned(h.consecutive), h.abnormal, h.watchdogs, h.panics, h.brownouts, h.writes, history,
         in.holdRemainingUs / 1000, radioHealthName(in.radio),
         in.supervisor ? in.supervisor->restarts() : 0u, in.supervisor ? in.supervisor->failedRestarts() : 0u,
         in.supervisor ? in.supervisor->stallRestarts() : 0u, unsigned(in.link.unreachableClients),
-        unsigned(in.link.firstUnreachable), in.link.beaconMissedPeriods);
+        unsigned(in.link.firstUnreachable), in.link.beaconMissedPeriods, in.link.beaconsUnprepared);
     return written > 0 && size_t(written) < size;
 }
 

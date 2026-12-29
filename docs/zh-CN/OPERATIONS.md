@@ -94,7 +94,7 @@ python tools/app_ingest.py capture.stream --out received-records
 `status` 输出一行 `HEALTH`。`health` 命令另外输出 `DELIVERY`，有队列的板卡还输出 `QUEUE`。以下是格式示例，不是测量结果：
 
 ```text
-event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0
+event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdogs=1,panics=0,brownouts=0,history_writes=1,history=ok,hold_ms=0,radio=ok,radio_restarts=0,radio_restart_failures=0,stall_restarts=0,unreachable_clients=0,first_unreachable=0,beacon_missed_periods=0,beacons_unprepared=0
 ```
 
 | 字段 | 含义 |
@@ -105,6 +105,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`、`radio_restarts`、`stall_restarts` | `ok`、`recovering` 或 `degraded`，以及射频重启次数 |
 | `unreachable_clients`、`first_unreachable` | 网关：沉默的客户端数量及其中最小的 ID |
 | `beacon_missed_periods` | 客户端：距上次经验证的 Beacon 的整帧数，每帧 7.5 s。1 % 限制下不超过 18 属正常。 |
+| `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V10_BEACON_TX`，`result=prepare_late`。 |
 | `auth_drops` | 认证失败的报文 |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |

@@ -315,7 +315,9 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
     const auto framesLeft = uint8_t(std::min<uint64_t>(v10::kMaxFrames, uint64_t(UINT32_MAX) - next.frame + 1));
 
-    if (mode_ == ScheduleMode::ADAPTIVE) {
+    rotated_ = mode_ == ScheduleMode::ROTATION || rotationTables_;
+    if (rotationTables_) --rotationTables_;
+    if (!rotated_) {
         static ss::Table table;  // Too large for the stack of the loop task.
         ss::Rules rules;
         rules.maxFrames = framesLeft;
@@ -337,6 +339,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         const auto longest = std::min(framesLeft, ss::kEveryLength);
         beacon_.frames = uint8_t(std::clamp<uint32_t>(gap(kLongestBeaconAirUs), v10::kMinFrames, longest));
         selectRotation(echoes);
+        nextTurns_ = turns_;
     }
 
     const auto baseGap = gap(v10::beaconAir(beacon_.n, v10::repeats(beacon_), beacon_.frames, beacon_.m, beacon_.o, echoes, beacon_.list.bits()));
@@ -381,15 +384,20 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     prepared_ = true;
     sealedLength_ = 0;
     const BeaconIdentity next{boot_, uint32_t(nextFrame_)};
+    const bool plain = plainTables_ > 0;
     const auto selectionAt = clockAtLeast(now);
     selectRoster(next);
     measure(telemetry_.worstSelectionUs, selectionAt);
     // The list needs about twice the time of the entries. A processor that is too slow for it must not miss every Beacon.
-    if (clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) plainTables_ = kPlainTables;
+    // If the entries alone also take too long, the next tables are those of Rotation Mode, which need no search.
+    if (!rotated_ && clockAtLeast(selectionAt) - selectionAt > kSelectionBudgetUs) {
+        if (plain) rotationTables_ = kPlainTables;
+        plainTables_ = kPlainTables;
+    }
     const auto air = v10::beaconAir(beacon_);
     const auto start = clockAtLeast(now);
     if (start >= nextBeacon_ || nextBeacon_ - start < secure::signingBudgetUs + kRetuneLeadUs) {
-        ++telemetry_.cryptoLate;
+        beaconUnprepared();
         return;
     }
     // The account refills until the launch, which checks it again.
@@ -403,8 +411,16 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     measure(telemetry_.worstCryptoTxUs, start);
     if (clockAtLeast(start) >= nextBeacon_) {
         sealedLength_ = 0;
-        ++telemetry_.cryptoLate;
-    }
+        beaconUnprepared();
+    } else unprepared_ = false;
+}
+
+// One line when the Gateway begins to miss Beacons, not one for each.
+void MulticlientLink::beaconUnprepared() {
+    ++telemetry_.cryptoLate;
+    ++telemetry_.beaconsUnprepared;
+    if (!unprepared_) log_.event("V10_BEACON_TX", "prepare_late");
+    unprepared_ = true;
 }
 
 void MulticlientLink::beginData(uint64_t at) {
@@ -412,7 +428,7 @@ void MulticlientLink::beginData(uint64_t at) {
     lastBeaconStart_ = at - air;
     ++turn_;
     if (beacon_.ackBack) telemetry_.ack = {feedback_.frame, beacon_.bitmap.count(), beacon_.m, beacon_.e};
-    if (mode_ == ScheduleMode::ROTATION) cursor_ = (cursor_ + beacon_.n) % population_;
+    if (rotated_) cursor_ = (cursor_ + beacon_.n) % population_;
     else turns_ = nextTurns_;
     for (unsigned i = 0; i < beacon_.e; ++i)
         peers_[feedback_.positions[beacon_.echoes[i].slot]].lastEcho = identity_.frame;

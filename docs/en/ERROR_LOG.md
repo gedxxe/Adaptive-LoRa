@@ -60,6 +60,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
+| B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
 | B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
@@ -1301,3 +1302,14 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 | `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
+
+## ERR-259 — A slow processor could stop every Beacon
+
+Severity MEDIUM. Gateway link. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, wire v10.
+
+The Gateway has 400 ms for the selection of a table. After a slower one the next 32 tables have no list, but they still need the search of the entries. If that search also took too long, there was no simpler table to fall back to. In a run of 1 h with 8 Clients and 3,000 ms for a table with a list, 1,300 ms for one without, the Gateway sent no Beacon and got no DATA (host test bench, one seed). Nothing in the log said why.
+It is not known if a board can be that slow.
+
+Fix: after a table without a list that takes longer than 400 ms, the next 32 tables are those of Rotation Mode, which need no search (`MulticlientLink::selectRoster`, `prepareBeacon`). Then the Gateway tries the entries again, which can cost one Beacon. `beacons_unprepared` in `HEALTH` counts each Beacon that was not ready, and the first of a row gives `V10_BEACON_TX` with `result=prepare_late`.
+
+Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.

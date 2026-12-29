@@ -424,7 +424,7 @@ void health_line_fits_with_every_field_at_its_widest() {
     in.radio = RadioHealth::RECOVERING;
     in.link.unreachableClients = kPopulationLimit;
     in.link.firstUnreachable = 65534;
-    in.link.beaconMissedPeriods = UINT32_MAX;
+    in.link.beaconMissedPeriods = in.link.beaconsUnprepared = UINT32_MAX;
     char line[2 * kLogLineBytes];
     TEST_ASSERT_TRUE(formatHealth(line, sizeof(line), in));
     // Supervisor counters are absent here; leave room for three ten-digit values.

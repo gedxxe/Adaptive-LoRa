@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `10` |
 | Schedule revision | `7` |
 | Last iteration | 094 |
-| Last error entry | ERR-250 |
+| Last error entry | ERR-259 |
 | Last decision | ADR-120 |
-| Next numbers | Iteration 095, ERR-251, ADR-121 |
+| Next numbers | Iteration 095, ERR-260, ADR-121 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -163,7 +163,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
+  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
 
 ### On the host
 
