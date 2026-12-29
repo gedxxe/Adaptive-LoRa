@@ -1301,3 +1301,28 @@ Check: `test_each_packet_before_the_confirmation_needs_its_own_echo` in `test_ex
 | `128-1` | 1.0004 +-0.0007 | `64-1-outage` | 0.9998 +-0.0011 |
 
 No cell moves by more than 0.21 %. The confirming run of plan 7 was not repeated, and its numbers stay as they are.
+
+## ERR-257 — The scorer of a bench run failed a healthy capture
+
+Severity MEDIUM. Bench tools. Status CLOSED — VERIFIED. Iteration 094, found by the audit after the comparison of firmware and engine. No board run has been scored with these tools for wire v10.
+
+- `bench_acceptance.py` took the session of an `APP_PAYLOAD` line from the last Beacon. A capture that starts inside a span has callbacks before its first Beacon. They got no session, and `application_delivery` failed with as many missing as unexpected callbacks.
+- A reset can cut a line, and the boot text of the ROM then stands behind it. `capture_join.py` stopped with a KeyError, and one byte that is not UTF-8 stopped `bench_acceptance.py`.
+- `log_privacy` looked for node IDs of four decimal digits. The firmware prints four hexadecimal digits, so it did not find the sample of node 10 (`000A`), and no sample printed as hexadecimal text.
+
+Fix: a callback takes the session of the `V10_DATA_RX` that follows it. One callback that the start, a reset or the end of the capture separates from its line is not counted. Both tools leave out cut and damaged lines and print their number, and the check `log_lines` is NOT MEASURED if a line is damaged. The privacy check knows all IDs and the hexadecimal form.
+
+Check: fixtures in `test_bench_acceptance.py` and `test_capture_join.py`. The old scorer reports "1 missing and 1 unexpected callbacks" for the capture that starts inside a span. A damaged `V10_DATA_RX` line can still make `application_delivery` fail, and `log_lines` then shows the reason.
+
+## ERR-258 — Pages and labels did not follow wire v10
+
+Severity LOW. Documents and tools. Status CLOSED — VERIFIED. Iteration 094, found by the same audit. The firmware does not change.
+
+- `EXPERIMENT_PROCEDURES.md` counted table slots below 128, and gave one start and one end of DATA for all slots. Table slots go to 215. The guard, and with it the start and the end, depends on the frame and on the kind of slot.
+- `CONFIGURATION.md` gave 216 as the slot limit of each span. It is 128 without a compact list. `check_consistency.py` enforced the wrong row. The bench scenario has nine fields, and the page named eight.
+- `platformio.ini` and `model_span_frame.py` named wire v9. The report of `regional_profiles.py` has the sizes of wire v8 and did not say that they are historical.
+- `OPERATIONS.md` did not state the wear of the flash queue or the limits of the display.
+
+Fix: the pages in both languages, the labels and the checker row. `check_copies` in `check_consistency.py` now compares the rescue times, the span rule, the queue, the flash limit and the event names with their copies in the engine, the tools and the pages.
+
+Check: `test_copies_of_firmware_values_follow_the_firmware` breaks 15 values one at a time and expects a message for each. `test_data_in_the_first_frame_starts_at_half_of_its_own_guard` scores a capture with DATA in frame 0. The wear in years is calculated with an ASSUMED 100,000 erase cycles and is not a measurement.
