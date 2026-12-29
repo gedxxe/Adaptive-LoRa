@@ -806,12 +806,7 @@ The account is a token bucket, and Proposition 1 is the bound of a $`(\sigma,\rh
 
 Algorithm 2 shows the Adaptive Mode Client of wire v11. The wire v10 study uses the [earlier rescue rule](#open-slots-and-the-rescue-slot). The [clock estimate and limit](../en/SCHEDULED_LINK.md#measured-clock) apply to wire v11.
 
-A record stays in the queue of the Client until a Beacon acknowledges it. The
-Gateway sets the bit only after its application has accepted the record or has
-recognized a repeat. If the acknowledgment is lost, the Client sends the record
-again and the Gateway discards the copy, unless its memory has moved on: it holds the last 4 to 256 newer records of a Client, fewer when refused
-samples leave gaps in the numbers. The application can remove such a copy by the measurement ID. A record can therefore be delivered
-late but is not lost by the link, as long as the queue has room.
+The Gateway can acknowledge a record that its application accepted, persisted, recognized as a repeat or chose to discard. If the Client misses the acknowledgment, it can retry a record still in its queue. The Gateway can recognize a repeat within its retained sequence windows. Refused samples leave gaps in those windows. The application can also check the measurement ID across retries. Delivery under loss on air is NOT MEASURED.
 
 The Client sends its newest record first and then the oldest one that is not on its way. Several records can wait for one
 Beacon, and each acknowledgment belongs to one attempt: a table slot, or the frame of an open one. The newest record
