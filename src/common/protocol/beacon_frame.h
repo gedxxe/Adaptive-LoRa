@@ -363,6 +363,11 @@ constexpr bool rescueCovers(uint8_t ceiling) {
     return rescueGuardUs(ceiling) >= 2 * (kRescueUntilUs * kClockDriftPpm / 1000000 + kBeaconLaunchUs);
 }
 static_assert(rescueCovers(1) && rescueCovers(32) && rescueCovers(64));
+// The wait before the first Beacon of an Adaptive session. Clients of an older one use every frame or every kRescueEvery-th, so
+// the Gateway listens until a whole packet of that longest period fits (ERR-276).
+constexpr uint32_t rescueHoldUs(uint8_t ceiling) {
+    return kRescueEvery * kFrameUs + dataAir(ceiling, kRescueSf) + kTailUs + kPrepareUs + 2 * multiclient::kRetuneLeadUs;
+}
 constexpr bool validSpan(uint32_t frame, uint8_t frames) {
     return frame && frames >= kMinFrames && frames <= kMaxFrames && frame <= UINT32_MAX - (frames - 1u);
 }

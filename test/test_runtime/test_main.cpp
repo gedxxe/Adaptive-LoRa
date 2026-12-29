@@ -1058,7 +1058,7 @@ void gateway_display_stays_off_the_bus_during_beacon_and_data() {
     device.runtime.setup();
     uint64_t now = 0;
     uint64_t beaconAt = 0;
-    for (; now < beacon_frame::kRestartHoldUs + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
+    for (; now < beacon_frame::v10::rescueHoldUs(kDefaultPayloadCeiling) + 2 * kSlotGuardUs && !beaconAt; now += 1000) {
         host_clock::set(now);
         device.radio.resetTrace();
         device.runtime.loop();

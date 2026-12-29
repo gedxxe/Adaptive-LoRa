@@ -269,14 +269,14 @@ void MulticlientLink::startSession(uint64_t now) {
     turns_ = {};
     nextFrame_ = 1;
     dataFrame_ = 0;
-    nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(bf::kRestartHoldUs, initialBeaconGapUs_);
+    oldGrid_ = mode_ == ScheduleMode::ADAPTIVE;
+    damagedGrid_ = false;
+    nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(oldGrid_ ? v10::rescueHoldUs(ceiling_) : bf::kRestartHoldUs, initialBeaconGapUs_);
     prepared_ = false;
     sealedLength_ = 0;
     lastBeaconStart_ = 0;
     quietStart_ = now;
     quietEnd_ = nextBeacon_ - bf::kPrepareUs - kRetuneLeadUs;
-    oldGrid_ = mode_ == ScheduleMode::ADAPTIVE;
-    longerHold_ = 6;
     char line[80];
     std::snprintf(line, sizeof(line), "event=V11_SESSION,result=started,session=%" PRIu32, boot_);
     log_.text(line);
@@ -286,28 +286,34 @@ void MulticlientLink::startSession(uint64_t now) {
 // phase of the new grid each of these packets lies on a Beacon or on table slots (ERR-276, ADR-124). So before its first Beacon
 // the Gateway listens at SF10, and the first such packet moves that Beacon later by less than one frame, once. The new grid then
 // begins half a rescue guard before the old one: the packets of all these Clients start in or after the reserved room and end
-// before the next Beacon. Often two of them collide. Each damaged packet lets the Gateway listen one frame longer, up to 6 times.
+// before the next Beacon. Often two of them collide, and many Clients may never send alone. Their damaged packet ends at a known
+// time too, only its length is unknown, or it broke off after the header. The first one moves the Beacon so that a packet of any
+// length fits, and a good one still corrects this.
 // True while it listens.
 bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
     if (!oldGrid_) return false;
-    DataIdentity data;
-    const auto at = event.completedAt(now);
-    if (event.type == RadioEventType::RX_DONE && radioSf_ == v10::kRescueSf &&
-        security_.inspectOldRescue(event.bytes, event.length, data) && data.size && data.size <= ceiling_) {
-        const auto lead = uint64_t(bf::dataAir(data.size, data.sf)) + v10::reservedStartUs(v10::kRescueSlot, ceiling_) + v10::rescueGuardUs(ceiling_);
-        const auto late = uint32_t((nextBeacon_ + lead - at) % v10::kFrameUs);
-        const auto shift = late ? v10::kFrameUs - late : 0;
-        nextBeacon_ += shift;
-        quietEnd_ += shift;
-        oldGrid_ = false;
-        char line[112];
-        std::snprintf(line, sizeof(line), "event=V11_SESSION,result=old_grid,session=%" PRIu32 ",old_session=%" PRIu32 ",shift_ms=%" PRIu32,
-            boot_, data.beacon.session, shift / 1000);
-        log_.text(line);
-    } else if (event.type == RadioEventType::CRC_ERROR && radioSf_ == v10::kRescueSf && longerHold_) {
-        --longerHold_;
-        nextBeacon_ += v10::kFrameUs;
-        quietEnd_ += v10::kFrameUs;
+    if (radioSf_ == v10::kRescueSf) {
+        DataIdentity data;
+        const auto slot = v10::reservedStartUs(v10::kRescueSlot, ceiling_), guard = v10::rescueGuardUs(ceiling_);
+        uint32_t lead = 0;  // From the start of a new frame to the end of the packet.
+        if (event.type == RadioEventType::RX_DONE && security_.inspectOldRescue(event.bytes, event.length, data) &&
+            data.size && data.size <= ceiling_) {
+            lead = slot + guard + bf::dataAir(data.size, data.sf);
+            oldGrid_ = false;
+        } else if (event.type == RadioEventType::CRC_ERROR && !damagedGrid_) {
+            lead = slot + guard / 2 + bf::dataAir(ceiling_, v10::kRescueSf);
+            damagedGrid_ = true;
+        }
+        if (lead) {
+            const auto late = uint32_t((nextBeacon_ + lead - event.completedAt(now)) % v10::kFrameUs);
+            const auto shift = late ? v10::kFrameUs - late : 0;
+            nextBeacon_ += shift;
+            quietEnd_ += shift;
+            char line[112];
+            std::snprintf(line, sizeof(line), "event=V11_SESSION,result=old_grid,session=%" PRIu32 ",old_session=%" PRIu32 ",shift_ms=%" PRIu32,
+                boot_, oldGrid_ ? 0 : data.beacon.session, shift / 1000);
+            log_.text(line);
+        }
     }
     // Leave time to prepare the Beacon. If airtime defers it, listen again in the next gap.
     return oldGrid_ && now < nextBeacon_ && nextBeacon_ - now > uint64_t(bf::kTailUs) + bf::kPrepareUs + kRetuneLeadUs;
