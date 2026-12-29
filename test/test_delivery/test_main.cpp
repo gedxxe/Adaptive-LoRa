@@ -1753,6 +1753,37 @@ void flash_unreadable_commit_blocks_further_mutation() {
     TEST_ASSERT_EQUAL_UINT(1, rebooted.depth());
 }
 
+// One failed read after the commit word leaves open if the snapshot counts. The store must not stay closed for it (ERR-273).
+void an_unreadable_commit_is_settled_when_the_flash_reads_again() {
+    for (const unsigned before : {0u, 1u, 62u, 63u, 64u, 200u}) for (const bool removal : {false, true}) {
+        MemoryDeliveryFlash flash;
+        FlashRecordStore store(flash);
+        TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 9;
+        record.sequence = 1;
+        TEST_ASSERT_TRUE(store.append(record));
+        for (unsigned i = 0; i < before; ++i) TEST_ASSERT_TRUE(store.update(1, &record));
+        record.sequence = 2;
+        const auto change = [&] { return removal ? store.popFront() : store.append(record); };
+        // A sector that was used before also gets one write that retires its old commit word.
+        flash.readFailAfterWrite = flash.writes + (before >= 63 ? 3 : 2);
+        TEST_ASSERT_FALSE(change());
+        TEST_ASSERT_FALSE(store.healthy());
+        TEST_ASSERT_FALSE(change());  // Still unreadable.
+        flash.readFailAfterWrite = 0;
+        TEST_ASSERT_TRUE(change());
+        TEST_ASSERT_TRUE(store.healthy());
+        TEST_ASSERT_EQUAL_UINT(1, store.skippedSectors());
+        TEST_ASSERT_EQUAL_UINT(removal ? 0 : 2, store.depth());
+        FlashRecordStore rebooted(flash);
+        TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+        TEST_ASSERT_EQUAL_UINT(removal ? 0 : 2, rebooted.depth());
+        record.sequence = 3;
+        TEST_ASSERT_TRUE(rebooted.append(record));
+    }
+}
+
 void durable_head_survives_peer_refusal() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -1894,6 +1925,7 @@ int main() {
     RUN_TEST(a_damaged_old_sector_never_stops_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
+    RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
     RUN_TEST(durable_head_survives_peer_refusal);
     RUN_TEST(resource_report_host_only);
     return UNITY_END();
