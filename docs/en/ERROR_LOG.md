@@ -83,6 +83,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-133 | `airtime_wait=1` and `AIR WAIT` during a wait, then normal operation. |
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
+| B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
 | B12 | ERR-105 | A Beacon of an older session draws no DATA from a Client that knows the session. |
@@ -97,9 +98,10 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-174, ERR-175 | An ACK can release the next RAM record before flash removal. Restoring the queue preserves identities and order. |
 | B1, B11 | ERR-251 | With the built-in sampler and `delivery on` each sample gets a record number, at any start time of the Client. `SAMPLE_LOST` stays away. |
 | B11 | ERR-252 | The queue goes past a sector whose erase or write fails, also after a restart. A board needs a fault made on purpose for this. |
+| B11 | ERR-273 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
-| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `result=lower_boot` with the right `source_id`. |
+| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 
 ## Index
@@ -1395,7 +1397,7 @@ Severity MEDIUM. Gateway link and operation. Status FIXED — UNVERIFIED. Iterat
 The operator can install the image of one Client on two boards. Both then send in the same slots. The Gateway refuses the lower boot number, but counted it only in `auth_drops`, like noise or a wrong key.
 In a run of 6,000 s with samples every 10 s and the second board from 2,500 s, the first Client showed `delivered=246`, and the Gateway had accepted 103 of them (`HOST_SM`, two copies of the firmware on a modeled channel, the second board stronger). Both Clients showed `OK`.
 
-Fix: the Gateway checks the tag of such a packet first. If it is authentic, it counts it in `lower_boots` and logs `result=lower_boot,hint=possible_twin` with the Client and both boot numbers. It still drops the packet and gives no acknowledgment for it. The wire format does not change.
+Fix: the Gateway checks the tag of such a packet first. If it is authentic, it counts it in `lower_boots` and logs `V10_LOWER_BOOT`, `hint=possible_twin`, with the Client and both boot numbers. It still drops the packet and gives no acknowledgment for it. The wire format does not change. The line has its own event name, because the tools and the schedule replay take each `V10_DATA_RX` for a reception.
 
 What stays: the Client cannot see the second board. The acknowledgment bit names a slot, and only a Client whose boot is not confirmed asks for the echo of its tag. A confirmed Client removes its record after the packet of the other board was accepted. A correct sign for it needs a change of the wire format. The Gateway sees nothing if it decodes only packets of the higher boot number. A Client with erased flash gives the same line. The check of the installer is a separate change.
 
@@ -1526,6 +1528,27 @@ Fix: a number behind the last one is old only within 4,369 frames (9.1 h) of the
 
 Check: `a_long_gap_in_the_numbers_is_no_old_record` in `test_wire_v9_pair`. It fails without the fix. The engine does not use this rule.
 
+## ERR-267 — A transmitter that stopped was never restarted
+
+Severity MEDIUM. Radio driver and radio supervisor. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
+
+If no TX_DONE comes, the driver ends the transmission after 2 s. It then sets the chip to standby and is healthy again, so the supervisor saw no fault, although its header promised a restart for this case. A Gateway sent no Beacon any more. It also counted no slots, so it never took its Clients for unreachable and never restarted. A Client sent nothing any more and still showed `OK`. A failed start of a transmission had the same end at a Client: the next retune or reception cleared the fault before the 3 s of the supervisor were over.
+Seen in a scratch bench with RadioLib 7.8.1 on a model of the SX1262 at the level of its SPI commands (`HOST_SM`): the last Beacon left just before the fault, and none followed in the remaining 2400 s. How often an SX1262 fails in this way is NOT MEASURED.
+
+Fix: the driver counts transmissions that fail in a row (`RadioDriver::txStalled`). After two the supervisor treats the radio as faulty and restarts it with its usual pace and limits. TX_DONE and a restart clear the count. One lost TX_DONE costs no restart. A refusal by the airtime account and a missed launch time do not count.
+
+Check: `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver` and `a_transmitter_that_stops_comes_back` in `test_virtual_bench`, for both roles. The second one fails without the fix. No board has run it (B11).
+
+## ERR-268 — Failed retunes filled the log
+
+Severity LOW. Gateway and Client link. Status CLOSED — VERIFIED. Iteration 094.
+
+The link tries a failed retune again after 5 ms and logged each failure. A chip that lost its settings while the supervisor waited 300 s for its next attempt gave about 60 lines a second on the host. The log queue has 16 lines, so other events could be dropped.
+
+Fix: one `retune_error` line for each row of failures. `radio_errors` still counts all of them.
+
+Check: `a_row_of_failed_retunes_gives_one_log_line` in `test_runtime`. It counts 124 lines in 2 s without the fix.
+
 ## ERR-270 — The radio restart of a Client cut the Beacon that ended its outage
 
 Severity MEDIUM. Radio supervisor. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, wire v10, found by audit.
@@ -1536,3 +1559,17 @@ Without a transmit-time limit this hit the fourth Beacon after three lost ones. 
 Fix: the time without a Beacon now also covers the launch windows, the clock error and the longest Beacon, 1.4 to 1.5 s together (`MulticlientLink::lastBeaconUs`). The states `LINK_LOST` and "searching" of a Client come later by the same time.
 
 Check: `a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage` in `test_virtual_bench`, 8 Clients with a clock error of 100 ppm and three outages of three Beacons each. There is no restart, and 21 without the fix. The same runs of the scratch bench miss no Beacon with the fix. No board has run it (B6).
+
+## ERR-273 — One failed read closed the flash queue until a reset
+
+Severity MEDIUM. Queue in flash, Client. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094, firmware `0.4.0-alpha.1`. Found with random faults in the complete firmware.
+
+The store reads each snapshot back after its commit word. If this read failed or gave a wrong byte, the store closed itself, because the snapshot could count or not. Nothing opened it again before a reset. The Client then stored no new sample and removed no delivered one, while the radio went on and `HEALTH` showed `state=OK`.
+ERR-252 covers a failed erase and a failed check before the commit word, not this case. In runs of 12 h with 8 Clients and random faults, 2 of 6 seeds ended with a Client that had delivered nothing in the last 4 h, all of them without a fault (`HOST_SM`, seeds 3 and 5).
+
+Fix: the next change of the queue first reads the commit word again. If the flash answers, the store clears the word, checks that, marks the sector as skipped and goes on in the next one (`FlashRecordStore::settle`). The caller had heard of a failure, so the state before that change is the right one. `DELIVERY_SECTOR` reports the sector. While the flash does not answer, the store stays closed as before.
+A store that `begin` refuses stays closed.
+
+Limit: a reset between the failed read and the next change can still find the snapshot valid. The sample is then in the queue although the caller got `STORE_FAILED`, as before this change.
+
+Check: `an_unreadable_commit_is_settled_when_the_flash_reads_again` in `test_delivery`, for a new sample and a removal at six places of the ring, each with a restart. It fails without the fix. The same two seeds then end with every Client delivering. How often a read fails on a board is NOT MEASURED.

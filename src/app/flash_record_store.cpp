@@ -36,7 +36,7 @@ bool valid(const uint8_t* image) {
 }
 
 bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, uint32_t generation) {
-    healthy_ = false;
+    healthy_ = uncertain_ = false;
     serial_ = count_ = 0;
     bad_ = skipped_ = 0;
     enabled_ = true;
@@ -103,8 +103,28 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
     return healthy_ = true;
 }
 
+void FlashRecordStore::skip(uint8_t slot) {
+    bad_ |= uint64_t(1) << slot;
+    lastSkipped_ = slot;
+    ++skipped_;
+}
+
+// The caller of the uncertain commit heard of a failure. Once the flash reads again, take the commit word back,
+// so that RAM and flash agree, and go on. Without this one wrong read stops the queue until a reset (ERR-273).
+bool FlashRecordStore::settle() {
+    if (!uncertain_) return false;
+    const auto at = uint32_t(lastSkipped_) * kDeliverySectorSize + kSeal;
+    const uint8_t retired[4]{};
+    uint8_t word[4];
+    if (!flash_.read(at, word, 4)) return false;
+    flash_.write(at, retired, 4);
+    if (!flash_.read(at, word, 4) || get32(word) == kCommitted) return false;
+    uncertain_ = false;
+    return healthy_ = true;
+}
+
 bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* add) {
-    if (!healthy_ || serial_ >= UINT32_MAX - kMaxSkippedSectors) return false;
+    if ((!healthy_ && !settle()) || serial_ >= UINT32_MAX - kMaxSkippedSectors) return false;
     const auto isBad = [this](uint32_t serial) { return bad_ >> ((serial - 1) % kSectors) & 1u; };
     uint32_t serial = serial_ + 1;
     while (serial - serial_ <= kMaxSkippedSectors && isBad(serial)) ++serial;
@@ -135,11 +155,7 @@ bool FlashRecordStore::commit(bool enabled, uint8_t drop, const StoredRecord* ad
     }
     put32(image + kChecksum, checksum(image));
     if (!program(uint32_t(next) * kDeliverySectorSize, image)) {
-        if (healthy_) {
-            bad_ |= uint64_t(1) << next;
-            lastSkipped_ = next;
-            ++skipped_;
-        }
+        skip(next);
         return false;
     }
     for (uint8_t i = 0; i < kept; ++i) if (keep[i] != i) records_[i] = records_[keep[i]];
@@ -167,10 +183,11 @@ bool FlashRecordStore::program(uint32_t at, uint8_t* image) {
     }
     put32(image + kSeal, kCommitted);
     // The return from a flash program can be uncertain. Read the commit
-    // back before changing RAM. On unreadable or corrupt state stop I/O.
+    // back before changing RAM. On unreadable or corrupt state stop I/O until settle().
     flash_.write(at + kSeal, image + kSeal, 4);
     if (!flash_.read(at, check, sizeof(check)) || std::memcmp(image, check, kSeal)) {
         healthy_ = false;
+        uncertain_ = true;
         return false;
     }
     if (get32(check + kSeal) == kCommitted) return true;

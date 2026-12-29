@@ -110,7 +110,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `beacons_unprepared` | 网关：到发射时刻仍未准备好的 Beacon 数。连续发生时，第一个另记录一行 `V10_BEACON_TX`，`result=prepare_late`。 |
 | `result=table_refused` | `V10_BEACON_TX`：网关生成了 Beacon 无法携带的时隙表，并在不用名单的情况下重新生成一次。正常情况下不应出现（ERR-265）：请保留日志并报告。 |
 | `auth_drops` | 认证失败的报文，或启动号低于该客户端先前启动号的报文 |
-| `lower_boots`、`result=lower_boot` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
+| `lower_boots`、`V10_LOWER_BOOT` | 网关：认证有效但启动号较低的报文，也计入 `auth_drops`。日志行的 `source_id` 指出客户端。见[两块板使用同一客户端镜像](#two-boards-with-one-client-image) |
 | `frame_duplicates`、`record_duplicates` | 同一帧内的重复，以及网关已计数记录的重复 |
 | `ack_frame`、`ack_slots`、`ack_echoes` | 上一个 Beacon 所确认跨度的第一帧、该跨度的表内时隙数、启动后获得确认的客户端数 |
 | `worst_sink_us` | 网关接收回调的最长耗时 |
@@ -190,7 +190,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 情况 | 固件 | 运维人员 |
 |---|---|---|
 | 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时在发射状态下检查电缆和电源。 |
-| 运行中射频故障 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启。三次尝试之间若未连续正常工作 60 s，则显示 `degraded`，故障持续时两次探测至少相隔 300 s。 | 检查电源和模块。`reboot` 重新开始。 |
+| 运行中射频故障，或连续两次发送失败 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启。三次尝试之间若未连续正常工作 60 s，则显示 `degraded`，故障持续时两次探测至少相隔 300 s。 | 检查电源和模块。`reboot` 重新开始。 |
 | 启动时射频无应答 | 按相同的时间重启和探测。每次尝试期间暂停看门狗。 | 同上 |
 | 网关关闭 | 客户端保留队列。已确认的客户端可在 480 s 内用预留开放时隙，之后可用救援时隙直到 2,400 s，每条记录最多尝试一次。 | 恢复网关。最新的样本先送达，然后从最旧的开始，每个时隙一个。 |
 | 客户端沉默 | 获得的时隙越来越少，另可使用其他客户端不需要的位置。每三个中有一个使用 SF10。 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |

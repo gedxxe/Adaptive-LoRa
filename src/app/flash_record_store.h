@@ -39,6 +39,8 @@ public:
 private:
     bool commit(bool enabled, uint8_t drop, const StoredRecord* add);
     bool program(uint32_t at, uint8_t* image);
+    void skip(uint8_t slot);
+    bool settle();
     DeliveryFlash& flash_;
     StoredRecord records_[kPayloadQueueDepth]{};
     uint32_t serial_ = 0, generation_ = 0;
@@ -47,5 +49,6 @@ private:
     uint32_t skipped_ = 0;
     uint8_t count_ = 0, slot_ = 0, lastSkipped_ = 0;
     bool healthy_ = false, enabled_ = true;
+    bool uncertain_ = false;  // Not healthy because the commit in sector lastSkipped_ could not be read back.
 };
 }
