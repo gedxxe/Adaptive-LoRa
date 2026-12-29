@@ -1433,7 +1433,7 @@ It is not known if a board can be that slow.
 
 Fix: after a table without a list that takes longer than 400 ms, the next 32 tables are those of Rotation Mode, which need no search (`MulticlientLink::selectRoster`, `prepareBeacon`). Then the Gateway tries the entries again, which can cost one Beacon. `beacons_unprepared` in `HEALTH` counts each Beacon that was not ready, and the first of a row gives `V10_BEACON_TX` with `result=prepare_late`.
 
-Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
+Check: `a_selection_that_is_always_slow_falls_back_to_rotation` in `test_span_evidence`, with 128 Clients and 450 ms and 1,300 ms in each selection that is not of Rotation Mode. A Beacon follows within three frames. It fails without the fallback. The test always runs in Adaptive Mode. The image of Rotation Mode never searches: at most 64 entries in one pass, 0.06 million host instructions for the worst of 2,000 random states against 2.7 million without a list and 7.5 million with one. 400 ms are 96 million cycles at 240 MHz, so its selection cannot take that long. The time on a board is NOT MEASURED. `test_schedule_replay` passes unchanged, so without a delay the tables stay the same. The time of a selection on a board is NOT MEASURED.
 
 ## ERR-260 — The write of the restart history had too little time for an erase
 
