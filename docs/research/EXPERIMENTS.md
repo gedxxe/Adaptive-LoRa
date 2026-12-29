@@ -56,8 +56,11 @@ disturbed profiles.
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
+| Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 21, 26 and 35 sent Beacons for the listed limits |
 | Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
 | Result figures and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
+| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |
 
@@ -86,12 +89,8 @@ includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002 ([E
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
-| Tables 5 to 8 and the table of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
-| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 20, 26 and 35 sent Beacons for the listed limits |
+| Tables of wire v9 and of the lower bound | `python -m tools.v9_tables` | 5 s | The tables, row for row |
 | Numerical estimate of the age relaxation | [Bounds](../../tools/experiments/bounds/README.md) | 5 min | `iteration-090-wire-v9-bound.csv` |
-| The archived figure and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
-| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 77 cells, 40 seeds | The commands below | 14 min, 4 jobs | 40,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm` | About 1 h, 4 jobs | The table `FROZEN_SETTINGS` of the plan |
 | Firmware against model | The commands below | Hours for the large scenarios | `iteration-090-bench-model.csv` |

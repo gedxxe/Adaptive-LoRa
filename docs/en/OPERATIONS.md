@@ -17,7 +17,8 @@ flash time and stack use are NOT MEASURED until the
 | Accepted | The Gateway application took the sample. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-The Gateway also counts permanent application refusals in `app_discarded`.
+The Gateway also counts permanent application refusals in `app_discarded` and logs
+`V10_DATA_RX` with `result=application_discarded`.
 The ACK tells the Client to retire the record. It covers acceptance, an
 acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
 return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
@@ -130,6 +131,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
 | `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
+| `result=table_refused` | `V10_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
 | `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
 | `lower_boots`, `result=lower_boot` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
@@ -352,6 +354,7 @@ stolen, create a [new generation](#replace-or-revoke-credentials).
 
 1. Switch the old board off. Samples in its queue do not move to the new one.
 2. [Flash the firmware](BENCH_RUNBOOK.md#flash-the-firmware) on the new board and install the image of the same Client ID from the current generation.
+   The installer refuses it, because the image belongs to the old board. Add `--allow-second-board` to both commands.
 3. Press RESET on the Gateway. The new board starts its boot numbers at a random value. If that is lower than the number
    of the old board, a running Gateway refuses all its DATA, and `auth_drops` rises. Only a new Gateway session ends this.
    Under a duty-cycle limit the first Beacon then takes [about 5 to 6 min](#recovery-procedures) at 1 %, for all Clients.
@@ -361,14 +364,15 @@ stolen, create a [new generation](#replace-or-revoke-credentials).
 
 The installer refuses an image that differs from `generation.json`, a
 generation that does not descend from the one on the board, a lower session
-number and a Gateway image that registers a revoked Client again. The
-options below override a check. Write the reason in the run record.
+number, a Gateway image that registers a revoked Client again and an image
+that was installed on another board. The options below override a check. Write the reason in the run record.
 
 | Option | Use |
 |---|---|
 | `--allow-identity-change` | Give the board another role, network or ID |
 | `--allow-unrelated` | Install a generation without a common ancestor |
 | `--allow-reinstate` | Register a revoked Client again. The generator needs `--reinstate ID` with `--previous`. |
+| `--allow-second-board` | Install an image that `installed-boards.json` lists for another board. Only if that board is erased or out of service. |
 | `--legacy-image` | Install an image made before manifests existed |
 
 ### If the installer reports ambiguous data

@@ -219,7 +219,8 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
-| Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |
+| Signing on the Gateway, `tx_us_max` | Below 200 ms. The calendar leaves 220 ms with the change of the SF. |
+| Choice of the slots on the Gateway, `selection_us_max` | Below 400 ms. It runs before the signature and has its own time. |
 | Decryption and handover on the Gateway, `rx_us_max` and `worst_sink_us` | Below 40 ms and 20 ms |
 | Flash write of a sample, while the Client waits for its slot | Below 500 ms |
 | SF change until the receiver is ready | Below 20 ms |

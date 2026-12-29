@@ -97,7 +97,7 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v9 logs), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
 
 ### On boards
 
@@ -151,7 +151,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [acceptance table](../en/OPERATIONS.md#acceptance-criteria) with the real
   application store at the Gateway, and power cuts during flash erase, body
   and commit writes.
-  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client gets one radio restart in each silent episode.
+  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client restarts its radio when it passes the link-loss threshold and then once an hour (ERR-262).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.

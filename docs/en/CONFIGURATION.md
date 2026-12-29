@@ -268,9 +268,8 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
 
 `alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for the header-only record to settle and returns `BUSY` to another submission.
-The mode
-changes only the Client: a Gateway stores the setting, but it accepts Clients of
+in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for
+the header-only record to settle and returns `BUSY` to another submission. The mode changes only the Client: a Gateway stores the setting, but it accepts Clients of
 either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
 A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
 Check the partition table and the stored identity before trying again.
@@ -396,8 +395,7 @@ rules. [Repository map](../agents/REPO_MAP.md#firmware)
 | Maximum frames per span (Adaptive Mode) | 32 | `kMaxFrames` |
 | Maximum entries per Beacon | 64 | `kMaxEntries` |
 | Maximum table slots per span without a compact list | 128 | `kPlainSlots` |
-| Maximum table slots per span with a compact list | 216 | `kMaxSlots` |
-| The same with a list | 216, with at most 62 entries beside it | `span_schedule.h` |
+| Maximum table slots per span with a compact list, beside at most 62 entries | 216 | `kMaxSlots` |
 | Rescue slot | SF10, each 7th frame, 480 to 2,400 s after the last Beacon | [Protocol](SCHEDULED_LINK.md#rescue-slot) |
 | DATA attempts retained per Client | 64 | `SpanAttempts` in `secure_link.h` |
 | Launch time, retune lead and clock guard of a slot | 60 ms, 20 ms and 1.5 ms for each frame since the Beacon, 48 ms at most and in open slots | `multiclient_protocol.h`, `span_schedule.h` |

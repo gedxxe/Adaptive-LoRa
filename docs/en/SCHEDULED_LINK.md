@@ -2,7 +2,7 @@
 
 [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/SCHEDULED_LINK.md)
 
-Wire v10, schedule revision 7, changed from v9. One half-duplex Gateway serves
+Wire v10, schedule revision 7. One half-duplex Gateway serves
 up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
 
 ## Wire format
