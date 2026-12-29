@@ -37,7 +37,7 @@ struct Settings {
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
     std::vector<uint32_t> randomPeriods;    // Mean of random intervals for the last Clients, which announce nothing.
     std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
-    uint16_t stalled = 0;               // The receiver of this board stops at stallAt until the radio starts again.
+    int stalled = -1;                   // The receiver of this board stops at stallAt until the radio starts again.
     uint32_t stallAt = 0;
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
@@ -187,7 +187,7 @@ public:
         for (uint64_t t = kTick; t < end; t += kTick) {
             now_ = t;
             if (reset < s_.resets.size() && t >= s_.resets[reset].first * kSecond) boot(s_.resets[reset++].second, t);
-            if (s_.stalled && t == s_.stallAt * kSecond) boards_[s_.stalled]->radio.stalled = true;
+            if (s_.stalled >= 0 && t == s_.stallAt * kSecond) boards_[size_t(s_.stalled)]->radio.stalled = true;
             for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& board = *boards_[i];
@@ -564,9 +564,9 @@ void hourly_reports_are_no_reason_for_a_radio_restart() {
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
-// All Clients fall silent, then the Gateway restarts its radio once and keeps its session (ERR-261). A sample was
-// announced, so it does not wait two hours for that. Afterwards the Clients deliver again.
-void a_gateway_that_hears_nobody_restarts_its_radio_once() {
+// All Clients are silent for 3 h. The Gateway restarts its radio early, because a sample was announced, then once an hour,
+// and keeps its session (ERR-261). Afterwards the Clients deliver again.
+void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
     Settings s;
     s.registered = s.live = 2;
     s.idleTicks = 4;
@@ -577,8 +577,28 @@ void a_gateway_that_hears_nobody_restarts_its_radio_once() {
     Bench bench(s);
     bench.run();
     bench.report("nobody_heard");
-    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_EQUAL_UINT(1, bench.gatewayRestarts);
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(1, bench.gatewayRestarts);
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_EQUAL_UINT(3, bench.gatewayRestarts);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(3, bench.gatewayRestarts);
+    TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
+    TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back at 9000 s, and the
+// Gateway hears them within an hour. Rotation Mode uses no announcement, so its first restart comes later than the stop.
+void a_gateway_receiver_that_stops_in_a_silence_comes_back() {
+    Settings s;
+    s.registered = s.live = 2;
+    s.idleTicks = 4;
+    s.seconds = 14400;
+    s.warmup = 12600;
+    s.periods = {120};
+    s.deaf = {{1, 1800, 9000}, {2, 1800, 9000}};
+    s.stalled = 0;
+    s.stallAt = 6000;
+    Bench bench(s);
+    bench.run();
+    bench.report("stopped_gateway_receiver");
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(kScheduleMode == ScheduleMode::ADAPTIVE ? 2 : 1, bench.gatewayRestarts);
     TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
@@ -661,7 +681,8 @@ int main() {
     RUN_TEST(clients_without_a_beacon_use_the_rescue_slot);
     RUN_TEST(a_long_span_is_not_a_lost_link);
     RUN_TEST(hourly_reports_are_no_reason_for_a_radio_restart);
-    RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_once);
+    RUN_TEST(a_gateway_that_hears_nobody_restarts_its_radio_each_hour);
+    RUN_TEST(a_gateway_receiver_that_stops_in_a_silence_comes_back);
     RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     return UNITY_END();

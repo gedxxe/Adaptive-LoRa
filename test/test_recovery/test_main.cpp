@@ -250,23 +250,23 @@ void radio_attempts_per_day_stay_bounded() {
     TEST_ASSERT_TRUE(restarts <= 3 + 24 * 3600 / 300 + 1);
 }
 
-void silent_link_earns_one_restart_per_episode() {
+void silent_link_earns_a_restart_per_episode_and_hour() {
     RadioSupervisor s;
     TEST_ASSERT_TRUE(s.review(0, true, true));
     s.restarted(0, true);
     for (uint64_t t = 1; t < 3600; ++t) TEST_ASSERT_FALSE(s.review(t * 1000000, true, true));
     TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
     TEST_ASSERT_EQUAL_UINT32(1, s.stallRestarts());
-    TEST_ASSERT_FALSE(s.review(3600000000ull, true, false));  // The peer came back.
-    TEST_ASSERT_TRUE(s.review(3700000000ull, true, true));    // A new episode.
+    TEST_ASSERT_FALSE(s.review(3599000000ull, true, false));  // The peer came back.
+    TEST_ASSERT_TRUE(s.review(3599500000ull, true, true));    // A new episode.
 }
 
-// A receiver can stop after the first restart, while the Gateway is still off (ERR-262).
-void a_client_repeats_the_restart_each_hour_of_silence() {
+// A receiver can stop after the first restart, while the other side is still silent (ERR-261, ERR-262).
+void the_restart_repeats_each_hour_of_silence() {
     RadioSupervisor s;
     unsigned restarts = 0;
     for (uint64_t t = 0; t <= 5 * kSilentRepeatUs; t += 1000000)
-        if (s.review(t, true, true, true)) { s.restarted(t, true); ++restarts; }
+        if (s.review(t, true, true)) { s.restarted(t, true); ++restarts; }
     TEST_ASSERT_EQUAL_UINT(6, restarts);
     TEST_ASSERT_EQUAL_UINT32(6, s.stallRestarts());
     TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
@@ -581,8 +581,8 @@ int main() {
     RUN_TEST(restart_history_matches_its_model_under_random_faults);
     RUN_TEST(radio_restarts_are_bounded_then_degraded);
     RUN_TEST(radio_attempts_per_day_stay_bounded);
-    RUN_TEST(silent_link_earns_one_restart_per_episode);
-    RUN_TEST(a_client_repeats_the_restart_each_hour_of_silence);
+    RUN_TEST(silent_link_earns_a_restart_per_episode_and_hour);
+    RUN_TEST(the_restart_repeats_each_hour_of_silence);
     RUN_TEST(third_watchdog_reset_holds_the_radio_and_keeps_the_console);
     RUN_TEST(power_on_boot_neither_holds_nor_writes);
     RUN_TEST(history_write_waits_for_500_ms_without_a_radio_deadline);

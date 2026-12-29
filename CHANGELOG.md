@@ -27,7 +27,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - The random wait of an unconfirmed Client for an open slot begins after its pause (ERR-244).
 - That wait also begins only in a frame that has an open slot (ERR-248).
 - A Beacon no longer waits one frame for transmit time that comes back before its launch (ERR-249).
-- A Gateway that hears no Client restarts its radio once and keeps its session (ERR-261).
+- A Gateway that hears no Client restarts its radio once an hour and keeps its session (ERR-261).
 - A Client without a Beacon repeats its radio restart once an hour (ERR-262).
 - The operations page has a procedure to replace a defective Client board, with a RESET of the Gateway (ERR-264).
 - Under joint disturbances (Plan 8), the tuned dense calendar has younger data. The prespecified ratio is 1.637 [1.380, 1.941]. Over all 40 scenarios the ratio is 1.664 [1.469, 1.884], with 2 schedule wins, 34 losses and 4 open by simultaneous intervals. [Results](docs/research/README.md#joint-disturbances-plan-8)
