@@ -71,7 +71,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
 | B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
-| B6 | ERR-261, ERR-274 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, then one each hour, and `session` stays the same. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs one `RADIO_RESTART`, and `session` stays the same. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
 | B7, B10 | ERR-030 | Supply voltage, current and output power at the highest power used, with the 140 mA current limit of the radio. |
@@ -1467,8 +1467,6 @@ Fix: the restart keeps session, calendar, demand and SF. The Gateway restarts th
 
 Check: `hourly_reports_are_no_reason_for_a_radio_restart` (59 restarts without the fix) and `a_gateway_that_hears_nobody_restarts_its_radio_once` (11 without the fix) in `test_virtual_bench`. No board has run it (B6).
 
-Correction, 2026-12-29: since ERR-274 the Gateway repeats the restart once in each hour of silence. The second test is now `a_gateway_that_hears_nobody_restarts_its_radio_once_an_hour`, with 3 restarts in 3 h.
-
 ## ERR-262 — A receiver that stopped during an outage stayed deaf
 
 Severity MEDIUM. Radio supervisor. Status FIXED — UNVERIFIED. Iteration 094, found by audit.
@@ -1479,8 +1477,6 @@ In a scratch host test (`HOST_SM`) the Gateway was off from 3000 to 10000 s and 
 Fix: a silent Client repeats the restart once an hour (`kSilentRepeatUs`). The restart itself keeps the session and the time reference, except after a refused Beacon with a valid signature (ERR-241). The time reference still ends 3600 s after the last Beacon. The Gateway does not repeat its restart (ERR-261), so a receiver that stops there after the restart stays deaf until a reset.
 
 Check: `a_client_repeats_the_restart_each_hour_of_silence` in `test_recovery` (1 restart in place of 6 without the fix) and `a_receiver_that_stops_during_an_outage_comes_back` in `test_virtual_bench` (1 in place of 2). No board has run it (B6).
-
-Correction, 2026-12-29: the sentence that the Gateway does not repeat its restart is out of date since ERR-274.
 
 ## ERR-263 — Permanently refused records could fill the Client queue
 
@@ -1528,14 +1524,3 @@ A store that `begin` refuses stays closed.
 Limit: a reset between the failed read and the next change can still find the snapshot valid. The sample is then in the queue although the caller got `STORE_FAILED`, as before this change.
 
 Check: `an_unreadable_commit_is_settled_when_the_flash_reads_again` in `test_delivery`, for a new sample and a removal at six places of the ring, each with a restart. It fails without the fix. The same two seeds then end with every Client delivering. How often a read fails on a board is NOT MEASURED.
-
-## ERR-274 — A Gateway receiver that stopped twice in one silence stayed deaf
-
-Severity MEDIUM. Radio supervisor, Gateway. Status FIXED — UNVERIFIED: fixed, not checked on a board. Iteration 094.
-
-The Gateway restarted its radio once for each silence, and only DATA of a Client ended the silence. ERR-262 kept this limit for the Gateway. If the receiver stopped after that restart without an error, no DATA could arrive, so the Gateway stayed deaf until a reset and the whole network lost its data.
-The first restart comes early, 14 min after two Clients with one report a minute went off. In a run with both Clients off from 0.5 to 5 h and a receiver that stopped at 4.5 h, the Gateway sent Beacons and accepted nothing until the end at 20 h. Without the stop both Clients delivered again (`HOST_SM`, one seed).
-
-Fix: the Gateway repeats the restart once in each hour of silence, as the Client does (`RadioSupervisor::review`). Since ERR-261 a restart keeps session, calendar, demand and SF, so the reason against a repeat no longer exists. A network with rare reports gets no restart, because the condition of ERR-261 for a silence did not change.
-
-Check: `a_gateway_receiver_that_stops_while_nobody_sends_comes_back` in `test_virtual_bench`. It fails without the fix. `a_gateway_that_hears_nobody_restarts_its_radio_once_an_hour` counts 3 restarts and one session in 3 h, and `hourly_reports_are_no_reason_for_a_radio_restart` still counts none. How often an SX1262 stops in this way is NOT MEASURED.

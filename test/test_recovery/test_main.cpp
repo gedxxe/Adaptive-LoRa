@@ -262,12 +262,11 @@ void silent_link_earns_one_restart_per_episode() {
 }
 
 // A receiver can stop after the first restart, while the Gateway is still off (ERR-262).
-// Client and Gateway (ERR-262, ERR-274).
 void a_client_repeats_the_restart_each_hour_of_silence() {
     RadioSupervisor s;
     unsigned restarts = 0;
     for (uint64_t t = 0; t <= 5 * kSilentRepeatUs; t += 1000000)
-        if (s.review(t, true, true)) { s.restarted(t, true); ++restarts; }
+        if (s.review(t, true, true, true)) { s.restarted(t, true); ++restarts; }
     TEST_ASSERT_EQUAL_UINT(6, restarts);
     TEST_ASSERT_EQUAL_UINT32(6, s.stallRestarts());
     TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));

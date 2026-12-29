@@ -15,8 +15,8 @@ const char* radioHealthName(RadioHealth health);
 // kRadioRestartLimit times, 1 s and then 4 s apart, then reports DEGRADED
 // and probes once every kRadioProbeUs. A healthy minute returns it to OK. A silent link (a Client
 // without a Beacon, a Gateway that should hear a Client) can be a stalled
-// receiver or an absent peer. It earns one restart, one more in each further hour
-// of silence, because the receiver can also stop while the peer is absent, and
+// receiver or an absent peer. It earns one restart per silent episode, at a Client
+// one more in each hour, because its receiver can stop while the peer is absent, and
 // never DEGRADED, because a restart cannot bring back a missing peer.
 constexpr uint64_t kRadioFaultUs = 3000000;
 constexpr uint8_t kRadioRestartLimit = 3;
@@ -28,8 +28,8 @@ constexpr uint64_t kSilentRepeatUs = 3600000000;
 class RadioSupervisor {
 public:
     // Returns true when the runtime should restart the radio now.
-    // A silence that goes on earns another restart each kSilentRepeatUs.
-    bool review(uint64_t now, bool healthy, bool silent);
+    // repeat: a silence that goes on earns another restart each kSilentRepeatUs.
+    bool review(uint64_t now, bool healthy, bool silent, bool repeat = false);
     // Reports the restart outcome.
     void restarted(uint64_t now, bool ok);
     RadioHealth health() const { return health_; }

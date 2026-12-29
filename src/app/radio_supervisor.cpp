@@ -11,7 +11,7 @@ const char* radioHealthName(RadioHealth health) {
     return "degraded";
 }
 
-bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent) {
+bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent, bool repeat) {
     if (healthy) {
         faulty_ = false;
         if (!healthyRun_) { healthyRun_ = true; healthySince_ = now; }
@@ -22,7 +22,7 @@ bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent) {
             nextAttempt_ = 0;
         }
         if (!silent) { silentChecked_ = false; return false; }
-        if (silentChecked_ && now - silentAt_ < kSilentRepeatUs) return false;
+        if (silentChecked_ && (!repeat || now - silentAt_ < kSilentRepeatUs)) return false;
         silentChecked_ = true;
         silentAt_ = now;
         pendingStall_ = true;
