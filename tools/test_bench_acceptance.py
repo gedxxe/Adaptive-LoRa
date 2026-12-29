@@ -57,8 +57,17 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual("PASS", span_launch_windows([*starts, (data, edge)], windows).status)
         self.assertEqual("FAIL", span_launch_windows([*starts, (data, edge - 40_000)], windows).status)
 
-    def test_wire11_schedule_scores_list_airtime_and_the_rescue_frame(self):
-        size = span.list_beacon_bytes(1, 2, cycle=2, clients=2)
+    def test_span_schedule_scores_list_airtime_and_the_rescue_frame(self):
+        for wire, frame, every in ((10, 7, 7), (11, 9, 3), (11, 8, 1)):
+            with self.subTest(wire=wire, every=every):
+                self.check_list_and_rescue(wire, frame, every)
+
+    def check_list_and_rescue(self, wire, frame, every):
+        event = f"V{wire}_"
+        rescue_rule = f",rescue_every={every}" if wire == 11 else ""
+        anchor = str(frame)
+        later = frame + 70 - (frame + 70) % every
+        size = span.list_beacon_bytes(1, 2, cycle=2, clients=2, wire=wire)
         air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
         ceiling = 32
         first = air + span.frame.VERIFY_US
@@ -67,38 +76,40 @@ class AcceptanceTests(unittest.TestCase):
         first_open = 1 + (span.OPEN_END_US - first - span.slot_us(ceiling, 9, offset=0) - reserved) // open_us
         next_open = 2 + (span.OPEN_END_US - span.frame.VERIFY_US - reserved) // open_us
         logs = {"gateway": [fields(line) for line in (
-            f"event=V11_BEACON_TX,result=sent,session=1,frame_id=9,rescue_every=3,entries=0,slots=1,frames=2,"
+            f"event={event}BEACON_TX,result=sent,session=1,frame_id={frame}{rescue_rule},entries=0,slots=1,frames=2,"
             f"ceiling={ceiling},ack_back=0,ack_slots=0,open_acks=0,echoes=0,airtime_us={air}",
-            "event=V11_SLOT,result=unanswered,session=1,beacon_frame=9,frame_id=9,slot=0,source_id=2,sf=9,spare=0",
-            f"event=V11_OPEN,session=1,beacon_frame=9,frame_id=9,slots={first_open},authenticated=0",
-            f"event=V11_OPEN,session=1,beacon_frame=9,frame_id=10,slots={next_open},authenticated=0",
+            f"event={event}SLOT,result=unanswered,session=1,beacon_frame={frame},frame_id={frame},slot=0,source_id=2,sf=9,spare=0",
+            f"event={event}OPEN,session=1,beacon_frame={frame},frame_id={frame},slots={first_open},authenticated=0",
+            f"event={event}OPEN,session=1,beacon_frame={frame},frame_id={frame + 1},slots={next_open - (every == 1)},authenticated=0",
         )], "client": []}
-        rescue = dict(event="V11_DATA_TX", result="started", source_id="2", node_id="2", session="1",
-                      frame_id="9", sequence="246", schedule_version="8", bw_khz="125", code="0",
+        rescue = dict(event=event + "DATA_TX", result="started", source_id="2", node_id="2", session="1",
+                      frame_id=anchor, sequence="246", schedule_version=str(wire - 3), bw_khz="125", code="0",
                       sf="10", toa_us=str(span.data_us(ceiling, 10)))
         logs["client"].append(rescue)
         windows = {}
-        tx = tx_events(logs, wire=11)
+        tx = tx_events(logs, wire=wire)
         self.assertEqual("PASS", span_schedule_check(logs, tx, [2, 3], (None, None), windows,
-                                                     wire=11, adaptive=True).status)
-        self.assertEqual(("9", first, span.frame.LAUNCH_US + 1500), windows["1", "9", "0"])
-        self.assertNotIn(("1", "9", "247"), windows)
-        logs["gateway"].append(fields("event=V11_DATA_RX,result=accepted,session=1,beacon_frame=9,"
-                                      "frame_id=78,slot=246,source_id=2,client_boot=5,sf=10"))
+                                                     wire=wire, adaptive=True).status)
+        self.assertEqual((anchor, first, span.frame.LAUNCH_US + 1500), windows["1", anchor, "0"])
+        self.assertNotIn(("1", anchor, "247"), windows)
+        logs["gateway"].append(fields(f"event={event}DATA_RX,result=accepted,session=1,beacon_frame={frame},"
+                                      f"frame_id={later},slot=246,source_id=2,client_boot=5,sf=10"))
         self.assertEqual("PASS", span_schedule_check(logs, tx, [2, 3], (None, None), windows,
-                                                     wire=11, adaptive=True).status)
-        self.assertEqual(("9", 69 * span.FRAME_US + span.OPEN_END_US - reserved,
+                                                     wire=wire, adaptive=True).status)
+        self.assertEqual((anchor, (later - frame) * span.FRAME_US + span.OPEN_END_US - reserved,
                           span.frame.LAUNCH_US + reserved - span.frame.slot_us(ceiling, 10)),
-                         windows["1", "78", "246"])
+                         windows["1", str(later), "246"])
         rescue["sequence"] = "247"
-        tx = tx_events(logs, wire=11)
-        score = span_schedule_check(logs, tx, [2, 3], (None, None), wire=11, adaptive=True)
+        tx = tx_events(logs, wire=wire)
+        score = span_schedule_check(logs, tx, [2, 3], (None, None), wire=wire, adaptive=True)
         self.assertIn("DATA airtime or slot SF", score.detail)
 
-    def test_wire11_turn_list_can_name_more_members_than_it_serves_in_one_span(self):
-        size = span.list_beacon_bytes(64, 2, clients=64)
-        air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
-        self.assertTrue(beacon_airtime_matches(11, 64, air, 0, 8, 2, 0, 0, 0, 0))
+    def test_turn_list_can_name_more_members_than_it_serves_in_one_span(self):
+        for wire in (10, 11):
+            with self.subTest(wire=wire):
+                size = span.list_beacon_bytes(64, 2, clients=64, wire=wire)
+                air = span.airtime_us(size, span.Phy(sf=span.BEACON_SF))
+                self.assertTrue(beacon_airtime_matches(wire, 64, air, 0, 8, 2, 0, 0, 0, 0))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -232,12 +243,18 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_data_in_the_first_frame_starts_at_half_of_its_own_guard(self):
         """The page once put slot_us at 24 ms in every frame, and an early board failed (ERR-258)."""
-        packet = dict(event="V11_DATA_TX", frame_id="4", sequence="0", sf="7", toa_us="100000")
+        for wire in (10, 11):
+            with self.subTest(wire=wire):
+                self.check_first_frame_guard(wire)
+
+    def check_first_frame_guard(self, wire):
+        event = f"V{wire}_DATA_TX"
+        packet = dict(event=event, frame_id="4", sequence="0", sf="7", toa_us="100000")
         slot, path = 340_000, Path(self.temp.name) / "timing.csv"
         for offset, page_us, expected in ((0, 750, "PASS"), (31, 24_000, "PASS"), (0, 24_000, "FAIL")):
             half = span.CLOCK_GUARD_US // span.MAX_FRAMES * (offset + 1) // 2
             edge = slot + half + 5000  # The Client starts at half of the guard. 5 ms is a normal launch.
-            path.write_text(",".join(TX_COLUMNS) + f"\nclient,1,V11_DATA_TX,4,0,{slot + page_us},{edge},{edge + 100_000}\n",
+            path.write_text(",".join(TX_COLUMNS) + f"\nclient,1,{event},4,0,{slot + page_us},{edge},{edge + 100_000}\n",
                             encoding="ascii")
             self.assertEqual(expected, probe_checks({"gateway": [], "client": [packet]}, path)[0].status, (offset, page_us))
 
@@ -325,21 +342,26 @@ class AcceptanceTests(unittest.TestCase):
         self.modify("gateway.log", lambda s: re.sub(r"(event=V8_BEACON_TX,.*frame_id=3,.*toa_us=)\d+", r"\g<1>1", s, count=1))
         self.assertEqual("FAIL", evaluate_run()["group_revisit"])
 
-    def test_a_wire11_capture_can_start_and_end_inside_a_span(self):
+    def test_span_capture_can_start_and_end_inside_a_span(self):
         """The runbook starts the capture while the boards run (ERR-257)."""
+        for wire in (10, 11):
+            with self.subTest(wire=wire):
+                self.check_partial_span_capture(wire)
+
+    def check_partial_span_capture(self, wire):
         def app(frame, boot=5):
             return f"event=APP_PAYLOAD,source_id=2,boot_id={boot},frame_id={frame},bytes=32"
 
         def received(frame, session=1, boot=5):
-            return (f"event=V11_DATA_RX,result=accepted,session={session},beacon_frame=1,frame_id={frame},slot=0,"
+            return (f"event=V{wire}_DATA_RX,result=accepted,session={session},beacon_frame=1,frame_id={frame},slot=0,"
                     f"source_id=2,client_boot={boot},sf=7,fresh=1")
 
         def score(*lines):
             joined = [{"node_id": "2", "outcome": "received", "client_ack": "accepted"}]
-            results = span_delivery_checks([fields(line) for line in lines], joined, [2], 11)
+            results = span_delivery_checks([fields(line) for line in lines], joined, [2], wire)
             return [result.status for result in results], results[0].detail
 
-        beacon = "event=V11_BEACON_TX,result=sent,session=1,frame_id=9"
+        beacon = f"event=V{wire}_BEACON_TX,result=sent,session=1,frame_id=9"
         steady = [app(7), received(7), app(8), received(8), beacon, app(9), received(9)]
         self.assertEqual(["PASS", "PASS"], score(*steady)[0])
         reset = [*steady, app(10), "event=BOOT", beacon.replace("session=1", "session=2"), app(9), received(9, 2)]
