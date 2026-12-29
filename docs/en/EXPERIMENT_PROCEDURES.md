@@ -106,7 +106,7 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    The last `V10_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V10_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<128 for i in t if i.get('event') in ('V10_DATA_RX','V10_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V10_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<216 for i in t if i.get('event') in ('V10_DATA_RX','V10_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
    ```
 
 5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
@@ -215,8 +215,8 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From 24 to below 84 ms after the slot start on the clock of the Client. In the two reserved open slots from 108 to below 168 ms. |
-| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 108 ms, and 276 ms in a reserved open slot. |
+| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
+| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 220 ms with the choice of the slots, `selection_us_max` |
@@ -389,7 +389,7 @@ Keep the original traces: the tool cannot check calibration.
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
 log, and `sequence` is 0 for a Beacon. `slot_us` is the start of the launch window: the grid point for a Beacon, the slot start plus
-24 ms for DATA, or plus 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
+half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot and 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
 are optional, and required for the measured duty cycle.
 
 ```text

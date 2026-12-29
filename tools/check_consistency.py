@@ -617,7 +617,7 @@ def check_stated_limits(root):
         text = (root / page).read_text(encoding="utf-8").replace("−", "-").replace(",", "")
         if f"{RAM_MAX_BYTES} B" not in text:
             errors.append(f"{page}: RAM limit must be {RAM_MAX_BYTES:,} B")
-        for key in ("kMaxFrames", "kMaxEntries", "kMaxSlots"):
+        for key in ("kMaxFrames", "kMaxEntries", "kPlainSlots", "kMaxSlots"):
             if not re.search(rf"^\|[^|]+\| {WIRE_SETTINGS[key]} \| `{key}` \|$", text, re.M):
                 errors.append(f"{page}: {key} must be {WIRE_SETTINGS[key]} in the compile-time table")
         for key, limit in ranges.items():

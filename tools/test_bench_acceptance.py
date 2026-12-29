@@ -13,7 +13,7 @@ import unittest
 
 from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              privacy, revisit_check, slot_checks, span_delivery_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
+                              privacy, probe_checks, revisit_check, slot_checks, span_delivery_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -209,6 +209,17 @@ class AcceptanceTests(unittest.TestCase):
         results = evaluate_run()
         self.assertEqual("FAIL", results["tx_slots"])
         self.assertEqual("PASS", results["serial_schedule"])
+
+    def test_data_in_the_first_frame_starts_at_half_of_its_own_guard(self):
+        """The page once put slot_us at 24 ms in every frame, and an early board failed (ERR-258)."""
+        packet = dict(event="V10_DATA_TX", frame_id="4", sequence="0", sf="7", toa_us="100000")
+        slot, path = 340_000, Path(self.temp.name) / "timing.csv"
+        for offset, page_us, expected in ((0, 750, "PASS"), (31, 24_000, "PASS"), (0, 24_000, "FAIL")):
+            half = span.CLOCK_GUARD_US // span.MAX_FRAMES * (offset + 1) // 2
+            edge = slot + half + 5000  # The Client starts at half of the guard. 5 ms is a normal launch.
+            path.write_text(",".join(TX_COLUMNS) + f"\nclient,1,V10_DATA_TX,4,0,{slot + page_us},{edge},{edge + 100_000}\n",
+                            encoding="ascii")
+            self.assertEqual(expected, probe_checks({"gateway": [], "client": [packet]}, path)[0].status, (offset, page_us))
 
     def test_airtime_above_profile_limit_fails(self):
         evaluate_run = self.fixtures()

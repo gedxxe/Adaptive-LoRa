@@ -278,7 +278,8 @@ def compliance_report():
         "evidence_class": "MODEL",
         "physical": "NOT MEASURED",
         "assumptions": {
-            "wire": 8, "channel_bandwidth_hz": BANDWIDTH_HZ, "period_us": frame.FRAME_US,
+            "wire": 8, "scope": "Historical packets of wire v8. For wire v10 use tools/model_span_frame.py.",
+            "channel_bandwidth_hz": BANDWIDTH_HZ, "period_us": frame.FRAME_US,
             "payload_bytes": PAYLOAD_BYTES,
             "offered_load": "One full frame at every 15 s grid point. The firmware spaces the Beacons under a "
                             "transmit-time limit, so it offers less.",
