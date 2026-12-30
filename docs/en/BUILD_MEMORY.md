@@ -566,3 +566,17 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 **Checks.** At `6a92bba`, on macOS arm64: 31 native suites, 632/632 in Adaptive Mode ([log](../../logs/test/iteration-095-native.log)) and 632/632 in Rotation Mode ([log](../../logs/test/iteration-095-native-rotation.log)), 425/425 Python tests ([log](../../logs/test/iteration-095-python.log)), and one build of the default image: 71,384 B of static RAM and 496,484 B of flash ([log](../../logs/build/iteration-095-build.log)). The complete firmware also ran 30 simulated runs of 13 h or more with random faults at 1 %, with 2, 9 and 32 Clients: no record was lost from flash, no Client stayed away, no rescue packet left its slot, and ASan and UBSan reported nothing ([log](../../logs/test/iteration-095-fault-runs.log)). The slowest Client had a new record 7,276 s after the faults ended (7,187 s with wire v10).
 
 **What remains.** With one or two Clients without a Beacon a restarted Gateway mostly hears no old packet, and they can hit its Beacons for up to 4 h. Cases of a wrong clock that no later Beacon shows stand in ERR-274. The behavior of two radios, the 7 ppm and the SF10 reception in the wide room are NOT MEASURED.
+
+## Iteration 096 wire v11 balance and recovery
+
+2026-12-30 WITA. Branch `claude/096-balance` from `main` at `0de4b7b`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
+
+**Repairs.** The Gateway listens for the old rescue grid in the first span and keeps the 24.022 s hold (ADR-124, ERR-276). Silent-radio retries are 600 s and the Gateway silence threshold is 4,200 s (ADR-127, ERR-287). ERR-283 to ERR-286 cover transmitter state, the displayed frame, the saved floor and the duplicate window. ERR-288 fixes the full-registry test.
+
+**Memory.** The interim default-image build reports 69,312 B static RAM and 496,104 B flash, against 71,384 B and 496,484 B at iteration 095. The interim margin is 2,368 B under the 71,680 B cap. The changes to storage layout in RAM gave equal engine reports and 115,240 equal trace rows across 40 joint cells at one seed.
+
+**Model.** The 30-seed follow-up did not confirm the eight originally older cells against v10. The eight-record baseline is 3.090 [2.699, 3.537] times as old as the calendar with 24 judgement seeds and 40 joint cells. The two queue policies differ in when they may release a record. At depth zero below a 1 % Gateway limit, the tested planner variants leave the calendar ahead. [Model results](../research/README.md#iteration-096-model-results)
+
+**Checks.** CHECKS-096
+
+**Open.** Plan 9 has not run. Board recovery, timing, range and all other on-air results are NOT MEASURED. See [current work](../agents/STATE.md#open-work).

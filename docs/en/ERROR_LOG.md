@@ -107,6 +107,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-285 | `SECURE_PROFILE` of a Client shows `floor_saved=1` after its first ACK in a session, and the same `session_floor` after a RESET. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
+| B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
 | B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
@@ -1649,6 +1650,8 @@ The first repair waited 15.160 s and answered a damaged packet with one more fra
 
 Iteration 096: the Gateway stopped listening at its first Beacon and then waited for answers in a span in which no Client sends. It now listens for the old grid there too, and a move takes the next frame number (ADR-124). Checks: `the_span_of_the_first_beacon_still_finds_the_old_grid` and `the_silent_first_span_keeps_the_order_of_the_turns`.
 
+2026-12-30. Keep 24.022 s after a restart at a 32 B ceiling. The tested 15.160 s hold brings the first record 7 to 9 s earlier with no blind Clients, but increases overlap from 0.5 % to 3.3 % with 16 blind Clients using every third frame (`HOST_SM`). See ADR-124.
+
 Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
 ## ERR-277 - A departed Client held the rescue slot open
@@ -1718,3 +1721,25 @@ A Client writes its session floor to flash once for each newer session (ADR-071)
 Fix: `FirmwareRuntime::retryFloor` writes the floor again 600 s after it saw the failure and then at most every 600 s, in a window of 500 ms without a radio deadline, as for the restart history (ERR-260). A flash fault that stays costs at most 144 tries a day, and one that passes leaves the floor unsaved for about 600 s. A newer session still writes at once. Each new try logs `FLOOR_SAVE`. `SECURE_PROFILE` has the new field `floor_saved`. The number itself is still the one from RAM, because the recovery of a Gateway session needs the highest one.
 
 Check: `a_session_floor_that_was_not_saved_is_saved_later` in `test_virtual_bench`, with a fault that stays and one that ends after 1,500 s. It fails without the fix. A Client that resets before the next try still loses the number. No board has run it (B12).
+
+## ERR-286 - A repeat did not refresh the window of its record
+
+Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, Gateway delivery filter.
+
+A repeated record can still wait in the Client queue after the Gateway has recorded it. The receiver suppresses the repeat, but used to leave its window marked as unused. Refresh that window. When two windows cover a sequence number, choose the one that already contains it before choosing an overlapping window. The earlier patch chose the first covering window and could move it, increasing duplicate deliveries in eight of 18 queue-model cells. With at most 2 % restart probability per span, 400 seeds and 2,000 spans per cell, duplicate deliveries across 12 cells were 2,365 before the patch, 2,214 with the first patch and 1,636 with the corrected patch. Across six cells at 10 % restart probability the counts were 58,332, 49,713 and 49,811. The application still needs its durable duplicate key.
+
+Checks: `a_repeat_keeps_its_record_in_the_filter` and `a_repeat_is_not_written_into_a_second_window` in `test_delivery`. Both fail without the repair. The second also fails with the first patch.
+
+## ERR-287 - A silent radio recovered only on hourly retries
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, both roles. Follow-up to ERR-261 and ERR-262.
+
+The 3,600 s retry interval survived the move to radio-only restart. The Gateway also waited up to 7,200 s without DATA. Use 600 s retries and a 4,200 s Gateway silence limit. The earlier overdue-sample path stays at 480 s with all Clients marked unreachable. In the two-Client host fault runs, the worst slowest recovery fell from 6,322 to 3,322 s. ADR-127 records the tests, costs and refused intervals.
+
+Checks: `a_gateway_receiver_that_stops_before_the_first_data_comes_back`, `a_gateway_that_hears_nobody_restarts_its_radio_again_and_again`, `a_receiver_that_stops_during_an_outage_comes_back` and `hourly_reports_are_no_reason_for_a_radio_restart`. B11 checks the retry cadence and hourly traffic on a board. On air: NOT MEASURED.
+
+## ERR-288 - The full-registry test depended on the tests before it
+
+Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, `test_virtual_bench`.
+
+The entropy counter ran across tests. Six starts gave 13, 14, 17, 16, 13 and 15 Beacons with lists in a test that required more than half to have room for a full list. The Gateway can take about an hour to learn the full registry. Reset the entropy counter before every test and give `a_full_registry_shares_the_channel_by_lists` 4,800 s. Keep the old bounds and require each Beacon after 3,900 s to list all 128 Clients in turn order. This is a host test repair.
