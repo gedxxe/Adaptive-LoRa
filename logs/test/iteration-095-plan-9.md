@@ -22,7 +22,7 @@ The calendar was tuned for each cell and queue on 20 other seeds, with 223,776 r
 | Knows the initial links and the report periods, and if the tuning chose so the airtime limit | Learns the links and the periods, and knows the airtime limit |
 | No acknowledgment. A record that was sent once makes room in a full queue | Keeps an accepted record until its acknowledgment |
 
-The third row belongs to each number with eight records: the calendar does not promise that each accepted record arrives. This can contribute to its younger data. How much was not measured.
+The third row belongs to each number with eight records: the calendar does not promise that each accepted record arrives. This can contribute to its younger data. How much was not measured. The first row is not the main reason for its lead: in later development runs (`MODEL`, 902007 to 902012) one common setting for all 20 networks gave data 1.028 [1.009, 1.048] times as old as the tuned settings. [Runs](iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)
 
 **Why the sentence about 1 % fell.** Several things changed against iteration 096, and this study does not separate them. The networks are new. The calendar is stronger as well: a wider search, a launch window that its guard pays for, and the choice to plan with the airtime limit. The planner of v11 also has the drain rule of ADR-128, and all arms have a clock error of 16 ppm.
 

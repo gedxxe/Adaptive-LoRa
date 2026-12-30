@@ -87,6 +87,20 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "V11-common-calendar",
+      "text": "In the 20 joint cells of Plan 9 a calendar with one setting for all networks has data nearly as young as the calendar tuned for each network, and younger data than wire v11.",
+      "scope": "Development runs, eight records, one setting selected on the same 20 cells with seeds 902001 to 902006 and judged on seeds 902007 to 902012. Against the tuned settings 1.028 [1.009, 1.048], 1.045 [1.031, 1.058] below 1 % and 1.012 [0.982, 1.043] from 1 % on, with 1.226 in N01 and 1.251 in N11. Against wire v11 0.554 [0.491, 0.626]. It still knows the initial links and periods. Further networks were not tested.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-weak-client-cause.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V11-joint-age",
       "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
       "scope": "Four paired development seeds per cell. Newest-only powered age 0.665 [0.609, 0.730], with 38 younger and 2 older. Age at delivery 1.052 [1.007, 1.099] and share delivered 0.998 [0.980, 1.018]. The original eight-record model queue gives powered age 0.936 [0.907, 0.966], best-half age 1.003 [0.983, 1.019], age at delivery 1.004 [0.965, 1.041] and delivered share 0.985 [0.972, 1.000] times v10. With keep_sample=0 and count_refused=1, delivered share counts distinct deliveries over all generated samples, including refused submissions. All 40 cells have zero power cycling. Firmware STORE_AND_FORWARD persists accepted records in flash. This development result has no power-cycle evidence. V11-unseen-v10 gives the result in unseen networks.",
