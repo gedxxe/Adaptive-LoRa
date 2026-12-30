@@ -30,7 +30,7 @@ The third row belongs to each number with eight records: the calendar does not p
 
 This part was written after the result. Plan 9 has not isolated a cause.
 
-- With all else equal, the ratio rises with the share of weak Clients, from 1.111 to 2.062 in N01 and from 0.958 to 1.152 in N11 (0 to 100 %, eight records).
+- The ratio rises with the share of weak Clients, from 1.111 to 2.063 in N01 and from 0.958 to 1.152 in N11 (0 to 100 %, eight records). This share is the only input of the network that varies, and the calendar is tuned again at each point.
 - The largest ratios are in N15 (7.644) and N05 (5.026), where all Clients are weak. There v11 delivers 19 % against 76 % and 12 % against 69 %. The other two cells with only weak Clients, N10 and N20, have 1.581 and 1.738.
 
 A possible reading: a weak Client starts in the SF10 link band, but the Beacon goes at SF9, and a slot of the table is good for one span only. A Client that misses the Beacon has no table slot. The calendar goes on for its whole hold after one sync, 7,200 s in 16 of the 20 joint cells with eight records, 3,600 s in N15 and N17 and 960 s in N01 and N16. A Client may also repeat a sample in up to 2 to 15 of its next slots, as tuned.
@@ -89,6 +89,8 @@ A setting of the calendar lists repeats, SF steps, weight of the period, weight 
 | Newest only | calendar | 1.451 [1.360, 1.549] | 1.451 [1.206, 1.746] | 2: N11, N16 | 14: N02, N03, N04, N05, N07, N08, N09, N10, N14, N15, N17, N18, N19, N20 | 4: N01, N06, N12, N13 |
 | Eight records | v10 | 0.519 [0.486, 0.554] | 0.519 [0.418, 0.644] | 18: N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N17, N18, N19, N20 | 0 | 2: N01, N16 |
 | Eight records | calendar | 1.813 [1.742, 1.886] (headline, not adjusted) | 1.813 [1.412, 2.327] | 0 | 18: N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N13, N14, N15, N16, N17, N18, N19, N20 | 2: N11, N12 |
+
+Open cells with a ratio above 1. Newest only against v10: none; newest only against calendar: N06 (1.329), N13 (1.146); eight records against v10: N01 (1.013); eight records against calendar: N12 (1.106).
 
 ### Sets of cells, all metrics
 
@@ -306,7 +308,7 @@ A setting of the calendar lists repeats, SF steps, weight of the period, weight 
 | N11-W75 | 1.117 [0.944, 1.322] | 1.054 [0.854, 1.300] | 1.116 [0.937, 1.330] | 1.233 [0.982, 1.549] | -3.4 [-7.1, 0.3] | 152.8 [100.0, 205.6] | 15.1 [11.6, 18.5] |
 | N11-W100 | 1.152 [1.009, 1.316] | 1.090 [0.914, 1.299] | 1.141 [0.997, 1.305] | 1.765 [1.393, 2.237] | -8.8 [-11.9, -5.8] | 225.1 [177.8, 272.4] | 18.7 [15.9, 21.5] |
 
-### Share of weak Clients, all else equal
+### Share of weak Clients, the only varied input of the network, with the calendar tuned again at each point
 
 | Cell | Weak | Against calendar, eight records | Against calendar, newest only | Against v10, eight records | Share delivered, v11 / calendar |
 | --- | --- | --- | --- | --- | --- |

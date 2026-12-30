@@ -998,11 +998,11 @@ The headline has an unadjusted interval, all others are simultaneous over 867 co
 
 **Service.** With eight records v11 delivers 45.3 % of the samples against 58.7 %, a difference of −13.5 [−14.6, −12.4] points. A delivered record is 481 s old on arrival against 64 s, and the data are over two periods old for 47.8 % of the time against 23.9 %. The calendar is not only ahead with the worst Clients: the ratio for the half with the youngest data is 1.924 [1.816, 2.038], and for the oldest 10 % it is 1.670 [1.459, 1.911]. With only the newest sample the delivered record is younger on arrival with v11, 38 s against 47 s.
 
-**Controlled share of weak Clients.** All else equal, the ratio with eight records rises with this share:
+**Controlled share of weak Clients.** This share is the only input of the network that varies here, and the calendar is tuned again at each point. The ratio with eight records rises with it:
 
 | Weak Clients | 0 % | 25 % | 50 % | 75 % | 100 % |
 |---|---:|---:|---:|---:|---:|
-| N01, limit 0.85 % | 1.111 | 1.264 | 1.683 | 1.869 | 2.062 |
+| N01, limit 0.85 % | 1.111 | 1.264 | 1.683 | 1.869 | 2.063 |
 | N11, limit 1 % | 0.958 | 1.006 | 1.070 | 1.117 | 1.152 |
 
 The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), where all Clients are weak. v11 delivers 19 % there against 76 %, and 12 % against 69 %.

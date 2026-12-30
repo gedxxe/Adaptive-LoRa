@@ -83,6 +83,12 @@ def tables(rows, settings):
           effect(scenarios[count["depth"], count["baseline"]] | {"effect": "ratio"}),
           *(f"{len(count[name])}{': ' if count[name] else ''}{', '.join(count[name])}" for name in ("v11_younger", "v11_older", "open"))]
          for count in result["joint_cells"]])]
+    above = []
+    for count in result["joint_cells"]:
+        cells = [(cell, entries[cell, count["depth"], count["baseline"], "age"]["estimate"]) for cell in count["open"]]
+        named = ", ".join(f"{cell} ({ratio:.3f})" for cell, ratio in cells if ratio > 1) or "none"
+        above.append(f"{QUEUES[count['depth']].lower()} against {ARMS[count['baseline']]}: {named}")
+    parts.append(f"Open cells with a ratio above 1. {'; '.join(above)}.".replace(". newest", ". Newest"))
     parts += ["### Sets of cells, all metrics", table(["Cells", "Queue", "Against", *names], [
         [label, QUEUES[depth], ARMS[baseline], *(effect(entries[subset, depth, baseline, metric]) for metric in study.METRICS)]
         for subset, label in SETS.items() for depth in study.DEPTHS for baseline in study.ARMS[1:]])]
@@ -100,7 +106,7 @@ def tables(rows, settings):
             share = [entries[cell, 8, "dense", "delivery_share"]["arm_means"][arm] for arm in ("v11", "dense")]
             curves.append([cell, f"{study.CELLS[cell]['weak']} %", *(effect(entries[cell, depth, baseline, "age"]) for depth, baseline in
                                                                       ((8, "dense"), (0, "dense"), (8, "v10"))), "{:.1f} / {:.1f}".format(*share)])
-    parts += ["### Share of weak Clients, all else equal", table(
+    parts += ["### Share of weak Clients, the only varied input of the network, with the calendar tuned again at each point", table(
         ["Cell", "Weak", "Against calendar, eight records", "Against calendar, newest only", "Against v10, eight records", "Share delivered, v11 / calendar"], curves)]
     parts += ["### Cells and the calendar that the tuning chose", table(
         ["Cell", "Clients", "Periods, s", "Fast", "Limit", "Weak", "Shift, dB", "Walk, dB/√h", "Bursts", "Extra loss", "Capture, dB", "Length loss",

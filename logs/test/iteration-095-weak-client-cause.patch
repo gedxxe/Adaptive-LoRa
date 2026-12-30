@@ -8,7 +8,7 @@ index e721549..86ad651 100644
  #pragma once
 +#include <cstdlib>
 +#include <cstdint>
- 
+
  #include "demand_schedule.h"
  #include <iterator>
 @@ -10,6 +12,12 @@
@@ -41,7 +41,7 @@ index e721549..86ad651 100644
 +inline uint32_t reservedSlotUs(uint8_t ceiling) {
      return openSlotUs(ceiling) + kClockGuardUs + 2 * bf::kBeaconLaunchUs;
  }
- 
+
 @@ -73,8 +81,8 @@ constexpr size_t beaconBytes(unsigned bits, unsigned frames, Feedback back) {
      const unsigned open = back.open ? 8 * back.open + kMaxFrames : 0;
      return bf::kBeaconOverhead + (43 + back.extra + frames + bits + back.slots + open + 7) / 8 + (1 + bf::kTagEchoBytes) * back.echoes;
@@ -51,7 +51,7 @@ index e721549..86ad651 100644
 +inline uint32_t beaconAir(unsigned bits, unsigned frames, Feedback back) {
 +    return multiclient::airAtSf(beaconBytes(bits, frames, back), x99::beaconSf());
  }
- 
+
  // Echoes take the place of table slots. While a Client has waited too long, one Beacon carries at most one,
 @@ -531,7 +539,7 @@ private:
      // Frames to the next Beacon by the limit of the Gateway after one of this size.
@@ -96,7 +96,7 @@ index 3e8e3b5..d488300 100644
 +        }
          return fixed_ ? 0 : e_.s.clients * sizeof(ds::Client);
      }
- 
+
  private:
 +    // RF Beacon, usable Beacon, granted, granted and heard, table/open/rescue TX,
 +    // RF failure, collision, timing/partial, SF7/8/9/10, DATA airtime refusal, carry TX.
@@ -131,7 +131,7 @@ index 3e8e3b5..d488300 100644
          double start = 0;
      };
 @@ -150,7 +183,7 @@ private:
- 
+
      void reset(double at) {
          // A table of the old session may still be in use.
 -        const auto gap = spacing(airAtSf(kRadioPacketLimit, kControlSf));
@@ -177,7 +177,7 @@ index 3e8e3b5..d488300 100644
 @@ -577,12 +619,12 @@ private:
          return rest == 1 || e_.s.traffic != Traffic::PERIODIC || at + double(rest - 1) * frameS_ <= node.source.next();
      }
- 
+
 -    Sample openSample(uint16_t p, double at, uint8_t sf) {
 +    Sample openSample(uint16_t p, double at, uint8_t sf, bool rescue = false) {
          auto& node = e_.nodes[p];
@@ -305,7 +305,7 @@ index 3e8e3b5..d488300 100644
 +        carrying_ = same;
          if (e_.s.partDeadSpan) deadSpan_.begin(demand_.data(), sent_.data(), count, frame);
      }
- 
+
 +    Span carryBase_;
 +    unsigned carries_ = 0;
 +    bool carrying_ = false;

@@ -56,8 +56,8 @@
     },
     {
       "id": "V11-unseen-weak-share",
-      "text": "All else equal, the loss of wire v11 against the tuned calendar grows with the share of weak Clients.",
-      "scope": "Eight records, 0, 25, 50, 75 and 100 % weak: 1.111, 1.264, 1.683, 1.869 and 2.062 in N01 (limit 0.85 %), and 0.958, 1.006, 1.070, 1.117 and 1.152 in N11 (limit 1 %). Two planned curves. The cause is not isolated by Plan 9 (V11-weak-cause has later development runs).",
+      "text": "The loss of wire v11 against the tuned calendar grows with the share of weak Clients in both networks where only this share was varied.",
+      "scope": "Eight records, 0, 25, 50, 75 and 100 % weak: 1.111, 1.264, 1.683, 1.869 and 2.063 in N01 (limit 0.85 %), and 0.958, 1.006, 1.070, 1.117 and 1.152 in N11 (limit 1 %). Two planned curves, with the calendar tuned again at each point. The cause is not isolated by Plan 9 (V11-weak-cause has later development runs).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
