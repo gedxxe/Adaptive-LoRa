@@ -86,7 +86,7 @@ Use the [record check](../../logs/test/iteration-096-default-queue.md#reproducti
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 21, 26 and 35 sent Beacons for the listed limits |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 21, 24 and 35 sent Beacons for the listed limits, with the header of wire v11 |
 | Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |

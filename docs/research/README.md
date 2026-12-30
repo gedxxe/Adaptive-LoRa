@@ -613,19 +613,19 @@ The firmware admits the nominal airtime plus a watchdog reserve before requestin
 
 At a 1 % limit the nominal budget is $`rT_{\mathrm f}\approx68.4`$ ms per frame, so a Beacon of airtime $`T_{\mathrm B}`$ needs a span with $`T_{\mathrm B}\le rT_{\mathrm f}F`$. Let $`\lambda`$ be the slots wanted in a frame.
 
-**Proposition 2 (bound).** Without repeats, with $`m=n`$, $`o=e=0`$ and times in ms,
+**Proposition 2 (bound).** For a wire v11 Beacon of at most 237 B without a list and without repeats, with $`n\le64`$ entries, $`m=n`$ acknowledged slots, $`o=e=0`$, $`2\le F\le32`$ and times in ms,
 
 ```math
-603.4+\beta n+\gamma F\le T_{\mathrm B}\le 625.7+\beta n+\gamma F,\qquad \beta=6.258,\ \gamma=0.569,
+605.1+\beta n+\gamma F\le T_{\mathrm B}\le 627.4+\beta n+\gamma F,\qquad \beta=6.258,\ \gamma=0.569,
 ```
 
-where the coefficients are rounded. Let the demand be a mean of $`\lambda`$ slots per frame. For the airtime calculation alone let $`F^*(\lambda)`$ be the shortest integer span with $`n=\lceil\lambda F\rceil\le64`$ and $`F\le32`$. For limits at which this gives one frame the protocol uses two. If the span exists, using the unrounded coefficients and budget gives
+where $`\beta`$ and $`\gamma`$ are rounded and the two constants are rounded outward from 605.184 and 627.371. Let the demand be a mean of $`\lambda`$ slots per frame. For the airtime calculation alone let $`F^*(\lambda)`$ be the shortest integer span with $`n=\lceil\lambda F\rceil\le64`$ and $`F\le32`$. For limits at which this gives one frame the protocol uses two. If the span exists, using the unrounded $`\beta`$, $`\gamma`$ and budget gives
 
 ```math
-\left\lceil\frac{603.4}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil\le F^*(\lambda)\le\left\lceil\frac{625.7+\beta}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil .
+\left\lceil\frac{605.1}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil\le F^*(\lambda)\le\left\lceil\frac{627.4+\beta}{rT_{\mathrm f}-\gamma-\beta\lambda}\right\rceil .
 ```
 
-*Proof.* At SF9, a 20.48 ms coded block accounts for 36 input bits. Thus $`\beta=11(20.48/36)`$ and $`\gamma=20.48/36`$. An entry with one slot costs 11 bits (9 for the entry, 1 in the frame list, 1 for its later acknowledgment) and a frame 1 bit. Rounding to bytes and symbol blocks gives the two constants, the extremes over all sizes up to 237 B. Insert $`\lambda F\le n<\lambda F+1`$ into $`T_{\mathrm B}\le rT_{\mathrm f}F`$ and solve for $`F`$. The denominator is positive, because $`F^*`$ exists and the constant is positive. If the upper value exceeds 32 frames or needs more than 64 entries, it exceeds every admissible span and the bound holds. ∎
+*Proof.* At SF9, a 20.48 ms coded block accounts for 36 input bits. Thus $`\beta=11(20.48/36)`$ and $`\gamma=20.48/36`$. An entry with one slot costs 11 bits (9 for the entry, 1 in the frame list, 1 for its later acknowledgment) and a frame 1 bit. Rounding to bytes and symbol blocks gives the two constants, the extremes over all 2,015 pairs of $`n`$ and $`F`$ that fit in 237 B. Insert $`\lambda F\le n<\lambda F+1`$ into $`T_{\mathrm B}\le rT_{\mathrm f}F`$ and solve for $`F`$. The denominator is positive, because $`F^*`$ exists and the constant is positive. If the upper value exceeds 32 frames or needs more than 64 entries, it exceeds every admissible span and the bound holds. ∎
 
 At 1 % the airtime calculation gives 10 frames for 1 to 2 slots per 15 s, 12 for 4, 13 for 6 and 15 for 8. The scheduler also checks which lengths it searches, the slot positions and the per-frame capacity.
 
@@ -647,7 +647,7 @@ More slots for each entry help little: the Client's own limit allows a slot at S
 | 0.7 % | 17.5 (192, 22) | 13.8 (180, 26) | 21.6 (216, 20) | 19.6 (216, 22) |
 | 1 % | 21.3 (192, 18) | 20.9 (188, 18) | 30.9 (216, 14) | 28.8 (216, 15) |
 
-The list raises what a Beacon can announce, not what a Client may send. Turns are blind, so a part of their slots stays empty. Proposition 2 covers tables without a list and without repeats.
+The list raises what a Beacon can announce, not what a Client may send. Turns are blind, so a part of their slots stays empty. 
 
 Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback takes a part of the Beacon: before airtime rounding, an additional open acknowledgment costs the equivalent of 4.55 ms once the open list is present, and an echo costs 40.96 ms, the equivalent of about 6.5 single-slot entries. At 1 % a Beacon in 16 frames has 54 entries with $`o=16`$, $`e=1`$, 43 with $`o=31`$, $`e=1`$, and 10 with $`o=31`$, $`e=6`$.
 
@@ -664,9 +664,9 @@ The wait of a Client counts the sent Beacons since the last one that gave it a s
 | Transmit-time limit | Bound $`H`$ | Bound with spans taken back | Longest wait in the hostile search | The same, two of three spans taken back |
 |---|---:|---:|---:|---:|
 | 0.5 % | 21 | 31 | 18 | 21 |
-| 0.7 % | 21 | 31 | 17 | 21 |
+| 0.7 % | 21 | 31 | 18 | 21 |
 | 1 % | 21 | 31 | 18 | 21 |
-| 2 % | 26 | 46 | 20 | 30 |
+| 2 % | 24 | 40 | 20 | 30 |
 | No limit | 35 | 73 | 30 | 57 |
 
 *Proof.* *Entry.* A Client enters the group after 16 sent Beacons without service. At its first Beacon in the group its last DATA is at least $`2(16+1)-1=33`$ frames old, so its pacing has expired. The same holds for the Clients ahead. Later entrants follow it. Service removes a Client ahead of it.
@@ -675,11 +675,11 @@ The wait of a Client counts the sent Beacons since the last one that gave it a s
 
 *Choice.* The search ends early only at a table that serves the whole group. The first candidate at which the SF7 count allows this belongs to the required prefix. Each required candidate has at least the score of its guaranteed slots, divided by the square of its largest gap. Repeats and list slots can only raise that score. A table that leaves out a member of the group although its entry cap is reached holds single slots of the group and nothing else: with fewer than 64 entries less than ten bits are left, and with 64 entries no list is allowed. Its score is therefore known, and it is ruled out if this is below a required score. Every other table of entries, also with a list of first frames, places the group first and gives at least its guaranteed number. A table of turns, with or without a pause after it, is refused if it leaves out a Client of the group, and a Client of the group is never a member of the list. Such a table serves the whole group. A complete table of up to eight frames does so too.
 
-*Count.* The minimum over all feedback sizes and all group sizes at least as large as the position of a Client gives the guaranteed progress at that position. The recursion takes the worst remaining wait over all smaller positions. Starting at position 128 and adding 16 Beacons gives $`H`$. A span that is taken back restores the earlier state, so it does not change the order. DATA received later in it can only shorten the group. At most two of them precede each span that stands, which gives $`16+3(H-16)`$. ∎
+*Older records.* The rule that lets a filled queue empty changes slots only after the group is placed. If the Builder drops the rule, it repeats the whole search without it, and the argument holds for that search. *Count.* The minimum over all feedback sizes and all group sizes at least as large as the position of a Client gives the guaranteed progress at that position. The recursion takes the worst remaining wait over all smaller positions. Starting at position 128 and adding 16 Beacons gives $`H`$. A span that is taken back restores the earlier state, so it does not change the order. DATA received later in it can only shorten the group. At most two of them precede each span that stands, which gives $`16+3(H-16)`$. ∎
 
 Near the rollover of the frame number the search may be shorter. The first waiting Client still fits in any completed calendar at a 32 B ceiling. This alone gives 144 sent Beacons, or 400 with spans taken back.
 
-The [enumeration](../../tools/experiments/bounds/wait_bound.py) gives the calculated bounds. The [hostile search](../../tools/experiments/bounds/wait_search.cpp) built 36,000 tables without and 16,800 with spans taken back, from announced, silent, random and unannounced Clients. No wait exceeded its bound. The search approximates the Beacon spacing without the clock allowance of the firmware. The wait ends with an assignment or an authenticated reception. It guarantees neither delivery nor a time on the clock through outages.
+The [enumeration](../../tools/experiments/bounds/wait_bound.py) gives the calculated bounds. They include the 46 header bits of wire v11. With the 43 bits of wire v10 the bound at 2 % is 26, and 46 with spans taken back. The [hostile search](../../tools/experiments/bounds/wait_search.cpp) built 108,000 wire v11 tables without and 108,000 with spans taken back, from announced, silent, random and unannounced Clients, some with older records. No wait exceeded its bound. The wait ends with an assignment or an authenticated reception. It guarantees neither delivery nor a time on the clock through outages.
 
 The condition on turns is needed. Before it was added, the Builder repeated the same table without end in a network of 128 Clients at 0.5 % and SF10: 30 frames, a list of 124 Clients with a sample every eight frames, and no entry, because the list left no airtime for one. Four Clients with a sample every 60 frames got no slot in 300 of 300 Beacons. With the condition their longest wait is 17.
 

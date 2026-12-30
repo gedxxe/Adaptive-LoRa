@@ -25,7 +25,7 @@ class WaitBoundTest(unittest.TestCase):
         # The proof rules such a table out by its score. A list would raise that score.
         model = wait_bound.span
         for frames in wait_bound.SPANS:
-            for feedback in (43, 43 + 216, 43 + 216 + 8 * 31 + 32 + 72):
+            for feedback in (46, 46 + 216, 46 + 216 + 8 * 31 + 32 + 72):
                 for ppm in wait_bound.LIMITS_PPM:
                     option = wait_bound.capacity(frames, ppm, feedback, False)
                     if option is None or option.entries == model.MAX_ENTRIES:
@@ -37,17 +37,17 @@ class WaitBoundTest(unittest.TestCase):
         self.assertRaises(ValueError, model.list_beacon_bytes, 1, 16, n=63)
 
     def test_feedback_covers_a_span_with_a_list(self):
-        self.assertIn(43 + 216 + 8 * 31 + 32 + 72, wait_bound.FEEDBACK_BITS)
+        self.assertIn(46 + 216 + 8 * 31 + 32 + 72, wait_bound.FEEDBACK_BITS)
 
     def test_budget_reserves_the_maximum_encoded_beacon(self):
-        self.assertEqual(wait_bound.Capacity(64, 7, 28, 2, 2), wait_bound.capacity(2, 0, 43, False))
-        self.assertIsNone(wait_bound.capacity(18, 5000, 466, False))
-        self.assertEqual(wait_bound.Capacity(53, 53, 53, 38, 38), wait_bound.capacity(32, 5000, 466, True))
+        self.assertEqual(wait_bound.Capacity(64, 7, 28, 2, 2), wait_bound.capacity(2, 0, 46, False))
+        self.assertIsNone(wait_bound.capacity(18, 5000, 469, False))
+        self.assertEqual(wait_bound.Capacity(53, 53, 53, 38, 38), wait_bound.capacity(32, 5000, 469, True))
 
     def test_report_limits(self):
         root = Path(__file__).resolve().parents[1]
         report = (root / "docs/research/README.md").read_text(encoding="utf-8")
-        for ppm, expected in zip(wait_bound.LIMITS_PPM, (21, 21, 21, 26, 35), strict=True):
+        for ppm, expected in zip(wait_bound.LIMITS_PPM, (21, 21, 21, 24, 35), strict=True):
             with self.subTest(limit_ppm=ppm):
                 label = f"{ppm / 10000:g} %" if ppm else "No limit"
                 self.assertEqual(expected, wait_bound.wait_bound(ppm))
