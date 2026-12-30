@@ -658,6 +658,6 @@ Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one 
 
 **Correction.** Iterations 095 and 096 reported no difference from the calendar at a Gateway limit of 1 % and above (0.937 [0.868, 1.009] and 1.048 [0.984, 1.121]). Those numbers stand for their development cells. They do not hold in unseen networks, and plan 9 replaces them as the statement on the calendar.
 
-**Checks.** The tables come from the saved rows with `python -m tools.plan9_record --check`. All 868 comparisons made from these rows equal the results file of the run. A second script, written by another agent, gave the same numbers from the database. No engine, firmware or plan changed.
+**Checks.** The tables come from the saved rows with `python -m tools.plan9_record --check`. All 868 comparisons made from these rows equal the results file of the run. A second script, written by another agent, gave the same numbers from the database. Python 477/477 at `8fa80391` in three parts of 53, 95 and 329 on macOS arm64 ([log](../../logs/test/iteration-095-plan-9-python.log)). The commit after it changes documents and this log only. No native test and no firmware build ran, because no engine, firmware or plan changed.
 
 **Open.** Why weak Clients lose so much. Plan 9 shows the size of the loss and does not isolate a cause.

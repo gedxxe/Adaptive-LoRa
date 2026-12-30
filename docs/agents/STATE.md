@@ -69,6 +69,7 @@ Plan 9 has the drain rule. The development rows were measured before it, and it 
 |---|---|
 | Native suites at `b8f1ab84` | 31 suites, 678/678 in each mode |
 | Python tests at `6218f6c1`, same source | 473/473 |
+| Python tests with the record of plan 9, `8fa80391` | 477/477 |
 | Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,392 B flash |
 | 30 simulated runs with faults at `c899a078` | No record lost from flash, no rescue packet outside its slot |
 
