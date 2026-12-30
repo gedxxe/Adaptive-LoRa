@@ -195,13 +195,13 @@ private:
     // fixed_dense: a calendar without empty time. Frames of 7.5 s, time for the sync only in frames with a sync, a Client may have
     // more than one slot in a frame, slots in proportion to period^-w * slot^-v. fixed_airtime: two slots of a Client are at least
     // as far apart as its airtime limit asks at its SF, also when the second one is on time after a late first one. A Client that
-    // waits keeps its turn, and the next turns take the time.
+    // waits keeps its turn, and the next turns take the time. If all wait, the next slot starts when the first one may send again.
     struct Place { uint16_t p; double at; };
     std::vector<std::vector<Place>> places_;
     void denseCalendar() {
         const auto frames = unsigned(e_.measure.end / frameS_) + 1;
         std::vector<std::pair<double, uint16_t>> turns;
-        std::vector<double> step(e_.s.clients), length(e_.s.clients), apart(e_.s.clients), last(e_.s.clients, -kNever);
+        std::vector<double> step(e_.s.clients), length(e_.s.clients), apart(e_.s.clients), ready(e_.s.clients);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             length[p] = seconds(bf::slotUs({uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling})) + seconds(e_.s.fixedGuardUs);
             step[p] = std::pow(e_.nodes[p].config.period, e_.s.fixedWeight) * std::pow(length[p], e_.s.fixedSlotWeight);
@@ -220,10 +220,15 @@ private:
             std::vector<bool> used(e_.s.clients);
             for (bool placed = true; placed;) {
                 placed = false;
+                double wake = kNever;
                 for (auto turn = turns.begin(); turn != turns.end(); ++turn) {
                     const auto p = turn->second;
-                    if (at + length[p] > stop || (!e_.s.fixedManySlots && used[p]) || f * frameS_ + at - last[p] < apart[p]) continue;
-                    last[p] = f * frameS_ + at;
+                    if (at + length[p] > stop || (!e_.s.fixedManySlots && used[p])) continue;
+                    if (const double from = ready[p] - f * frameS_; e_.s.fixedAirtime && from > at) {
+                        if (from + length[p] <= stop) wake = std::min(wake, from);
+                        continue;
+                    }
+                    ready[p] = f * frameS_ + at + apart[p];
                     places_[f].push_back({p, at});
                     at += length[p];
                     used[p] = placed = true;
@@ -234,6 +239,7 @@ private:
                     *std::prev(to) = next;
                     break;
                 }
+                if (!placed && wake < kNever) at = wake, placed = true;
             }
         }
     }

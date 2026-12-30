@@ -183,6 +183,34 @@ struct CalendarTable {
             }
         return found;
     }
+    // Frames with time left in which a Client could still start and end a slot, at the earliest moment that its limit allows.
+    unsigned idleFrames() const {
+        std::vector<double> ready(config.clients, 0);
+        unsigned count = 0;
+        for (size_t f = 0; f < engine.places_.size(); ++f) {
+            const double begin = double(f) * engine.frameS_;
+            const auto stride = engine.fixedStride_;
+            double free = begin + (f % stride ? 0 : seconds(bf::beaconAir(0, 0, 0) + bf::kVerifyGapUs));
+            const double stop = begin + engine.frameS_ - ((f + 1) % stride ? 0 : seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs));
+            bool idle = false;
+            for (const auto& place : engine.places_[f]) {
+                const double at = begin + place.at;
+                // Between two slots the next one may only wait for the first Client that can use the time.
+                for (uint16_t p = 0; p < config.clients; ++p)
+                    idle |= std::max(ready[p], free) < at - 1e-6 && std::max(ready[p], free) + length(p) <= stop - 1e-6;
+                const auto pace = paceOf(env.nodes[place.p].air, config);
+                ready[place.p] = at + seconds(kLaunchUs + config.fixedGuardUs / 2) +
+                    seconds(bf::dataAir(config.ceiling, env.nodes[place.p].config.sf)) * double(pace.windowUs) / double(pace.limitUs - pace.reserveUs);
+                free = at + length(place.p);
+            }
+            for (uint16_t p = 0; p < config.clients; ++p) idle |= std::max(ready[p], free) + length(p) <= stop - 1e-6;
+            count += idle;
+        }
+        return count;
+    }
+    double length(uint16_t p) const {
+        return seconds(bf::slotUs({uint8_t(p), env.nodes[p].config.sf, config.ceiling}) + config.fixedGuardUs);
+    }
     // Every slot is used, and each second launch of a Client is as late as its window allows.
     uint64_t refused() const {
         std::vector<AirtimeAccountant> air(config.clients);
@@ -208,6 +236,12 @@ void airtime() {
     check(day == start, "slots without airtime", double(day - start));
     // At this limit the table is full, so slots stand at the least distance.
     check(CalendarTable(14000, true).refused() == 0, "a late slot took the airtime of the next one", 0);
+    // A frame may not stop at a moment at which every Client waits, if one of them can send later in it.
+    for (const uint64_t ppm : {4000, 8000, 14000}) {
+        const auto idle = CalendarTable(ppm, true).idleFrames();
+        check(!idle, "frames with time that a Client could use", idle);
+        check(CalendarTable(ppm, true).refused() == 0, "a slot without airtime after a wait", double(ppm));
+    }
     const auto plain = CalendarTable(4000, false).slots(), spaced = CalendarTable(4000, true).slots();
     check(plain != spaced, "the limit changed nothing", 0);
     const auto wide = CalendarTable(900000, false).slots();
