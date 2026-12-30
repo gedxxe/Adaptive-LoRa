@@ -527,6 +527,61 @@ void steady_entries_and_turns_serve_different_clients() {
     TEST_ASSERT_EQUAL_UINT(count - periodic, steadyEntries);
 }
 
+// ERR-291. A Client with older records and a period below two rests gets its slots one rest apart, in a table of entries (8 Clients)
+// and in one with repeats (16 Clients). In a crowded table nobody does, and the second search leaves no trace of the first.
+void only_a_table_with_room_drains_a_queue() {
+    namespace ss = span_schedule;
+    namespace ds = demand_schedule;
+    constexpr ss::Feedback back{0, 0, 0, v10::RescueRule::kBits};
+    static ds::Client clients[128];
+    static uint32_t sent[128];
+    const auto build = [&](ss::Table& table, uint16_t count, uint8_t sf, uint32_t rest, unsigned period, bool drain, uint8_t frames) {
+        for (uint16_t p = 0; p < count; ++p) {
+            clients[p] = {};
+            clients[p].flags = ds::Client::kKnownDue | ds::Client::kPeriod | ds::Client::kSample | ds::Client::kAnswer;
+            clients[p].rate = 1.0f / float(period);
+            clients[p].nextDue = 1000 + p % period;
+            clients[p].lastPoll = clients[p].lastAnswer = clients[p].lastSample = 980;
+            clients[p].lastTurn = 9;
+        }
+        ss::Rules rules;
+        rules.drain = drain;
+        if (frames) rules.minFrames = rules.maxFrames = frames;
+        ss::Builder builder(clients, sent, count, kDefaultPayloadCeiling, true, [=](uint8_t) { return sf; },
+                            [=](uint8_t) { return rest; }, [](uint8_t p) { return p % 2 == 0; },
+                            [=](uint32_t air) { return frames ? 1u : 1 + air / 75000; }, rules);
+        builder.build(table, 1000, 10, back);
+    };
+    static ss::Table table, plain;
+    for (const uint16_t count : {uint16_t(8), uint16_t(16)}) {
+        build(table, count, 7, 3, 4, true, 16);
+        TEST_ASSERT_EQUAL(count == 16, table.repeats > 0);
+        for (uint16_t p = 0; p < count; ++p) {
+            int last = -1;
+            ss::forEachSlot(table, [&](const ss::Slot& slot, uint8_t f) {
+                if (slot.position != p) return;
+                if (last >= 0) TEST_ASSERT_EQUAL_INT(p % 2 ? 4 : 3, f - last);
+                last = f;
+            });
+            TEST_ASSERT_GREATER_THAN_INT(11, last);
+        }
+    }
+    struct Case { uint8_t sf; uint32_t rest; unsigned period; };
+    for (const auto c : {Case{7, 3, 4}, Case{7, 3, 5}, Case{9, 7, 8}}) {
+        build(table, 128, c.sf, c.rest, c.period, true, 0);
+        build(plain, 128, c.sf, c.rest, c.period, false, 0);
+        v10::Beacon one, other;
+        one.ceiling = other.ceiling = kDefaultPayloadCeiling;
+        ss::toBeacon(table, kDefaultPayloadCeiling, one);
+        ss::toBeacon(plain, kDefaultPayloadCeiling, other);
+        uint8_t bytes[kRadioPacketLimit]{}, expected[kRadioPacketLimit]{};
+        const auto size = v10::encode(one, bytes, sizeof(bytes));
+        TEST_ASSERT_GREATER_THAN(0, size);
+        TEST_ASSERT_EQUAL(size, v10::encode(other, expected, sizeof(expected)));
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, bytes, size);
+    }
+}
+
 void rotation_checks_priority_past_the_first_omitted_client() {
     constexpr uint16_t population = 32;
     for (const bool due : {false, true}) {
@@ -1079,6 +1134,7 @@ int main() {
     RUN_TEST(one_live_client_among_many_gets_more_slots_in_adaptive_mode);
     RUN_TEST(beacon_airtime_is_checked_for_the_launch_time);
     RUN_TEST(a_refused_table_is_built_again_without_a_list);
+    RUN_TEST(only_a_table_with_room_drains_a_queue);
     RUN_TEST(a_long_gap_in_the_numbers_is_no_old_record);
     return UNITY_END();
 }
