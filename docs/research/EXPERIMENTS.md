@@ -156,7 +156,7 @@ python tools/compare_bench_model.py .pio/n-adaptive/native/program .pio/engine/s
 
 ## Independent stable-periodic model
 
-The [independent model](../../tools/independent_model/README.md) uses Python 3.11 and the standard library. Run from the repository root. Times are approximate for one worker.
+The [independent model](../../tools/independent_model/README.md) uses Python 3.10 or newer and the standard library. Run from the repository root. Times are approximate for one worker.
 
 | Command | Time | Expected output |
 |---|---:|---|

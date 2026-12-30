@@ -290,7 +290,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
-两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。计划 8 的联合扰动仿真中，调优的固定日历数据比自适应模式更新鲜。仿真采用独立的日历基线，与固件轮换模式有别。[结果（英文）](../research/README.md#joint-disturbances-plan-8)
+两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，针对每个网络单独调优的固定时隙表，其数据比自适应模式更新鲜（`MODEL`）。该固定时隙表是模型中的基线，不是轮换模式。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 
@@ -353,7 +353,7 @@ flowchart TD
     app --> settings["settings：角色记录编解码与校验"]
     diagnostics --> radio
     diagnostics --> settings
-    settings --> protocol["protocol：Beacon 编解码、日历、时隙选择、SF 规则、载荷类型"]
+    settings --> protocol["protocol：Beacon 编解码、时隙安排、时隙选择、SF 规则、载荷类型"]
     diagnostics --> protocol
     app --> protocol
     protocol --> config["config：调制、板卡配置、资源上限"]

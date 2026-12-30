@@ -67,7 +67,10 @@ A crash file from a fuzz job replays without libFuzzer:
 
 ## Set up the tools
 
-Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
+The pinned tools and the complete Python tests need Python 3.11, which CI uses. Tools that use only the
+standard library, such as the table printers of the studies, run from Python 3.10 on.
+
+Install Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
 `PATH`. On Windows use the MSYS2 UCRT64 package
 `mingw-w64-ucrt-x86_64-gcc` and add its `ucrt64/bin` to `PATH`.
 

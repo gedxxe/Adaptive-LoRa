@@ -5,7 +5,7 @@
 #include "demand_schedule.h"
 #include <iterator>
 
-// Wire v10: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
+// Wire v11: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
 // span has 2 to 32 of them. An entry of the table gives one slot, or a slot in every k-th frame until the span
 // ends, so a Client with a known period costs one entry for all its samples. The Gateway takes the table with the
 // most slots for the square of its span, unless one of at most 8 frames serves every known sample. The firmware

@@ -169,8 +169,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 `protocol=11` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=8`, the
 generation, the session, the session floor and whether flash has that floor (`floor_saved`). The Gateway's `SCHEDULE_CONFIG` adds
 `period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
-packet airtimes. The period is one frame, and the group is the largest table of one
-Beacon. Right after boot `available_us` is 0 and grows with time.
+packet airtimes. The period is one frame. Right after boot `available_us` is 0 and grows with time.
 [Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
 
 A board in provisioning reports `scope=needs_rf_profile` for a record without a
@@ -311,7 +310,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
 Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. Under the joint disturbances of Plan 8, the tuned fixed calendar has younger data than Adaptive Mode. The model comparison uses a separate calendar baseline from firmware Rotation Mode. [Results](../research/README.md#joint-disturbances-plan-8)
+are NOT MEASURED on air. In networks with joint disturbances that the rule had not seen, a fixed calendar tuned for each network has younger data than Adaptive Mode (`MODEL`). That calendar is a baseline of the model and not Rotation Mode. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 

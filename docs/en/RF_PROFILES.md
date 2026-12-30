@@ -177,7 +177,7 @@ or `schedule_client_frame_exceeds_access_rule`.
 ## Beacon pacing
 
 A Beacon with airtime $`T_B`$ is allowed once in
-$`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ frames of 7.5 s, and not more often than once in 2 frames. The Gateway chooses among the
+$`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ frames of 7.5 s, and not more often than once in 2 frames. Here $`H`$ includes the margin of 100 ppm. With the rolling account $`H`$ is the window itself and $`b`$ the 2 s reserve, and the stricter of the two limits holds. The Gateway chooses among the
 spans for which this holds. [Choice of the span](SCHEDULED_LINK.md#slot-selection)
 
 **ANALYTICAL.** At 1 % over 1 h, as many acknowledged slots as table slots, no open receptions

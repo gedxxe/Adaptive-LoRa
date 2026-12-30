@@ -529,6 +529,10 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
         for key, value in rows:
             if value.replace(",", "") != defaults.get(key, value):
                 errors.append(f"{name}: the default of {key} is {defaults[key]}, not {value}")
+    for folder, label in (("en", "Wire version"), ("zh-CN", "空口版本")):
+        name = f"docs/{folder}/SCHEDULED_LINK.md"
+        if f"\n| 2 | 1 | {label} | {wire} | {wire} |\n" not in (root / name).read_text(encoding="utf-8"):
+            errors.append(f"{name}: the header table must give wire version {wire} for Beacon and DATA")
     previous_wire = int(wire) - 1
     for folder, phrase in (("en", rf"wire\s+v{previous_wire}\s+or\s+older"),
                            ("zh-CN", rf"空口\s+v{previous_wire}\s+或更早")):
