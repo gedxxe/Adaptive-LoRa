@@ -309,9 +309,15 @@ bool MulticlientLink::followOldGrid(uint64_t now, const RadioEvent& event) {
         if (lead) {
             // After a stalled loop the packet can have ended later than nextBeacon_ + lead.
             const auto late = uint32_t(((nextBeacon_ + lead) % v10::kFrameUs + v10::kFrameUs - event.completedAt(now) % v10::kFrameUs) % v10::kFrameUs);
-            const auto shift = late ? v10::kFrameUs - late : 0;
+            auto shift = late ? v10::kFrameUs - late : 0;
+            // After the first Beacon a move costs each Client one more Beacon. A packet that stays between the table and the
+            // next Beacon needs none.
+            if (!oldGrid_ && nextFrame_ > 1 && (late <= guard / 2 || shift <= bf::kTailUs)) shift = 0;
             nextBeacon_ += shift;
             quietEnd_ += shift;
+            // After the first Beacon the new grid is an earlier one with the next frame number. An unconfirmed Client follows it
+            // and begins again there. It would refuse a Beacon that is late for its number.
+            if (shift && nextFrame_ > 1) ++nextFrame_;
             char line[112];
             std::snprintf(line, sizeof(line), "event=V11_SESSION,result=old_grid,session=%" PRIu32 ",old_session=%" PRIu32 ",shift_ms=%" PRIu32,
                 boot_, oldGrid_ ? 0 : data.beacon.session, shift / 1000);
@@ -609,9 +615,19 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
         phase_ = Phase::WAIT;
         const auto at = event.completedAt(now);
         const auto air = v10::beaconAir(beacon_);
-        if (event.type == RadioEventType::TX_DONE && at >= air && receiveWindow(at, beaconLaunch_, air, kLaunchUs))
+        if (event.type == RadioEventType::TX_DONE && at >= air && receiveWindow(at, beaconLaunch_, air, kLaunchUs)) {
             beginData(at);
-        else {
+            if (oldGrid_) {
+                // The table had its turn, but nobody could answer it.
+                for (uint8_t f = 0; f < beacon_.frames; ++f) {
+                    frameSlots_ = v10::frameSlots(beacon_, f);
+                    for (unsigned i = 0; i < frameSlots_.count; ++i) demand_[frameSlots_.slots[i].position].lastTurn = turn_;
+                }
+                phase_ = Phase::WAIT;
+                quietStart_ = clockAtLeast(now);
+                quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs - kRetuneLeadUs;
+            }
+        } else {
             log_.event("V11_BEACON_TX", "completion_missing_or_late");
             waitForBeacon(now);
         }
@@ -657,8 +673,9 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
     beaconGapUs_ = uint64_t(gap) * v10::kFrameUs;
     quietEnd_ = nextBeacon_ - bf::kTailUs - bf::kPrepareUs;
     const auto code = tx(now, start, header, nullptr, sealedBeacon_, length);
+    // No Client sends before its second Beacon of a session. So the span of the first one is free to listen on.
+    if (feedback_.frame || boot_ == 1) oldGrid_ = false;
     if (!code) {
-        oldGrid_ = false;
         phase_ = Phase::BEACON_TX;
         return;
     }
@@ -666,7 +683,7 @@ void MulticlientLink::gateway(uint64_t now, const RadioEvent& event) {
         // Nothing went on air, so the next frame can carry a new Beacon.
         nextFrame_ = frame + elapsed;
         nextBeacon_ = start + elapsed * v10::kFrameUs;
-    } else oldGrid_ = false;
+    }
     waitForBeacon(now);
 }
 
