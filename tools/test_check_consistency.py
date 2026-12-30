@@ -295,6 +295,12 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("schedule_version 4, the firmware prints", "fw 0.0.1, the firmware prints",
                     "schedule_version 3, the firmware prints")
 
+    def test_runbooks_include_the_latest_incompatible_wire_version(self):
+        self.mutate("docs/en/BENCH_RUNBOOK.md", "wire v10 or older", "wire v9 or older")
+        self.mutate("docs/zh-CN/BENCH_RUNBOOK.md", "空口 v10 或更早", "空口 v9 或更早")
+        self.expect("docs/en/BENCH_RUNBOOK.md: last incompatible wire is v10",
+                    "docs/zh-CN/BENCH_RUNBOOK.md: last incompatible wire is v10")
+
     def test_a_version_on_any_current_page_is_the_firmware_version(self):
         version = self.read("VERSION").strip()
         self.write("SECURITY.md", self.read("SECURITY.md").replace(f"firmware `{version}`", "firmware `0.0.1-alpha.1`"))
