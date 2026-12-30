@@ -204,6 +204,7 @@ public:
         const auto next = accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint;
         if (!rescue) ss::slotAnswered(demand, frame, turn_, next, accepts);
         else if (accepts) ss::rescueTaken(demand, frame, next);
+        if (rescue) dead_.rescued(p, frame);
         if (!open) dead_.answer();
         if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;

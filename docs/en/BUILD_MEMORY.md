@@ -611,8 +611,10 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 **Result.** Refused. The loss is gone (worst 1.006 [0.995, 1.016], `MODEL`), but in a network of 16 Clients the queues do not empty: 0.914 more records per Client than with the rule of 097 at 30 s and SF7, limit 0.5 (`HOST_SM`). The rule of 097 is frozen for plan 9. The same runs show for the first time that its cure also works in a network. [Record and rows](../../logs/test/iteration-098-step.md) · [Limits](../agents/STATE.md#scope-of-iteration-098)
 
+**Rescue DATA in a dead span (ERR-294).** An outside review found that a dead span erased what rescue DATA of the same span had told: the record, its time, the next sample and the last send time. The Gateway then gave the Client up to 7 table slots for a sample that had already come. Now only the misses of the table go back. In the 40 joint cells the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`, 12 development seeds), so no change of the age is shown. The judged comparisons of iterations 095 to 097 ran with the fault.
+
 **Test support.** The replay of a Gateway log took rescue DATA for an answer to a table slot, which the firmware does not since ADR-125. A log with rescue DATA gave other tables. `recorded_rescue_data_is_no_answer_to_a_slot` fails with the old replay.
 
 **Checks.** Pending: the full run.
 
-**Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+**Open.** ERR-293, ERR-295 (misses after DATA in a reserved slot, small), plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
