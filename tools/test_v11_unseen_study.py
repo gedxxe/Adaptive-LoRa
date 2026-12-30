@@ -429,8 +429,8 @@ class OneRunTests(unittest.TestCase):
         self.main("preflight")
         connect = sqlite3.connect
 
-        def small(path):
-            db = connect(path)
+        def small(path, **options):
+            db = connect(path, **options)
             db.execute(f"PRAGMA max_page_count = {db.execute('PRAGMA page_count').fetchone()[0] + 2}")
             return db
         with mock.patch.object(study.sqlite3, "connect", small):

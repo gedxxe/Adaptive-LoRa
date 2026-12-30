@@ -760,7 +760,7 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("Another run uses this folder") from None
-            with closing(sqlite3.connect(out / "runs.sqlite")) as db:
+            with closing(sqlite3.connect(out / "runs.sqlite", timeout=60)) as db:
                 study = Study(out, db, args.workers)
                 done = results.exists()
                 if not done and (space := low_space(out, START_FREE_BYTES)):
