@@ -131,7 +131,7 @@ void FirmwareRuntime::status() {
         const auto snapshot = link_->telemetry();
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
         const auto freshness = snapshot.freshness(now);
-        std::snprintf(line, sizeof(line), "event=V10_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
+        std::snprintf(line, sizeof(line), "event=V11_LINK_STATUS,freshness=%s,frame=%" PRIu32 ",beacon=%s",
             freshness == LinkFreshness::WAIT ? "WAIT" : freshness == LinkFreshness::ONLINE ? "ONLINE" : "STALE",
             snapshot.frame, loaded_.role == DeviceRole::CLIENT ?
                 (link_->searchingForBeacon(now) ? "search" : "synced") : "n/a");

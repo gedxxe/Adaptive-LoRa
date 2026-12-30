@@ -11,14 +11,55 @@ the records. Keep the row names.
 |---|---|
 | Firmware | `0.4.0-alpha.1` |
 | Default build | `heltec_wifi_lora_32_V3_secure` |
-| Wire version | `10` |
-| Schedule revision | `7` |
-| Last iteration | 094 |
-| Last error entry | ERR-272 |
-| Last decision | ADR-120 |
-| Next numbers | Iteration 095, ERR-273, ADR-121 |
+| Wire version | `11` |
+| Schedule revision | `8` |
+| Last iteration | 095 |
+| Last error entry | ERR-282 |
+| Last decision | ADR-125 |
+| Next numbers | Iteration 096, ERR-283, ADR-126 |
 | Work on boards | Owner |
 <!-- state:end -->
+
+## Scope of iteration 095
+
+**One problem.** In [plan 8](../research/README.md#joint-disturbances-plan-8) the data of the schedule are 1.637 times as old as
+those of the tuned calendar when links drift, thresholds shift, bursts interfere and Beacons get lost together.
+Iteration 095 finds the cause, repairs the rule once, tests it on scenarios that nobody has seen, and ends with a
+report and a firmware image that are ready for the paper and for the boards. It does nothing else.
+
+The gates go in this order. Work for a later gate does not start before the supervisor has written the result of the one before into this table.
+
+| Gate | Done when | Result |
+|---|---|---|
+| G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
+| G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used. ADR-123 narrows who counts for ADR-122. In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). [Development runs](../research/README.md#wire-v11-development-results) |
+| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
+| G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Done on the host. At `6a92bba` all suites pass, 632/632 and 632/632, and 296 B of RAM are free. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Host restart test](../research/README.md#wire-v11-development-results) |
+| G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
+
+G3 has three possible results, and each ends the iteration. *Better*: the interval of the headline ratio lies below 1.
+*Level*: its upper end is at most 1.05. *Worse*: anything else, then the paper says where the calendar wins. No result starts a third round of the rule.
+
+**Method: root cause, five whys.** G1 starts from the measured loss and asks "why" until it reaches a decision in the rule or an assumption that we can change,
+usually about five times. Each answer needs a run that could have shown it wrong: remove the cause, and the loss must shrink by the stated amount.
+Put it back, and the loss must return. An answer without a run is a guess and is marked so. One loss can have several causes, so the chain may branch.
+The chain is also read backwards: does the root explain each step above it, and also why the schedule wins in the stable mix?
+
+G2 changes the root and not a symptom. Before the code changes, each change names the root it removes, what else depends on that code, and which earlier
+entries of the [error log](../en/ERROR_LOG.md) and decisions (ADR-113 to ADR-120) touched it. Their tests run before and after. The variants that ADR-119
+refused are not tried again without a new reason from G1. A change that helps but whose cause is not shown is not accepted.
+
+**Not in this iteration.** New modes, changes to the wire other than ADR-122 (the owner opened wire v11 on 29 December 2026 and moved the paper behind it), changes that make the calendar weaker, more baselines, refactoring, new tools
+that no gate needs, another total audit, changes to licence, citation or layout, hardware security, several Gateways, and any step on a board.
+H34 joins G2 only if a cause from G1 needs the same lines of code, else it stays a stated limit. H35 may be done after G3, apart from the rule.
+
+**A finding outside the scope** gets one line under [Parked](#parked), and the work goes on. Only four faults interrupt a gate: a nonce used twice,
+an accepted record lost, the transmit-time limit broken, or a fault that makes the numbers of the study wrong.
+
+### Parked
+
+- P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
+- Under a Gateway limit of 1 % the calendar stays ahead. Places of their own, leases, a shorter Beacon and a second mode were tried for it and refused (ADR-122).
 
 ## Last iteration
 
@@ -57,15 +98,15 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| None | | Iterations 091 to 094 came with pull requests 63 to 66. |
+| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | G1 and G2 wait for a second reader. Iterations 091 to 094 are merged with pull requests 63 to 66. |
 
 ## Next
 
 Work on boards starts when the owner asks for it.
 
-1. Flash both boards with the wire-v10 image and test one pair with the profile
+1. Flash both boards with the wire-v11 image and test one pair with the profile
    `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7, v8 or v9 do not
+   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 to v10 do not
    understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
@@ -108,8 +149,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
 - **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three accepted Gateway `V10_DATA_RX` lines with Client
-  `V10_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
+  boards. Match three accepted Gateway `V11_DATA_RX` lines with Client
+  `V11_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
 - **B2. Security timing and memory.** Record `SECURITY_TIMING` and

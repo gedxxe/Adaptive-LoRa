@@ -175,8 +175,8 @@ inline bool decode(const uint8_t* in, size_t size, Beacon& beacon) {
 }  // namespace adaptive_lora::beacon_frame
 
 namespace adaptive_lora::beacon_frame::v10 {
-constexpr uint8_t kWireVersion = 10;
-constexpr uint16_t kScheduleVersion = 7;
+constexpr uint8_t kWireVersion = 11;
+constexpr uint16_t kScheduleVersion = 8;
 constexpr uint8_t kMaxEntries = 64;  // Table entries of one Beacon.
 constexpr uint8_t kListEntries = 62; // Beside a list, because 7 bits hold both numbers.
 constexpr uint8_t kPlainSlots = 128; // Table slots of one span without a list, with the repeats.
@@ -242,6 +242,22 @@ struct List {
         return 12 + 8u * bytes + (form == TURNS ? 12 : 0) + each * members();
     }
 };
+// How the Clients that heard no Beacon for long use the rescue slot (ADR-122): in each frame or in every 3rd, and with a
+// chance of 1/2, 1/4, 1/8 or 1/16. A Client keeps the rule of the last Beacon that it accepted.
+struct RescueRule {
+    static constexpr unsigned kBits = 3, kOftenPercent = 10, kSeldomPercent = 5, kLoad = 2;
+    bool often = false;
+    uint8_t shift = 0;  // The chance is 1 / (2 << shift).
+    constexpr uint8_t choices() const { return uint8_t(2u << shift); }
+    // About kLoad of the silent Clients send in one slot. The limits of often differ: with 11 to 20 known
+    // Clients one silent Client does not change it, with 10 or fewer it sets it. span_schedule::rescueRule() counts them.
+    static constexpr RescueRule next(RescueRule last, unsigned known, unsigned silent) {
+        RescueRule rule;
+        rule.often = known && silent * 100 >= (last.often ? kSeldomPercent : kOftenPercent) * known;
+        while (rule.shift < 3 && silent > kLoad * rule.choices()) ++rule.shift;
+        return rule;
+    }
+};
 // Frames between two DATA of one Client at SF7 to SF10 by the transmit-time limit that all Clients share. It is not on
 // air. Each side takes it from its own rules, and the turns need it.
 struct Rest {
@@ -258,6 +274,7 @@ struct Beacon {
     OpenAck open[kMaxOpen]{};
     Echo echoes[kMaxEchoes]{};
     List list;
+    RescueRule rescue;
     Rest rest;
 };
 
@@ -273,10 +290,11 @@ struct FrameSlots {
     TableSlot slots[kMaxFrameSlots]{};
 };
 
+constexpr unsigned kHeaderBits = 43 + RescueRule::kBits;
 // repeats: entries with every > 0. Only a table that has one spends a bit for each entry on it. list: bits of the list.
 constexpr size_t bodyBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
     const auto openBits = o ? 8 * o + kMaxFrames : 0;
-    return (43 + 10 * n + (repeats ? n + 5 * repeats : 0) + frames + list + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
+    return (kHeaderBits + 10 * n + (repeats ? n + 5 * repeats : 0) + frames + list + m + openBits + 7) / 8 + (1 + kTagEchoBytes) * e;
 }
 constexpr size_t beaconBytes(unsigned n, unsigned repeats, unsigned frames, unsigned m, unsigned o, unsigned e, unsigned list = 0) {
     return kBeaconOverhead + v10::bodyBytes(n, repeats, frames, m, o, e, list);
@@ -315,14 +333,29 @@ constexpr uint32_t openStartUs(const FrameSlots& frame, uint8_t index, uint8_t c
 constexpr uint32_t reservedStartUs(uint8_t slot, uint8_t ceiling) {
     return kOpenEndUs - (kOpenBase + kMaxFrameSlots - slot) * reservedSlotUs(ceiling);
 }
-// In every 7th frame one SF10 slot takes the room of the two reserved ones. A Client that heard no Beacon for 480 s sends
-// there until 2400 s after its last one. The packet starts in the middle of the room, which covers the clock error of
-// that time in both directions and the launch windows of two Beacons.
-constexpr uint8_t kRescueEvery = 7;
+// In every 3rd frame, or in each one if the Beacon says so, one SF10 slot takes the room of the two reserved ones. A Client
+// that heard no Beacon for 480 s sends there until 2400 s after its last one. With a measured clock it goes on for 4 h.
+// The packet starts in the middle of the room, which covers the clock error of that time in both directions and the
+// launch windows of two Beacons.
+constexpr uint8_t kRescueEvery = 3;
 constexpr uint8_t kRescueSf = phy::maxDataSf;
 constexpr uint8_t kRescueSlot = kReservedOpenBase;
-constexpr uint64_t kRescueFromUs = 480000000, kRescueUntilUs = 2400000000;
-constexpr bool rescueFrame(uint32_t frame) { return frame % kRescueEvery == 0; }
+constexpr uint64_t kRescueFromUs = 480000000, kRescueUntilUs = 2400000000, kRescueLongUs = 14400000000;
+// A Client compares its clock with two Beacons. Each can start up to one launch window late, so the error is this window
+// divided by the time between them, plus the drift of the two clocks since then, which is NOT MEASURED. The longer that
+// time, the longer the Client may send on, and its clock error stays below that of 100 ppm in 2400 s.
+constexpr uint32_t kDriftChangePpm = 7;
+constexpr uint64_t kDriftLeastUs = 900000000, kDriftBaseUs = 7200000000;
+constexpr uint64_t kRescueErrorUs = kRescueUntilUs / 1000000 * kClockDriftPpm;
+constexpr uint64_t rescueUntilUs(uint64_t baseUs) {
+    if (baseUs < kDriftLeastUs) return kRescueUntilUs;
+    const auto base = baseUs / 1000000;
+    const auto until = kRescueErrorUs * base / (kBeaconLaunchUs + kDriftChangePpm * base) * 1000000;
+    return until < kRescueUntilUs ? kRescueUntilUs : until < kRescueLongUs ? until : kRescueLongUs;
+}
+static_assert(rescueUntilUs(kDriftBaseUs) == kRescueLongUs && rescueUntilUs(kDriftLeastUs) > kRescueUntilUs);
+static_assert(kBeaconLaunchUs * uint64_t{1000000} / kDriftLeastUs + kDriftChangePpm < kClockDriftPpm);
+constexpr bool rescueFrame(uint32_t frame, RescueRule rule) { return rule.often || frame % kRescueEvery == 0; }
 constexpr uint32_t rescueGuardUs(uint8_t ceiling) {
     return kReservedOpen * reservedSlotUs(ceiling) - beacon_frame::slotUs({0, kRescueSf, ceiling});
 }
@@ -330,15 +363,20 @@ constexpr bool rescueCovers(uint8_t ceiling) {
     return rescueGuardUs(ceiling) >= 2 * (kRescueUntilUs * kClockDriftPpm / 1000000 + kBeaconLaunchUs);
 }
 static_assert(rescueCovers(1) && rescueCovers(32) && rescueCovers(64));
+// The wait before the first Beacon of an Adaptive session that follows another one. Clients of the older one use every frame or every kRescueEvery-th, so
+// the Gateway listens until a whole packet of that longest period fits (ERR-276).
+constexpr uint32_t rescueHoldUs(uint8_t ceiling) {
+    return kRescueEvery * kFrameUs + dataAir(ceiling, kRescueSf) + kTailUs + kPrepareUs + 2 * multiclient::kRetuneLeadUs;
+}
 constexpr bool validSpan(uint32_t frame, uint8_t frames) {
     return frame && frames >= kMinFrames && frames <= kMaxFrames && frame <= UINT32_MAX - (frames - 1u);
 }
 constexpr bool openSlot(uint8_t slot) { return slot >= kOpenBase && slot < kOpenBase + kMaxFrameSlots; }
 constexpr bool validSlot(uint8_t slot) { return slot < kMaxSlots || openSlot(slot); }
-// The slot and SF that a DATA packet can have. Whether a rescue frame has the reserved slots depends on the mode.
-constexpr bool validDataSlot(uint32_t frame, uint8_t slot, uint8_t sf) {
+// The slot and SF that a DATA packet can have. Which frames have the rescue slot depends on the mode and the last Beacon.
+constexpr bool validDataSlot(uint8_t slot, uint8_t sf) {
     if (slot < kMaxSlots) return validDataSf(sf);
-    return openSlot(slot) && (sf == kControlSf || (sf == kRescueSf && slot == kRescueSlot && rescueFrame(frame)));
+    return openSlot(slot) && (sf == kControlSf || (sf == kRescueSf && slot == kRescueSlot));
 }
 
 constexpr const char* admissionError(const regulatory::AccessRules& gateway, const regulatory::AccessRules& client,

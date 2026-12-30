@@ -27,7 +27,7 @@ Client. Its one radio either sends or receives.
 2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
 3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
 
-The end of each frame is open to Clients without a slot. In Adaptive Mode every 7th frame has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
+The end of each frame is open to Clients without a slot. In Adaptive Mode every 3rd frame, or each frame if many Clients are silent, has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
@@ -73,9 +73,9 @@ In a targeted search, which was not a systematic review, we found no LoRa networ
 that is left and from announced readings.
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
-## New in wire v10
+## New in wire v10 and v11
 
-Five parts were added against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
+Wire v10 added five parts against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
 
 | Case | What the schedule does now |
 |---|---|
@@ -83,11 +83,27 @@ Five parts were added against the cases in which wire v9 lost ([decision](docs/e
 | Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
 | Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
 | Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
-| A Client no longer hears the Beacon at SF9 | From 8 to 40 min after the last Beacon it may use the rescue slot at SF10 |
+| A Client no longer hears the Beacon at SF9 | After 8 min without a Beacon it may use the rescue slot at SF10. The limit is 40 min without a clock estimate and up to 4 h with one. |
+
+In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
+
+Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Results of a model on development seeds (`MODEL`), with 95 % intervals.
+
+| Cells and queue | Baseline | Ratio | Younger / within 1 % / older |
+|---|---|---:|---:|
+| 40 with joint disturbances, newest sample only | Wire v10 | 0.665 [0.609, 0.730] | 38 / 0 / 2 |
+| The same 40, default queue of eight records | Wire v10 | 0.936 [0.907, 0.966] | 30 / 2 / 8 |
+| 123 of Plan 7 | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
+| 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
+
+- With the default queue the best half of the Clients stays as in v10 (1.003 [0.983, 1.019]), and the share of records delivered is 0.985 [0.972, 1.000] times that of v10. The data get oldest in P17-L1 (1.148) and P02-L1 (1.117).
+- Against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
+
+In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
 
 ## Frame
 
-![Spans and frames of wire v10 to scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v11 to scale](docs/research/figures/adaptive-frame.svg)
 
 A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
@@ -151,7 +167,7 @@ In this table each Client reports every 60 s with a chance of 20 % and else ever
 
 - **Very old readings.** With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
 - **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
-- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client hears every other one perfectly, 1.04.
+- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client can sense every other one, 1.04.
 - **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
 - **Without a test.** 29 cases have no test against the calendar. The [report](docs/research/README.md#hypotheses) names them.
 

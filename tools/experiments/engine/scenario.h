@@ -109,7 +109,8 @@ struct Scenario {
     bool wireV9 = false, v9Open = true;
     span_schedule::Rules v9Rules{};
     // The five parts of the rule of study 7, off in study 6.
-    bool partMargin = false, partDeadSpan = false, partList = false, partIrregular = false, partRescue = false;
+    bool partMargin = false, partDeadSpan = false, partList = false, partIrregular = false, partRescue = false, lateRescue = false, toldRescue = false;
+    bool firmwareLaunch = false;  // Launch, hold and lost attempts as in the firmware of wire v10 and v11.
     float v8ThresholdError = 0;
     bool v8OuterLoop = true;
     uint16_t absentClients{};
@@ -530,7 +531,11 @@ Scenario parseScenario(const std::string& path) {
         s.partDeadSpan = part("dead_span");
         s.partList = part("list");
         s.partIrregular = part("irregular");
-        s.partRescue = part("rescue");
+        const auto rescue = integer(file.take("rescue", format == "v10" ? "1" : "0"), "rescue", 0, 3);
+        s.partRescue = rescue != 0;
+        s.lateRescue = rescue >= 2;
+        s.toldRescue = rescue == 3;
+        s.firmwareLaunch = rescue == 1 || rescue == 3;  // Rules 0 and 2 never were firmware.
         // The defaults of the rules can be the values of the new rule. Study 6 had none of these parts.
         s.v9Rules.group = s.partList ? 3 : 0;  // Members with a common period or with turns.
         s.v9Rules.tight = s.partList;

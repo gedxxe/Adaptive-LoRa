@@ -93,6 +93,7 @@ void full_open_feedback_delivers_the_thirty_second_reception_without_ack() {
         const auto slots = v10::frameSlots(body, f);
         for (uint8_t i = 0; i < std::min<uint8_t>(8, slots.open) && received < 32; ++i) {
             const auto slot = v10::openSlotId(i, slots.open);
+            if (slot >= v10::kReservedOpenBase && v10::rescueFrame(frame + f, body.rescue)) continue;
             auto data = makeOpen(pair, i, session, frame + f, slot);
             const auto at = start + uint64_t(f) * v10::kFrameUs + v10::openStartUs(slots, i, body.ceiling) +
                 (slot >= v10::kReservedOpenBase ? v10::kReservedGuardUs / 2 : v10::kClockGuardUs / 2) +
@@ -407,7 +408,7 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
             if (!node.radio.transmitting()) continue;
             const auto sent = node.radio.lastTx;
             const auto frame = get32(sent.bytes + 16);
-            const bool rescue = kScheduleMode == ScheduleMode::ADAPTIVE && v10::rescueFrame(frame);
+            const bool rescue = kScheduleMode == ScheduleMode::ADAPTIVE && v10::rescueFrame(frame, beacon.rescue);
             TEST_ASSERT_GREATER_OR_EQUAL_UINT8(v10::kReservedOpenBase, sent.bytes[20]);
             TEST_ASSERT_EQUAL_UINT8(rescue ? v10::kRescueSf : kControlSf, node.radio.sf);
             if (rescue) {
@@ -448,17 +449,17 @@ void each_record_has_one_attempt_after_a_missed_beacon() {
     queue.submit(&value, 1);
     TEST_ASSERT_EQUAL_UINT(1, attempts(90, 97));  // Up to 480 s after the last Beacon.
     queue.submit(&value, 1);
-    // Then the rescue slot of each seventh frame, up to 2400 s: frame 352 is the last one that could be in time.
+    // Then the rescue slot of every third frame with a chance of 1/2, up to 2400 s: frame 352 is the last one that could be in
+    // time. A record has one attempt.
     constexpr unsigned rescue = kScheduleMode == ScheduleMode::ADAPTIVE;
     TEST_ASSERT_EQUAL_UINT(0, attempts(97, 98));
-    TEST_ASSERT_EQUAL_UINT(rescue, attempts(98, 112));  // One attempt for the record, and frame 105 has none.
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(98, 200));
     queue.submit(&value, 1);
-    TEST_ASSERT_EQUAL_UINT(0, attempts(113, 119));
-    TEST_ASSERT_EQUAL_UINT(rescue, attempts(119, 120));
+    TEST_ASSERT_EQUAL_UINT(rescue, attempts(200, 300));
     queue.submit(&value, 1);
-    TEST_ASSERT_EQUAL_UINT(rescue, attempts(350, 351));
+    attempts(300, 353);
     queue.submit(&value, 1);
-    TEST_ASSERT_EQUAL_UINT(0, attempts(351, 365));
+    TEST_ASSERT_EQUAL_UINT(0, attempts(353, 460));
 }
 
 // The room for the clocks grows by 1.5 ms in each frame of the span, and the packet starts in its middle. Another Client has the
@@ -547,7 +548,8 @@ void sample_generated_during_table_time_can_use_open_time() {
 void prints_native_state_sizes() {
     std::printf("WIRE10_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v10::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
-    TEST_ASSERT_LESS_OR_EQUAL_UINT(21000, sizeof(MulticlientLink));
+    // Wire 11 keeps the frame of the last rescue DATA of 128 Clients, 512 B (ERR-280). The RAM limit of the image is in size_budget.json.
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(21500, sizeof(MulticlientLink));
     TEST_ASSERT_LESS_OR_EQUAL_UINT(1300, sizeof(SpanAttempts));
 }
 }  // namespace

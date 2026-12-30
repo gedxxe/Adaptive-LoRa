@@ -104,6 +104,9 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
+| B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
+| B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
+| B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
 
 ## Index
 
@@ -1598,3 +1601,85 @@ A store that `begin` refuses stays closed.
 Limit: a reset between the failed read and the next change can still find the snapshot valid. The sample is then in the queue although the caller got `STORE_FAILED`, as before this change.
 
 Check: `an_unreadable_commit_is_settled_when_the_flash_reads_again` in `test_delivery`, for a new sample and a removal at six places of the ring, each with a restart. It fails without the fix. The same two seeds then end with every Client delivering. How often a read fails on a board is NOT MEASURED.
+
+## ERR-273 — A test of the unreachable alarm passed or failed by the random waits
+
+Severity LOW. Host test, no fault of the firmware. Status CLOSED — VERIFIED on the host. Iteration 095, firmware `0.4.0-alpha.1`.
+
+`refusing_store_does_not_make_unconfirmed_clients_unreachable` in `test_wire_v9_pair` expects that no Client counts as unreachable while the application refuses each record. It ran one sequence of random waits. With wire v11 the sequence is another one and the test failed.
+With 150 sequences one Client misses eight turns in 24 of them with the rescue rule of wire v10 and in 36 with wire v11. In none are all Clients unreachable, and only this restarts the radio of the Gateway.
+
+Fix: the test accepts one unreachable Client and checks that `HEALTH` then shows it. What still needs a board: nothing.
+
+
+## ERR-274 - A late Beacon left a wrong clock measurement
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Client, wire v11. It needs a Beacon that comes late, as over a relay or by a replay.
+
+The Client measures its clock on two Beacons and then uses the rescue slot for up to 4 h. If one of the two was late but inside the tolerance, the measurement is wrong. Nothing removed it, also not when later Beacons proved the time reference wrong.
+The first fix cleared it only when the time reference went after a refused Beacon. Two cases stayed (`HOST_SM`, one packet at most each 20 s):
+
+- The wrong reference expired in silence, so no Beacon was refused. Three live Beacons and silence followed: 52 of 110 rescue packets lay outside their slot.
+- The first two Beacons of a new reference were 300 ms late. The Client refused the live ones until the tolerance had grown, and then measured from the late one: 278 of 439 packets lay outside.
+
+Fix: each later Beacon of the session must start where the last one and the measured clock put it, within 80 ms + 60 ms × gap / baseline + 7 ppm × gap. Otherwise the measurement ends (`measureDrift`). The next baseline is less likely to begin at a late Beacon: until there is a new measurement a gap above 480 s begins it again, and a refused Beacon always does. This replaces the first fix.
+
+Checks in `test_span_evidence`: both cases, the case of the first fix, the start of the next baseline, and two controls. A plain expiry keeps the 4 h. 1,280 honest runs with up to ±100 ppm, launches 0 to 60 ms late and a later change of ±7 ppm keep the measurement.
+
+An independent sweep of 2,352 runs with late Beacons, clock changes, losses and resets (`HOST_SM`) had 12,759 of 692,988 rescue packets outside before the fix and 980 of 648,312 after it. None of 336 honest measurements was lost.
+
+Limits: 625 of these 980 come from a first Beacon that is late at a Client without a measurement. Nothing tells the Client that. A short baseline gives a wide bound after a long silence: with a baseline of 464 frames and a gap of 928 frames it is 249 ms, so a Beacon 200 ms late passes. Delays of 100 to 200 ms can still start a wrong baseline, and in a few classes more packets lie outside than before, at most 165 of 539. See RR7 in the [threat model](THREAT_MODEL.md). A real late time stamp and the 7 ppm are NOT MEASURED. B10 must show on two boards that the measurement stays over hours.
+
+## ERR-275 - The Gateway used the rescue rule of an unsent Beacon
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
+
+If Beacon preparation or launch failed, the Gateway listened for rescue DATA during the pause using the newly selected rule. Clients still followed the last rule sent. The Gateway now retains the sent rule and restores it in `waitForBeacon`. Check `an_unsent_beacon_does_not_change_the_rescue_frames`. B4 must check listening across a deferred Beacon.
+
+## ERR-276 - Old rescue DATA can overlap the restarted Gateway
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Gateway, wire v11.
+
+Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them before the first Beacon and can shift its grid on a received old rescue packet. The first damaged packet moves it too. Resume listening between first-Beacon attempts if airtime delays the launch. When the Gateway hears no old packet, collisions remain possible. See ADR-124.
+
+The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well. A loop that stopped for more than about 7 s at the end of the wait gave a wrong shift, because the unsigned time difference went below zero. The 5 s watchdog restarts a board before that.
+
+Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
+
+## ERR-277 - A departed Client held the rescue slot open
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The rescue rule counted boards that had stopped answering permanently. The Client no longer counts once more than 1,920 frames (4 h) have elapsed since its last answer or rescue DATA in the session (ADR-123). Check `a_dead_client_counts_for_4_hours_in_the_rescue_rule`. B4 must check that a departed Client stops contributing to the count.
+
+## ERR-278 - A periodic Client with no due hint counted as silent
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+A Client whose next sample lay beyond the hint range could count as silent during the wait. Count a missing sample only with a known due time or irregular traffic (ADR-123). A Client whose last DATA was both unconfirmed and refused by the application has no due hint or irregular flag, so it cannot count as silent. Check `clients_that_report_each_hour_are_not_silent_in_the_rescue_rule`. B4 must check the advertised rule with hourly reporters.
+
+## ERR-279 - Missing SNR kept an answering Client out of the rescue count
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The old count used the SF adaptation history, which is empty when SNR is unavailable. Count answer history from the demand state (ADR-123). Check `the_rescue_rule_needs_no_snr`. B4 must check the rule on a fixed-SF image.
+
+## ERR-280 - Rescue DATA reset the silence of a Client that missed the Beacon
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 095, Adaptive Gateway, wire v11.
+
+The scheduler treated rescue DATA as an answer to a table poll. This cleared misses and gave table time to Clients that could not hear the Beacon. The Gateway keeps the record and its timing and link information. Rescue DATA keeps the Client known for 1,920 frames and leaves its table poll and silence counters as they were (ADR-125). After this change the host bench counted 36 Gateway radio restarts instead of 3. The Gateway now requires a sample at least 480 s overdue for the missed-announcement restart path.
+
+Checks: `rescue_data_is_no_answer_to_a_table_slot`, `rescue_data_changes_only_the_next_sample`, `rescue_data_makes_a_client_count_that_never_answered`, `rescue_data_and_the_receiver_watch`, `the_rescue_rule_counts_a_client_for_1920_frames`, and `a_gateway_that_hears_nobody_restarts_its_radio_each_hour`. B4 checks allocations and delivery on boards.
+
+## ERR-281 - The wire v11 study omitted samples refused by a full queue
+
+Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, default queue comparison.
+
+The model skipped record numbers for samples refused by a full queue. Firmware counts them, so a gap can inform the Gateway's rate estimate. Omitting the gap made the model learn too low a rate for some Clients. The final comparison enables refused-sample counting in both arms and reports delivery as a share of all generated samples. See the [comparison](../research/README.md#wire-v11-development-results).
+
+## ERR-282 - The wire v11 study used different sample selection times in its two arms
+
+Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
+
+The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).

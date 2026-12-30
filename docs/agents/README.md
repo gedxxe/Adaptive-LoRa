@@ -28,7 +28,7 @@ fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 | Slot selection in firmware | [Scheduler](../en/SCHEDULED_LINK.md#slot-selection) | `span_schedule.h`, `demand_schedule.h`, `MulticlientLink::selectRoster()`, `test_wire_v9_pair` and `test_virtual_bench`. The engine uses the same files, so the model results change too. |
 | Slot selection in the model only | [Route](#add-a-selection-rule-to-the-model) | |
 | SF policy | [Adaptation](../en/SCHEDULED_LINK.md#adaptation-and-recovery) | `src/common/protocol/demand_schedule.h`, `kLink` in `span_schedule.h`, `test_beacon_frame` |
-| Security, provisioning | [Wire v10](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
+| Security, provisioning | [Wire v11](../en/SCHEDULED_LINK.md#secure-wire-v9), [threat model](../en/THREAT_MODEL.md), [provisioning](../en/BENCH_RUNBOOK.md#provision-a-new-network) | `src/app/secure_link.*`, `tools/secure_provision.py`, `tools/install_secure_nvs.py` |
 | Integration | [Payload interface](../en/SCHEDULED_LINK.md#integration), [operations](../en/OPERATIONS.md#connect-an-application) | `src/app/esp32_firmware.h`, `test_runtime`, `test_delivery` |
 | Test with two boards | [Route](#prepare-a-test-with-two-boards) | |
 | Another bench or field test | Its [item](STATE.md#on-boards), [runbook](../en/BENCH_RUNBOOK.md), [procedures](../en/EXPERIMENT_PROCEDURES.md) | [What each board check must show](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board) |
@@ -189,7 +189,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
 | Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames |
 | Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
-| Open slot, reserved slot | A slot at SF9 in the free time of a frame that any Client without a slot may use; the last two of each frame, which a Client that missed the Beacon may use too |
+| Open slot, reserved slot | A slot at SF9 in the free time of a frame. Two are reserved for use after a missed Beacon. In a rescue frame one SF10 slot takes their place. [Rules](../en/SCHEDULED_LINK.md#rescue-slot) |
 | Sent Beacon | A Beacon that was completed in time. A turn in the code. |
 | Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |
 | Registry, position | The Client IDs that a Gateway serves, at most 128; the index of a Client in that list |

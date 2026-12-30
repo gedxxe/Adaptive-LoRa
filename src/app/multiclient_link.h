@@ -86,7 +86,7 @@ private:
     uint8_t slotSf() const;
     uint32_t slotGuard() const;
     bool rescueSlot() const;
-    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame); }
+    bool hasRescue(uint32_t frame) const { return mode_ == ScheduleMode::ADAPTIVE && beacon_frame::v10::rescueFrame(frame, beacon_.rescue); }
     uint8_t openCount() const { return uint8_t(frameSlots_.open - (hasRescue(dataFrame_) && frameSlots_.open)); }
     beacon_frame::v10::Rest restFrames() const;
     const beacon_frame::v10::TableSlot& tableSlot() const;
@@ -102,9 +102,13 @@ private:
     void planClientFrame(uint32_t frame, uint64_t now);
     void planOpen(uint32_t frame, uint8_t offset, uint64_t now);
     uint64_t frameStart(uint32_t frame) const;
+    int64_t driftUs(uint64_t frames) const { return driftFrames_ ? int64_t(frames) * drift_ / int64_t(driftFrames_) : 0; }
+    uint64_t rescueUntilUs() const { return beacon_frame::v10::rescueUntilUs(uint64_t(driftFrames_) * beacon_frame::v10::kFrameUs); }
+    void measureDrift(BeaconIdentity next, uint64_t start, bool continuous);
     bool fitsGatewayAir(uint32_t air) const;
     int16_t tx(uint64_t now, uint64_t start, const Frame& frame, const char* name, const uint8_t* bytes, size_t length);
     bool prepareSf(uint8_t sf, uint64_t now);
+    bool followOldGrid(uint64_t now, const RadioEvent& event);
     void armRx(uint64_t now);
     void observePeer(uint64_t at, uint16_t peer, const RadioEvent& event);
     Frame logFrame(MessageType type, BeaconIdentity identity, uint16_t source, uint32_t boot, uint8_t slot = 0) const;
@@ -145,10 +149,12 @@ private:
     uint64_t slotStart_ = 0;
     bool openPart_ = false;
     bool pause_ = false;  // The Gateway has no table and listens only in the rescue slot.
+    beacon_frame::v10::RescueRule sentRescue_;  // Of the last Beacon that the Gateway sent.
     uint8_t openAuthenticated_ = 0, openAccepted_ = 0, openAcknowledged_ = 0;
     uint64_t frameReceived_[2]{};
     bool spareEntries_[beacon_frame::v10::kMaxEntries]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
+    uint32_t rescued_[multiclient::kPopulationLimit]{};  // Frame of the last DATA in a rescue slot in this session, or 0.
     // Gateway calendar and final ACK snapshot.
     uint64_t nextBeacon_ = 0;
     uint64_t nextFrame_ = 1;
@@ -158,6 +164,8 @@ private:
     uint32_t heardFrame_ = 0;     // Frame of the last DATA of any Client.
     bool missedAnnounced_ = false;
     bool prepared_ = false;
+    bool oldGrid_ = false;  // Before the first Beacon of a session: listens for Clients of an older one.
+    bool damagedGrid_ = false;  // A damaged packet of theirs has moved the first Beacon.
     bool rxReady_ = false;
     bool answered_ = false;
     uint16_t turn_ = 0;
@@ -181,11 +189,21 @@ private:
     bool confirmed_ = false;
     bool clientContinuous_ = false;
     bool refusedBeacon_ = false;  // A signed Beacon of this session did not fit the time reference.
+    bool driftDoubt_ = false;  // A Beacon did not fit the measured clock, and there is no new measurement yet.
     bool rotateBoot_ = false;
     uint64_t anchorStart_ = 0;
     uint64_t anchorAt_ = 0;
     uint64_t lastBeaconStart_ = 0;
     uint64_t beaconGapUs_ = 0;
+    // The clock of the Client against the Beacons of one session: drift_ microseconds in driftFrames_ frames, 0 frames before
+    // it is known. A later comparison replaces it if it is as long, or at least kDriftBaseUs long. A Beacon that does not fit
+    // it ends it.
+    struct DriftReference {
+        uint32_t frame = 0;
+        uint64_t start = 0;
+    } driftOld_, driftNew_;
+    int32_t drift_ = 0;
+    uint32_t driftFrames_ = 0;
     // Backoff before the session is confirmed, for table slots and for open slots. Collisions in the open
     // slots must not cost the Client its own table slot.
     struct Backoff {

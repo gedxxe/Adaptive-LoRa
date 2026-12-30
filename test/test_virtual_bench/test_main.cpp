@@ -27,6 +27,8 @@ using namespace adaptive_lora::test;
 namespace v10 = adaptive_lora::beacon_frame::v10;
 
 namespace {
+constexpr uint64_t kSecond = 1000000;
+
 struct Settings {
     uint16_t registered = 2, live = 2;  // Clients in the registry and Clients that exist.
     uint32_t seconds = 3600, warmup = 600;
@@ -247,13 +249,13 @@ public:
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
     std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
+    std::vector<uint64_t> gatewayRestartTimes;
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
         return double(source.delivered.size()) / source.generated;
     }
 
 private:
-    static constexpr uint64_t kSecond = 1000000;
     static constexpr uint32_t kTick = 4000;
 
     struct Packet {
@@ -402,8 +404,9 @@ private:
         for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) {
             ++restarts;
             gatewayRestarts += !board;
+            if (!board) gatewayRestartTimes.push_back(now_);
         }
-        sessions += output.find("event=V10_SESSION,result=started") != std::string::npos;
+        sessions += output.find("event=V11_SESSION,result=started") != std::string::npos;
     }
 
     const Settings s_;
@@ -569,43 +572,68 @@ void hourly_reports_are_no_reason_for_a_radio_restart() {
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
-// All Clients are silent for 3 h. The Gateway restarts its radio early, because a sample was announced, then once an hour,
+// With a clock measured over the first 1800 s a Client goes on in the rescue slot for 5950 s without a Beacon, not for
+// 2400 s. So the silence of the next two tests starts an hour later in Adaptive Mode.
+constexpr uint32_t kRescueLater = kScheduleMode == ScheduleMode::ADAPTIVE ? 3600 : 0;
+
+// No Client hears a Beacon for 3 h or more. The Gateway restarts its radio early, because a sample was announced, then once an hour,
 // and keeps its session (ERR-261). Afterwards the Clients deliver again.
-void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
+void check_hourly_gateway_restarts(uint32_t deafAt, uint32_t extraOutage) {
     Settings s;
     s.registered = s.live = 2;
     s.idleTicks = 4;
-    s.seconds = 16200;
-    s.warmup = 14400;
+    const auto recoveryAt = deafAt + 10800 + extraOutage;
+    s.seconds = recoveryAt + 3600;
+    s.warmup = recoveryAt + 1800;
     s.periods = {120};
-    s.deaf = {{1, 1800, 12600}, {2, 1800, 12600}};
+    s.deaf = {{1, deafAt, recoveryAt}, {2, deafAt, recoveryAt}};
     Bench bench(s);
     bench.run();
     bench.report("nobody_heard");
     if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_EQUAL_UINT(3, bench.gatewayRestarts);
     TEST_ASSERT_LESS_OR_EQUAL_UINT(3, bench.gatewayRestarts);
+    for (size_t i = 1; i < bench.gatewayRestartTimes.size(); ++i) {
+        const auto elapsed = bench.gatewayRestartTimes[i] - bench.gatewayRestartTimes[i - 1];
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT64(3600 * kSecond, elapsed);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT64(3601 * kSecond, elapsed);
+    }
     TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
 }
 
-// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back at 9000 s, and the
+void a_gateway_that_hears_nobody_restarts_its_radio_each_hour() {
+    check_hourly_gateway_restarts(1800, kRescueLater);
+    // A Client cannot measure its clock over the first 600 s, so rescue ends after 2400 s.
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) check_hourly_gateway_restarts(600, 0);
+}
+
+// The receiver of the Gateway stops after its first restart in a long silence. The Clients come back after 2 h or more, and the
 // Gateway hears them within an hour. Rotation Mode uses no announcement, so its first restart comes later than the stop.
-void a_gateway_receiver_that_stops_in_a_silence_comes_back() {
+void check_gateway_receiver_restart(uint32_t deafAt, uint32_t extraOutage) {
     Settings s;
     s.registered = s.live = 2;
     s.idleTicks = 4;
-    s.seconds = 14400;
-    s.warmup = 12600;
+    const auto recoveryAt = deafAt + 7200 + extraOutage;
+    s.seconds = recoveryAt + 5400;
+    s.warmup = recoveryAt + 3600;
     s.periods = {120};
-    s.deaf = {{1, 1800, 9000}, {2, 1800, 9000}};
+    s.deaf = {{1, deafAt, recoveryAt}, {2, deafAt, recoveryAt}};
     s.stalled = 0;
-    s.stallAt = 6000;
+    s.stallAt = recoveryAt - 3000;
     Bench bench(s);
     bench.run();
     bench.report("stopped_gateway_receiver");
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(kScheduleMode == ScheduleMode::ADAPTIVE ? 2 : 1, bench.gatewayRestarts);
+    if (kScheduleMode == ScheduleMode::ADAPTIVE)
+        TEST_ASSERT_LESS_THAN_UINT64(s.stallAt * kSecond, bench.gatewayRestartTimes.front());
+    TEST_ASSERT_GREATER_THAN_UINT64(s.stallAt * kSecond, bench.gatewayRestartTimes.back());
     TEST_ASSERT_EQUAL_UINT(1, bench.sessions);
     TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+}
+
+void a_gateway_receiver_that_stops_in_a_silence_comes_back() {
+    check_gateway_receiver_restart(1800, kRescueLater);
+    if (kScheduleMode == ScheduleMode::ADAPTIVE) check_gateway_receiver_restart(600, 0);
 }
 
 // The receiver of a silent Client stops after its first radio restart. The next one comes an hour later (ERR-262).

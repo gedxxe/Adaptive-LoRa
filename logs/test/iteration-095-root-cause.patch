@@ -1,0 +1,315 @@
+diff --git a/tools/experiments/engine/environment.h b/tools/experiments/engine/environment.h
+index 2d9755e..227d903 100644
+--- a/tools/experiments/engine/environment.h
++++ b/tools/experiments/engine/environment.h
+@@ -216,6 +216,7 @@ public:
+         powered_ = !absent(t) && !booting(t);
+     }
+ 
++    double channelSnrMean() const { return margin_; }
+     double channelSnr(uint64_t seed, uint16_t client, uint32_t frame) const {
+         return margin_ + fadingDb_ * frameStream(seed, SHADOW, client, frame).normal();
+     }
+diff --git a/tools/experiments/engine/lora_experiment.cpp b/tools/experiments/engine/lora_experiment.cpp
+index 8d27228..dbc327c 100644
+--- a/tools/experiments/engine/lora_experiment.cpp
++++ b/tools/experiments/engine/lora_experiment.cpp
+@@ -9,6 +9,7 @@
+ #include <array>
+ #include <bitset>
+ #include <chrono>
++#include <cstdlib>
+ #include <queue>
+ #include <unordered_set>
+ #include <utility>
+@@ -191,8 +192,28 @@ Packet transmit(AirtimeAccountant& air, const Measure& measure, double at, uint3
+     return {at, until, end < stop};
+ }
+ 
++inline int rca(const char* name) { const char* v = std::getenv(name); return v ? std::atoi(v) : 0; }
++struct RcaBuckets { double area[2][5]{}, time[2][5]{}, n[2][5][6]{}; };
+ class Environment {
+ public:
++    RcaBuckets rcaB;
++    double rcaAir = 0, rcaBeacons = 0;
++    int rcaBucket(const Node& node) const {
++        const double m = node.link.channelSnrMean() - s.thresholdShiftDb + 12.5;
++        return m >= 3 ? 0 : m >= 1 ? 1 : m >= -1 ? 2 : m >= -2.5 ? 3 : 4;
++    }
++    void count(uint16_t p, int what, double t) { if (measure.contains(t)) ++rcaB.n[nodes[p].config.period > s.periodA + 1][rcaBucket(nodes[p])][what]; }
++    // Age by the margin of the link over the SF9 threshold of the Beacon (state of the walk, without fading).
++    void rcaTick(double t, double dt) {
++        if (!measure.contains(t)) return;
++        for (auto& node : nodes) {
++            const double m = node.link.channelSnrMean() - s.thresholdShiftDb + 12.5;
++            const int b = m >= 3 ? 0 : m >= 1 ? 1 : m >= -1 ? 2 : m >= -2.5 ? 3 : 4;
++            const int c = node.config.period > s.periodA + 1 ? 1 : 0;
++            rcaB.area[c][b] += (t - node.stats.freshest) / node.config.period * dt;
++            rcaB.time[c][b] += dt;
++        }
++    }
+     Environment(const Scenario& scenario, const SfPolicy& sfPolicy, uint64_t runSeed, CsvFile& traceFile)
+         : s(scenario), sf(sfPolicy), seed(runSeed), trace(traceFile),
+           measure{s.hours * kSecondsPerHour * s.warmup, s.hours * kSecondsPerHour} {
+@@ -359,6 +380,10 @@ public:
+         return false;
+     }
+     bool control(uint16_t p, uint32_t frame, double snr, uint64_t purpose, uint64_t extra, double length = 1.4) const {
++        static const int mode = rca("RCA_BEACON");
++        if (mode == 1) return true;
++        if (mode == 2) return heard(s, seed, frame, p, purpose, kControlSf, snr, length);
++        if (mode == 3) return heard(s, seed, frame, p, purpose, kControlSf + 1, snr, length) && (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
+         return heard(s, seed, frame, p, purpose, kControlSf, snr, length) &&
+             (!s.controlLoss || frameStream(seed, extra, p, frame).unit() >= s.controlLoss);
+     }
+@@ -1253,6 +1278,12 @@ int mainCommand(int argc, char** argv) {
+         stateBytes = lease.run();
+     } else stateBytes = Scheduled(env, hybrid ? Access::FRESHNESS : access.id).run();
+     const auto wall = std::chrono::duration<double>(Clock::now() - start).count();
++    {
++        CsvFile f(out, "rca.csv", "class,bucket,area,time,slots,sent,rx,beacons,heard,sf10");
++        for (int c = 0; c < 2; ++c) for (int b = 0; b < 5; ++b) Row(f).put(c).put(b).put(env.rcaB.area[c][b]).put(env.rcaB.time[c][b]).put(env.rcaB.n[c][b][0]).put(env.rcaB.n[c][b][1]).put(env.rcaB.n[c][b][2]).put(env.rcaB.n[c][b][3]).put(env.rcaB.n[c][b][4]).put(env.rcaB.n[c][b][5]).finish();
++        f.finish();
++        if (access.id != Access::FIXED_TDMA) std::fprintf(stderr, "beacon %g s, sync %g s\n", env.rcaAir / std::max(1.0, env.rcaBeacons), seconds(adaptive_lora::beacon_frame::beaconAir(0, 0, 0)));
++    }
+     writeReports(scenario, sf, access, seed, env.measure, env.nodes, env.stats, stateBytes, wall, feasible, run,
+                  clients);
+     if (scenario.dutyMetrics) {
+diff --git a/tools/experiments/engine/v8_schedule.inc b/tools/experiments/engine/v8_schedule.inc
+index 547b6ba..19df302 100644
+--- a/tools/experiments/engine/v8_schedule.inc
++++ b/tools/experiments/engine/v8_schedule.inc
+@@ -38,6 +38,7 @@ public:
+             }
+             if (lattice % fadeFrames_ == 0) e_.advanceLinks(tick);
+             const double t = tick + phase_;
++            e_.rcaTick(tick, frameS_);
+             if (feasible && lattice >= firstTick_ && t < e_.measure.end)
+                 frame(lattice, lattice - firstTick_ + 1, t, fs);
+             fs.write(e_.trace, lattice, t, true);
+@@ -120,7 +121,7 @@ private:
+     // One Beacon with the slots of all frames until the next Beacon that its airtime allows.
+     struct Span {
+         std::vector<SpanSlot> slots;
+-        std::array<bool, kPopulationLimit> hears{};
++        std::array<bool, kPopulationLimit> hears{}, held{};
+         uint32_t frame = 0, air = 0;
+         uint8_t frames = 0, echoes = 0;
+         bool complete = false;  // Every announced sample and every due turn has a slot.
+@@ -222,7 +223,7 @@ private:
+         const auto packet = sync ? sendBeacon(lattice, t, air, fs) : Packet{};
+         std::array<bool, kPopulationLimit> hears{};
+         if (packet.complete) {
+-            for (uint16_t p = 0; p < e_.s.clients; ++p) hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
++            for (uint16_t p = 0; p < e_.s.clients; ++p) { hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{}); e_.count(p, 3, t); if (hears[p]) e_.count(p, 4, t); }
+             denseFree_ = packet.end + seconds(kRetuneLeadUs);
+         }
+         feedback_ = {};
+@@ -230,6 +231,7 @@ private:
+         for (const auto& place : places_[(frame - 1) % places_.size()]) {
+             auto& node = e_.nodes[place.p];
+             const double start = t + place.at;
++            e_.count(place.p, 0, t);
+             const bool useAnchor = !hears[place.p] && fixedAnchor(uint8_t(place.p), frame, t, t + seconds(air)) &&
+                 start - node.anchor.acceptedAt < e_.s.fixedHoldS;
+             const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * frameS_ - t : 0;
+@@ -371,6 +373,12 @@ private:
+ 
+     uint8_t dataSf(uint8_t p) const {
+         if (!e_.sf.adaptive) return e_.nodes[p].config.sf;
++        static const int oracle = rca("RCA_SF");  // The lowest SF with this margin in tenths of a dB over its true threshold.
++        if (oracle) {
++            uint8_t best = phy::dataSf;
++            while (best < phy::maxDataSf && e_.nodes[p].link.channelSnrMean() - e_.s.thresholdShiftDb - oracle / 10.0 < kDecodeThreshold[best - kBaseSf]) ++best;
++            return best;
++        }
+         if (e_.sf.outerLoop) return ds::linkSf(peers_[p].link, demand_[p], linkParams_);
+         return peers_[p].adr.desired;
+     }
+@@ -429,8 +437,8 @@ private:
+         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= anchorLifeUs_)
+             rotateBoot(client, node.boot);
+         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
+-            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
+-            e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_))) return false;
++            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, (rca("RCA_BLEN") ? seconds(bf::beaconAir(0, 0, 0)) : packet.duration()) / seconds(bf::dataAir(32, kControlSf))) ||
++            (!rca("RCA_BEACON") && e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_)))) return false;
+         const auto session = e_.gatewayRestarts + 1;
+         if (session < client.floor) return false;
+         const bool continuous = client.anchored && anchor.session == session;
+@@ -447,6 +455,7 @@ private:
+         client.anchored = true;
+         // The fixed calendar needs only time. Wire v8 firmware waits for
+         // a second, continuous Beacon before it uses an announced slot.
++        if (!fixed_ && rca("RCA_CONFIRM")) { client.confirmed = true; client.floor = session; return true; }
+         if (!continuous) return fixed_;
+         auto& attempt = client.attempt;
+         if (!attempt.valid || !beacon.ackBack || frame - beacon.ackBack != attempt.frame || attempt.slot >= beacon.m ||
+@@ -553,6 +562,8 @@ private:
+             if (hold.probes != UINT8_MAX) ++hold.probes;
+         }
+         ++fs.dataTx;
++        e_.count(p, 1, at);
++        if (entry.sf == phy::maxDataSf) e_.count(p, 5, at);
+         auto& stats = e_.stats;
+         (retry ? stats.duty.retryData : stats.duty.firstData) += e_.measure.overlap(packet.start, packet.end);
+         if (measured) {
+@@ -579,6 +590,7 @@ private:
+         const auto accepted = packet.end + seconds(bf::kRxWorkUs);
+         if (accepted >= e_.nextGatewayRestart() || accepted >= e_.measure.end) return;
+         ++fs.dataRx;
++        e_.count(p, 2, at);
+         if (measured) {
+             ++stats.dataRx;
+             if (!retry) ++stats.firstRx;
+@@ -726,7 +738,17 @@ private:
+         for (uint16_t p = 0; p < count; ++p) {
+             auto& client = clients_[p];
+             next.hears[p] = hearBeacon(p, lattice, frame, packet, bf::Beacon{});
+-            if (!next.hears[p]) continue;
++            e_.count(p, 3, t);
++            if (next.hears[p]) e_.count(p, 4, t);
++            if (!p && e_.measure.contains(t)) e_.rcaAir += packet.duration(), ++e_.rcaBeacons;
++            if (!next.hears[p]) {  // RCA_HOLD: the Client knows its slots without the Beacon for so long after its last one.
++                static const int hold = rca("RCA_HOLD"), repeat = rca("RCA_HOLD_REPEAT");
++                const auto& a = e_.nodes[p].anchor;
++                next.held[p] = hold && client.anchored && client.confirmed && client.resetBoot == e_.nodes[p].boot && a.session == e_.gatewayRestarts + 1 && t - a.acceptedAt < hold &&
++                    (!rca("RCA_BELOW") || e_.nodes[p].link.channelSnrMean() - e_.s.thresholdShiftDb + 12.5 < rca("RCA_BELOW") / 10.0);
++                if (next.held[p] && repeat) client.span.clear();
++                continue;
++            }
+             client.heardFrames = next.frames;
+             auto& node = e_.nodes[p];
+             bool opened = false, openAccepted = false;
+@@ -776,8 +798,9 @@ private:
+             const auto p = slot.entry.position;
+             feedback_.positions[i] = p;
+             ++fs.roster;
++            e_.count(p, 0, t);
+             ++peers_[p].opportunity;
+-            data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
++            data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p] || span_.held[p], radioFree, fs);
+             const auto& state = demand_[p];
+             const bool answered = state.answered() && state.lastAnswer == frame;
+             // Without the list one expected sample is enough for a loss, as in study 6.
+@@ -829,6 +852,7 @@ private:
+             auto& client = clients_[p];
+             auto& node = e_.nodes[p];
+             const bool missed = !span_.frames || !span_.hears[p];
++            if (rca("RCA_HOLD_NO_OPEN") && missed && span_.frames && span_.held[p]) continue;
+             if (rescue && (missed || !slots)) continue;
+             if (e_.s.partRescue && missed && stale(p, start)) continue;
+             if (missed && (client.heardFrames <= ss::kMinFrames || !client.anchored || !client.confirmed ||
+@@ -878,7 +902,8 @@ private:
+     // last one is too old for these slots. It starts by its own clock from that Beacon, in the middle of the room. The
+     // Gateway listens in the whole room, so there is place for the largest clock error in both directions.
+     static constexpr uint32_t kRescueEvery = 7;
+-    static constexpr double kRescueFromS = 480, kRescueUntilS = 2400;
++    static constexpr double kRescueFromS = 480;
++    const double kRescueUntilS = rca("RCA_RESCUE") ? rca("RCA_RESCUE") : 2400;
+     static constexpr uint8_t kRescueSf = phy::maxDataSf;
+     std::vector<uint8_t> rescued_;
+     double rescueAt_ = 0, rescueSlack_ = 0;  // Start of the packet without a clock error, and the room that it leaves.
+@@ -1021,7 +1046,7 @@ private:
+     // The channel changes once in 15 s for each frame length.
+     const uint32_t periodUs_ = e_.s.wireV9 || e_.s.fixedDense ? ss::kFrameUs : kAdaptivePeriodUs, fadeFrames_ = kAdaptivePeriodUs / periodUs_;
+     const double frameS_ = seconds(periodUs_);
+-    const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, micros(e_.s.fixedHoldS));  // Longer only for a calendar.
++    const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, std::max(micros(e_.s.fixedHoldS), micros(double(rca("RCA_LIFE")))));  // Longer only for a calendar.
+     std::array<Client, kPopulationLimit> clients_{};
+     std::array<Peer, kPopulationLimit> peers_{};
+     std::array<ds::Client, kPopulationLimit> demand_{};
+diff --git b/tools/experiments/root_cause/rca.py b/tools/experiments/root_cause/rca.py
+new file mode 100644
+index 0000000..8eb4d30
+--- /dev/null
++++ b/tools/experiments/root_cause/rca.py
+@@ -0,0 +1,25 @@
++"""Diagnosis runs of G1. MODEL, development seeds, frozen calendar settings of plan 8."""
++import csv, json, math, os, statistics as st, subprocess, sys, tempfile
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
++ROOT = Path(__file__).resolve().parents[3]
++sys.path.insert(0, str(ROOT))
++from tools import v10_joint_study as s
++SET = json.load(open(ROOT / 'logs/test/iteration-094-joint-settings.json'))['settings']
++ENGINE = str(ROOT / '.pio/engine/root_cause')
++def run(profile, arm, seed, env=None, change=None, options=None, engine=ENGINE):
++    cell = f'{profile}-L0'; saved = dict(s.CELLS[cell])
++    row = {**s.PROFILES[profile], **(change or {})}
++    o = s.options_for(cell, arm, SET[cell] if arm == 'dense' else None)
++    o = {**o, **{k: v for k, v in s.scenario(row, 0).items()}, **{k: v for k, v in s.plan7.ARMS[arm][2].items()}, **(options or {})}
++    a, sf = s.plan7.ARMS[arm][:2]
++    with tempfile.TemporaryDirectory() as d:
++        (Path(d) / 's.txt').write_text(''.join(f'{k}={v}\n' for k, v in o.items()))
++        r = subprocess.run([engine, '--scenario', d + '/s.txt', '--sf-policy', sf, '--access', a, '--seed', str(seed), '--out', d],
++                           capture_output=True, text=True, env={**os.environ, **{k: str(v) for k, v in (env or {}).items()}})
++        if r.returncode: raise RuntimeError(r.stderr)
++        out = {'err': r.stderr, 'clients': [(float(x['period_s']), float(x['powered_age_s']) / float(x['period_s'])) for x in csv.DictReader(l for l in open(d + '/power_clients.csv') if l[0] != '#')]}
++        out['age'] = st.fmean(x[1] for x in out['clients'])
++        out['rca'] = [(int(x['class']), int(x['bucket']), float(x['area']), float(x['time']), *[float(x[k]) for k in ('slots','sent','rx','beacons','heard','sf10')]) for x in csv.DictReader(open(d + '/rca.csv'))]
++        out['run'] = next(csv.DictReader(l for l in open(d + '/run.csv') if l[0] != '#'))
++        return out
+diff --git b/tools/experiments/root_cause/root_cause.py b/tools/experiments/root_cause/root_cause.py
+new file mode 100644
+index 0000000..baf34f3
+--- /dev/null
++++ b/tools/experiments/root_cause/root_cause.py
+@@ -0,0 +1,30 @@
++"""Runs of gate G1, iteration 095: remove one cause at a time and put it back. MODEL, development seeds only."""
++import csv, math, os, statistics as st, sys
++from concurrent.futures import ThreadPoolExecutor
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++from rca import s, SET, run
++SEEDS = range(734109200, 734109204)
++HOLD = {'RCA_HOLD': 7200, 'RCA_LIFE': 7200, 'RCA_HOLD_NO_OPEN': 1}
++CONFIRM, SHORT = {'RCA_CONFIRM': 1}, {'RCA_BLEN': 1}
++ALL = {**HOLD, **CONFIRM, **SHORT}
++CASES = {
++    'calendar': ('dense', {}, {}), 'schedule': ('v10', {}, {}),
++    'true SNR for the SF': ('v10', {'RCA_SF': 20}, {}), 'every Beacon heard': ('v10', {'RCA_BEACON': 1}, {}),
++    'A slots kept': ('v10', HOLD, {}), 'A + B confirmed at once': ('v10', {**HOLD, **CONFIRM}, {}), 'A + B + C short Beacon': ('v10', ALL, {}),
++    'all but A': ('v10', {**CONFIRM, **SHORT}, {}), 'all but B': ('v10', {**HOLD, **SHORT}, {}),
++    'calendar with a hold of 240 s': ('dense', {}, {'fixed_hold_s': 240}), 'calendar with a hold of 120 s': ('dense', {}, {'fixed_hold_s': 120}),
++}
++def one(job):
++    case, profile, length, seed = job
++    arm, env, options = CASES[case]
++    q = run(profile, arm, seed, env=env, options={**options, 'length_loss': length})
++    b = lambda k: [sum(y[k] for y in q['rca'] if y[1] == i) for i in range(5)]
++    total = sum(y[3] for y in q['rca'])
++    return [case, profile, length, seed, round(q['age'], 6), *(round(x / total, 5) for x in b(2)), *(round(x / total, 5) for x in b(3)), *map(int, b(7)), *map(int, b(8))]
++if __name__ == '__main__':
++    length = int(sys.argv[1]); full = dict(SET)
++    for p in s.PROFILES: SET[f'{p}-L0'] = full[f'{p}-L{length}']
++    jobs = [(c, p, length, x) for c in CASES for p in s.PROFILES for x in SEEDS]
++    with ThreadPoolExecutor(2) as pool: rows = list(pool.map(one, jobs))
++    with open(f'rows-L{length}.csv', 'w', newline='') as f:
++        w = csv.writer(f); w.writerow(['case', 'profile', 'length_loss', 'seed', 'age_periods'] + [f'{k}_{i}' for k in ('age', 'time', 'beacons', 'heard') for i in range(5)]); w.writerows(rows)
+diff --git b/tools/experiments/root_cause/show.py b/tools/experiments/root_cause/show.py
+new file mode 100644
+index 0000000..e4e65de
+--- /dev/null
++++ b/tools/experiments/root_cause/show.py
+@@ -0,0 +1,21 @@
++import csv, math, random, statistics as st
++R=[r for L in (0,1) for r in csv.DictReader(open(f'rows-L{L}.csv'))]
++A={(r['case'],r['profile'],r['length_loss'],r['seed']):r for r in R}
++P=sorted({r['profile'] for r in R}); S=sorted({r['seed'] for r in R}); C=list(dict.fromkeys(r['case'] for r in R))
++def m(c,p,L): return st.fmean(math.log(float(A[c,p,L,x]['age_periods'])/float(A['calendar',p,L,x]['age_periods'])) for x in S)
++def ci(v):
++    g=random.Random(1); b=sorted(st.fmean(g.choices(v,k=len(v))) for _ in range(4000)); return '%.3f [%.3f, %.3f]'%tuple(math.exp(x) for x in (st.fmean(v),b[100],b[3899]))
++print('| Case | Length off | Length on | Both | Both, headline |\n|---|---:|---:|---:|---:|')
++tot=st.fmean(m('schedule',p,L) for p in P for L in '01')
++for c in C[1:]:
++    both=[st.fmean(m(c,p,L) for L in '01') for p in P]
++    print('|',c,'|',ci([m(c,p,'0') for p in P]),'|',ci([m(c,p,'1') for p in P]),'|',ci(both),'|',ci(both[10:]),'| explained %.0f %%'%(100*(tot-st.fmean(both))/tot))
++def f(c,k,L):
++    q=[r for r in R if r['case']==c and r['length_loss'] in L]; return [st.fmean(float(r[f'{k}_{i}']) for r in q) for i in range(5)]
++a,d,t=f('schedule','age','01'),f('calendar','age','01'),f('schedule','time','01'); e=[x-y for x,y in zip(a,d)]
++print('time',[round(x,3) for x in t]); print('mean age in state v10',[round(x/y,2) for x,y in zip(a,t)],'calendar',[round(x/y,2) for x,y in zip(d,t)]); print('share of excess',[round(x/sum(e),3) for x in e])
++for L in ('0','1'):
++    q=[r for r in R if r['case']=='schedule' and r['length_loss']==L]; B=[sum(float(r[f'beacons_{i}']) for r in q) for i in range(5)]; H=[sum(float(r[f'heard_{i}']) for r in q) for i in range(5)]
++    print('L',L,'heard',[round(h/b,2) for h,b in zip(H,B)],'share of all missed',[round((b-h)/(sum(B)-sum(H)),2) for h,b in zip(H,B)])
++n=sum(m('schedule',p,L)>0 for p in P for L in '01'); k=sum(m('A + B + C short Beacon',p,L)>0 for p in P for L in '01'); print('older than the calendar: before',n,'after',k,'of 40')
++print({(p,L):round(math.exp(m('A + B + C short Beacon',p,L)),2) for p in P for L in '01' if m('A + B + C short Beacon',p,L)>0.05})

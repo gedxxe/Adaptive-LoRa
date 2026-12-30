@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
+#include <algorithm>
 #include "config_storage.h"
 #include "common/config/device_config.h"
 #include "common/protocol/beacon_frame.h"
@@ -27,8 +28,8 @@ struct DataIdentity {
     bool backlog = false;
 };
 
-// One DATA for each frame, up to 480 s after the last Beacon that the Client heard, then one in every 7th until
-// 2400 s. A Client that filled the list waits for a Beacon. A port token
+// One DATA for each frame, up to 480 s after the last Beacon that the Client heard, then one at most in each rescue frame.
+// When the list is full, the oldest attempt leaves it. A port token
 // identifies the immutable record while its attempt is outstanding. All attempts of a list have the
 // same session and boot, so an entry keeps only what its acknowledgment needs.
 struct SpanAttempt {
@@ -51,6 +52,9 @@ struct SpanAttempts {
     int ackIndex(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
     bool acknowledged(unsigned entry, BeaconIdentity next, const beacon_frame::v10::Beacon& feedback, uint8_t position) const;
     void clear() { count = 0; }
+    // When the list fills, the oldest attempt is at least kCapacity frames older than the one added.
+    // A Beacon can still report a dropped attempt if the Client has sent nothing for more than kCapacity frames.
+    void dropOldest() { if (count) std::copy(entries + 1, entries + count, entries), --count; }
     static constexpr uint8_t kCapacity = 2 * beacon_frame::v10::kMaxFrames;
     SpanAttempt entries[kCapacity]{};
     uint32_t session = 0;
@@ -81,6 +85,8 @@ public:
     bool verifySpan(const uint8_t* bytes, size_t length, uint8_t* epoch);
     bool sealSpan(BeaconIdentity identity, const beacon_frame::v10::Beacon& body, uint8_t* bytes, size_t& length);
     bool inspectSpanData(const uint8_t* bytes, size_t length, DataIdentity& data) const;
+    // Header of a rescue packet of an older session. The key of that session is gone, so nothing proves the sender.
+    bool inspectOldRescue(const uint8_t* bytes, size_t length, DataIdentity& data) const;
     bool openSpanData(const uint8_t* bytes, size_t length, const DataIdentity& expected, uint8_t* payload);
     bool sealSpanData(const DataIdentity& data, const uint8_t* payload, uint8_t* bytes, size_t& length);
 
@@ -95,6 +101,7 @@ private:
     uint32_t allocateClientBoot();
     uint32_t allocateGatewaySession();
     bool header(const uint8_t* bytes, size_t length, MessageType type) const;
+    bool dataHeader(const uint8_t* bytes, size_t length, DataIdentity& data) const;
     void writeHeader(MessageType type, BeaconIdentity identity, uint8_t size, uint8_t* bytes) const;
 
     static constexpr size_t recordPrefix = 12 + secure::epochBytes;

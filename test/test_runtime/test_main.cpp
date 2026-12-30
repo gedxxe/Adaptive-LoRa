@@ -388,7 +388,7 @@ void status_reports_release_wire_profile_watchdog_and_policy() {
     device.runtime.setup();
     device.loops(200);
     TEST_ASSERT_EQUAL_UINT(1, loopWatchdogEnables());
-    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=10,";
+    const std::string status = std::string("fw=") + kFirmwareVersion + ",protocol=11,";
     TEST_ASSERT_TRUE(device.logged(status.c_str()));
     TEST_ASSERT_TRUE(device.logged("profile=secure,loop_watchdog=1"));
     TEST_ASSERT_TRUE(device.logged("event=SCHEDULE_CONFIG,period_us=7500000,registered_count=16,max_group=64,"
@@ -472,7 +472,7 @@ void legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent() {
     TEST_ASSERT_TRUE(client.logged("event=CONFIG_VALID"));
     TEST_ASSERT_TRUE(client.logged("profile_binding=legacy,warning=legacy_unbound_profile"));
     TEST_ASSERT_FALSE(client.logged("event=CONFIG_INVALID"));
-    TEST_ASSERT_FALSE(client.logged("event=V10_DROP"));
+    TEST_ASSERT_FALSE(client.logged("event=V11_DROP"));
 }
 
 void bound_credentials_run_only_with_the_generation_profile() {
@@ -623,7 +623,7 @@ void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
     device.runtime.loop();
     device.radio.signal(0, false);
     device.loops(50);
-    TEST_ASSERT_TRUE(device.logged("event=V10_BEACON_TX,result=sent"));
+    TEST_ASSERT_TRUE(device.logged("event=V11_BEACON_TX,result=sent"));
 
     beacon_frame::v10::Beacon firstBody;
     TEST_ASSERT_TRUE(beacon_frame::v10::decode(device.radio.txBytes + kHeaderSize, device.radio.txBytes[26], firstBody));
@@ -684,7 +684,7 @@ void radio_supervisor_waits_for_the_observed_beacon_pace() {
         client.radio.signal(0, false);
     }
     client.loops(70);
-    TEST_ASSERT_TRUE(client.loggedResult("V10_BEACON_RX", "accepted"));
+    TEST_ASSERT_TRUE(client.loggedResult("V11_BEACON_RX", "accepted"));
     TEST_ASSERT_EQUAL_UINT(1, client.radio.count(HardwareCall::BEGIN));
 
     host_clock::set(lastAt + 9 * uint64_t(beacon_frame::v10::kFrameUs));

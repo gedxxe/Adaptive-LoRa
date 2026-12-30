@@ -1,6 +1,48 @@
 {
   "claims": [
     {
+      "id": "V11-joint-age",
+      "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
+      "scope": "Four paired development seeds per cell. Newest only 0.665 [0.609, 0.730], with 38 younger and 2 older. At depth eight the mean is 0.936 [0.907, 0.966], best half 1.003 [0.983, 1.019], and share delivered 0.985 [0.972, 1.000]. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "docs/research/README.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-stable-age",
+      "text": "With only the newest sample queued, wire v11 is within 1 % of wire v10 in all 21 stable Plan 7 cells.",
+      "scope": "Paired seeds 31 to 34. The 21 stable cells give a mean ratio of 1.000 [1.000, 1.001]. All 123 Plan 7 cells together give 0.985 [0.972, 0.996]. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "docs/research/README.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-joint-calendar",
+      "text": "With only the newest sample queued, wire v11 is older than the tuned calendar overall and below a 1 % Gateway airtime limit. At 1 % or above the interval includes equality.",
+      "scope": "Four paired development seeds per cell. Overall ratio 1.132 [1.028, 1.249]. The exploratory split gives 1.322 [1.199, 1.461] below 1 % and 0.937 [0.868, 1.009] at 1 % or above. A confirming study is pending.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "docs/research/README.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V10-capacity",
       "text": "One Beacon can give up to 128 slots without a list of Clients and up to 216 with one, in up to 32 frames of 7.5 s. The second frame of a span has room for 16, 12, 7 or 4 table slots at SF7 to SF10 with 32 B of payload.",
       "scope": "From packet sizes, airtime and the time budgets of the firmware, 12, 9, 5 or 3 in the first frame and 14, 10, 7 or 4 in the last of 32. At a limit of 1 % a Beacon without a list announces up to 8.5 slots for each 15 s without repeats. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",

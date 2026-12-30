@@ -52,14 +52,25 @@ The runner manages the two locks and its 90-minute budget. The
 used separate development seeds and retained the calendar settings from the
 disturbed profiles.
 
+## Wire v11 development results
+
+| Result | Command | Expected output |
+|---|---|---|
+| Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](../../logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
+
+## Current capacity and figure checks
+
+| Result | Command | Expected output |
+|---|---|---|
+| Table 2, wire v11 capacity and airtime | `python tools/model_span_frame.py` | The numbers of the report. `--payload` gives other frames. |
+| Frame diagrams and archived result figures | `python -m tools.figures.draw --check` | No output, exit code 0 |
+
 ## Wire v10
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Table 2, capacity and airtime | `python tools/model_span_frame.py` | 1 s | The numbers of the report. `--payload` gives other frames. |
 | Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 21, 26 and 35 sent Beacons for the listed limits |
 | Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
-| Result figures and all SVG figures | `python -m tools.figures.draw --check` | 5 s | No output, exit code 0 |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |

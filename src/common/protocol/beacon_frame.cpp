@@ -251,6 +251,8 @@ size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity) {
     bits.put(beacon.o, 5);
     bits.put(beacon.e, 3);
     bits.put(repeated, 1);
+    bits.put(beacon.rescue.often, 1);
+    bits.put(beacon.rescue.shift, 2);
     for (unsigned i = 0; i < beacon.n; ++i) {
         bits.put(beacon.entries[i].position, 7);
         bits.put(beacon.entries[i].sf - kBaseSf, 2);
@@ -300,7 +302,6 @@ size_t encode(const Beacon& beacon, uint8_t* out, size_t capacity) {
 }
 
 bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
-    constexpr unsigned kHeaderBits = 43;
     if (!in || 8 * size < kHeaderBits || size > kRadioPacketLimit - kBeaconOverhead) return false;
     Beacon body;
     BitReader header(in, size);
@@ -315,6 +316,8 @@ bool decode(const uint8_t* in, size_t size, Beacon& beacon, const Rest& rest) {
     body.o = uint8_t(header.get(5));
     body.e = uint8_t(header.get(3));
     const bool repeated = header.get(1);
+    body.rescue.often = header.get(1);
+    body.rescue.shift = uint8_t(header.get(2));
     const auto echoes = unsigned(body.e) * (1 + kTagEchoBytes);
     if (!v10::fits(body.n, 0, body.frames, body.m, body.o, body.e, listed) || size <= echoes) return false;
     const auto end = size - echoes;

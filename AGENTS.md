@@ -10,7 +10,7 @@ baseline for tests on boards. The repository is public.
 
 | Item | Current state |
 |---|---|
-| Design | Firmware `0.4.0-alpha.1`, wire v10, schedule revision 7, role record schema 3 |
+| Design | Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8, role record schema 3 |
 | Boards | V3.4 (ESP32-S3, SX1262), 902–928 MHz variant, dipole antennas of unmeasured gain |
 | Default build | `heltec_wifi_lora_32_V3_secure`, Adaptive Mode |
 | Rotation Mode | `heltec_rotation` |
@@ -25,6 +25,9 @@ baseline for tests on boards. The repository is public.
 3. For a change take a [role](docs/agents/ROLES.md): supervisor, worker or single agent.
    If the task names none and nobody sent you a brief, you are the
    supervisor.
+4. Read the [scope of the current iteration](docs/agents/STATE.md#scope-of-iteration-095)
+   and name the gate that your work serves. Work without a gate is parked
+   there in one line and not done, unless the owner asks for it.
 
 ## Who decides
 

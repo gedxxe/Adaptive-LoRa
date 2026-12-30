@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <Arduino.h>
@@ -34,7 +35,20 @@ Fields parse(const std::string& line) {
     return fields;
 }
 
-unsigned replaySpans(std::istream& log, uint16_t gateway) {
+std::set<unsigned> wireVersions(std::istream& log) {
+    std::set<unsigned> versions;
+    for (std::string line; std::getline(log, line);) {
+        const auto fields = parse(line);
+        const auto event = fields.find("event");
+        if (event == fields.end()) continue;
+        for (const unsigned wire : {8, 9, 10, 11})
+            if (event->second.rfind("V" + std::to_string(wire) + "_", 0) == 0) versions.insert(wire);
+    }
+    return versions;
+}
+
+unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire) {
+    const auto prefix = "V" + std::to_string(wire) + "_";
     std::unique_ptr<SpanScheduleReplay> rule;
     const regulatory::Profile* profile = nullptr;
     uint32_t begun = 0, session = 0, beacon = 0;
@@ -53,27 +67,27 @@ unsigned replaySpans(std::istream& log, uint16_t gateway) {
         } else if (name == "RF_PROFILE") {
             for (const auto& candidate : regulatory::kProfiles)
                 if (candidate.name == fields.at("profile")) profile = &candidate;
-        } else if (name == "V10_SESSION" && fields.at("result") == "started") {
+        } else if (name == prefix + "SESSION" && fields.at("result") == "started") {
             begun = number(fields, "session");
-        } else if (name == "V10_BEACON_TX" && fields.at("result") == "sent") {
+        } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
             if (next != session) {
-                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include V10_SESSION started");
+                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include the start of the session");
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
                 TEST_ASSERT_NOT_NULL(profile);
                 rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
-                    regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false)));
+                    regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false), wire));
                 session = next;
             }
             beacon = number(fields, "frame_id");
             rule->start(beacon, number(fields, "frames"), number(fields, "entries"), number(fields, "slots"));
             ++spans;
-        } else if (name == "V10_SLOT" || name == "V10_DATA_RX") {
+        } else if (name == prefix + "SLOT" || name == prefix + "DATA_RX") {
             TEST_ASSERT_NOT_NULL(rule);
             TEST_ASSERT_EQUAL_UINT(session, number(fields, "session"));
             TEST_ASSERT_EQUAL_UINT(beacon, number(fields, "beacon_frame"));
             SlotResult r;
-            r.valid = name == "V10_DATA_RX";
+            r.valid = name == prefix + "DATA_RX";
             const auto& result = fields.at("result");
             bool spare = false, accepts = false, backlog = false;
             if (r.valid) {
@@ -164,24 +178,25 @@ std::ifstream open() {
 
 void logged_slot_tables_follow_the_schedule() {
     auto log = open();
-    bool v10 = false;
-    for (std::string line; std::getline(log, line);) {
-        if (line.find("event=V10_BEACON_TX,") != std::string::npos) { v10 = true; break; }
-    }
+    const auto versions = wireVersions(log);
+    TEST_ASSERT_FALSE_MESSAGE(versions.empty(), "Capture contains no supported wire events");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1, versions.size(), "Capture contains more than one wire version");
+    const auto wire = *versions.begin();
     log.clear();
     log.seekg(0);
-    if (v10) {
-        const auto spans = replaySpans(log, 1);
+    if (wire >= 10) {
+        const auto spans = replaySpans(log, 1, wire);
         std::printf("REPLAY,spans=%u,differences=0\n", spans);
         TEST_ASSERT_GREATER_THAN_UINT(3, spans);
         return;
     }
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(8, wire, "Schedule replay supports wire v8, v10 and v11");
     const auto frames = replay(log, 1);
     std::printf("REPLAY,frames=%u,differences=0\n", frames);
     TEST_ASSERT_GREATER_THAN_UINT(3, frames);
 }
 
-void recorded_v10_answers_build_the_same_span_tables() {
+void recorded_v11_answers_build_the_same_span_tables() {
     LinkPair net(3, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
                  0, nullptr, ScheduleMode::ADAPTIVE);
     net.snrDb = -8;
@@ -203,7 +218,16 @@ void recorded_v10_answers_build_the_same_span_tables() {
         net.tick();
     }
     TEST_ASSERT_GREATER_THAN_UINT(5, net.clientDataTx);
-    TEST_ASSERT_GREATER_THAN_UINT(3, replaySpans(recording, 1));
+    TEST_ASSERT_GREATER_THAN_UINT(3, replaySpans(recording, 1, 11));
+}
+
+void wire_detection_reads_the_entire_log() {
+    std::stringstream mixed("event=V11_BEACON_TX,result=sent\n"
+                            "LOG INFO event=V10_SLOT,result=unanswered\n");
+    const auto versions = wireVersions(mixed);
+    TEST_ASSERT_EQUAL_UINT(2, versions.size());
+    TEST_ASSERT_EQUAL_UINT(10, *versions.begin());
+    TEST_ASSERT_EQUAL_UINT(11, *versions.rbegin());
 }
 }  // namespace
 
@@ -212,6 +236,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(logged_slot_tables_follow_the_schedule);
-    RUN_TEST(recorded_v10_answers_build_the_same_span_tables);
+    RUN_TEST(recorded_v11_answers_build_the_same_span_tables);
+    RUN_TEST(wire_detection_reads_the_entire_log);
     return UNITY_END();
 }

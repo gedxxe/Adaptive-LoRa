@@ -38,17 +38,17 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
    [Pattern](BENCH_RUNBOOK.md#what-a-duty-cycle-limited-test-looks-like)
 6. Report failed and unfinished trials with the successful ones.
 
-Serial lines used below. The Gateway lines `V10_BEACON_TX` with `result=sent`, `V10_DATA_RX`, `V10_SLOT`,
-`V10_OPEN` and `APP_PAYLOAD` carry no `uptime_us`, so their time is known only from the capture journal.
+Serial lines used below. The Gateway lines `V11_BEACON_TX` with `result=sent`, `V11_DATA_RX`, `V11_SLOT`,
+`V11_OPEN` and `APP_PAYLOAD` carry no `uptime_us`, so their time is known only from the capture journal.
 
 | Line | Use |
 |---|---|
-| `V10_BEACON_TX` with `result=sent` | `frame_id`, `entries`, `slots`, `frames` and `airtime_us` of each Beacon |
-| `V10_DATA_TX` with `result=started` | `uptime_us`, `frame_id`, `sequence` (the slot), `sf` and `toa_us` of each DATA of the Client |
-| `V10_BEACON_RX` | A verified Beacon on the Client with `uptime_us`, `rssi_dbm` and `snr_db` |
-| `V10_DATA_RX` | An authenticated DATA on the Gateway with `rssi_dbm` and `snr_db`. The `result` is the answer of the application. |
-| `V10_SLOT`, `V10_OPEN` | A table slot without valid DATA, and one summary of the open slots for each frame |
-| `V10_ACK` | On the Client, for each sent DATA: `accepted`, `missing` or `unknown` |
+| `V11_BEACON_TX` with `result=sent` | `frame_id`, `entries`, `slots`, `frames` and `airtime_us` of each Beacon |
+| `V11_DATA_TX` with `result=started` | `uptime_us`, `frame_id`, `sequence` (the slot), `sf` and `toa_us` of each DATA of the Client |
+| `V11_BEACON_RX` | A verified Beacon on the Client with `uptime_us`, `rssi_dbm` and `snr_db` |
+| `V11_DATA_RX` | An authenticated DATA on the Gateway with `rssi_dbm` and `snr_db`. The `result` is the answer of the application. |
+| `V11_SLOT`, `V11_OPEN` | A table slot without valid DATA, and one summary of the open slots for each frame |
+| `V11_ACK` | On the Client, for each sent DATA: `accepted`, `missing` or `unknown` |
 | `APP_PAYLOAD` | Handover to the application on the Gateway |
 | `SECURITY_TIMING`, `SECURITY_MEMORY` | Longest crypto, selection and radio setup times, free memory |
 | `AIRTIME` | `tx_us`, `refused`, `frames_deferred`, `window_used_us` |
@@ -93,7 +93,7 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
 2. Flash both boards with the image of the run. For Rotation Mode run
    `pio run -e heltec_rotation -t upload --upload-port COMx` for each board. An upload keeps the credentials. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
-   hold `V10_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
+   hold `V11_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
    1 %, or after about 15 s without a duty-cycle limit.
 
    ```sh
@@ -104,10 +104,39 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    of up to 240 s and time for the reset. Verify the span count in the log.
 
 4. Compute both results from the Gateway log. Use the first 120 Beacons of one session. Check that all 120 spans are complete.
-   The last `V10_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
+   The last `V11_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
 
    ```sh
-   python -c "import re,sys; t=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace')]; b=[i['frame_id'] for i in t if i.get('event')=='V10_BEACON_TX' and i['result']=='sent'][:120]; k=b[20:]; n=[sum(i['beacon_frame']==f and i['source_id']=='2' and int(i['slot'])<216 for i in t if i.get('event') in ('V10_DATA_RX','V10_SLOT')) for f in k]; print(len(b),'Beacons, slots per Beacon',sum(n)/len(k),'share',sum(x>0 for x in n)/len(k))" "$HOME/alora-private/pair1-adaptive/gateway.log"
+   python - "$HOME/alora-private/pair1-adaptive/gateway.log" <<'PYTHON'
+   import sys
+   from collections import Counter
+
+   from tools.capture_join import fields
+
+   with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
+       rows = [fields(line) for line in log if "event=V11_" in line]
+   beacons = [row for row in rows if row["event"] == "V11_BEACON_TX" and row["result"] == "sent"]
+   session = beacons[0]["session"] if beacons else None
+   beacons = [row for row in beacons if row["session"] == session][:120]
+   if len(beacons) != 120:
+       sys.exit("Need 120 Beacons from the first Gateway session")
+   last_frame = {}
+   polls = Counter()
+   for row in rows:
+       if row.get("session") != session:
+           continue
+       if row["event"] == "V11_OPEN":
+           last_frame[row["beacon_frame"]] = int(row["frame_id"])
+       if row["event"] in {"V11_DATA_RX", "V11_SLOT"} and row["source_id"] == "2" and int(row["slot"]) < 216:
+           polls[row["beacon_frame"]] += 1
+   for beacon in beacons:
+       frame = beacon["frame_id"]
+       if last_frame.get(frame) != int(frame) + int(beacon["frames"]) - 1:
+           sys.exit("Incomplete span at frame " + frame)
+   counts = [polls[beacon["frame_id"]] for beacon in beacons[20:]]
+   print(len(beacons), "Beacons, slots per Beacon", sum(counts) / len(counts),
+         "share", sum(count > 0 for count in counts) / len(counts))
+   PYTHON
    ```
 
 5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
@@ -119,9 +148,9 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
 
 6. In one more Adaptive Mode run switch the Client off for 40 min and on again.
    The capture goes on [without its port](BENCH_RUNBOOK.md#save-the-results).
-   Record from the `V10_SLOT` lines of the Gateway the slots that it got while it was off. For the time from its
-   start to the first accepted DATA find the first `V10_ACK` with `result=accepted` after the
-   gap in the Client log, and the `V10_DATA_TX` with `result=started` and the same `boot_id`,
+   Record from the `V11_SLOT` lines of the Gateway the slots that it got while it was off. For the time from its
+   start to the first accepted DATA find the first `V11_ACK` with `result=accepted` after the
+   gap in the Client log, and the `V11_DATA_TX` with `result=started` and the same `boot_id`,
    `frame_id` and `sequence`. Its `uptime_us` is this time. Do not use the BOOT line: the USB
    serial chip loses power with the board, so the line can be missing. At 1 % the time contains the Client's own wait for airtime of 233 to 311 s.
 
@@ -200,7 +229,7 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 1. Take the rising NSS edge after SET_TX as the digital start of a
    transmission and DIO1 as TX_DONE or RX_DONE. These edges check the slots.
    The real start and end of the signal need the RF detector. On the Client compare the start of DATA with
-   its `V10_DATA_TX` line. The Gateway line of a Beacon has no `uptime_us`: match it by order and `frame_id`.
+   its `V11_DATA_TX` line. The Gateway line of a Beacon has no `uptime_us`: match it by order and `frame_id`.
 2. Collect 30 starts, 30 completions and 30 receiver restarts per packet
    type and SF: Beacon at SF9, DATA at SF7 to SF10. List the SFs
    that did not occur.
@@ -221,8 +250,8 @@ stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY
 | Quantity | Limit |
 |---|---|
 | Start of a Beacon | From 0 to below 60 ms after its grid point |
-| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. It is 48 ms in an open slot, 216 ms in the two reserved open slots, and 653.9 ms in the rescue slot at a ceiling of 32 B. |
-| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot and 276 ms in a reserved open slot. |
+| Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. Half the guard is 24 ms in an open slot, 108 ms in each reserved open slot, and 326.960 ms in the rescue slot at a ceiling of 32 B. |
+| End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot, 276 ms in a reserved open slot and 713.920 ms in the rescue slot at a ceiling of 32 B. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
 | Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
 | Signing on the Gateway, `tx_us_max` | Below 200 ms. The calendar leaves 220 ms with the change of the SF. |
@@ -247,11 +276,11 @@ number of the frame gives the time of the Gateway, and one log is enough.
 
 1. Capture one Gateway with one registered Client for 9000 s without a
    reset. Use one Gateway session only.
-2. Fit a line through `uptime_us` minus `toa_us` of `V10_BEACON_RX` against `frame_id` times 7,500,000.
+2. Fit a line through `uptime_us` minus `toa_us` of `V11_BEACON_RX` against `frame_id` times 7,500,000.
    The slope gives the drift:
 
    ```sh
-   python -c "import re,sys,statistics as s; r=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace') if 'event=V10_BEACON_RX' in l]; x=[int(i['frame_id'])*7500000 for i in r]; y=[int(i['uptime_us'])-int(i['toa_us']) for i in r]; f=s.linear_regression(x,y); e=[b-f.slope*a-f.intercept for a,b in zip(x,y)]; print(len(r),'Beacons, ppm',1e6*(f.slope-1),'residual_us',min(e),max(e))" "$HOME/alora-private/run2/client.log"
+   python -c "import re,sys,statistics as s; r=[dict(re.findall(r'(\w+)=([^,\s]+)',l)) for l in open(sys.argv[1],errors='replace') if 'event=V11_BEACON_RX' in l]; x=[int(i['frame_id'])*7500000 for i in r]; y=[int(i['uptime_us'])-int(i['toa_us']) for i in r]; f=s.linear_regression(x,y); e=[b-f.slope*a-f.intercept for a,b in zip(x,y)]; print(len(r),'Beacons, ppm',1e6*(f.slope-1),'residual_us',min(e),max(e))" "$HOME/alora-private/run2/client.log"
    ```
 
 The spread of the residuals divided by the time span approximates the
@@ -267,8 +296,8 @@ common clock = (board time − intercept) / slope. Report the residuals.
 Accept the assumption for the observed temperature if the absolute drift
 plus the uncertainty is at most 100 ppm. The validation limit
 is stricter: 1 ms in 15 s, about 67 ppm. A Client ignores a Beacon
-outside the grid without a log line. Check that every `V10_BEACON_TX` with `result=sent` has a
-`V10_BEACON_RX` at close range.
+outside the grid without a log line. Check that every `V11_BEACON_TX` with `result=sent` has a
+`V11_BEACON_RX` at close range.
 
 ## P5. Measure restart recovery
 
@@ -276,8 +305,8 @@ outside the grid without a log line. Check that every `V10_BEACON_TX` with `resu
    RESET and note the time. Use a new capture for each trial, ten trials
    per role, spread over the phases of a frame.
 2. Take the host time of the BOOT line from the `.chunks.jsonl` journal and
-   of the first `V10_DATA_RX` with a new `client_boot` or a new Gateway session and
-   `result=accepted` or `record_duplicate`, with its `V10_ACK` and `result=accepted` on the Client. The difference is the recovery
+   of the first `V11_DATA_RX` with a new `client_boot` or a new Gateway session and
+   `result=accepted` or `record_duplicate`, with its `V11_ACK` and `result=accepted` on the Client. The difference is the recovery
    time from boot. The time from the button to BOOT needs a scope on the
    reset line.
 3. Record `uptime_us` of `RADIO_INIT` and check that its `result` is not
@@ -309,9 +338,9 @@ detector.
 
 | Packet | Received | Lost |
 |---|---|---|
-| Beacon | `V10_BEACON_RX` on the Client with the same session and frame | `V10_BEACON_TX` with `result=sent` without it |
-| DATA | `V10_DATA_RX` with the same session, frame, slot and Client | `V10_DATA_TX` with `result=started` on the Client without it |
-| ACK, which is part of the next Beacon | `V10_ACK` with `accepted` or `missing`, table slots only | `V10_ACK` with `unknown`, table slots only |
+| Beacon | `V11_BEACON_RX` on the Client with the same session and frame | `V11_BEACON_TX` with `result=sent` without it |
+| DATA | `V11_DATA_RX` with the same session, frame, slot and Client | `V11_DATA_TX` with `result=started` on the Client without it |
+| ACK, which is part of the next Beacon | `V11_ACK` with `accepted` or `missing`, table slots only | `V11_ACK` with `unknown`, table slots only |
 
 A lost Beacon costs the Client its table slots of that span and the news about its last DATA. It may still
 send once in a reserved open slot. After the next Beacon the
@@ -396,7 +425,7 @@ Keep the original traces: the tool cannot check calibration.
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
 log, and `sequence` is 0 for a Beacon. `slot_us` is the start of the launch window: the grid point for a Beacon, the slot start plus
-half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot and 108 ms in a reserved open slot. The last two columns are the edges of the detected RF signal. They
+half the guard for DATA. That is 0.75 ms times the number of the frame in its span, counted from 1, in a table slot, 24 ms in an open slot, 108 ms in a reserved open slot and 326.960 ms in a rescue slot with a 32 B ceiling. The last two columns are the edges of the detected RF signal. They
 are optional, and required for the measured duty cycle.
 
 ```text
@@ -438,8 +467,8 @@ Keep the Client powered and wait for `SECURE_PROBE,result=queued` before countin
 | A1 | `watchdog_resets`, `first_hold_boot`, `initial_hold_ms`, `final_hold_ms`, `max_console_ms`, `hold_to_init_ms` | Three BOOT lines with `reset=watchdog`. Send `health` during the third hold. Console time from request to answer. Hold time from `RESTART_HOLD` to `RADIO_INIT` on the board clock. |
 | A2 | `initial_init_failures`, `initial_restart_failures`, `last_initial_restart_ms`, `degraded_states`, `degraded_probes`, `min_probe_gap_ms`, `watchdog_resets` | `RADIO_INIT` and `RADIO_RESTART` lines while the fault stays on, until at least two attempts in `RADIO_DEGRADED`. Take `last_initial_restart_ms` from `RADIO_INIT` to the third `RADIO_RESTART` on the board clock. |
 | A3 | `gateway_cuts`, `offered_records`, `missing_records`, `unexpected_records`, `duplicate_stores`, `store_errors` | Compare the list of offered measurement IDs with the stored ones over all ten cuts. `store_errors` from the Client `QUEUE` line before each reset. |
-| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V10_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
-| A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V10_SLOT` lines of the removed Client and read `first_unreachable` |
+| A4 | `beacon_spacing_ms`, `last_span_frames`, `outage_ms`, `latest_client_link_lost_ms`, `clients_without_link_lost`, `invalid_reserved_attempts`, `clients_without_recovery` | Use the last two verified Beacon starts in one continuous session on the Client clock for the spacing. Enter 0 if the reference is not continuous. Match the last verified Beacon to the Gateway `V11_BEACON_TX` for `frames`. Time `LINK_LOST` from the end of the last verified Beacon. Poll `health` at least every 7.5 s. The scorer allows one frame to observe the state after the [threshold](OPERATIONS.md#failure-states). Keep the outage for at least that long and capture through the end of the 480 s reserved-slot window. Count DATA attempts that violate A4 in `invalid_reserved_attempts`. Record whether the Client had a continuous same-session Beacon baseline of at least 900 s before the outage. A capture that stops at 480 s checks the reserved window and gives no evidence for the later rescue limit. Before restoring the Gateway, record whether the Client showed `LINK_LOST`. After restoring it, check for a delivery with an ACK. |
+| A5 | `registered_clients`, `turns_to_unreachable`, `wrong_unreachable_ids`, `other_client_deliveries` | Count the `V11_SLOT` lines of the removed Client and read `first_unreachable` |
 | A6 | `worst_sink_us` | Gateway `DELIVERY` line under the real load |
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
 | A8 | `induced_brownouts`, `uncounted_brownouts`, `first_hold_boot`, `recovered_boards`, `unrecovered_boards` | Compare each supply event with `brownouts` in `HEALTH`. A board has recovered when delivery with ACK returns. |

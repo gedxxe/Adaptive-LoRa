@@ -115,9 +115,10 @@ private:
 class SpanScheduleReplay {
 public:
     SpanScheduleReplay(uint16_t population, uint8_t ceiling, bool adaptiveSf,
-                       regulatory::AccessRules gatewayRules, regulatory::AccessRules clientRules)
+                       regulatory::AccessRules gatewayRules, regulatory::AccessRules clientRules, unsigned wire)
         : population_(population), ceiling_(ceiling), adaptiveSf_(adaptiveSf),
-          gatewayRules_(gatewayRules), clientRules_(clientRules) {}
+          gatewayRules_(gatewayRules), clientRules_(clientRules),
+          extraBits_(wire >= 11 ? beacon_frame::v10::RescueRule::kBits : 0) {}
 
     void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
         TEST_ASSERT_EQUAL_UINT(expected_.slots, checked_);
@@ -129,7 +130,7 @@ public:
         for (unsigned p = 0; p < population_; ++p) echoes += echo_[p];
         if (turn_ > 1) dead_.endFrame(demand_, sent_);
         const auto limit = ss::echoLimit(demand_, population_, turn_);
-        const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit)} : ss::Feedback{};
+        const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit), extraBits_} : ss::Feedback{0, 0, 0, extraBits_};
         const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
         const auto rest = [&](uint8_t sf) {
             const auto burst = bf::dataAir(ceiling_, phy::maxDataSf) + kTxTimeoutUs;
@@ -225,6 +226,7 @@ private:
     const uint8_t ceiling_;
     const bool adaptiveSf_;
     const regulatory::AccessRules gatewayRules_, clientRules_;
+    const uint8_t extraBits_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     demand_schedule::Link links_[multiclient::kPopulationLimit]{};
     uint32_t sent_[multiclient::kPopulationLimit]{}, boots_[multiclient::kPopulationLimit]{}, streams_[multiclient::kPopulationLimit]{};

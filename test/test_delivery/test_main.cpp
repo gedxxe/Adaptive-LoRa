@@ -1337,7 +1337,7 @@ void discarded_flash_record_leaves_the_queue_after_a_repeated_ack() {
     LinkPair net(1, RecordSink::deliver, &gw.records);
     bool loggedDiscard = false;
     net.serialCapture = [&](size_t node, const std::string& bytes) {
-        if (node == 0 && bytes.find("event=V10_DATA_RX,result=application_discarded") != std::string::npos)
+        if (node == 0 && bytes.find("event=V11_DATA_RX,result=application_discarded") != std::string::npos)
             loggedDiscard = true;
     };
     net.drop = [&](MessageType type, size_t, size_t to, uint64_t) {

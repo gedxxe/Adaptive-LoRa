@@ -250,16 +250,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect(f"gives {size} B", f"{Path(log).name} shows no passed run")
 
     def test_the_contract_states_the_current_versions(self):
-        self.mutate(CONTRACT, "wire v10, schedule revision 7, role record schema 3",
+        self.mutate(CONTRACT, "wire v11, schedule revision 8, role record schema 3",
                     "wire v7, schedule revision 4, role record schema 2")
-        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 7, not 4",
+        self.expect("AGENTS.md: wire version or default build differs", "AGENTS.md: the schedule revision is 8, not 4",
                     "AGENTS.md: the role record schema is 3, not 2")
 
     def test_state_names_wire_schedule_and_the_owner_of_board_work(self):
-        self.mutate(AGENT_STATE, "| Wire version | `10` |", "| Wire version | `99` |")
-        self.mutate(AGENT_STATE, "| Schedule revision | `7` |", "| Schedule revision | `3` |")
+        self.mutate(AGENT_STATE, "| Wire version | `11` |", "| Wire version | `99` |")
+        self.mutate(AGENT_STATE, "| Schedule revision | `8` |", "| Schedule revision | `3` |")
         self.mutate(AGENT_STATE, "| Work on boards | Owner |\n", "")
-        self.expect("Wire version must be `10`, found `99`", "Schedule revision must be `7`, found `3`",
+        self.expect("Wire version must be `11`, found `99`", "Schedule revision must be `8`, found `3`",
                     "Work on boards must be Owner, found nothing")
 
     def test_agent_pages_are_listed_in_the_guide(self):
@@ -277,7 +277,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_history_cannot_hide_a_wrong_current_version(self):
         version = self.read("VERSION").strip()
-        self.mutate(STATUS, f"`{version}` / `10`", f"`{version}` / `6`")
+        self.mutate(STATUS, f"`{version}` / `11`", f"`{version}` / `6`")
         self.append(STATUS, f"\nEarlier: `{version}` / `9`\n")
         self.expect(f"{STATUS}: firmware, protocol or default build differs")
 
@@ -343,13 +343,13 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("approved kMaxSlots must equal 216", "span_schedule.h: kMaxFrames must be 32",
                     "tools/model_span_frame.py: FRAME_US must be 7500000")
 
-    def test_wire10_slot_map_and_ram_limit_are_pinned(self):
+    def test_wire11_slot_map_and_ram_limit_are_pinned(self):
         self.mutate("src/common/protocol/beacon_frame.h", "kReservedOpenBase = kOpenBase + 30",
                     "kReservedOpenBase = kOpenBase + 29")
         self.mutate("docs/en/SCHEDULED_LINK.md", "216 to 245: open slot", "216 to 246: open slot")
         self.mutate("tools/ci/size_budget.json", '"max_bytes": 71680', '"max_bytes": 61440')
         self.expect("approved kReservedOpenBase must equal kOpenBase + 30",
-                    "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v10 slot numbers",
+                    "docs/en/SCHEDULED_LINK.md: the DATA header must state the wire v11 slot numbers",
                     "tools/ci/size_budget.json: RAM limit must be 71,680 B")
 
     def test_copies_of_firmware_values_follow_the_firmware(self):
@@ -357,11 +357,20 @@ class ConsistencyTests(unittest.TestCase):
         engine, search = "tools/experiments/engine/v8_schedule.inc", "tools/experiments/bounds/wait_search.cpp"
         self.assertEqual([], check_copies(self.root))
         for name, old, new, *messages in (
-                (header, "kRescueEvery = 7", "kRescueEvery = 9", f"{engine}: kRescueEvery must be 9",
+                (header, "kRescueEvery = 3", "kRescueEvery = 9", f"{engine}: kLateEvery must be 9",
                  "model_span_frame.py: RESCUE_EVERY must be 9", 'docs/en/SCHEDULED_LINK.md: must state "a multiple of 9,"',
-                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "In every 9th frame"'),
+                 "docs/zh-CN/SCHEDULED_LINK.md: must state", 'README.md: must state "each 9rd frame"'),
                 (header, "kRescueUntilUs = 2400000000", "kRescueUntilUs = 1800000000", f"{engine}: kRescueUntilS must be 1800",
                  "RESCUE_US must be 1.8e+09", 'docs/zh-CN/SCHEDULED_LINK.md: must state "1,800 s"'),
+                (header, "kRescueLongUs = 14400000000", "kRescueLongUs = 18000000000", "gives 5 h", "at most 5 h"),
+                (header, "kOftenPercent = 10", "kOftenPercent = 12", "at 12 % or more silent"),
+                (header, "kSeldomPercent = 5", "kSeldomPercent = 6", "cleared below 6 %"),
+                (header, "kLoad = 2", "kLoad = 3", "at most 3 silent Clients"),
+                (header, "kDriftChangePpm = 7", "kDriftChangePpm = 8", "8 ppm for later change"),
+                (header, "kDriftLeastUs = 900000000", "kDriftLeastUs = 960000000", "at least 960 s"),
+                (header, "kBits = 3, kOften", "kBits = 4, kOften", "rescue rule bits must be 4"),
+                ("docs/research/figures/adaptive-algorithm.tex", r"\bmod3=0", r"\bmod7=0",
+                 "adaptive-algorithm.tex: must state"),
                 (engine, "kRescueFromS = 480", "kRescueFromS = 240", f"{engine}: kRescueFromS must be 480"),
                 ("tools/model_span_frame.py", "RESCUE_US = 480_000_000", "RESCUE_US = 240_000_000", "RESCUE_FROM_US must be 4.8e+08"),
                 ("tools/model_span_frame.py", "DRIFT_PPM = 100", "DRIFT_PPM = 50", "DRIFT_PPM must be 100"),
@@ -376,8 +385,8 @@ class ConsistencyTests(unittest.TestCase):
                  "docs/en/OPERATIONS.md: must state", "docs/zh-CN/OPERATIONS.md: must state"),
                 ("tools/ci/size_budget.json", '"max_bytes": 524288', '"max_bytes": 589824',
                  *(f'{page}: must state "589,824 B"' for page in ("docs/en/CONFIGURATION.md", "docs/zh-CN/CONFIGURATION.md"))),
-                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V10_OPENED"),
-                ("tools/bench_acceptance.py", '"V10_DATA_TX"', '"V10_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V10_DATA_SENT")):
+                ("tools/capture_join.py", "V{wire}_OPEN", "V{wire}_OPENED", "capture_join.py: the firmware prints no event V11_OPENED"),
+                ("tools/bench_acceptance.py", '"V11_DATA_TX"', '"V11_DATA_SENT"', "bench_acceptance.py: the firmware prints no event V11_DATA_SENT")):
             with self.subTest(name=name, new=new):
                 original = self.read(name)
                 self.mutate(name, old, new)

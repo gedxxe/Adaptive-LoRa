@@ -208,6 +208,11 @@ void v10_ack_matches_the_second_attempt_and_the_stale_frame() {
     for (data.beacon.frame = 13; attempts.count < SpanAttempts::kCapacity; ++data.beacon.frame)
         TEST_ASSERT_TRUE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
     TEST_ASSERT_FALSE(attempts.append(data, data.beacon.frame + 100, 0, 3, none));
+    const auto kept = attempts.count;
+    const auto second = attempts.entries[1].record;
+    attempts.dropOldest();
+    TEST_ASSERT_EQUAL_UINT8(kept - 1, attempts.count);
+    TEST_ASSERT_EQUAL_UINT32(second, attempts.entries[0].record);
 }
 
 // ADR-071, ERR-105: a Gateway numbers its sessions in alora_ses before the
@@ -483,7 +488,7 @@ void secure_logs_carry_no_payload_or_credential_bytes() {
     const uint8_t sample[] = {'B','a','t','a'};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(sample, sizeof(sample))));
     pair.runFrames(4);
-    TEST_ASSERT_TRUE(output.find("event=V10_DATA_RX") != std::string::npos);
+    TEST_ASSERT_TRUE(output.find("event=V11_DATA_RX") != std::string::npos);
     assertNoSecrets(output);
 }
 

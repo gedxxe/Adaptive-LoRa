@@ -86,7 +86,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `dead_span` | `1` acts when three announced samples and no other Client in the table are answered. The polls of that span are taken back, except for Clients received in an open slot. After two such spans in a row the polls count again. The unanswered polls of one Client under one Beacon count as one. | `0` in v9, `1` in v10 |
 | `list` | `1` allows the compact list of Clients with a common period or with turns, if the ordinary table leaves known demand out or most Clients announce nothing. The guard of a slot covers the time since the Beacon. Without an announcement an empty poll counts as a loss after 3 expected samples, and the rate follows the mean interval. | `0` in v9, `1` in v10 |
 | `irregular` | `1` marks Clients that announce no next sample. The fast ones get steady slots, at least 0.15 expected samples apart and in at most 60 % of the time and 90 % of the slots. The others use open slots, 2.5 for each expected sample. | `0` in v9, `1` in v10 |
-| `rescue` | `1` replaces the two reserved slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved slots only up to 480 s. | `0` in v9, `1` in v10 |
+| `rescue` | `1` replaces the two reserved slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved slots only up to 480 s. `2` gives every 3rd frame, up to 4 h after the last Beacon, and a Client sends there with a chance of 1 in 8 (ADR-121). `3` lets the Beacon tell with three more bits whether the slot comes in each frame, and the chance (ADR-122). | `0` in v9, `1` in v10 |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8, v9 and v10. | `1` |
 | `v8_pacing` | `0` or `1`. `1` spaces the Beacons under a Gateway duty limit. Wire v8 only. | `1` |
@@ -397,6 +397,20 @@ record can be sent at most once between heard Beacons. Before confirmation, tabl
 separate timers, waiting `(2^min(attempt_index,4) - 0.5)` frames after a send, counting the first attempt in
 each slot class as index zero. A matching acknowledged echo confirms the Client. See `choose`, `data`,
 `spanBeacon` and `openPart` in [v8_schedule.inc](v8_schedule.inc).
+
+With `rescue=1` (wire v10) and `rescue=3` (wire v11), the initial hold uses the
+full airtime spacing of the longest Beacon, even at a limit that makes the
+spacing longer than 32 frames. An open attempt needs a sample when the Client
+plans the slot. The Client selects the record again and checks airtime at
+launch. Table attempts also read the queue at launch. For a reserved SF9 slot
+the 480 s limit applies to the end of the chosen launch window, measured from
+the start of the last heard Beacon. Loss of a time reference clears pending
+attempts. A Client reset also clears the open retry count. Rules 0 and 2 never
+were firmware and keep the earlier launch, where the Client selects the record
+40 ms before the launch and checks airtime for an open slot at the first open
+slot. Records of `rescue=1` before this correction used that launch too. The
+model uses ideal radios and omits the firmware's periodic restart of a silent
+radio.
 
 ### Credit and launch
 

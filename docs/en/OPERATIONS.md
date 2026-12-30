@@ -2,8 +2,8 @@
 
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/OPERATIONS.md)
 
-Running a network with firmware `0.4.0-alpha.1`, wire v10, schedule
-revision 7. The behavior described here is checked by host tests: firmware
+Running a network with firmware `0.4.0-alpha.1`, wire v11, schedule
+revision 8. The behavior described here is checked by host tests: firmware
 code compiled for the PC with a simulated radio. Behavior on the boards,
 flash time and stack use are NOT MEASURED until the
 [acceptance checks](#acceptance-criteria) run.
@@ -18,7 +18,7 @@ flash time and stack use are NOT MEASURED until the
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
 The Gateway also counts permanent application refusals in `app_discarded` and logs
-`V10_DATA_RX` with `result=application_discarded`.
+`V11_DATA_RX` with `result=application_discarded`.
 The ACK tells the Client to retire the record. It covers acceptance, an
 acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
 return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
@@ -86,7 +86,7 @@ NOT MEASURED.
 |---|---|---|
 | Registered Clients per Gateway | 128 | `kPopulationLimit` |
 | Frame and span | 7.5 s per frame. Adaptive Mode 2 to 32 frames per span, Rotation Mode at most 16 | `kFrameUs`, `kMinFrames`, `kMaxFrames` |
-| Slots | Up to 64 entries per Beacon and 128 table slots per span, or 62 entries and 216 slots with a list. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9, and each 7th frame one rescue slot at SF10. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kMaxSlots`, `kMaxFrameSlots` |
+| Slots | Up to 64 entries per Beacon and 128 table slots per span, or 62 entries and 216 slots with a list. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9, and each 3rd frame, or each frame if the Beacon says so, one rescue slot at SF10. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kMaxSlots`, `kMaxFrameSlots` |
 | Transmissions per sample | 1 between two Beacons that the Client hears. A lost sample is sent again after the next one. | |
 | Clients confirmed after a start | At most 6 in a Beacon | `kMaxEchoes` |
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
@@ -109,8 +109,9 @@ sample that the application accepted but did not store.
 | A healthy Client that reports very rarely can be marked unreachable, and its slots then use SF10 more often than the link needs. The model of wire v8 showed this from a report interval of about 64 min. The limit of the present format is NOT MEASURED. | Compare silence with the configured reporting interval and verify that power and sampling still work before treating it as an RF fault. Use a shorter report interval if the reachability indication is required. |
 | After a jump of about 65,500 sequence numbers without a record at the Gateway, a new record can be mistaken for a duplicate. | Verify receipt by application measurement ID after a long outage. Preserve an independent copy when samples matter. If a record is missing, let the old queue drain and resubmit from a new Client stream. |
 | The queue in flash holds eight records and refuses new ones when it is full. At 1 % a Client can make samples faster than it gets slots, and then most of them are refused. | Sample less often, or combine readings. For a test at 1 % use `interval_ms` 10,000. Handle `QUEUE_FULL` at the application. Check `QUEUE` for `rejected_full`, `store_errors` and depth, and investigate the store if the backlog does not drain. |
-| Without the present Beacon, a confirmed Client may use a reserved open slot once per record, up to 480 s after the last Beacon it heard, if that span was longer than 2 frames. From 480 to 2,400 s it may use the rescue slot at SF10, once per record, also before its boot is confirmed. | Expect a pause after a lost Beacon. The sample stays in the queue. |
-| The rescue slot has no random choice. Two Clients without a Beacon that both have a new record in every rescue frame, 52.5 s apart, lose all these packets. In a host test with a sample every 20 s, two Clients delivered 0 of 72. With a sample every 120 s they delivered 30 of 32. | Do not rely on this slot when several Clients lose the Beacon together. Restore the Beacon. |
+| Without the present Beacon, a confirmed Client may use a reserved open slot once per record if the last span it heard was longer than 2 frames and the launch window ends within 480 s of Beacon start. After that span, a Client may use the SF10 rescue slot when the planned launch is more than 480 s after Beacon end and within the 2,400 s limit, or up to 4 h with a [clock estimate](SCHEDULED_LINK.md#measured-clock). It may use rescue once per record, including before boot confirmation once its backoff ends. | Expect a pause after a lost Beacon. The sample stays in the queue. |
+| Several Clients without a Beacon share the rescue slot by chance, 1/2 to 1/16 in each rescue frame. The model and host radio tests lose both packets when they collide. Collision behavior on air is NOT MEASURED. The chance comes from the last Beacon, so it does not follow a change after it. | Do not rely on this slot when many Clients lose the Beacon together. Restore the Beacon. |
+| After a Gateway restart, Clients that still miss Beacons can send on the old rescue grid. In Adaptive Mode the Gateway tries to find that grid during the first Beacon hold. A damaged packet can set the grid. If the Gateway hears no packet, old DATA can still overlap a new Beacon or table slot for up to 4 h. With one or two blind Clients the host tests found no clear reduction in restarts with overlap. | Check the first Beacon and any `V11_SESSION` with `result=old_grid` in the Gateway log. Then check which Clients still miss the new Beacons. Restart those Clients or switch them off: a restarted Client sends nothing before it hears a Beacon. See the [frame grid](SCHEDULED_LINK.md#frame-grid). |
 | With the queue in flash, which is the default, a Client without a Beacon tries each of its eight records once and then sends nothing until the next Beacon. With `delivery off` it goes on with each new sample. | After a silence of several minutes check the Gateway first. The records stay in the queue. |
 | At a limit of 0.35 % a single Client can bring no new record for hours after a fault or a Gateway restart, because a Beacon comes only about every 457 s and confirms at most 6 Clients. In host tests with injected faults 1 of 128 Client phases (64 Clients) and 6 of 256 (128 Clients) were still silent at the end of a calm phase of 3 h. Without faults one Client of 128 with a link at -13 dB was silent for 18,338 s. At 1 % and without a limit no Client was silent at the end of a calm phase. | Use a limit of 1 % where the rules allow it, or fewer Clients. In two host runs the first confirmation of all 128 Clients took 2.5 to 3.6 h, so do not restart the Gateway again in this time. |
 | After a reset the Gateway has no memory of the records that it accepted before. A record that a Client sends again can then be delivered twice (ERR-242). | Remove duplicates by application measurement ID. |
@@ -132,10 +133,10 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | `radio`, `radio_restarts`, `stall_restarts` | `ok`, `recovering` or `degraded`, and the number of radio restarts |
 | `unreachable_clients`, `first_unreachable` | Gateway: silent Clients and the lowest ID among them |
 | `beacon_missed_periods` | Client: whole frames of 7.5 s since the last verified Beacon. At 1 % values up to 18 are normal. |
-| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V10_BEACON_TX` with `result=prepare_late`. |
-| `result=table_refused` | `V10_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
+| `beacons_unprepared` | Gateway: Beacons that were not ready at their launch time. The first of a row also gives `V11_BEACON_TX` with `result=prepare_late`. |
+| `result=table_refused` | `V11_BEACON_TX`: the Gateway built a table that a Beacon cannot carry and built it once more without a list. Not expected (ERR-265): keep the log and report it. |
 | `auth_drops` | Packets that failed authentication, or had a lower boot number than this Client had before |
-| `lower_boots`, `V10_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
+| `lower_boots`, `V11_LOWER_BOOT` | Gateway: authentic packets with a lower boot number, also counted in `auth_drops`. The line names the Client in `source_id`. [Two boards with one image](#two-boards-with-one-client-image) |
 | `frame_duplicates`, `record_duplicates` | Repeats in the same frame, and repeats of a record that the Gateway had already counted |
 | `ack_frame`, `ack_slots`, `ack_echoes` | First frame of the span that the last Beacon acknowledged, its number of table slots, and the Clients that it confirmed after a start |
 | `worst_sink_us` | Longest Gateway receive callback |
@@ -147,7 +148,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 Each Client image belongs to one board. If a second board gets the same one, both
 send in the same slots. The Gateway accepts the higher boot number, drops the
-lower one, counts it in `lower_boots` and logs `V10_LOWER_BOOT`
+lower one, counts it in `lower_boots` and logs `V11_LOWER_BOOT`
 with `hint=possible_twin`. A Client whose
 flash was erased gives the same sign until the Gateway starts again.
 
@@ -170,8 +171,8 @@ was started.
 | `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
 | `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
 | `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
-| `LINK_LOST` | A Client passed its link-loss threshold, or the Gateway marks every Client unreachable | A verified Beacon or DATA arrives |
-| `PEERS_UNREACHABLE` | At least one Client is silent. The others are served. | That Client sends valid DATA |
+| `LINK_LOST` | A Client passed its link-loss threshold, or the Gateway marks every Client unreachable | A verified Beacon arrives. At the Gateway: DATA in a table slot or an SF9 open slot |
+| `PEERS_UNREACHABLE` | At least one Client does not answer in its table slots. The others are served. A Client that hears no Beacon stays in this state while its records arrive in the rescue slot (ADR-125). | That Client sends valid DATA in a table slot or an SF9 open slot |
 | `OK` | None of these | |
 
 Under the 1 % limit a full 237 B Beacon needs a spacing of 18 frames (135 s).
@@ -187,7 +188,7 @@ continuous timing reference. At 1 % the threshold is at most 405 s after a span 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
 A Gateway that marks every Client unreachable restarts its radio when
-a sample stayed away that a Client announced after the last DATA, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
+a sample that a Client announced after the last DATA is 480 s overdue, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
 its calendar and what it knows of the Clients stay valid. Clients that report rarely can show `LINK_LOST` at the Gateway between two reports.
 The Client restarts its radio once when it passes the threshold, then once in each hour of silence, because its receiver
 can also stop while the Gateway is off. `stall_restarts` counts the restarts of both roles. The Client keeps the
@@ -219,7 +220,7 @@ missed can, if somebody replays it late (ADR-117).
 6. Clients stay silent after a Gateway replacement: compare `session` on the
    Gateway with `session_floor` on the Clients in `SECURE_PROFILE`. A lower
    `session` needs [session recovery](#recover-a-gateway-session).
-   `V10_SESSION` with `result=unavailable` means that the Gateway could not
+   `V11_SESSION` with `result=unavailable` means that the Gateway could not
    start a session and stays silent. Press RESET once, because a passing read
    fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
    means that it could not store its boot number: it sends nothing. A
@@ -232,14 +233,14 @@ missed can, if somebody replays it late (ADR-117).
    which contains keys. Stop at the first failed command.
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`.
    Installing the credentials again does not find a storage fault. Press RESET
-   on the Client, wait for one `V10_ACK` with `result=accepted`, press RESET again
+   on the Client, wait for one `V11_ACK` with `result=accepted`, press RESET again
    and compare `session_floor` in its boot `SECURE_PROFILE` with the Gateway's
    `session`. Continue only if both are equal. If the failure returns, replace
    the board.
 7. `SESS HOLD` on the display for many minutes: the Client sends, but no Beacon
-   confirms its start. Compare `generation`, and look for `V10_DATA_RX` lines with the
+   confirms its start. Compare `generation`, and look for `V11_DATA_RX` lines with the
    `source_id` of this Client on the Gateway. Table slots without valid DATA appear as
-   `V10_SLOT`. A Beacon with an old session or a wrong time is ignored
+   `V11_SLOT`. A Beacon with an old session or a wrong time is ignored
    without a log line.
 
 ## Recovery procedures
@@ -250,7 +251,7 @@ missed can, if somebody replays it late (ADR-117).
 | Radio fault while running, or two transmissions in a row that fail | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
 | `RADIO_INIT` or `RADIO_RESTART` with `result=failed` and code -705 | The chip held BUSY high for too long. The attempt ends by itself, after about 6 s at most in the model, and the same schedule goes on (ERR-269). | Same. If it stays, cut the power for a moment. |
-| Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
+| Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s, or up to 4 h with a measured clock. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |
 | Client silent | It gets a slot more and more rarely, and also places that no other Client needs. Every third one uses SF10. | Visit the Client, or remove it with a [new generation](#replace-or-revoke-credentials) |
 | Reset history | One damaged copy: the other one is used. Both lost, for example after an erase of the default `nvs`: the count starts again. | None. Role and credentials are in `alora_nvs`. |
 
@@ -362,7 +363,7 @@ stolen, create a [new generation](#replace-or-revoke-credentials).
 3. Press RESET on the Gateway. The new board starts its boot numbers at a random value. If that is lower than the number
    of the old board, a running Gateway refuses all its DATA, and `auth_drops` rises. Only a new Gateway session ends this.
    Under a duty-cycle limit the first Beacon then takes [about 5 to 6 min](#recovery-procedures) at 1 %, for all Clients.
-4. Confirm one accepted sample of the new board: `V10_ACK` with `result=accepted`.
+4. Confirm one accepted sample of the new board: `V11_ACK` with `result=accepted`.
 
 ### Installer refusals
 
@@ -483,7 +484,7 @@ Gateway stays off for good. The Clients then need no change and keep their sampl
 2. Install the Gateway image of the generation that the Clients use. Its
    sessions start again at `gateway_session_floor` in `generation.json`
    plus 1, and the Clients refuse them at first.
-3. Press RESET, wait for `V10_SESSION` with `result=started`, and repeat this
+3. Press RESET, wait for `V11_SESSION` with `result=started`, and repeat this
    until its `session` is above `N`. Each start adds one. The session number
    repeats, but no key does. [Threat model](THREAT_MODEL.md#cryptographic-design)
 
@@ -505,9 +506,9 @@ too high for so many resets.
 ## Migrate or roll back firmware
 
 All boards of a network need the same release and schedule revision. Stop the
-network for a change. Wire v7, v8, v9 and v10 do not understand each other, so
+network for a change. Wire v7, v8, v9, v10 and v11 do not understand each other, so
 flash all boards of a network, Gateway and Clients, before you start it again. Use the same scheduling mode on all of them
-([reason](CONFIGURATION.md#build-options)). The credentials of wire v7, v8 and v9 and the records in NVS
+([reason](CONFIGURATION.md#build-options)). The credentials of wire v7 to v10 and the records in NVS
 stay valid. Images of different wire versions can show the same release `0.4.0-alpha.1`, so compare
 `protocol` in `STATUS`.
 
@@ -570,8 +571,8 @@ Use `band-filter fitted` only when the filter is there. Wait for
 
 | Field | Expect |
 |---|---|
-| `STATUS` `protocol` | `10` on every board |
-| `SECURE_PROFILE` `schedule_version` | `7` on every board |
+| `STATUS` `protocol` | `11` on every board |
+| `SECURE_PROFILE` `schedule_version` | `8` on every board |
 | `SECURE_PROFILE` `generation` | First eight hex digits of `generation` in `generation.json` |
 | `SECURE_PROFILE` `profile_binding` | `bound`. Credentials of the older `AL07` format show `legacy`. |
 | `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset. |
@@ -644,7 +645,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 | A1 | Fixture that stops the loop | Three watchdog resets in a row | Third start shows `mode=RESTART_HOLD`, `hold_ms` counts from 30,000, the console answers within 1 s, `RADIO_INIT` after 30 s ± 1 s |
 | A2 | Fixture that holds the SX1262 in reset or BUSY high | Boot a provisioned board | `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT` and a working console. Three `RADIO_RESTART` with `result=failed`, the third 8 to 75 s after `RADIO_INIT`, a provisional limit pending a detection measurement in [STATE B6](../agents/STATE.md#on-boards). The planned waits total 8 s, and detection time is NOT MEASURED (ERR-098). Then `RADIO_DEGRADED`, attempts at least 300 s apart, no watchdog reset. |
 | A3 | Application with durable storage | Cut the Gateway power ten times during traffic | Every record stored once, none missing, `store_errors=0` |
-| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that every DATA uses reserved slot 246 or 247 up to 480 s from the last heard Beacon, then only the rescue slot, 246 at SF10, in frames whose number is a multiple of 7, and none beyond 2,400 s. Each record goes out at most once. A confirmed Client uses the reserved slots only if the last span was longer than 2 frames. The time to `LINK_LOST` follows the [threshold](#failure-states), at 1 % at most 720 s. |
+| A4 | Two boards | Switch the Gateway off for longer than the link-loss threshold | Every Client shows `LINK_LOST` after three expected Beacons and at least 60 s. After the last known span, check that any reserved DATA uses SF9 in slot 246 or 247 outside rescue frames. Its launch window ends within 480 s of Beacon start. For rescue DATA, check slot 246 at SF10 in frames whose number is a multiple of 3, or in any frame if `rescue_every=1` in the last Beacon. Its planned launch is more than 480 s from Beacon end and within the [rescue limit](SCHEDULED_LINK.md#rescue-slot). Without a clock estimate the limit is 2,400 s. With an estimate it depends on the [Beacon baseline](SCHEDULED_LINK.md#measured-clock), up to 4 h. Each record goes out at most once. A confirmed Client uses the reserved slots only if the last span was longer than 2 frames. The time to `LINK_LOST` follows the [threshold](#failure-states), at 1 % at most 720 s. |
 | A5 | Two Clients that report at least every 75 s | Unplug one | `PEERS_UNREACHABLE` with its ID within 8 of its slots, the other Client keeps delivering |
 | A6 | The intended application | Normal traffic | `worst_sink_us` below 10,000 |
 | A7 | Two boards | 24 h without faults | `history_writes` and `log_dropped` do not change |
@@ -658,7 +659,7 @@ antenna or a 50 Ω load connected in every test. What to record for the scorer:
 2. Three Gateway resets raise `session` by one each. A Client reset keeps
    `session_floor`.
 3. Needs a second radio that can record and send: replay a Beacon 1 s and
-   6 s later. The Client logs no second `V10_BEACON_RX` and sends no DATA at that time.
+   6 s later. The Client logs no second `V11_BEACON_RX` and sends no DATA at that time.
 4. `rx_us_max` in `SECURITY_TIMING` of the Client stays below 300,000 over
    24 h, at best with eight Clients.
 5. The installer refuses an image of an older generation and an image that

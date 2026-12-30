@@ -689,12 +689,99 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertLess(new[0], age * old[0])
                 self.assertLess(new[1], airtime * old[1])
 
+    def test_the_late_rescue_helps_clients_without_a_beacon_and_costs_the_others_nothing(self):
+        # ADR-121. Development seeds, MODEL, three seeds. Drifting links with raised thresholds, then the stable mix.
+        base = {"frame_format": "v10", "clients": 64, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+
+        def age(change):
+            return statistics.fmean(float(self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0]["aoi_norm_mean"]) for seed in (1, 2, 3))
+        weak = {"threshold_shift_db": 2, "link_dynamics": "random_walk:1.2"}
+        self.assertLess(age(weak | {"rescue": 2}), 0.9 * age(weak))
+        self.assertLess(age({"rescue": 2}), 1.01 * age({}))
+
+    def test_the_beacon_tells_the_rescue_rule_and_the_stable_mix_pays_nothing(self):
+        # ADR-122. The weak mix compares the complete v11 rule (3) to the v10 rescue slot (1).
+        # Rule 0 disables rescue. Rule 2 models a different clock and a fixed rescue chance.
+        base = {"frame_format": "v10", "clients": 64, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "two_class:60:900:0.2", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
+
+        def ages(change, seeds):
+            return [float(self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[0]["aoi_norm_mean"]) for seed in seeds]
+
+        def age(change):
+            return statistics.fmean(ages(change, (1, 2, 3)))
+        weak = {"threshold_shift_db": 6, "link_dynamics": "random_walk:1.2"}
+        # MODEL. A guard on seeds 1 to 12, not an estimate of the size. The ratio is 0.790 on these seeds and 0.726 on 48 seeds.
+        # It replaces a bound of 0.75 on seeds 1 to 3, which about 4 of 10 seed triples miss with the same rule.
+        before, told = (ages(weak | {"rescue": rule}, range(1, 13)) for rule in (1, 3))
+        self.assertLess(statistics.fmean(told), 0.85 * statistics.fmean(before))
+        for seed, (old, new) in enumerate(zip(before, told), 1):
+            self.assertLess(new, old, f"seed {seed}")
+        # Rule 2 also beats v10 here, so check that rule 3 changes the result.
+        self.assertNotEqual(told, ages(weak | {"rescue": 2}, range(1, 13)))
+        self.assertLess(age({"rescue": 3}), 1.01 * age({}))
+        with self.assertRaises(AssertionError):
+            age({"rescue": 4})
+
     def test_a_strict_limit_still_allows_the_compact_list(self):
         # Beacons at 0.5 % come more than 32 frames apart. The list needs the same pause after its span as the other tables.
         base = {"frame_format": "v9", "clients": 128, "hours": 12, "profile": "MODEL_DUTY", "model_duty_ppm": 5000,
                 "tx_watchdog_reserve": 1, "paced_duty": 1, "period_mix": "fixed:60", "rf": "sf_mix:0.55:0.25:0.15:0.05"}
         age = [float(self.run_model(base | {"list": on}, access="ADAPTIVE", sf="OUTER_LOOP")[0]["aoi_norm_mean"]) for on in (0, 1)]
         self.assertLess(age[1], 0.7 * age[0])
+
+    def test_wire_v10_and_v11_wait_the_full_initial_beacon_gap(self):
+        base = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0,
+                "profile": "MODEL_DUTY", "model_duty_ppm": 5000, "tx_watchdog_reserve": 1,
+                "paced_duty": 1, "trace": 1}
+        for rescue, frame in ((1, 39), (3, 39)):
+            with self.subTest(rescue=rescue):
+                _, _, output = self.run_model(base | {"rescue": rescue}, sf="OUTER_LOOP", access="ADAPTIVE")
+                with (output / "frames.csv").open() as stream:
+                    first = next(row for row in csv.DictReader(stream) if row["airtime_deferred"] == "1")
+                self.assertEqual(int(first["frame"]), frame)
+
+    def test_wire_v11_reserved_open_launch_uses_the_clock_guard(self):
+        base = {"frame_format": "v10", "clients": 16, "hours": 2, "warmup_fraction": 0,
+                "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "tx_watchdog_reserve": 1,
+                "paced_duty": 1, "period_mix": "fixed:27", "rf": "homogeneous:20", "control_loss": 0.15,
+                "fading_db": 0, "rescue": 3}
+        _, clients, _ = self.run_model(base, access="ADAPTIVE", sf="OUTER_LOOP", seed=1)
+        client = next(row for row in clients if row["client"] == "3")
+        # The first delivery is from a reserved SF9 slot. The Client starts
+        # 108 ms into its clock guard, then the Gateway takes the sample.
+        self.assertAlmostEqual(float(client["first_delivery_s"]), 501.632, places=3)
+
+    def test_wire_v10_and_v11_read_the_record_and_the_airtime_at_an_open_launch(self):
+        # The launch code of both firmware versions is the same, so rules 1 and 3 must share it.
+        base = {"frame_format": "v10", "warmup_fraction": 0, "profile": "MODEL_DUTY", "model_duty_ppm": 10000,
+                "tx_watchdog_reserve": 1, "paced_duty": 1, "rf": "homogeneous:20", "fading_db": 0}
+
+        def client_2(change, seed):
+            return self.run_model(base | change, access="ADAPTIVE", sf="OUTER_LOOP", seed=seed)[1][0]
+        for rescue, age in ((1, 1.911713), (3, 1.910541)):
+            with self.subTest(rescue=rescue):
+                # A sample arrives between the plan and the launch. The record of the plan gives 143 deliveries.
+                row = client_2({"rescue": rescue, "clients": 1, "hours": 1, "period_mix": "fixed:20"}, 5)
+                self.assertEqual(int(row["delivered_distinct"]), 142)
+                self.assertAlmostEqual(float(row["aoi_norm_mean"]), age, places=5)
+                # A check of the airtime at the first open slot gives 706.262 s.
+                row = client_2({"rescue": rescue, "clients": 4, "hours": 3, "period_mix": "fixed:60", "control_loss": 0.15}, 4)
+                self.assertAlmostEqual(float(row["first_delivery_s"]), 713.762, places=3)
+
+    def test_wire_v10_and_v11_table_launch_reads_the_latest_sample(self):
+        base = {"frame_format": "v10", "clients": 1, "hours": 1, "warmup_fraction": 0,
+                "profile": "MODEL_DUTY", "model_duty_ppm": 10000, "tx_watchdog_reserve": 1,
+                "paced_duty": 1, "payload": "uniform:16:32", "v9_open": 0, "rf": "homogeneous:20",
+                "fading_db": 0, "period_mix": "fixed:2"}
+        for rescue, age in ((1, 15.475103), (3, 15.476577)):
+            with self.subTest(rescue=rescue):
+                _, clients, _ = self.run_model(base | {"rescue": rescue}, access="ADAPTIVE", sf="OUTER_LOOP", seed=9)
+                # This seed has a sample between the earlier selection and launch.
+                # Both versions deliver 139 samples, so delivery count alone misses it.
+                self.assertEqual(int(clients[0]["delivered_distinct"]), 139)
+                self.assertAlmostEqual(float(clients[0]["aoi_norm_mean"]), age, places=5)
 
     def test_a_calendar_sends_no_sample_from_the_future(self):
         # The engine stops if a packet carries one. This run had some before the calendar took its samples only in data().

@@ -48,8 +48,8 @@ struct Fixture {
             const char* event = nullptr;
             uint32_t window = kLaunchUs;
             switch (type) {
-                case MessageType::BEACON: event = "V10_BEACON_TX"; window = kBeaconLaunchUs; break;
-                case MessageType::DATA: event = "V10_DATA_TX"; break;
+                case MessageType::BEACON: event = "V11_BEACON_TX"; window = kBeaconLaunchUs; break;
+                case MessageType::DATA: event = "V11_DATA_TX"; break;
                 default: TEST_FAIL_MESSAGE("Unexpected scheduled TX");
             }
             char row[192];

@@ -6,13 +6,26 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 10 and the
-schedule revision 7. **Flash all boards of a network together: wire v7, v8, v9 and v10 do
+`0.4.0-alpha.1`, and no board has run this state. The wire version is 11 and the
+schedule revision 8. **Flash all boards of a network together: wire v7 to v11 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
 so every older role record needs a regional profile before it transmits. A board that
 transmitted with older firmware under a duty-cycle limit stays off for one hour before the update
 ([steps](docs/en/RF_PROFILES.md#airtime-accounting)).
 [Earlier entries in their original order](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/CHANGELOG.md#unreleased)
+
+### Wire v11
+
+- The Beacon has three bits more. They tell whether the rescue slot at SF10 comes in each frame or in every 3rd, and with which chance a Client uses it (ADR-122).
+- A Client can estimate its clock drift from two Beacons at least 900 s apart on the same time reference. Its rescue limit can then reach 4 h, depending on the baseline. The limit without an estimate is 2,400 s (ADR-121).
+- `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.
+- If the Clients do not hear the Gateway but it hears them, it restarts its radio later than before, because it now hears them longer.
+- The Gateway uses the rescue rule from the last transmitted Beacon during its pauses (ERR-275). Only Clients with a recent answer in the session count toward the rule. A periodic Client with no known due time does not count as silent (ADR-123).
+- At the start of an Adaptive session, the Gateway listens for SF10 rescue packets from the old grid. A received old rescue packet can shift the first Beacon. The first damaged packet can also set the grid. After the first session, the minimum hold at a 32 B ceiling is 24.022 s, enough for a whole rescue period (ADR-124, ERR-276).
+- Rescue DATA no longer answers a table poll. A missed announced sample can trigger radio recovery only after it is at least 480 s overdue (ADR-125, ERR-280).
+- In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). The revised comparison counts samples refused by a full queue and selects v10 samples at launch. Both faults affected the earlier eight-record comparison.
+- In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
+- Static RAM is 71,384 B and flash 496,484 B at commit `6a92bba`. The limit of CI is 71,680 B of RAM.
 
 ### Wire v10
 

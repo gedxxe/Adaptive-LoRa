@@ -550,3 +550,19 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 **Checks.** At `4d06e56`, on macOS arm64: 31 native suites in each mode, 599/599 in Adaptive Mode ([log](../../logs/test/iteration-094-native.log)) and 599/599 in Rotation Mode ([log](../../logs/test/iteration-094-native-rotation.log)), 407/407 Python tests ([log](../../logs/test/iteration-094-python.log)), and one build of the default image: 70,816 B of static RAM and 494,344 B of flash ([log](../../logs/build/iteration-094-build.log)). The fault runs of the second pass have no saved log, their numbers come from the reports of the readers. NOT MEASURED: every repair on a board, the time of a flash erase during reception, a real power cut, a radio that fails in the ways that the tests inject.
 
 **What remains.** At a limit of 0.35 % single Clients can stay silent for hours after a fault, and a damaged NVS entry header can still start the Gateway at session 1 (ERR-254). Both need a decision on the design ([open work](../agents/STATE.md#on-the-host), [limits](OPERATIONS.md#limits-that-remain)).
+
+## Iteration 095 wire v11, a rescue slot that follows the silent Clients
+
+2026-12-30. Branch `claude/095-wire-v11` from `main` at `6f0175e`. Firmware `0.4.0-alpha.1`, wire v11 and schedule revision 8. No board was used. Nothing on air was measured.
+
+**Cause.** With joint disturbances the schedule is older than the calendar because each slot depends on a Beacon that a weak link misses for hours ([record](../../logs/test/iteration-095-root-cause.md)).
+
+**Change.** Three bits in the Beacon tell how often the rescue slot comes and with which chance a Client uses it (ADR-122, ADR-123). A Client that has measured its clock on two Beacons uses it for up to 4 h (ADR-121). A restarted Gateway puts its grid on the old rescue slot (ADR-124). DATA in a rescue slot is no answer to a table slot (ADR-125).
+
+**Result (`MODEL`, development seeds).** Data age against wire v10 in 40 joint scenarios: 0.665 [0.609, 0.730] with the newest sample only, 0.936 [0.907, 0.966] with the default queue of eight records. In the stable cells of plan 7 both are equal. Where wire v11 is older stands in the first lines of the [record](../../logs/test/iteration-095-wire-v11-comparison.md). No study has confirmed it yet.
+
+**Found on the way.** A review of the first version found seven faults of the firmware (ERR-274 to ERR-280) and two of the study (ERR-281, ERR-282). The study faults had hidden that wire v11 took table slots from Clients that hear the Beacon: with a full queue it delivered 0.962 of the records of wire v10, and 0.989 after ERR-280 (24 unseen seeds). Other agents than the authors read each repair.
+
+**Checks.** At `6a92bba`, on macOS arm64: 31 native suites, 632/632 in Adaptive Mode ([log](../../logs/test/iteration-095-native.log)) and 632/632 in Rotation Mode ([log](../../logs/test/iteration-095-native-rotation.log)), 425/425 Python tests ([log](../../logs/test/iteration-095-python.log)), and one build of the default image: 71,384 B of static RAM and 496,484 B of flash ([log](../../logs/build/iteration-095-build.log)). The complete firmware also ran 30 simulated runs of 13 h or more with random faults at 1 %, with 2, 9 and 32 Clients: no record was lost from flash, no Client stayed away, no rescue packet left its slot, and ASan and UBSan reported nothing ([log](../../logs/test/iteration-095-fault-runs.log)). The slowest Client had a new record 7,276 s after the faults ended (7,187 s with wire v10).
+
+**What remains.** With one or two Clients without a Beacon a restarted Gateway mostly hears no old packet, and they can hit its Beacons for up to 4 h. Cases of a wrong clock that no later Beacon shows stand in ERR-274. The behavior of two radios, the 7 ppm and the SF10 reception in the wide room are NOT MEASURED.

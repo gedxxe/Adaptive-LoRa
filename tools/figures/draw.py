@@ -171,11 +171,12 @@ def frame():
     many = [[] for _ in range(frames)]
     for index in range(len(group)):
         many[index % frames].append(group[(index * 11) % len(group)])
-    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, range(3, frames, 7))
+    rescue_offsets = range(span.RESCUE_EVERY - 1, frames, span.RESCUE_EVERY)  # The first frame has ID 1.
+    b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, rescue_offsets)
 
     f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without a transmit-time limit and at 1 %, to scale",
                f"Example of the time between two Beacons, 32 B payload, to scale. (a) Without a limit: 2 frames, {n} table slots. Blue is the Beacon, orange is DATA in table slots, and a "
-               f"dashed box is an open slot at SF9. The last two in each frame are longer. In every 7th frame one rescue slot at SF10 takes their place, drawn in (b) with a grey fill. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
+               f"dashed box is an open slot at SF9. The last two slots are reserved. In (b) one SF10 rescue slot replaces them on frames whose number is divisible by 3. If the Beacon sets often, every frame uses that slot. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
                "The next Beacon acknowledges the span.")
     x0 = 142
 
@@ -223,12 +224,12 @@ def frame():
 
 
 def packets():
-    """Fields of the two packets of wire v10, widths not to scale."""
-    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v10",
-               "The two packets of wire v10, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *U* bits for a compact list of Clients, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
+    """Fields of the two packets of wire v11, widths not to scale."""
+    f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v11",
+               "The two packets of wire v11, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *U* bits for a compact list of Clients, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
                f"after a boot, *L* payload bytes. The fields for repeats and for the list are there only if the table has them. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
-    rows = (("Beacon, SF9", 62, (("Header", "28 B", 70, "grey"), ("Counts, limit", "43 bits", 108, "control"),
+    rows = (("Beacon, SF9", 62, (("Header", "28 B", 70, "grey"), ("Counts, rules", "46 bits", 108, "control"),
                                  ("Table", "9*n* bits: Client, SF", 154, "control"), ("Repeats", "*n* + 5*R* bits", 112, "data"), ("List", "*U* bits", 70, "data"), ("Frames", "*n* + *F* bits", 100, "control"), ("ACK bits", "*m* bits", 82, "control"),
                                  ("Open ACKs", "8*o* + 32 bits", 112, "green"), ("Echoes", "9*e* B", 72, "green"), ("Epoch", "16 B", 64, "grey"), ("Signature", "64 B, ECDSA P-256", 146, "sand"))),
             ("DATA, SF7 to SF10", 202, (("Header", "28 B, with two flag bits", 230, "grey"), ("Boot number", "4 B", 130, "grey"), ("Next sample", "1 B, in frames", 170, "control"),

@@ -77,11 +77,11 @@ APPROVED_SETTINGS = {
 }
 WIRE_HEADER = "src/common/protocol/beacon_frame.h"
 WIRE_NAMESPACE = "adaptive_lora::beacon_frame::v10"
-WIRE_SETTINGS = {"kWireVersion": "10", "kScheduleVersion": "7", "kFrameUs": "7500000",
+WIRE_SETTINGS = {"kWireVersion": "11", "kScheduleVersion": "8", "kFrameUs": "7500000",
                  "kMinFrames": "2", "kMaxFrames": "32", "kMaxEntries": "64", "kListEntries": "62",
                  "kPlainSlots": "128", "kMaxSlots": "216", "kMaxFrameSlots": "32", "kClockGuardUs": "48000",
                  "kOpenBase": "kMaxSlots", "kReservedOpenBase": "kOpenBase + 30", "kReservedOpen": "2",
-                 "kRescueEvery": "7", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
+                 "kRescueEvery": "3", "kRescueSf": "phy::maxDataSf", "kRescueSlot": "kReservedOpenBase"}
 RAM_MAX_BYTES = 71_680
 SPDX = "SPDX-License-Identifier: GPL-3.0-only"
 # The line below it in each source file. NOTICE has the terms, and check_citation() compares the name there.
@@ -543,11 +543,14 @@ def check_copies(root):
 
     engine, rules = "tools/experiments/engine/v8_schedule.inc", "src/common/protocol/span_schedule.h"
     every, start, end = (number(WIRE_HEADER, key) for key in ("kRescueEvery", "kRescueFromUs", "kRescueUntilUs"))
+    rescue = {key: number(WIRE_HEADER, key) for key in (
+        "kRescueLongUs", "kOftenPercent", "kSeldomPercent", "kLoad", "kDriftChangePpm", "kDriftLeastUs", "kBits"
+    )}
     queue = number("include/project_config.h", "kPayloadQueueDepth")
     limits = {key: number(rules, key, "struct Rules {")
               for key in ("load", "margin", "steady", "open", "turnMin", "turnMax", "quiet", "steadyMax")}
     flash = json.loads(read("tools/ci/size_budget.json"))["flash"]["max_bytes"]
-    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits}
+    source = {"kRescueEvery": every, "kRescueFromUs": start, "kRescueUntilUs": end, "kPayloadQueueDepth": queue, **limits, **rescue}
     lost = [name for name, value in source.items() if value is None]
     if lost:
         return [f"check_copies cannot read {name} in the firmware" for name in lost]
@@ -558,10 +561,11 @@ def check_copies(root):
     search = "tools/experiments/bounds/wait_search.cpp"
     for name, found, value in (
             ("tools/model_span_frame.py: RESCUE_EVERY", span["RESCUE_EVERY"], every),
+            ("tools/model_span_frame.py: rescue rule bits", span["header_bits"](11) - span["header_bits"](10), rescue["kBits"]),
             ("tools/model_span_frame.py: RESCUE_FROM_US", span["RESCUE_FROM_US"], start),
             ("tools/model_span_frame.py: RESCUE_US", span["RESCUE_US"], end),
             ("tools/model_span_frame.py: DRIFT_PPM", span["DRIFT_PPM"], drift),
-            (f"{engine}: kRescueEvery", number(engine, "kRescueEvery"), every),
+            (f"{engine}: kLateEvery", number(engine, "kLateEvery"), every),
             (f"{engine}: kRescueFromS", number(engine, "kRescueFromS"), start / 1e6),
             (f"{engine}: kRescueUntilS", number(engine, "kRescueUntilS"), end / 1e6),
             ("tools/bench_acceptance.py: QUEUE_DEPTH", scorer["QUEUE_DEPTH"], queue),
@@ -573,13 +577,26 @@ def check_copies(root):
     times = (f"{start / 1e6:,.0f} s", f"{end / 1e6:,.0f} s")
     words = {8: ("eight", "八")}.get(int(queue), (f"{queue:g}",) * 2)
     algorithm = "docs/research/figures/adaptive-algorithm.tex"
+    hours = rescue["kRescueLongUs"] / 3.6e9
+    baseline = rescue["kDriftLeastUs"] / 1e6
+    ppm = rescue["kDriftChangePpm"]
+    often, seldom = rescue["kOftenPercent"], rescue["kSeldomPercent"]
+    silent = {2: ("two", "两个")}.get(rescue["kLoad"], (f"{rescue['kLoad']:g}",) * 2)
     for page, texts in (
-            (PROTOCOLS[0], (*times, f"a multiple of {every:g},")),
-            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数")),
-            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"In every {every:g}th frame",
+            (PROTOCOLS[0], (*times, f"a multiple of {every:g},", f"gives {hours:g} h", f"at least {baseline:g} s",
+                            f"{ppm:g} ppm for later change", rf"{ppm:g}\cdot10^{{-6}}",
+                            f"at {often:g} % or more silent", f"cleared below {seldom:g} %",
+                            f"at most {silent[0]} silent Clients")),
+            (PROTOCOLS[1], (*times, f"帧号为 {every:g} 的倍数", f"达到 {hours:g} h", f"至少相隔 {baseline:g} s",
+                            f"变化的 {ppm:g} ppm", rf"{ppm:g}\cdot10^{{-6}}",
+                            f"静默比例达到 {often:g} %", f"低于 {seldom:g} %", f"最多有{silent[1]}静默客户端")),
+            (REPORT, (f"{start / 1e6:.0f} to {end / 1e6:,.0f} s | $`k\\bmod{every:g}=0`$", f"each {every:g}rd frame",
                       f"The limits of {limits['load'] * 100:g} % and {limits['margin']:g}",
                       f"$`g_{{\\mathrm{{s}}}}`$ is {limits['steady']:g},", f"only where {limits['open']:g} open slots")),
-            (algorithm, (f"$S<{limits['load']:g}\\,F", f"is above {limits['margin']:g} times the best")),
+            (algorithm, (rf"$S<{limits['load']:g}\,F", f"is above {limits['margin']:g} times the best",
+                         rf"\texttt{{often}}$ or $k'\bmod{every:g}=0$",
+                         f"let $T={end / 1e6:,.0f}".replace(",", "{,}"), f"at most {hours:g} h",
+                         rf"{start / 1e6:g}\ \mathrm{{s}}<a\le T", r"chance $2^{-(1+\texttt{shift})}$")),
             ("docs/en/OPERATIONS.md", (f"The queue in flash holds {words[0]} records",)),
             ("docs/zh-CN/OPERATIONS.md", (f"闪存队列可存{words[1]}条记录",)),
             *((page, (f"{flash:,} B",)) for page in CONFIGURATIONS)):
@@ -647,7 +664,7 @@ def check_stated_limits(root):
         slot_range = (rf"0 (?:to|至) {last_table_slot}.*{first_open} (?:to|至) {first_reserved - 1}"
                       rf".*{first_reserved}[,、] ?{first_reserved + 1}.*(?:{first_reserved} at SF10|SF10 的 {first_reserved})")
         if not re.search(slot_range, text):
-            errors.append(f"{page}: the DATA header must state the wire v10 slot numbers")
+            errors.append(f"{page}: the DATA header must state the wire v11 slot numbers")
         if rf"+{fixed // 1000}\ \mathrm{{ms}}" not in text:
             errors.append(f"{page}: the fixed frame time is {fixed // 1000} ms")
         for name in ("kVerifyGapUs", "kTailUs"):

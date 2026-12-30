@@ -13,13 +13,13 @@ from pathlib import Path
 import re
 
 try:
-    from .capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, span_gateway_events, span_open_slot_logged
+    from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
-    from capture_join import COLUMNS, SPAN_OPEN_BASE, capture_wire, fields, join, log_lines, span_gateway_events, span_open_slot_logged
+    from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -27,7 +27,7 @@ except ImportError:  # Direct script entry point.
 
 QUEUE_DEPTH = 8  # kPayloadQueueDepth, records that a Client keeps over a reset
 RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
-LAUNCH_US = {f"V{wire}_{kind}_TX": FRAME_LAUNCH_US for wire in (8, 9, 10) for kind in ("BEACON", "DATA")}
+LAUNCH_US = {f"V{wire}_{kind}_TX": FRAME_LAUNCH_US for wire in (8, 9, 10, 11) for kind in ("BEACON", "DATA")}
 RECEIVE_LATE_US = 80_000  # Launch window and receive time stamp, for the end of a packet.
 TIMING_FAILURES = {"security_launch_late", "radio_launch_late", "completion_missing_or_late"}
 TX_COLUMNS = ("stream", "tx_index", "event", "frame_id", "sequence", "slot_us", "edge_us", "end_us")
@@ -187,7 +187,7 @@ def privacy(lines, lost=()):
                                   or any(not event[key].isascii() or not event[key].isdecimal()
                                          for key in APP_FIELDS - {"event"}))
             elif "uptime_us" in event:
-                waits = event.get("event") in {"V8_DATA_TX", "V9_DATA_TX", "V10_DATA_TX"} and event.get("result") == "airtime_wait"
+                waits = event.get("event") in {"V8_DATA_TX", "V9_DATA_TX", "V10_DATA_TX", "V11_DATA_TX"} and event.get("result") == "airtime_wait"
                 allowed = AIRTIME_WAIT_FIELDS if waits else EVENT_FIELDS
                 violations += int(keys != allowed or len(line.split(",")) != len(allowed)
                                   or (waits and not (event["session"].isascii() and event["session"].isdecimal())))
@@ -509,7 +509,7 @@ def beacon_airtime_matches(wire, population, air, entries, slots, frames, back, 
                 return True
     # The v10 summary omits the list form, member count and repeated entries.
     # Check airtime against the list encodings consistent with the logged counts.
-    if wire == 10 and entries <= span.MAX_ENTRIES - 2:
+    if wire >= 10 and entries <= span.MAX_ENTRIES - 2:
         forms = [(cycle, 1) for cycle in (2, 3, 5, 9, 17)] + [(0, 1), (0, 2)]
         for cycle, rounds in forms:
             # Every cycle member has a first slot. Some turn members may have no slot in this span.
@@ -519,7 +519,7 @@ def beacon_airtime_matches(wire, population, air, entries, slots, frames, back, 
                 for count in range(minimum, maximum + 1):
                     try:
                         size = span.list_beacon_bytes(members, frames, acked, opened, echoes,
-                                                      cycle, rounds, entries, count, population)
+                                                      cycle, rounds, entries, count, population, wire=wire)
                     except ValueError:
                         continue
                     if span.airtime_us(size, span.Phy(sf=span.BEACON_SF)) == air:
@@ -532,8 +532,15 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
     open_base = SPAN_OPEN_BASE[wire]
     rescue_slot = open_base + span.MAX_FRAME_SLOTS - span.RESERVED
 
-    def is_rescue(frame):
-        return wire == 10 and adaptive and frame % span.RESCUE_EVERY == 0
+    def is_rescue(frame, beacon):
+        return adaptive and rescue_frame(wire, beacon, frame)
+
+    def client_open_sf(frame, slot, sf):
+        # In wire v11 a Client follows the last Beacon that it heard, so its log alone does not tell the rescue frames.
+        if wire >= 11 and adaptive and slot >= rescue_slot:
+            return sf == span.OPEN_SF or slot == rescue_slot and sf == span.RESCUE_SF
+        rescue = is_rescue(frame, {})
+        return sf == (span.RESCUE_SF if rescue and slot == rescue_slot else span.OPEN_SF) and not (rescue and slot == rescue_slot + 1)
 
     table, open_rx, last, ceilings = defaultdict(list), defaultdict(Counter), {}, {}
     for row in (*rx.values(), *vacant.values()):
@@ -580,9 +587,9 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
             count += len(rows)
             first = span.frame.VERIFY_US + (air if not offset else 0)
             cursor = offset * span.FRAME_US + first
-            table_offset = offset if wire == 10 else None
+            table_offset = offset if wire >= 10 else None
             guard = span.CLOCK_GUARD_US if table_offset is None else span.CLOCK_GUARD_US // span.MAX_FRAMES * (offset + 1)
-            rescue = is_rescue(data_frame)
+            rescue = is_rescue(data_frame, beacon)
             if valid and windows is not None:
                 for row, sf in zip(rows, sfs):
                     windows[session, str(data_frame), row["slot"]] = (frame_text, cursor, FRAME_LAUNCH_US + guard)
@@ -619,7 +626,7 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
     # the anchor, and the one rescue window uses the space of both reserved slots.
     for (session, anchor, frame), slots in tuple(open_rx.items()):
         beacon = beacons.get((session, anchor))
-        if not (is_rescue(frame) and beacon and slots == {rescue_slot: 1}
+        if not (beacon and is_rescue(frame, beacon) and slots == {rescue_slot: 1}
                 and int(anchor) + int(beacon["frames"]) <= frame < next_beacon.get((session, anchor), float("inf"))):
             continue
         ceiling = int(beacon["ceiling"])
@@ -641,9 +648,7 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
         nonnegative(row["toa_us"]) not in valid_data[int(row["sf"])]
         or (int(row["sequence"]) >= open_base and
             (int(row["sequence"]) >= open_base + span.MAX_FRAME_SLOTS
-             or int(row["sf"]) != (span.RESCUE_SF if is_rescue(int(row["frame_id"]))
-                                    and int(row["sequence"]) == rescue_slot else span.OPEN_SF)
-             or (is_rescue(int(row["frame_id"])) and int(row["sequence"]) == rescue_slot + 1)))
+             or not client_open_sf(int(row["frame_id"]), int(row["sequence"]), int(row["sf"]))))
         or int(row["sequence"]) < 0
         for name, packets in transmissions.items() if name != "gateway" for row in packets)
     detail = ", ".join(f"{n} {kind}" for kind, n in errors.items() if n)
@@ -652,14 +657,14 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
 
 
 def span_launch_windows(starts, windows):
-    anchors = {(tx["session"], tx["frame_id"]): edge for tx, edge in starts if tx["event"] in {"V9_BEACON_TX", "V10_BEACON_TX"}}
+    anchors = {(tx["session"], tx["frame_id"]): edge for tx, edge in starts if tx["event"] in {"V9_BEACON_TX", "V10_BEACON_TX", "V11_BEACON_TX"}}
     grid = defaultdict(list)
     for (session, frame), edge in anchors.items():
         grid[session].append(edge - int(frame) * span.FRAME_US)
     off_grid = sum(max(edges) - min(edges) >= FRAME_LAUNCH_US for edges in grid.values())
     checked = outside = 0
     for tx, edge in starts:
-        if tx["event"] not in {"V9_DATA_TX", "V10_DATA_TX"}:
+        if tx["event"] not in {"V9_DATA_TX", "V10_DATA_TX", "V11_DATA_TX"}:
             continue
         planned = windows.get((tx["session"], tx["frame_id"], tx["sequence"]))
         if planned is None:
@@ -1173,9 +1178,9 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     names = stream_names(nodes)
     streams = load_capture(directory, record, names)
     lines, logs, cut, damaged = parse_logs(streams)
-    joined = read_csv(joined_path, COLUMNS)
     clients = [lines[name] for name in names[1:]]
     wire = capture_wire(lines["gateway"], clients)
+    joined = read_csv(joined_path, COLUMNS)
     computed_join = join(record["run_id"], lines["gateway"], clients)
     results = [check("capture_join", bool(joined) and joined == computed_join,
                      f"{len(joined)} rows compared with a fresh join of the raw streams")]
@@ -1220,6 +1225,9 @@ def main(argv=None):
     try:
         evidence, results = evaluate(args.capture, args.joined_csv, args.timing, args.instruments,
                                      args.reliability, args.deliveries, args.timebase)
+    except MixedWireVersions as exc:
+        print(f"FAIL          input                 {exc}")
+        return 2
     except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, InvalidOperation) as exc:
         # Raw captures can contain leaked material. Do not print the input line or value.
         print(f"FAIL          input                 Invalid or incomplete evidence ({type(exc).__name__})")
