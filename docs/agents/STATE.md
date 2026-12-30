@@ -41,13 +41,16 @@ B: A and one more turn for a waiting held sample in each block of four turns of 
 | 4. Newest sample only, joint and stable cells | mean at most 1.005, stable cells each within 1 % |
 | 5. 4 Clients, 1 %, 20 % Beacon loss, periods of 5 to 60 s, age against present | mean at most 0.95, no period above 1.02 |
 | 6. 21 stable cells with a queue of eight, age against present | mean at most 1.00, no cell above 1.02 |
-| 7. ERR-291, 30 s at SF7 and 60 s at SF9, after an outage of 10 min | at most two records wait after 30 min, 10 seeds |
+| 7. ERR-291, 30 s at SF7 and 60 s at SF9, after an outage of 10 min | at most two records wait after 30 min at SF7 and after 60 min at SF9, 10 seeds (corrected, see below) |
 | 8. Stored records, mean wait over the joint cells | at most 1.50 times 095 and not above present, first try within the bound of ADR-126 |
 | 9. 16, 32, 64 and 128 Clients at 30, 45 and 60 s, age against present | no case above 1.03 |
 
 Limits 1 to 4 and 8 are judged on the judge seeds, the others on development seeds 893001 to 895999 that the author has not used. The table also shows limits 9 and 10 of iteration 096 against 095, met or not.
 B replaces A only if it meets all limits and is younger than A in 5 and in 6. If neither meets them, the rule of iteration 096 stays and ERR-291 stays open. The planner rule is given to the wire v10 arm too, so that the comparison of the two wires stays fair.
 A limit does not move after a result.
+
+One correction, 30 December 2026, after first runs of limit 7 and before any complete table: limit 7 said 30 min for both cases. At 60 s and SF9 no rule can meet that. A DATA with 32 B takes 472 ms and the account refills 33.14 s an hour, which is 35.1 DATA in 30 min
+for 30 new samples. The saved credit adds 0.8 at most, and from eight records to two it takes six. In 60 min there is room for ten. The author had already seen A leave 4 or 5 records after 30 min and at most 2 after 60 min, so this case is reported with both times.
 
 ## Scope of iteration 096
 
