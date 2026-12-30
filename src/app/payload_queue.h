@@ -115,6 +115,7 @@ public:
     // stream identifies this boot's records and must be nonzero and differ
     // from every restored record's stream. ceiling is the payload ceiling.
     // Returns false for invalid settings; the queue then refuses samples.
+    // Call begin before attaching the port and restart the board to apply new settings to an attached queue.
     bool begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                RecordStore* store = nullptr, uint64_t now = 0);
     // Copies the bytes; the caller may reuse its buffer at once. Only QUEUED
