@@ -88,6 +88,16 @@ class ExperimentEngine(unittest.TestCase):
             clients = list(csv.DictReader(stream))
         return rows[0], clients, output
 
+    def test_span_queue_matches_firmware(self):
+        binary = self.work / "queue_agreement"
+        command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
+                   "-Iinclude", "-Isrc", "tools/experiments/engine/queue_agreement_test.cpp",
+                   "src/app/payload_queue.cpp", *SOURCES[1:], "-o", str(binary)]
+        build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_cli_and_contract_columns(self):
         header = self.cli("--header")
         self.assertEqual(header.returncode, 0, header.stderr)

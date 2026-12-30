@@ -47,6 +47,7 @@ public:
     }
 
 private:
+    friend struct QueueAgreement;
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
     static constexpr unsigned kTableSlots = ss::kGroupSlots;  // Open slots follow in the feedback.
     using Bits = std::bitset<kTableSlots + kOpenLists>;
@@ -534,6 +535,20 @@ private:
         return last;
     }
 
+    void rememberAttempt(Node& node, Client& client, const Sample& sample, bool rescue) {
+        if (e_.s.wireV9 && client.span.size() == bf::v10::kMaxClientAttempts) {
+            // A full feedback list expires the oldest attempt before marking this record sent.
+            node.requeue(client.span.front().serial);
+            client.span.erase(client.span.begin());
+        }
+        if (e_.s.holdNewest && !fixed_ && !rescue) {
+            if (sample.serial != oldest(node, client).serial)
+                node.oldestTurns = sample.serial == node.held.serial ? PayloadQueue::kTurnsAfterHeld : std::max<uint8_t>(node.oldestTurns, 1);
+            else if (node.oldestTurns) --node.oldestTurns;
+        }
+        if (e_.s.wireV9) client.span.push_back(client.attempt);
+    }
+
     // Fixed TDMA: a repeat, or with newest_first an older record, uses only airtime that the next sample
     // does not need. The Client knows its period, but not the next event of random traffic.
     bool spareAirtime(const Node& node, const Client& client, const Sample& sample, uint32_t frame, double at, uint32_t air) const {
@@ -597,12 +612,7 @@ private:
         const bool retry = sample.sends || (last.valid && last.serial == sample.serial);
         client.attempt = {++tag_, sample.serial, frame, slot, true, client.confirmed};
         client.sentFrame = frame;
-        if (e_.s.holdNewest && !fixed_ && !rescuing_) {
-            if (sample.serial != oldest(node, client).serial)
-                node.oldestTurns = sample.serial == node.held.serial ? PayloadQueue::kTurnsAfterHeld : std::max<uint8_t>(node.oldestTurns, 1);
-            else if (node.oldestTurns) --node.oldestTurns;
-        }
-        if (e_.s.wireV9) client.span.push_back(client.attempt);
+        rememberAttempt(node, client, sample, rescuing_);
         // Without the new options this also drops a sample that arrived during the seal budget. Study 5 ran so.
         if (fixed_ && !e_.s.fixedRepeats && !e_.s.newestFirst) node.sent();
         else if (fixed_) node.countSend(sample.serial, e_.s.fixedRepeats + 1u);  // The fixed reference uses unacknowledged one-shot reports.
