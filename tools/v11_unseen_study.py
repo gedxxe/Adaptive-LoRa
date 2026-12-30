@@ -318,6 +318,22 @@ def simulate(engine, observer, job, slot):
     return result
 
 
+def check_row(job, record):
+    """Refuse a row with a value that no run can give, before it is saved and when it is read."""
+    def number(value, low=0, high=math.inf):
+        return type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+
+    seed, values = job[3], record.get("values", {})
+    names = METRICS if seed in EVALUATION_SEEDS else ("age",) if seed in TUNING_SEEDS else ()
+    good = all(number(record.get(name)) for name in ("seconds", "stock_seconds")) and all(name in values for name in names)
+    for name, value in values.items():
+        high = 1 if name in ("delivery_share", "over_two_periods") else math.inf
+        # Without a delivery its age is undefined.
+        good = good and (number(value, high=high) or (name == "delivery_age_s" and value is None))
+    if not good or (names and values["age"] <= 0):
+        raise ValueError(f"{job}: a value is not possible")
+
+
 def json_text(data):
     return json.dumps(data, indent=2, allow_nan=False) + "\n"
 
@@ -373,7 +389,8 @@ def tree():
     """HEAD, Python and the digest of each file that the run uses. Every such file must be in Git."""
     # A header that Git ignores can still hide another one. Take what is on the disk, not what Git lists.
     paths = {ROOT / PLAN, *MODULES, *(path for name in ENGINE_INPUTS for path in (ROOT / name).rglob("*")
-                                     if path.is_symlink() or not path.is_dir())}
+                                     if (path.is_symlink() or not path.is_dir())
+                                     and path.name != ".DS_Store" and "__pycache__" not in path.parts)}
     files = {path.relative_to(ROOT).as_posix(): path for path in paths}
     if strange := sorted(files.keys() - set(v9_study.git("ls-files").splitlines())):
         raise ValueError(f"Files that are not in Git would take part: {', '.join(strange)}")
@@ -418,6 +435,9 @@ class Study:
             for name in ("results.json", "settings.json", self.log.name):
                 if (self.out / name).exists():
                     raise ValueError(f"{name} has no rows in this folder. Restore runs.sqlite or use a new folder")
+            tables = {name for name, in self.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if any(self.db.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone() for name in ("runs", "failures") if name in tables):
+                raise ValueError("The database has rows without the identity of their study. Use a new folder")
             before = tree()
             build(self.engine.parent)
             identity = self.read_identity()
@@ -478,6 +498,7 @@ class Study:
             cached = self.db.execute("SELECT data FROM runs WHERE job = ?", (key,)).fetchone()
             if cached:
                 found[job] = json.loads(cached[0])
+                check_row(job, found[job])
             else:
                 pending.append(job)
         if self.complete and pending:
@@ -503,7 +524,10 @@ class Study:
                     job, slot = tasks.pop(future)
                     free.append(slot)
                     key = json.dumps(job)
-                    if error := future.exception():
+                    try:
+                        record = future.result()
+                        check_row(job, record)
+                    except Exception as error:
                         # Our own messages say more than their class. Others can hold a path of this computer.
                         reason = f"{type(error).__name__}: {error}" if type(error) is ValueError else type(error).__name__
                         self.note(key, reason)
@@ -515,7 +539,6 @@ class Study:
                         self.note(key, "run complete but not saved, a binary changed")
                         problems.append(f"{job}: run complete but not saved, a binary changed")
                         continue
-                    record = future.result()
                     if lost := self.save("INSERT INTO runs VALUES (?, ?)", key, json.dumps(record, allow_nan=False)):
                         self.note(key, f"run complete but not saved, {lost}")
                         problems.append(f"{job}: run complete but not saved, {lost}")
@@ -550,7 +573,9 @@ class Study:
         for key, data in self.db.execute("SELECT job, data FROM runs"):
             cell, depth, arm, seed, setting = json.loads(key)
             if seed in EVALUATION_SEEDS:
-                records[cell, depth, arm, seed, setting and tuple(setting)] = json.loads(data)
+                job = cell, depth, arm, seed, setting and tuple(setting)
+                records[job] = json.loads(data)
+                check_row(job, records[job])
         check_evaluation(records, {(cell, depth): tuple(setting) for cell, depth, setting in
                                    json.loads(saved.read_text(encoding="ascii"))["winners"]})
         self.run(preflight_jobs())

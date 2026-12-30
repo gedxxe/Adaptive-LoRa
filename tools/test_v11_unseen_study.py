@@ -408,7 +408,7 @@ class OneRunTests(unittest.TestCase):
             together.wait(10)
             if slot > 2:
                 time.sleep(.3)  # They end after the failures.
-                return {"slot": slot}
+                return self.record(engine, observer, job, slot)
             raise (ValueError("Engine exited with code 7") if slot == 1 else TypeError("private detail"))
         with contextlib.closing(sqlite3.connect(self.out / "runs.sqlite")) as db:
             run = study.Study(self.out, db, 4)
@@ -478,6 +478,40 @@ class OneRunTests(unittest.TestCase):
         self.main()
         self.simulate.assert_not_called()
 
+    def test_rows_without_their_identity_are_refused(self):
+        self.main("preflight")
+        self.build.reset_mock()
+        self.change("DELETE FROM identity")
+        self.tree["commit"] = "other"
+        self.refused("rows without the identity")
+        self.change("DELETE FROM runs")
+        self.change("INSERT INTO failures VALUES ('a', 'b')")
+        self.refused("rows without the identity")
+        self.build.assert_not_called()
+
+    def test_impossible_values_are_refused(self):
+        self.main()
+        (self.out / "results.json").unlink()
+        with contextlib.closing(sqlite3.connect(self.out / "runs.sqlite")) as db:
+            rows = [db.execute("SELECT job, data FROM runs WHERE job LIKE ?", (f'["N01", 8, "dense", {seed}%',)).fetchone()
+                    for seed in (895932, 895934)]
+        for (key, data), name, value in ((rows[0], "age", 0), (rows[0], "age", float("nan")), (rows[1], "age", -1), (rows[1], "age", "1"),
+                                         (rows[1], "delivery_share", 2), (rows[1], "delivery_share", None), (rows[1], "over_two_periods", 1.1)):
+            with self.subTest(name=name, value=value):
+                bad = json.loads(data)
+                bad["values"][name] = value
+                self.change("UPDATE runs SET data = ? WHERE job = ?", json.dumps(bad), key)
+                self.refused("not possible")
+                self.change("UPDATE runs SET data = ? WHERE job = ?", data, key)
+        job = tuple(json.loads(rows[1][0]))
+        study.check_row(job, json.loads(rows[1][1]) | {"values": dict.fromkeys(study.METRICS, .5) | {"delivery_age_s": None}})
+        # A new run with such a value is a failed run and not a row.
+        self.change("DELETE FROM runs WHERE job = ?", rows[1][0])
+        before = self.count("runs")
+        self.simulate.side_effect = lambda *a: self.record(*a) | {"values": dict.fromkeys(study.METRICS, 2)}
+        self.refused("not possible")
+        self.assertEqual((self.count("runs"), self.count("failures")), (before, 1))
+
     def test_row_of_another_binary_is_not_saved(self):
         self.main("preflight")
         before = self.count("runs")
@@ -541,6 +575,10 @@ class TreeTests(unittest.TestCase):
                 self.assertEqual(set(first["files"]), {study.PLAN, "src/a.cpp", "include/a.h", "tools/experiments/engine/e.h", "tools/run.py"})
                 (root / "tools/run.py").write_text("changed")
                 self.assertNotEqual(study.tree(), first)
+                (root / "src/.DS_Store").write_text("")
+                (root / "include/__pycache__").mkdir()
+                (root / "include/__pycache__/a.pyc").write_text("")
+                self.assertEqual(study.tree()["files"].keys(), first["files"].keys())
                 (root / "include/hidden.h").write_text("")  # Git ignores it, the compiler does not.
                 with self.assertRaisesRegex(ValueError, "not in Git.*include/hidden.h"):
                     study.tree()
