@@ -50,7 +50,6 @@ and log. What still needs a board.
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 | ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
-
 | ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | A change of the planner. The exact period gave no gain in the model |
 | ERR-300 | The newest queued record can take two consecutive regular DATA while another record is ready | Count the newest turn when that record is sent at the head of the line |
 
