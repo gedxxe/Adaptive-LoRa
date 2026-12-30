@@ -2101,6 +2101,9 @@ void rescue_data_changes_only_the_next_sample() {
 // that came, and one for the next sample. In the second run the Client restarts before, hears one Beacon, and counts its records from 1.
 // The Gateway must not compare them with the last number of the old count, or it takes the new records for old ones.
 void rescue_data_in_a_dead_span_keeps_its_news() {
+    // The random numbers must not depend on the tests before this one. If the first rescue DATA is not heard in a dead span, the
+    // Gateway counts the Client as silent and probes it in free slots, which this test would count as early slots.
+    soak::soakEntropyCalls = 0;
     static uint16_t source, delivered;
     unsigned early[2]{}, onTime[2]{};
     bool kept[2]{}, newest[2]{};
