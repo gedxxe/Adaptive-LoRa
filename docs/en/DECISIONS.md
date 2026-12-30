@@ -789,6 +789,8 @@ The development comparison used 40 joint cells and 24 paired seeds per cell. The
 
 The Client that hears a Beacon again returns later if the table is full. With 40 Clients at 15 s and no transmit limit its first record came 16.5 frames after that Beacon in the mean of 10 seeds, 30.1 at most, instead of 1.0. The scheduler polls it after 16 Beacons at the latest. With room in the table, or at a limit of 1 %, the difference was below one frame. [Comparison and ERR-280 decision runs](../../logs/test/iteration-095-wire-v11-comparison.md)
 
+2026-12-30, correction. The Gateway did not keep this in a [dead span](SCHEDULED_LINK.md#dead-span): taking the span back also erased what rescue DATA of the same span had told. Now only the misses of the table go back, and the record, its times, the next sample and the last send time stay ([ERR-294](ERROR_LOG.md#err-294---a-dead-span-erases-what-rescue-data-told)). The comparisons above ran with the fault. In the 40 joint cells its repair shows no change of the mean age (`MODEL`). On air: NOT MEASURED.
+
 ## ADR-126 - Give stored records turns
 
 2026-12-30. A full flash queue refuses new samples while eight accepted records wait for ACKs. The built-in sampler keeps the newest refused sample in RAM through `holdSample`. A newer held or queued sample replaces it, and a reset loses it. It uses a record number but is still a refused sample. The first candidate sent it ahead of the store in every slot. It met the five original limits but was refused after a `HOST_SM` check with eight Clients at 10 s, a 1 % limit and every Beacon heard. Deliveries from the store fell from 1,095 to zero in one hour even though combined delivery rose from 1,095 to 1,101 (ERR-289).

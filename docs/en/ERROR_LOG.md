@@ -111,6 +111,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
 | B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
 | B11 | ERR-291 | At a limit of 1 % and 30 s at SF7, switch the Gateway off for 10 min. From 30 min after its return the depth in `QUEUE` of the Client falls to one record or none in each 10 min. |
+| B12 | ERR-294 | A Client that lost its Beacons sends in the rescue slot while the Gateway reaches nobody. The next tables hold no slot for it before its next sample is due. |
 | B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
@@ -1823,3 +1824,22 @@ Root, in `span_schedule.h`: the compact list takes only Clients whose spacing is
 A changed guard, which drains only if no other Client gets its slot later, removed the loss (worst 1.007 [0.992, 1.021]). It missed one of its limits, 1.0302 against 1.03 with 16 Clients at 60 s, and was refused. Its price: networks of 96 and 128 Clients with mixed SF almost never drain, so their queues would stay full as in ERR-291.
 
 Until a repair: use `LATEST_VALUE` if only the newest value matters. The loss needs a queue with older records, and without a queue the ratio is 1.000. [Record](../../logs/test/iteration-097-drain.md#the-neighbours-pay-in-some-networks) · [Refused guard](../agents/STATE.md#scope-of-iteration-097)
+
+## ERR-294 - A dead span erases what rescue DATA told
+
+Severity LOW. Status FIXED — UNVERIFIED. Repaired in iteration 098. Gateway, Adaptive Mode, wire v11, since ADR-125. Found by an outside review. No record is lost.
+
+Expected: DATA in a rescue slot leaves the misses of the table alone, and the Gateway keeps the record, its time, the next sample and the last send time (ADR-125). Observed: if the span of that DATA was dead, the Gateway put all of this back at the end of the same frame, and again after each later frame of the span.
+
+Root: `DeadSpan` copied the whole state of each Client at the Beacon and restored it, except for a Client that answered in the span. ADR-125 made rescue DATA no answer, so this exception no longer covered it.
+
+What followed (`HOST_SM`, nine Clients at a limit of 1 %, one of them without a Beacon and with a sample each 10 min):
+
+| | Before | After |
+|---|---|---|
+| Table slots for that Client before its next sample is due | 7 | 0 |
+| The Client had restarted before the rescue DATA: its next record counts as | an old one | a new one |
+
+In the second case the stream was the new one and the record number still that of the old stream. The Gateway passed the records on, but took nothing from them for the rate of the Client, as long as the numbers looked older.
+
+Repair in `span_schedule.h`: only the six fields that an empty slot writes go back, and the last send time goes back to the rescue DATA if there was one. The copy is 2,560 B smaller (computed from the host size of the class). The tests `a_dead_span_keeps_what_rescue_data_told` and `rescue_data_in_a_dead_span_keeps_its_news` fail before the repair and pass after it. The study engine uses the same class. In the 40 joint cells 295 of 480 rows changed on development seeds 890201 to 890212, and the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`), so no change of the age is shown. Rotation Mode has neither dead spans nor rescue slots. No board has run it.
