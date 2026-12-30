@@ -125,6 +125,11 @@ struct Device {
     }
 };
 
+// The scorer of A4 computes the same times: test_a4_waits_as_long_as_the_firmware in tools/test_bench_acceptance.py (ERR-297).
+static_assert(kLinkLostBeacons == 3 && kLinkLostPeriods * beacon_frame::v10::kFrameUs == 60000000, "Shortest threshold of LINK_LOST");
+static_assert(MulticlientLink::lastBeaconUs(60000000, 3) == 1434384 && MulticlientLink::lastBeaconUs(405000000, 3) == 1468884 &&
+              MulticlientLink::lastBeaconUs(720000000, 3) == 1500384, "Time for the last Beacon");
+
 // Without a flash queue the Client keeps the newest sample. A replaced one counts as superseded, not as evicted (ERR-235).
 void the_default_ram_queue_keeps_the_latest_value() {
     host_clock::set(0);
