@@ -1226,6 +1226,37 @@ void record_filter_keeps_the_previous_stream_after_a_client_restart() {
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::STALE), int(f.check(kPopulationLimit, 5, 0)));
 }
 
+void a_repeat_keeps_its_record_in_the_filter() {
+    App app;
+    RecordSink sink(1, App::sink, &app);
+    uint8_t bytes[7]{};
+    const auto offer = [&](uint32_t stream) {
+        put32(bytes, stream);
+        put16(bytes + 4, 0);
+        return RecordSink::deliver(&sink, {2, 1, 1, 1, 1, bytes, sizeof(bytes)});
+    };
+    TEST_ASSERT_EQUAL_INT(int(SinkResult::ACCEPTED), int(offer(10)));
+    // The Client starts again and again. The ACK of its record of stream 10 gets lost each time.
+    for (uint32_t stream = 20; stream <= 80; stream += 10) {
+        TEST_ASSERT_EQUAL_INT(int(SinkResult::ACCEPTED), int(offer(stream)));
+        TEST_ASSERT_EQUAL_INT(int(SinkResult::DUPLICATE), int(offer(10)));
+    }
+    TEST_ASSERT_EQUAL_UINT32(8, sink.counters().delivered);
+}
+
+// Two windows of a stream can cover one number. A repeat belongs to the one that has it.
+void a_repeat_is_not_written_into_a_second_window() {
+    RecordFilter f;
+    f.accept(0, 1, 1);
+    f.accept(0, 1, 10);
+    f.accept(0, 1, 70);  // Would push number 1 out, so it takes a window of its own, which covers number 10 too.
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 1, 10)));
+    f.accept(0, 1, 10);
+    for (uint32_t stream = 2; stream <= 4; ++stream) f.accept(0, stream, 0);
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 1, 10)));
+    TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(f.check(0, 1, 1)));
+}
+
 void record_sink_strips_the_header_and_delivers_once() {
     App app;
     RecordSink sink(1, App::sink, &app);
@@ -1991,6 +2022,8 @@ int main() {
     RUN_TEST(a_new_record_shifts_no_accepted_record_out);
     RUN_TEST(span_queue_removes_every_acked_record_with_one_write);
     RUN_TEST(record_filter_keeps_the_previous_stream_after_a_client_restart);
+    RUN_TEST(a_repeat_keeps_its_record_in_the_filter);
+    RUN_TEST(a_repeat_is_not_written_into_a_second_window);
     RUN_TEST(record_sink_strips_the_header_and_delivers_once);
     RUN_TEST(missed_beacons_keep_the_latest_sample_for_a_later_turn);
     RUN_TEST(lost_ack_resend_reaches_the_application_once);

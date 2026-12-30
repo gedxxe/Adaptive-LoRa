@@ -20,7 +20,7 @@ class RecordFilter {
 public:
     enum class Verdict : uint8_t { NEW, DUPLICATE, STALE };
     Verdict check(uint16_t position, uint32_t stream, uint16_t sequence) const;
-    // Records an identity that the application finished handling.
+    // Records an identity that the application finished handling. A repeat makes its window the one used last.
     void accept(uint16_t position, uint32_t stream, uint16_t sequence);
     void clear();
 
@@ -31,6 +31,7 @@ private:
         uint64_t seen[kWindows]{};     // Bit i: highest - i was handled.
         uint32_t stream[kWindows]{};   // 0 never names a stream.
         uint16_t highest[kWindows]{};
+        uint8_t holding(uint32_t name, uint16_t sequence) const;  // The window that has the record, or kWindows.
     };
     static_assert(sizeof(Windows) == 56);
     Windows windows_[multiclient::kPopulationLimit]{};

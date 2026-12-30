@@ -3,21 +3,25 @@
 #include "record_filter.h"
 
 namespace adaptive_lora {
+uint8_t RecordFilter::Windows::holding(uint32_t name, uint16_t sequence) const {
+    uint8_t i = 0;
+    for (; i < kWindows; ++i) {
+        const uint16_t behind = uint16_t(highest[i] - sequence);
+        if (stream[i] == name && behind < kRecordWindow && ((seen[i] >> behind) & 1u)) break;
+    }
+    return i;
+}
+
 RecordFilter::Verdict RecordFilter::check(uint16_t position, uint32_t stream, uint16_t sequence) const {
     if (position >= multiclient::kPopulationLimit || !stream) return Verdict::STALE;
-    const auto& w = windows_[position];
-    for (uint8_t i = 0; i < kWindows; ++i) {
-        const uint16_t behind = uint16_t(w.highest[i] - sequence);
-        if (w.stream[i] == stream && behind < kRecordWindow && ((w.seen[i] >> behind) & 1u)) return Verdict::DUPLICATE;
-    }
-    return Verdict::NEW;
+    return windows_[position].holding(stream, sequence) < kWindows ? Verdict::DUPLICATE : Verdict::NEW;
 }
 
 void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence) {
     if (position >= multiclient::kPopulationLimit || !stream) return;
     auto& w = windows_[position];
-    // The window that already covers the number, else one that it extends, else the one used longest ago.
-    uint8_t found = kWindows;
+    // The window that has the number, else one that covers it, else one that it extends, else the one used longest ago.
+    uint8_t found = w.holding(stream, sequence);
     for (uint8_t i = 0; i < kWindows && found == kWindows; ++i)
         if (w.stream[i] == stream && uint16_t(w.highest[i] - sequence) < kRecordWindow) found = i;
     for (uint8_t i = 0; i < kWindows && found == kWindows; ++i) {
@@ -71,6 +75,8 @@ SinkResult RecordSink::handle(const PayloadDelivery& packet) {
     const uint16_t position = multiclient::registryPosition(packet.source, gatewayId_);
     switch (filter_.check(position, stream, sequence)) {
         case RecordFilter::Verdict::DUPLICATE:
+            // The record still waits in the queue of the Client and can come again, so its window counts as used.
+            filter_.accept(position, stream, sequence);
             ++counters_.duplicates;
             return SinkResult::DUPLICATE;
         case RecordFilter::Verdict::STALE:
