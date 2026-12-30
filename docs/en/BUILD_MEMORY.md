@@ -569,7 +569,7 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 ## Iteration 096 wire v11 balance and recovery
 
-2026-12-30 WITA. Branch `claude/096-balance` from `main` at `0de4b7b`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
+2026-12-30 WITA. Branch `claude/096-balance` from `main` at `0de4b7b9ec6b82f76f5d7c92ef86ecc230b292a0`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
 
 **Repairs.** The Gateway listens for the old rescue grid in the first span and keeps the 24.022 s hold (ADR-124, ERR-276). Silent-radio retries are 600 s and the Gateway silence threshold is 4,200 s (ADR-127, ERR-287). ERR-283 to ERR-286 cover transmitter state, the displayed frame, the saved floor and the duplicate window. ERR-288 fixes the full-registry test.
 
