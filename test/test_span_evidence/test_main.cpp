@@ -1722,6 +1722,44 @@ void a_radio_restart_honors_the_table_window_and_sf_once() {
     }
 }
 #endif
+// A Client that hears few Beacons restarts its radio often. Here it does so in each frame, before the rescue slot. The clock ran on, so
+// the plan of the frame stays valid and the packet still goes out. With a chance of 1/2 for each slot 20 frames are enough.
+void a_radio_restart_keeps_the_plan_of_the_frame() {
+    for (const bool restart : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) { host_clock::set(now); client.link->update(now, event); };
+        at(0);
+        PayloadQueue queue;
+        QueueSettings newest;
+        newest.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        beacon.rescue.often = true;
+        const auto session = pair.gateway().security->newBoot(0);
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, 1}, beacon, packet.bytes, packet.length));
+        auto event = client.radio.deliver(packet);
+        event.hasCompletionTime = true;
+        event.completionUs = 20000000 + v10::beaconAir(beacon);
+        at(event.completionUs, event);
+        const uint8_t sample[7]{1};
+        queue.submit(sample, sizeof(sample));
+        bool sent = false;
+        for (uint32_t gap = 64; gap < 84 && !sent; ++gap) {  // Frame 65 is the first one with a rescue slot for this Client.
+            const uint64_t frame = 20000000 + gap * v10::kFrameUs;
+            bool restarted = !restart;
+            for (auto now = frame; now < frame + v10::kFrameUs && !sent; now += 4000) {
+                queue.serviceSpan(*client.port, now, true);
+                at(now);
+                sent = client.radio.transmitting();
+                if (!restarted && now >= frame + 100000) client.link->radioRestarted(), restarted = true;
+            }
+        }
+        TEST_ASSERT_TRUE_MESSAGE(sent, restart ? "with restarts" : "without a restart");
+    }
+}
 
 // The clocks differ by 60 or 100 ppm and each Beacon starts up to one launch window late. After the last Beacon the crystal
 // changes by the 7 ppm of the budget, in the direction that adds to the error of the measurement.
@@ -2400,6 +2438,7 @@ int main() {
 #ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
     RUN_TEST(a_radio_restart_honors_the_table_window_and_sf_once);
 #endif
+    RUN_TEST(a_radio_restart_keeps_the_plan_of_the_frame);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);
     RUN_TEST(a_beacon_after_the_expiry_ends_a_wrong_clock_measurement);
