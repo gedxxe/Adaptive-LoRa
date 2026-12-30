@@ -620,6 +620,46 @@ void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
 }
 
+// The same rules in the link. A Client without a Beacon has only rescue slots. The held sample goes first there also when the line
+// has its turns, its DATA takes no turn, and after a refused size the next rescue slot is for the line.
+void the_link_keeps_rescue_slots_out_of_the_turns() {
+    App app;
+    LinkPair net(1, App::sink, &app, 0, nullptr, ScheduleMode::ADAPTIVE);
+    net.tickUs = 4000;
+    net.runUntil(120000000);
+    net.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+    net.runUntil(700000000);
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+    config.retainNotAdmitted = true;
+    TEST_ASSERT_TRUE(queue.begin(config, 64, 17, &store));
+    auto& client = net.client();
+    client.queue = &queue;
+    net.tick();
+    const auto hold = [&](uint8_t value) { TEST_ASSERT_TRUE(queue.holdSample(&value, 1)); };
+    const auto next = [&] {  // The value of the next DATA that arrives.
+        const auto count = app.payloads.size();
+        for (const auto end = net.now + 900000000; app.payloads.size() == count && net.now < end;) net.tick();
+        TEST_ASSERT_EQUAL_UINT(count + 1, app.payloads.size());
+        TEST_ASSERT_EQUAL_UINT8(beacon_frame::v10::kRescueSlot, net.history.back().bytes[20]);
+        return app.payloads.back()[kRecordHeaderBytes];
+    };
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    hold(3);
+    TEST_ASSERT_EQUAL_UINT8(3, next());
+    hold(4);
+    TEST_ASSERT_EQUAL_UINT8(4, portFirst(*client.port, kRecordHeaderBytes));
+    start(*client.port);  // As in a table slot: the line has the next four DATA.
+    hold(5);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(*client.port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT8(5, next());
+    const uint8_t large[40]{6};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(large, sizeof(large))));
+    TEST_ASSERT_EQUAL_UINT8(1, next());
+}
+
 // The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
 void a_refused_size_does_not_block_the_held_sample() {
     MemoryRecordStore store;
@@ -2416,6 +2456,7 @@ int main() {
     RUN_TEST(each_stored_record_goes_out_within_sixteen_data);
     RUN_TEST(a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn);
     RUN_TEST(a_refused_size_in_a_rescue_slot_uses_no_turn);
+    RUN_TEST(the_link_keeps_rescue_slots_out_of_the_turns);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
