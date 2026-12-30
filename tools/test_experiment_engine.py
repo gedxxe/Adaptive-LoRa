@@ -569,6 +569,24 @@ class ExperimentEngine(unittest.TestCase):
         self.assertGreater(int(repeated["data_tx"]), 2 * int(queued["data_tx"]))
         self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
 
+    def test_held_sample_is_sent_before_the_records_of_a_full_queue(self):
+        full = {"clients": 4, "hours": 4, "period_mix": "fixed:5", "rf": "homogeneous:20", "control_loss": 0.2,
+                "queue_depth": 8, "newest_first": 1, "count_refused": 1, "profile": "MODEL_DUTY", "paced_duty": 1,
+                "tx_watchdog_reserve": 1}
+        for access, extra in (("ADAPTIVE", {"frame_format": "v10", "rescue": 1}), ("ADAPTIVE", {"frame_format": "v10", "rescue": 3}),
+                              ("FIXED_TDMA", {"frame_format": "v8"})):
+            options = {"access": access, "sf": "OUTER_LOOP" if access == "ADAPTIVE" else "FIXED_SF7"}
+            with self.subTest(access=access, extra=extra):
+                without, held = (self.run_model(full | extra | {"hold_newest": n}, **options)[0] for n in (0, 1))
+                latest, _, _ = self.run_model(full | extra | {"queue_depth": 0, "newest_first": 0, "count_refused": 0}, **options)
+                self.assertLess(float(held["aoi_mean_s"]), 0.8 * float(without["aoi_mean_s"]))
+                self.assertLess(float(held["aoi_mean_s"]), 1.1 * float(latest["aoi_mean_s"]))
+                self.assertGreaterEqual(int(held["delivered_distinct"]), 0.98 * int(without["delivered_distinct"]))
+                # A queue that never fills holds nothing.
+                rare = full | extra | {"period_mix": "fixed:900", "control_loss": 0}
+                without, held = (self.run_model(rare | {"hold_newest": n}, **options)[0] for n in (0, 1))
+                self.assertEqual(without["aoi_mean_s"], held["aoi_mean_s"])
+
     def test_calendar_with_known_sampling_times_waits_less(self):
         base = {"frame_format": "v8", "clients": 64, "hours": 4, "period_mix": "fixed:600", "rf": "homogeneous:20"}
         age = {phase: float(self.run_model(dict(base, fixed_phase=phase), sf="FIXED_LINK", access="FIXED_TDMA")[0]["aoi_norm_mean"])
@@ -633,6 +651,7 @@ class ExperimentEngine(unittest.TestCase):
             ("aloha_slotted", dict(v8, aloha_slotted=1), {"access": "FIXED_TDMA"}),
             ("aloha_gap_s", {"aloha_gap_s": 0}, {"access": "ALOHA"}),
             ("newest_first", {"newest_first": 1}, {"access": "ALOHA"}),
+            ("hold_newest", {"hold_newest": 1, "queue_depth": 8}, {}),
             ("newest_first", dict(v8, newest_first=1, queue_depth=8), {"access": "ROTATION"}),
         ):
             with self.subTest(scenario=scenario, options=options):
