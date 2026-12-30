@@ -52,7 +52,7 @@ A limit does not move after a result.
 One correction, 30 December 2026, after first runs of limit 7 and before any complete table: limit 7 said 30 min for both cases. At 60 s and SF9 no rule can meet that. A DATA with 32 B takes 472 ms and the account refills 33.14 s an hour, which is 35.1 DATA in 30 min
 for 30 new samples. The saved credit adds 0.8 at most, and from eight records to two it takes six. In 60 min there is room for ten. The author had already seen A leave 4 or 5 records after 30 min and at most 2 after 60 min, so this case is reported with both times.
 
-**Result on development seeds, and a second, narrower question. 30 December 2026, 13:00, before any run on the judge seeds.**
+**Result on development seeds, and a second, narrower question. 30 December 2026, 12:44, before any run on the judge seeds.**
 
 Neither candidate meets all limits on development seeds, so neither was judged. A misses 1 (0.998, needs 0.98) and 5 (0.970, needs 0.95). B misses 8 (stored wait 1.609 times 095, needs 1.50). Both miss 7 by one record in one of 20 runs at SF7.
 B is refused. A is refused as an improvement of the age. The text above said that ERR-291 then stays open. That rule mixed two questions. Limits 1 and 5 ask for a gain, but A cures a fault, and on development seeds it harmed no case.
@@ -68,6 +68,28 @@ So A is examined once more as a repair, under the rule for repairs (a test that 
 | Stable cells, 4 Clients at 5 to 60 s, 16 to 128 Clients at 30 to 60 s, development seeds 895201 to 895208 | no case above 1.03, stable mean at most 1.00 |
 
 If one is missed, ERR-291 stays open and there is no third form before plan 9. If all are met, the claim is "the queue empties again", and no page says that the data in the joint cells get younger.
+
+**Result of A as a repair, 30 December 2026.** `HOST_SM` for the cure, `MODEL` for the rest. All six limits are met. A second reader has not read the change yet.
+
+The development seeds named above were not fresh: earlier forms of the cure had run on 895101 to 895110 and 895201 to 895208 during the audit. So both checks ran again on seeds that nobody had used, 895401 to 895410 and 895501 to 895508. The second column is the clean evidence.
+
+| Check | Seeds named above | Fresh seeds |
+|---|---|---|
+| Cure, 30 s at SF7, runs that meet the limit | 20 of 20, present rule 18 of 20 | 20 of 20, present rule 7 of 20 |
+| Cure, 60 s at SF9 | 20 of 20, present rule 0 of 20 | 20 of 20, present rule 0 of 20 |
+| 21 stable cells, age against present, mean and worst | 0.989, 1.000 | 0.987, 1.004 |
+| 4 Clients at 5 to 60 s | 0.972, 1.022 | 0.965, 1.019 |
+| 16 to 128 Clients at 30 to 60 s | 0.936, 1.004 | 0.944, 1.011 |
+
+| Judge seeds 897001 to 897024, 40 joint cells | A against present |
+|---|---|
+| Age, queue of eight | 0.994 [0.985, 1.001], no cell wholly above 1.03 |
+| Best half | 1.001 [0.999, 1.003] |
+| Share delivered | 1.007 [1.001, 1.015] |
+| Newest sample only | identical |
+
+At 30 s and SF7 the present rule fails only for some phases of the sample. At 60 s and SF9 it fails in each run.
+The cost is a second search when a table is crowded and a Client has older records. With 128 Clients it takes 1.7 to 2.2 times as long on the host. On a board it is NOT MEASURED, the budget there is 400 ms.
 
 ## Scope of iteration 096
 
