@@ -47,7 +47,8 @@ queued records take turns. After a [held sample](#integration) the next four DAT
 record of the line, after a queued one the next. A record without an ACK goes to the end of the line, and
 one that is on its way is passed over. So while new samples come without end, each of eight records goes out
 within 16 DATA, and again within 16 after a lost ACK. DATA in a rescue slot do not count: there the newest sample always
-goes first, because an ACK is rare and a record would go out again. A record leaves the queue only with
+goes first, because an ACK is rare and a record would go out again. A Client that sends only there, with a new
+sample for each of these slots, therefore gives its stored records no bound. A record leaves the queue only with
 its ACK. A restart begins again with the newest one, so it adds one DATA. The next-sample hint counts frames of 7.5 s from the start of the
 frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
@@ -376,7 +377,11 @@ A refused call uses no record number, so a new try with the same sample is
 free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
 leaves a gap of one for a sample that is never sent. `holdSample` also
 keeps the bytes in one place in RAM, without a flash write. While records wait, a held sample gets one of
-five DATA outside the rescue slot. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
+younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
+periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
+queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
+lost, the data is 1.2 to 1.4 times as old as with the older rule and nothing held. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
 replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
 means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling

@@ -26,6 +26,16 @@ using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
 namespace v10 = adaptive_lora::beacon_frame::v10;
 
+namespace adaptive_lora {
+struct PayloadPortTestAccess {
+    static bool waits(const PayloadPort& port) { return port.pending_ && !port.committed_; }
+    static bool sent(const PayloadPort& port) { return port.pending_ && port.committed_; }
+};
+struct FirmwareRuntimeTestAccess {
+    static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
+};
+}  // namespace adaptive_lora
+
 namespace {
 constexpr uint64_t kSecond = 1000000;
 
@@ -141,6 +151,8 @@ struct Board {
     std::unique_ptr<FirmwareRuntime> runtime;
     uint64_t bootAt = 0;
     double rate = 1;  // Seconds of this clock in one real second.
+    bool heldWaits = false, heldLast = false;  // Before the next DATA, and in the last DATA.
+    unsigned heldWaited = 0;                   // DATA in a row that passed over a waiting held sample.
 
     uint64_t local(uint64_t t) const { return uint64_t(double(t - bootAt) * rate); }
     uint64_t real(uint64_t at) const { return bootAt + uint64_t(double(at) / rate); }
@@ -208,6 +220,7 @@ public:
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& radio = boards_[i]->radio;
                 if (radio.fresh) launch(i);
+                if (i) boards_[i]->heldWaits = PayloadPortTestAccess::waits(FirmwareRuntimeTestAccess::port(*boards_[i]->runtime));
             }
             finishAir(t);
         }
@@ -248,6 +261,7 @@ public:
     }
 
     unsigned fromStore = 0;  // Deliveries of samples that the queue accepted.
+    unsigned heldData = 0, heldTwice = 0, longestWait = 0;  // DATA of held samples, two in a row, DATA before one that waited.
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
     std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
@@ -360,6 +374,14 @@ private:
             ++listed[body.list.form];
             lists.push_back({uint32_t(now_ / kSecond), body.list.form, body.list.members()});
         } else if (radio.out[20] == v10::kRescueSlot && radio.sf == v10::kRescueSf) ++rescues;
+        if (!beacon) {
+            const bool held = board.heldWaits && PayloadPortTestAccess::sent(FirmwareRuntimeTestAccess::port(*board.runtime));
+            heldData += held;
+            heldTwice += held && board.heldLast;
+            board.heldWaited = board.heldWaits && !held ? board.heldWaited + 1 : 0;
+            longestWait = std::max(longestWait, board.heldWaited);
+            board.heldLast = held;
+        }
         open += packet.open;
         for (auto& other : air_) {
             if (packet.start >= other.end) continue;
@@ -759,7 +781,9 @@ void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
     }
 }
 
-// More samples than slots: the full queue refuses the newest one. Held, it uses the next slot.
+// More samples than slots, all the time. The rule promises turns here, and no younger data: held, the age is 7.28 report
+// periods, skipped 6.97, and 6.17 before the records had their line. With four of five DATA for the records, the held
+// sample waits too long. An older form of this test demanded 0.6 of the age. That took every slot from the records.
 void a_full_queue_does_not_hide_the_newest_sample() {
     double age[2]{}, delivery[2]{};
     for (const bool hold : {false, true}) {
@@ -777,8 +801,13 @@ void a_full_queue_does_not_hide_the_newest_sample() {
         TEST_ASSERT_GREATER_THAN_UINT(1000, bench.refused);
         age[hold] = bench.age();
         delivery[hold] = bench.delivery();
+        TEST_ASSERT_EQUAL_UINT(0, bench.rescues);  // They use no turn.
+        std::printf("held DATA %u of %u, longest wait %u DATA\n", bench.heldData, bench.data, bench.longestWait);
+        TEST_ASSERT_EQUAL_UINT(0, bench.heldTwice);
+        TEST_ASSERT_TRUE(bench.longestWait <= PayloadQueue::kTurnsAfterHeld);
+        TEST_ASSERT_TRUE(hold ? bench.heldData >= 0.1 * bench.data : !bench.heldData);
     }
-    TEST_ASSERT_TRUE(age[1] < age[0]);  // Not much: the records in the store have four of five slots.
+    TEST_ASSERT_TRUE(age[1] < 1.15 * age[0]);
     TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
 }
 
@@ -796,8 +825,10 @@ void a_held_sample_keeps_the_data_young_without_a_beacon() {
         bench.run();
         bench.report(hold ? "deaf_held" : "deaf_skipped");
         age[hold] = bench.age();
+        // Rotation Mode has no rescue slot, so a Client without a Beacon has only a few open slots.
+        if (hold) TEST_ASSERT_EQUAL(kScheduleMode == ScheduleMode::ADAPTIVE, bench.rescues != 0);
     }
-    TEST_ASSERT_TRUE(age[1] < 0.6 * age[0]);
+    TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 0.6 : 1) * age[0]);
 }
 
 // Without a lost Beacon the held samples took every slot, and none of the accepted records left the store in an hour.

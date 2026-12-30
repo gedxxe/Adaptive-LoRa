@@ -151,7 +151,8 @@ private:
     // queued one the next, take the first record of the line. A record without an ACK goes to the end of the line.
     // So the line has at least every second DATA: while samples come without end, each of 8 records goes out within 16
     // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.
-    // DATA in a rescue slot do not count: there the newest sample always goes first.
+    // DATA in a rescue slot do not count: there the newest sample always goes first. So the records have no bound while
+    // a Client sends only there and has a new sample for each of these slots.
     PayloadPort::Candidate candidate(bool held, bool rescue) const;
     uint8_t first(unsigned& ready) const;
     void startAttempt(uint32_t token, bool rescue);
