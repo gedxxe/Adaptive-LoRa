@@ -22,19 +22,21 @@ The calendar was tuned for each cell and queue on 20 other seeds, with 223,776 r
 | Knows the initial links and the report periods, and if the tuning chose so the airtime limit | Learns the links and the periods, and knows the airtime limit |
 | No acknowledgment. A record that was sent once makes room in a full queue | Keeps an accepted record until its acknowledgment |
 
-The third row belongs to each number with eight records: the calendar does not promise that each accepted record arrives, and this makes its data younger.
+The third row belongs to each number with eight records: the calendar does not promise that each accepted record arrives. This can contribute to its younger data. How much was not measured. The first row is not the main reason for its lead: in later development runs (`MODEL`, 902007 to 902012) one common setting for all 20 networks gave data 1.028 [1.009, 1.048] times as old as the tuned settings. [Runs](iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)
 
-**Why the sentence about 1 % fell.** Two things changed against iteration 096, and this study does not separate them. The networks are new. The calendar is stronger as well: a wider search, a launch window that its guard pays for, and the choice to plan with the airtime limit. The planner of v11 also has the drain rule of ADR-128, and all arms have a clock error of 16 ppm.
+**Why the sentence about 1 % fell.** Several things changed against iteration 096, and this study does not separate them. The networks are new. The calendar is stronger as well: a wider search, a launch window that its guard pays for, and the choice to plan with the airtime limit. The planner of v11 also has the drain rule of ADR-128, and all arms have a clock error of 16 ppm.
 
 ## Exploratory: why the calendar is ahead
 
 This part was written after the result. Plan 9 has not isolated a cause.
 
-- With all else equal, the ratio rises with the share of weak Clients, from 1.111 to 2.062 in N01 and from 0.958 to 1.152 in N11 (0 to 100 %, eight records).
+- The ratio rises with the share of weak Clients, from 1.111 to 2.063 in N01 and from 0.958 to 1.152 in N11 (0 to 100 %, eight records). This share is the only input of the network that varies, and the calendar is tuned again at each point.
 - The largest ratios are in N15 (7.644) and N05 (5.026), where all Clients are weak. There v11 delivers 19 % against 76 % and 12 % against 69 %. The other two cells with only weak Clients, N10 and N20, have 1.581 and 1.738.
 
 A possible reading: a weak Client starts in the SF10 link band, but the Beacon goes at SF9, and a slot of the table is good for one span only. A Client that misses the Beacon has no table slot. The calendar goes on for its whole hold after one sync, 7,200 s in 16 of the 20 joint cells with eight records, 3,600 s in N15 and N17 and 960 s in N01 and N16. A Client may also repeat a sample in up to 2 to 15 of its next slots, as tuned.
 This agrees with cause A of the [root-cause runs](iteration-095-root-cause.md), which kept the slots of a Client for 2 h. Those runs isolated it for wire v10 in the cells of plan 8, not for v11 in these.
+
+Later development runs on four of these used cells (`MODEL`, 12 other seeds) name the Beacon at SF9 as one cause and not the only one. Collisions of Clients that heard no table are another. [Runs and caveats](iteration-095-weak-client-cause.md)
 
 ## Limits
 
@@ -54,11 +56,19 @@ The cells and the evaluation seeds are used data now and never fresh evidence ag
 | [Chosen settings and all hashes](iteration-095-plan-9-settings.json) | 56 settings of the calendar |
 | [Tuning scores](iteration-095-plan-9-tuning.csv.gz) | 67,872 stage scores of the six searches |
 
-The three hashes are those of the files in the run folder. The folder itself and its database of all tuning rows are not in Git. `dry-run` at the freeze commit makes the manifest again.
+The three hashes are those of the files in the run folder. These are the SHA-256 of the files here, and `--check` compares them:
+
+| File | SHA-256 |
+|---|---|
+| [iteration-095-plan-9-rows.csv.gz](iteration-095-plan-9-rows.csv.gz) | `a7174791cd08b31e21d5042ae1f7c9d6e15c887dcdbfd934ed0b24797a687147` |
+| [iteration-095-plan-9-settings.json](iteration-095-plan-9-settings.json) | `9838ed4ccad5e6a133fe3fe44f98d5f504a103adfdc5cc4c21c900d1045aa141` |
+| [iteration-095-plan-9-tuning.csv.gz](iteration-095-plan-9-tuning.csv.gz) | `fb4cdd4190c6e65552a82cee80c9beb8536d97c984081bf38a556064ebb71b59` |
+
+ The folder itself and its database of all tuning rows are not in Git. `dry-run` at the freeze commit makes the manifest again.
 
 ## Reproduction
 
-`python -m tools.plan9_record --check` makes the tables below again from the rows, without an engine. At the time of the record all 868 comparisons made from these rows were equal to the results file of the run.
+`python -m tools.plan9_record --check` first compares the three files with the hashes above, then makes the tables below again from the rows, without an engine. At the time of the record all 868 comparisons made from these rows were equal to the results file of the run.
 
 In the tables a ratio is v11 divided by the other design, so below 1 v11 has the younger data. A difference is v11 minus the other design, in percentage points for shares and in seconds for the age at delivery. Only the headline has an unadjusted 95 % interval over the seeds. All others have simultaneous 95 % intervals (Bonferroni, 867 comparisons).
 A setting of the calendar lists repeats, SF steps, weight of the period, weight of the slot length, hold in s, distance of the syncs in s, guard in µs for each second of hold, and 1 if the table knows the airtime limit.
@@ -73,12 +83,14 @@ A setting of the calendar lists repeats, SF steps, weight of the period, weight 
 
 ### Age ratio with each interval
 
-| Queue | Against | Over seeds, adjusted | Over scenarios, not adjusted | Younger | Older | Open |
+| Queue | Against | Over seeds, adjusted except the headline | Over scenarios, not adjusted | Younger | Older | Open |
 | --- | --- | --- | --- | --- | --- | --- |
-| Newest only | v10 | 0.574 [0.541, 0.608] | 0.574 [0.476, 0.692] | 18 | 1: N01 | 1: N16 |
-| Newest only | calendar | 1.451 [1.360, 1.549] | 1.451 [1.206, 1.746] | 2: N11, N16 | 14 | 4: N01, N06, N12, N13 |
-| Eight records | v10 | 0.519 [0.486, 0.554] | 0.519 [0.418, 0.644] | 18 | 0 | 2: N01, N16 |
-| Eight records | calendar | 1.813 [1.742, 1.886] | 1.813 [1.412, 2.327] | 0 | 18 | 2: N11, N12 |
+| Newest only | v10 | 0.574 [0.541, 0.608] | 0.574 [0.476, 0.692] | 18: N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N17, N18, N19, N20 | 1: N01 | 1: N16 |
+| Newest only | calendar | 1.451 [1.360, 1.549] | 1.451 [1.206, 1.746] | 2: N11, N16 | 14: N02, N03, N04, N05, N07, N08, N09, N10, N14, N15, N17, N18, N19, N20 | 4: N01, N06, N12, N13 |
+| Eight records | v10 | 0.519 [0.486, 0.554] | 0.519 [0.418, 0.644] | 18: N02, N03, N04, N05, N06, N07, N08, N09, N10, N11, N12, N13, N14, N15, N17, N18, N19, N20 | 0 | 2: N01, N16 |
+| Eight records | calendar | 1.813 [1.742, 1.886] (headline, not adjusted) | 1.813 [1.412, 2.327] | 0 | 18: N01, N02, N03, N04, N05, N06, N07, N08, N09, N10, N13, N14, N15, N16, N17, N18, N19, N20 | 2: N11, N12 |
+
+Open cells with a ratio above 1. Newest only against v10: none; newest only against calendar: N06 (1.329), N13 (1.146); eight records against v10: N01 (1.013); eight records against calendar: N12 (1.106).
 
 ### Sets of cells, all metrics
 
@@ -87,7 +99,7 @@ A setting of the calendar lists repeats, SF steps, weight of the period, weight 
 | 20 joint cells | Newest only | v10 | 0.574 [0.541, 0.608] | 0.533 [0.492, 0.577] | 0.555 [0.521, 0.591] | 0.826 [0.804, 0.849] | -0.7 [-0.9, -0.5] | 4.8 [4.3, 5.2] | -1.8 [-2.1, -1.6] |
 | 20 joint cells | Newest only | calendar | 1.451 [1.360, 1.549] | 1.404 [1.273, 1.549] | 1.484 [1.376, 1.600] | 1.340 [1.282, 1.400] | -8.9 [-10.0, -7.9] | -9.3 [-10.7, -8.0] | 11.9 [11.0, 12.8] |
 | 20 joint cells | Eight records | v10 | 0.519 [0.486, 0.554] | 0.489 [0.449, 0.533] | 0.501 [0.467, 0.537] | 0.746 [0.723, 0.769] | 0.3 [0.1, 0.5] | -11.0 [-22.3, 0.4] | -2.5 [-2.8, -2.3] |
-| 20 joint cells | Eight records | calendar | 1.813 [1.742, 1.886] | 1.670 [1.459, 1.911] | 1.861 [1.669, 2.075] | 1.924 [1.816, 2.038] | -13.5 [-14.6, -12.4] | 416.9 [391.7, 442.1] | 24.0 [22.7, 25.3] |
+| 20 joint cells | Eight records | calendar | 1.813 [1.742, 1.886] (headline, not adjusted) | 1.670 [1.459, 1.911] | 1.861 [1.669, 2.075] | 1.924 [1.816, 2.038] | -13.5 [-14.6, -12.4] | 416.9 [391.7, 442.1] | 24.0 [22.7, 25.3] |
 | 10 cells below 1 % | Newest only | v10 | 0.514 [0.480, 0.550] | 0.491 [0.441, 0.546] | 0.494 [0.457, 0.533] | 0.768 [0.741, 0.796] | 0.4 [0.1, 0.7] | 4.0 [3.4, 4.5] | -2.5 [-3.0, -2.1] |
 | 10 cells below 1 % | Newest only | calendar | 1.585 [1.449, 1.733] | 1.444 [1.262, 1.652] | 1.590 [1.433, 1.764] | 1.557 [1.488, 1.629] | -9.6 [-10.6, -8.6] | -5.5 [-6.6, -4.3] | 13.5 [12.6, 14.4] |
 | 10 cells below 1 % | Eight records | v10 | 0.457 [0.429, 0.487] | 0.436 [0.393, 0.484] | 0.436 [0.406, 0.469] | 0.665 [0.642, 0.688] | 0.7 [0.4, 1.0] | -52.3 [-70.3, -34.2] | -3.6 [-3.9, -3.3] |
@@ -296,7 +308,7 @@ A setting of the calendar lists repeats, SF steps, weight of the period, weight 
 | N11-W75 | 1.117 [0.944, 1.322] | 1.054 [0.854, 1.300] | 1.116 [0.937, 1.330] | 1.233 [0.982, 1.549] | -3.4 [-7.1, 0.3] | 152.8 [100.0, 205.6] | 15.1 [11.6, 18.5] |
 | N11-W100 | 1.152 [1.009, 1.316] | 1.090 [0.914, 1.299] | 1.141 [0.997, 1.305] | 1.765 [1.393, 2.237] | -8.8 [-11.9, -5.8] | 225.1 [177.8, 272.4] | 18.7 [15.9, 21.5] |
 
-### Share of weak Clients, all else equal
+### Share of weak Clients, the only varied input of the network, with the calendar tuned again at each point
 
 | Cell | Weak | Against calendar, eight records | Against calendar, newest only | Against v10, eight records | Share delivered, v11 / calendar |
 | --- | --- | --- | --- | --- | --- |

@@ -56,8 +56,8 @@
     },
     {
       "id": "V11-unseen-weak-share",
-      "text": "All else equal, the loss of wire v11 against the tuned calendar grows with the share of weak Clients.",
-      "scope": "Eight records, 0, 25, 50, 75 and 100 % weak: 1.111, 1.264, 1.683, 1.869 and 2.062 in N01 (limit 0.85 %), and 0.958, 1.006, 1.070, 1.117 and 1.152 in N11 (limit 1 %). Two planned curves. The cause is not isolated by Plan 9.",
+      "text": "The loss of wire v11 against the tuned calendar grows with the share of weak Clients in both networks where only this share was varied.",
+      "scope": "Eight records, 0, 25, 50, 75 and 100 % weak: 1.111, 1.264, 1.683, 1.869 and 2.063 in N01 (limit 0.85 %), and 0.958, 1.006, 1.070, 1.117 and 1.152 in N11 (limit 1 %). Two planned curves, with the calendar tuned again at each point. The cause is not isolated by Plan 9 (V11-weak-cause has later development runs).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -67,6 +67,34 @@
         },
         {
           "path": "tools/plan9_record.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-weak-cause",
+      "text": "The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions of Clients without a heard table are another.",
+      "scope": "Exploratory development runs on four used cells of Plan 9, seeds 902001 to 902012, eight records. Age against stock v11 with a Beacon at SF10 and its airtime: 0.540 [0.500, 0.584] in N15, 0.678 [0.661, 0.694] in N05, 0.883 [0.811, 0.961] in N18 and 0.867 [0.823, 0.913] in N11-W100. In N15, N05 and N18 the data stay 2.07 to 4.03 times as old as with the calendar. With one contender of each rescue slot received: 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15, no change shown in the other two. Collisions in open slots are counted, not removed. In ten cells with 0 to 25 % weak Clients the Beacon at SF10 gives 1.032 [0.975, 1.094], from 0.556 to 1.985.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-weak-client-cause.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-common-calendar",
+      "text": "In the 20 joint cells of Plan 9 a calendar with one setting for all networks has data nearly as young as the calendar tuned for each network, and younger data than wire v11.",
+      "scope": "Development runs, eight records, one setting selected on the same 20 cells with seeds 902001 to 902006 and judged on seeds 902007 to 902012. Against the tuned settings 1.028 [1.009, 1.048], 1.045 [1.031, 1.058] below 1 % and 1.012 [0.982, 1.043] from 1 % on, with 1.226 in N01 and 1.251 in N11. Against wire v11 0.554 [0.491, 0.626]. It still knows the initial links and periods. Further networks were not tested.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-weak-client-cause.md",
           "evidence": "MODEL"
         }
       ],
