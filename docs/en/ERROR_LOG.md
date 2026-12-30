@@ -70,8 +70,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
-| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
-| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
+| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then every 600 s. It delivers again when the Gateway returns. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` every 600 s, and `session` stays the same. |
 | B6 | ERR-270 | After three lost Beacons in a row a Client accepts the fourth one and logs no `RADIO_RESTART`. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |

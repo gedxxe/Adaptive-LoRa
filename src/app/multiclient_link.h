@@ -40,9 +40,9 @@ public:
             multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf);
     }
     // Gateway: hears no Client although a receiver that works would. Either a sample that was announced after the last
-    // DATA stayed away from every Client, or no DATA came for longer than two of the longest report intervals.
+    // DATA stayed away from every Client, or no DATA came for the longest report interval and 600 s more.
     bool unheard(uint64_t now) const;
-    static constexpr uint64_t kUnheardUs = 2 * uint64_t(kMaxHelloIntervalMs) * 1000;
+    static constexpr uint64_t kUnheardUs = uint64_t(kMaxHelloIntervalMs) * 1000 + 600000000;
     void radioRestarted();
     static constexpr uint8_t kUnreachableTurns = 8;
 
