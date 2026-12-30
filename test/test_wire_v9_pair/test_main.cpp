@@ -756,6 +756,24 @@ void crc_failure_counts_as_an_unanswered_poll() {
     const RadioEvent crc{RadioEventType::CRC_ERROR, radio_status::crcMismatch};
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc, 20000));
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc));
+    // An error of the radio itself says nothing about the slot.
+    const RadioEvent broken{RadioEventType::ERROR, radio_status::unknown};
+    TEST_ASSERT_EQUAL_UINT(0, missesAfterReceiveEvent(broken));
+    TEST_ASSERT_EQUAL_UINT(0, missesAfterReceiveEvent(broken, 20000));
+}
+
+// The clock of the Gateway runs on during a radio restart, so it listens in the slots that are still to come.
+void a_radio_restart_of_the_gateway_keeps_the_slots_of_the_span() {
+    LinkPair pair(1, nullptr, nullptr);
+    pair.runUntil(runToBeacon(pair) + 700000);
+    auto& gateway = pair.gateway();
+    pair.runUntil(MulticlientLinkTestAccess::firstSlotStart(*gateway.link) - 100000);
+    const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
+    gateway.radio = FakeRadioTransport{};
+    gateway.link->radioRestarted();
+    TEST_ASSERT_EQUAL_UINT(0, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+    pair.runUntil(close + 10000);
+    TEST_ASSERT_EQUAL_UINT(1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
 }
 
 // A packet that ends 10 ms before the slot closes the receiver. The poll counts
@@ -1111,6 +1129,7 @@ int main() {
     RUN_TEST(client_counts_failed_beacons_but_ignores_peer_data);
     RUN_TEST(search_and_display_follow_an_observed_beacon_pace);
     RUN_TEST(crc_failure_counts_as_an_unanswered_poll);
+    RUN_TEST(a_radio_restart_of_the_gateway_keeps_the_slots_of_the_span);
     RUN_TEST(unusable_packets_count_as_unanswered_polls);
     RUN_TEST(lost_beacons_do_not_stretch_the_loss_deadline);
     RUN_TEST(beacons_are_not_missing_before_the_radio_has_listened);
