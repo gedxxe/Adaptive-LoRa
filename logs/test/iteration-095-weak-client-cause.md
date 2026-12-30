@@ -2,7 +2,7 @@
 
 30 December 2026. Evidence class `MODEL`, development runs only. On air: NOT MEASURED.
 
-**Answer.** The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions of Clients that heard no table are another. Neither of the two changes below brings N15, N05 or N18 near the calendar. The tuning for each network explains little of the calendar's lead: a [calendar with one setting for all 20 networks](#one-calendar-setting-for-all-networks) did nearly as well.
+**Answer.** The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions in the open and rescue slots of Clients without a table slot that they can use are another. Neither of the two changes below brings N15, N05 or N18 near the calendar. The tuning for each network explains little of the calendar's lead: a [calendar with one setting for all 20 networks](#one-calendar-setting-for-all-networks) did nearly as well.
 
 **What this is not.** The cells are used cells of [plan 9](iteration-095-plan-9.md), chosen after its result, and the seeds 902001 to 902012 are development seeds, used in all parts of this page. So this explains a known loss and confirms nothing. The changes are switches of the model and no candidates for the firmware. The verdict of plan 9 does not depend on them. The runs were checked by their author. The writer of this page made the numbers again from the rows.
 
@@ -48,7 +48,7 @@ Counts of stock v11 in the 20 h that count, mean per Client:
 | N18 | 1,050 | 585 | 637 | 401 | 388 | 215 | 103 | 58 | 18 |
 | N11-W100 | 817 | 346 | 498 | 300 | 288 | 63 | 7 | 81 | 23 |
 
-In N15 a Client hears 30 % of the Beacons and gets two thirds of its table slots without knowing it. It then sends in the open slots, where 93 % of its packets collide. In N05 the rescue slot takes that part, and 63 % collide there.
+In N15 a Client hears 30 % of the Beacons and gets two thirds of its table slots without knowing it. It sends more often in the open slots, in spans whose Beacon it heard but that have no later slot for it, and 93 % of these packets collide. In N05 the rescue slot takes that part, and 63 % collide there.
 
 **The price of a Beacon at SF10.** In ten cells with 0 to 25 % weak Clients the age is 1.032 [0.975, 1.094] times that of stock v11, with single cells from 0.556 (N17) to 1.985 (N02). So it is no cure for all networks.
 
