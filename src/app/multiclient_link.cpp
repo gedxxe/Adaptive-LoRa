@@ -137,10 +137,9 @@ void MulticlientLink::radioRestarted() {
     nextRetune_ = nextRx_ = 0;
     rxReady_ = false;
     if (config_.role == DeviceRole::CLIENT) {
-        // The clock ran on, so the time reference stays valid. It goes only if Beacons came that did not fit it.
+        // The clock ran on, so the time reference stays valid, and with it the plan of this frame: a Client that hears few Beacons
+        // restarts its radio often. Both go only if Beacons came that did not fit the reference.
         if (refusedBeacon_) loseAnchor();
-        phase_ = Phase::WAIT;
-        clientOpenAt_ = 0;
     }
     // At the Gateway the clock ran on too. Session, calendar and what it knows of its Clients stay valid. A Beacon that was
     // on air counts as not sent, and slots that passed meanwhile say nothing about a Client (gateway(), gatewaySlot()).
