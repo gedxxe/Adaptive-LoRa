@@ -250,6 +250,8 @@ public:
     std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
     std::vector<uint64_t> gatewayRestartTimes;
+    struct Listed { uint32_t at; uint8_t form; unsigned members; };
+    std::vector<Listed> lists;  // Of each Beacon.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
         return double(source.delivered.size()) / source.generated;
@@ -350,6 +352,7 @@ private:
             v10::Beacon body;
             TEST_ASSERT_TRUE(v10::decode(radio.out + kHeaderSize, radio.out[26], body));
             ++listed[body.list.form];
+            lists.push_back({uint32_t(now_ / kSecond), body.list.form, body.list.members()});
         } else if (radio.out[20] == v10::kRescueSlot && radio.sf == v10::kRescueSf) ++rescues;
         open += packet.open;
         for (auto& other : air_) {
@@ -482,10 +485,12 @@ void no_limit_uses_the_shortest_span() {
 
 // All Clients of the largest registry report each minute. The Gateway has 36 s in an hour, so only a list reaches all of them.
 // The clocks differ from the Gateway by 100 ppm in both directions, the most that a table slot has room for.
+// The Gateway needs up to an hour to learn all Clients, and how many Beacons carry a list until then is chance: 13 to 17 of the
+// first 28 with other random numbers. After it each Beacon has all Clients in its list.
 void a_full_registry_shares_the_channel_by_lists() {
     Settings s;
     s.registered = s.live = 128;
-    s.seconds = 3900;
+    s.seconds = 4800;
     s.idleTicks = 4;  // 16 ms, inside the launch window. This test has the most boards.
     s.warmup = 2400;  // At first the Gateway knows no period and all Clients meet in the open slots.
     s.driftPpm = 100;
@@ -497,6 +502,14 @@ void a_full_registry_shares_the_channel_by_lists() {
     if (kScheduleMode != ScheduleMode::ADAPTIVE) return;
     TEST_ASSERT_GREATER_THAN_UINT(bench.beacons / 2, bench.listed[1] + bench.listed[2]);
     TEST_ASSERT_GREATER_THAN_UINT(3, bench.listed[2]);
+    unsigned steady = 0;
+    for (const auto& list : bench.lists) {
+        if (list.at < 3900) continue;
+        TEST_ASSERT_EQUAL_UINT8(v10::List::TURNS, list.form);
+        TEST_ASSERT_EQUAL_UINT(kPopulationLimit, list.members);
+        ++steady;
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(5, steady);
     TEST_ASSERT_TRUE(bench.delivery() > 0.4);  // 0.68 in the steady state. The Gateway still learns the last Clients here.
 }
 
@@ -758,7 +771,7 @@ void scenario_from_the_environment(const char* text) {
 }
 }  // namespace
 
-void setUp() { Serial.reset(); host_clock::set(0); }
+void setUp() { Serial.reset(); host_clock::set(0); soak::soakEntropyCalls = 0; }
 void tearDown() {}
 
 int main() {
