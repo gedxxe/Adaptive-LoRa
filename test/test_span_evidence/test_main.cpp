@@ -57,10 +57,8 @@ struct MulticlientLinkTestAccess {
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
     static uint32_t measuredFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static bool anchored(const MulticlientLink& link) { return link.anchored_; }
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
     static uint64_t plannedSlot(const MulticlientLink& link) { return link.slotStart_; }
     static void refuteAnchor(MulticlientLink& link) { link.refusedBeacon_ = true; }
-#endif
     // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
     static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
         link.beacon_.rescue = rule;
@@ -1653,7 +1651,6 @@ void rescue_starts_after_480_seconds() {
     TEST_ASSERT_TRUE(MulticlientLinkTestAccess::plansRescue(*client.link, 65, event.completionUs + 480000000));
 }
 
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
 void a_radio_restart_honors_the_table_window_and_sf_once() {
     using namespace adaptive_lora::multiclient;
     enum class RestartAt { BEFORE, INSIDE, EXPIRED, NEXT_FRAME, AFTER_TX, REFUTED };
@@ -1721,7 +1718,6 @@ void a_radio_restart_honors_the_table_window_and_sf_once() {
         if (where == RestartAt::BEFORE || where == RestartAt::INSIDE) TEST_ASSERT_EQUAL_UINT8(tableSf, client.radio.sf);
     }
 }
-#endif
 // A Client that hears few Beacons restarts its radio often. Here it does so in each frame, before the rescue slot. The clock ran on, so
 // the plan of the frame stays valid and the packet still goes out. With a chance of 1/2 for each slot 20 frames are enough.
 void a_radio_restart_keeps_the_plan_of_the_frame() {
@@ -2435,9 +2431,7 @@ int main() {
     RUN_TEST(only_an_old_rescue_packet_can_move_the_new_grid);
     RUN_TEST(the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon);
     RUN_TEST(rescue_starts_after_480_seconds);
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
     RUN_TEST(a_radio_restart_honors_the_table_window_and_sf_once);
-#endif
     RUN_TEST(a_radio_restart_keeps_the_plan_of_the_frame);
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);
