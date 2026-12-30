@@ -3,7 +3,7 @@
     {
       "id": "V11-joint-age",
       "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
-      "scope": "Four paired development seeds per cell. Newest-only powered age 0.665 [0.609, 0.730], with 38 younger and 2 older. Age at delivery 1.052 [1.007, 1.099] and share delivered 0.998 [0.980, 1.018]. The eight-record model queue gives powered age 0.936 [0.907, 0.966], best-half age 1.003 [0.983, 1.019], age at delivery 1.004 [0.965, 1.041] and delivered share 0.985 [0.972, 1.000] times v10. With keep_sample=0 and count_refused=1, delivered share counts distinct deliveries over all generated samples, including refused submissions. All 40 cells have zero power cycling. Firmware STORE_AND_FORWARD persists accepted records in flash. This development result has no power-cycle evidence. Plan 9 has not run.",
+      "scope": "Four paired development seeds per cell. Newest-only powered age 0.665 [0.609, 0.730], with 38 younger and 2 older. Age at delivery 1.052 [1.007, 1.099] and share delivered 0.998 [0.980, 1.018]. The original eight-record model queue gives powered age 0.936 [0.907, 0.966], best-half age 1.003 [0.983, 1.019], age at delivery 1.004 [0.965, 1.041] and delivered share 0.985 [0.972, 1.000] times v10. With keep_sample=0 and count_refused=1, delivered share counts distinct deliveries over all generated samples, including refused submissions. All 40 cells have zero power cycling. Firmware STORE_AND_FORWARD persists accepted records in flash. This development result has no power-cycle evidence. Plan 9 has not run.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

@@ -21,16 +21,16 @@ The thresholds and adoption order are in [STATE](../../docs/agents/STATE.md#scop
 | 4. Newest-only age, mean ≤ 0.68 | Met, 0.658 | Met, 0.658 |
 | 5. Stable Plan 7 age versus v10, each within 1 % | Met in the newest-only cells, where the option has no effect | Met in the newest-only cells, 0.998 to 1.004. With eight records, 0.990 to 1.008 on seeds 890401 to 890408. On seeds 890501 to 890508, 16-05 is 0.987, outside the band on the younger side |
 | 6. Stored deliveries in the all-Beacons case, ratio ≥ 0.45 | Missed in the follow-up, 0 of 1,095 | Met, 917 of 1,095 (0.84) |
-| 7. Stored wait across 40 cells, ratio ≤ 1.50 | Missed in the follow-up, 2.309 | Met, 1.426 in the independent run |
+| 7. Stored wait across 40 cells, ratio ≤ 1.50 | Missed in the follow-up, 1.696 | Met, 1.426 in the independent run |
 | 8. Age with hold versus original v11, ratio ≤ 0.45 | Met, 0.333 judged | Met, 0.415 judged and 0.407 in development |
 | 9. Four Clients, 1 % limit and 20 % lost Beacons, geometric mean ≤ 1.03 and worst ≤ 1.10 | Added after refusal. No result | Missed, 1.237 and 1.448 at 30 s |
 | 10. Stable Plan 7 with eight records versus original v11, mean ≤ 1.01 and worst ≤ 1.05 | Added after refusal. No result | Missed, 1.064 and 1.252 in 128-05 |
 
 The instruction for the second candidate applied the queue rule in all arms before the candidate existed. STATE retained its original reference to v10 as in ERR-282. The rule is adopted under that instruction. Under the literal STATE baseline a reader counts limit 3 as missed. Against original v10 the final best-half ratio is 1.053 [0.959, 1.162] overall, 1.126 [1.010, 1.301] at 1 % and above, and 1.757 [1.717, 1.798] in P11-L0.
 
-The all-Beacons `HOST_SM` case used eight Clients at 10 s, a 1 % limit, seed 890001 and one hour. Both original v11 and candidate 1 heard all 344 Client Beacon receptions. Total distinct deliveries went from 1,095 to 1,101, but deliveries from the store went from 1,095 to zero. Candidate 1 met its original five limits and was refused after this check (ERR-289).
+The all-Beacons `HOST_SM` case used eight Clients at 10 s, a 1 % limit, seed 890001 and one hour. Both original v11 and candidate 1 heard all 344 Client Beacon receptions. Total distinct deliveries went from 1,095 to 1,101. Deliveries from the store fell from 1,095 to zero. Candidate 1 met its original five limits and was refused after this check (ERR-289).
 
-For stored wait, average across the 40 cells after pooling deliveries over development seeds within each cell. Candidate 1 used seeds 890101 to 890102. The independent run of candidate 2 used seeds 890601 to 890608 and gave 7.774 versus 5.451 report periods. This metric concerns delivered records and excludes the wait of records still queued at the end.
+For stored wait, average across the 40 cells after pooling deliveries over development seeds within each cell. On development seeds 890011 to 890012, candidate 1 gave 9.752 versus 5.749 report periods when pooling deliveries within each cell. Giving each run equal weight instead gives 14.070 versus 5.713. The independent run of candidate 2 used seeds 890601 to 890608 and gave 7.774 versus 5.451 report periods. This metric concerns delivered records and excludes the wait of records still queued at the end.
 
 Limits 9 and 10 used eight paired development seeds (890501 to 890508). For limit 9 most of the increase is at periods of 20 to 60 s. For limit 10 the largest increases are at Gateway limits below 1 %. In 128-05, 128 Clients share a Gateway limit of 0.5 %. The original rule kept age down in a full queue by leaving old records in the store. The turn rule makes room for those records to go out.
 

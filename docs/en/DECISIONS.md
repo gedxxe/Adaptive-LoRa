@@ -790,12 +790,12 @@ Development comparisons (`MODEL`) refused the following forms:
 | Form | Limit missed |
 |---|---|
 | 1, 2 or 3 turns of the line after a held sample | Limit 7. Stored wait ratios 1.726, 1.602 and 1.511 with the separate rescue rule, above 1.50 |
-| 4 turns, but give the next held sample an earlier turn when it replaces the previous one | Limit 7. Stored wait ratio 1.662 |
+| 4 turns with an earlier turn when a new held sample replaces the previous one | Limit 7. Stored wait ratio 1.662 |
 | 5 turns after a held sample | Limit 2. Mean age in P12-L0 was 1.097 [1.054, 1.142] against v10 with the same rule |
 | Give the newest queued record a turn after N=3 or N=7 at most | Limits 3, 9 and 10 for both. The best-half upper ends were 1.039 and 1.049. N=3 also missed limit 5 at 1.018 in 16-05 |
 | Cap the wait of a newly accepted record at C=1 or C=2 turns with K=4, or at C=1 with K=5 | Limit 7. Stored wait ratios 1.545, 1.514 and 1.519 |
 
-With four turns and one after a queued record, limit 3 is met against v10 with the same queue rule, as instructed before the second candidate existed. Its best-half age ratio in the judged run is 0.966 [0.917, 1.011]. The text of STATE kept its original reference to v10 as in ERR-282. Against that original v10 the ratio is 1.053 [0.959, 1.162], so under that reading limit 3 is missed. It is 1.126 [1.010, 1.301] at Gateway limits of 1 % and above and 1.757 [1.717, 1.798] in P11-L0. The first candidate met limit 3 against both references. Adopt the four-turn rule under the second-candidate instruction and disclose the harm against original v10.
+With four turns and one after a queued record, limit 3 is met against v10 with the same queue rule, as instructed before the second candidate existed. Its best-half age ratio in the judged run is 0.966 [0.917, 1.011]. The text of STATE kept its original reference to v10 as in ERR-282. Against that original v10 the ratio is 1.053 [0.959, 1.162], so under that reading limit 3 is missed. It is 1.126 [1.010, 1.301] at Gateway limits of 1 % and above and 1.757 [1.717, 1.798] in P11-L0. The first candidate met limit 3 against both references. Adopt the four-turn rule under the second-candidate instruction. [Decision on the baseline](../agents/STATE.md#scope-of-iteration-096)
 
 Limits 9 and 10 are missed. Against original v11, the ordinary-load age ratio has a geometric mean of 1.237 and reaches 1.448. The 21 stable cells with eight records average 1.064 and reach 1.252 in 128-05. Most of the increase in those cells is below a 1 % Gateway airtime limit. Original v11 stayed young when full by leaving old records in the store. In one sustained-overload test (`HOST_SM`, seed 1, eight Clients at 10 s, 10 % of Beacons lost), mean age was 6.17 report periods in original v11, 6.97 with turns and no held samples, and 7.28 with both.
 

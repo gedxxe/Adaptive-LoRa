@@ -43,11 +43,17 @@ echoes, the longest wait first. While a Client has waited more than 16 Beacons f
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
-queued records take turns. After a [held sample](#integration) the next four DATA take the first
-record of the line, after a queued one the next. A record without an ACK goes to the end of the line, and
-one that is on its way is passed over. So while new samples come without end, each of eight records goes out
-within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK. Rescue slots usually prefer the newest sample. If the size check refuses a queued record, the next rescue choice from the store begins at the head of the line. A Client that sends only in rescue slots, with a new sample for each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins again with the newest one and can add one DATA. The next-sample hint counts frames of 7.5 s from the start of the
-frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
+queued records take turns. After a [held sample](#integration) the next four DATA go to the head of the line
+while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line.
+A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
+attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
+
+Rescue slots usually prefer the newest sample. If the size check refuses a queued record, the next rescue choice
+from the store begins at the head of the line. A Client that sends only in rescue slots, with a new sample for
+each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins
+again with the newest one and can add one DATA.
+
+The next-sample hint counts frames of 7.5 s from the start of the frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 

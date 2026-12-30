@@ -87,7 +87,7 @@ Wire v10 added five parts against the cases in which wire v9 lost ([decision](do
 
 In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
 
-Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Results of a model on development seeds (`MODEL`), with 95 % intervals.
+Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Iteration 095 development results (`MODEL`), with 95 % intervals.
 
 | Cells and queue | Baseline | Ratio | Younger / within 1 % / older |
 |---|---|---:|---:|
@@ -104,6 +104,8 @@ The iteration 096 default flash queue gives stored records turns between the new
 The rule misses limits 9 and 10 in development models against original v11. In ordinary-load runs, the geometric mean age ratio is 1.237 and the worst is 1.448. In the 21 stable cells with eight records, the mean is 1.064 and the worst is 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway airtime limit. Original v11 kept age down with a full queue by leaving old records in the store.
 
 Against the tuned calendar with the same eight-record depth and held-sample option, mean age is 1.397 [1.210, 1.632] times the calendar's. It is 1.768 below a 1 % Gateway limit and 1.048 [0.984, 1.121] at 1 % and above. The refused first candidate was closer to the calendar at 1.120, but in one host run it delivered zero records from the store. The calendar can release a record after sending it. The schedule keeps accepted records until ACK. [Iteration 096 results](docs/research/README.md#iteration-096-model-results)
+
+When an application needs only the latest value, one-place [`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) replaces the old value and spends no turns on a backlog.
 
 The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
