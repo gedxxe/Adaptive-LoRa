@@ -179,7 +179,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
-  Check both ends of the receive window. The Gateway takes DATA whose end is up to 80 ms before the nominal end or less than 60 ms plus the whole slot guard after it, and drops other DATA without a line. The Client starts after half of that guard, so a late start uses the other half for clocks and radio delay. The 5 ms of the TCXO are an assumption to measure.
+  Check both ends of the receive window. The Gateway takes DATA whose end is up to 80 ms before the end of a packet that starts with the slot, or less than 60 ms plus the whole slot guard after it, and drops other DATA without a line. The Client starts after half of that guard, so a late start uses the other half for clocks and radio delay. The 5 ms of the TCXO are an assumption to measure.
   Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
