@@ -26,6 +26,7 @@ const char* RadioDriver::stateName() const {
 }
 int16_t RadioDriver::begin(const phy::RfSettings& rf) {
     initialized_ = false;
+    txUnproven_ = txUnproven_ || txStalled();
     int16_t code = hardware_.begin(rf);
     if (code == radio_status::none) code = hardware_.explicitHeader();
     if (code == radio_status::none) code = hardware_.setCRC(2);
@@ -127,8 +128,10 @@ RadioEvent RadioDriver::poll(uint64_t nowUs) {
         }
         if (event.code == 0 && (flags & radio_irq::timeout)) event.code = radio_status::txTimeout;
         event.type = event.code == 0 ? RadioEventType::TX_DONE : RadioEventType::ERROR;
-        if (event.code == 0) txFailures_ = 0;
-        else countFailure(txFailures_);
+        if (event.code == 0) {
+            txFailures_ = 0;
+            txUnproven_ = false;
+        } else countFailure(txFailures_);
         return event;
     }
     // Match RadioLib readData: HEADER_ERR with a valid header can be stale.

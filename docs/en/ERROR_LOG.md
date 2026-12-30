@@ -83,6 +83,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
 | B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
+| B11 | ERR-283 | With a transmitter that stays dead at a limit of 1 %, `HEALTH` shows `RADIO_DEGRADED` after three `RADIO_RESTART` and never `OK` in between. A board needs a fault made on purpose for this. |
 | B11 | ERR-269 | With BUSY held high from the end of the calibration, `RADIO_INIT` or `RADIO_RESTART` gives `result=failed` with code -705 after about 6 s, and the console answers. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
@@ -1683,3 +1684,13 @@ The model skipped record numbers for samples refused by a full queue. Firmware c
 Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
 
 The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).
+
+## ERR-283 - A dead transmitter showed OK under a duty limit
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, radio driver and radio supervisor, wire v11, found by audit. Older than wire v11.
+
+After two failed transmissions the supervisor restarts the radio (ERR-267). The restart clears the count of failures, and 60 s without a new fault ended the recovery and cleared the attempts. At a limit of 1 % two transmissions are more than 60 s apart, so a transmitter that never works again looked healthy between them. In the virtual bench with 2 Clients, a limit of 1 % and a transmitter dead from 3,600 s on (`HOST_SM`, seed 1), the Gateway showed `OK` for 12,840 of 14,340 s and a Client for 12,592 s, and neither reached `RADIO_DEGRADED`. Without a limit both did.
+
+Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
+
+Checks: `a_transmitter_that_stays_dead_shows_degraded` in `test_virtual_bench` for both roles, which fails without the fix, `an_unproven_transmitter_keeps_its_attempts` in `test_recovery`, and `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver`. No board has run it (B11).

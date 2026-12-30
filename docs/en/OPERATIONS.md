@@ -169,8 +169,8 @@ was started.
 |---|---|---|
 | `PROVISIONING` | Role, credentials or RF profile missing or refused. Radio off. | A valid record is installed and the board restarts |
 | `RESTART_HOLD` | Third or later abnormal reset in a row. The radio start waits, the console works. | After 30 s, doubling with each further reset to 15 min |
-| `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s |
-| `RADIO_RECOVERING` | The radio restarted or has not started yet | The radio works for 60 s |
+| `RADIO_DEGRADED` | Three radio restarts without a stable minute, also if they succeeded. The next attempts are at least 300 s apart. | The radio works for 60 s and, after a transmitter fault, completes a transmission |
+| `RADIO_RECOVERING` | The radio restarted or has not started yet | As for `RADIO_DEGRADED`. After a transmitter fault a board with nothing to send stays in this state. |
 | `LINK_LOST` | A Client passed its link-loss threshold, or the Gateway marks every Client unreachable | A verified Beacon arrives. At the Gateway: DATA in a table slot or an SF9 open slot |
 | `PEERS_UNREACHABLE` | At least one Client does not answer in its table slots. The others are served. A Client that hears no Beacon stays in this state while its records arrive in the rescue slot (ADR-125). | That Client sends valid DATA in a table slot or an SF9 open slot |
 | `OK` | None of these | |
@@ -248,7 +248,7 @@ missed can, if somebody replays it late (ADR-117).
 | Condition | Firmware | Operator |
 |---|---|---|
 | Watchdog, panic or brownout reset | Counts it. From the third in a row the radio waits. | Find the cause from `reset`. For `brownout` check cable and supply under transmission. |
-| Radio fault while running, or two transmissions in a row that fail | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
+| Radio fault while running, or two transmissions in a row that fail | Restarts after 3 s, then 1 s and 4 s after the previous attempt ended. After three attempts without 60 s of healthy operation, or without a completed transmission after a transmitter fault, it reports `degraded` and probes at least 300 s apart while the fault persists. | Check supply and module. `reboot` starts again. |
 | Radio does not answer at boot | Same recovery and probe schedule. The watchdog is paused during each attempt. | Same |
 | `RADIO_INIT` or `RADIO_RESTART` with `result=failed` and code -705 | The chip held BUSY high for too long. The attempt ends by itself, after about 6 s at most in the model, and the same schedule goes on (ERR-269). | Same. If it stays, cut the power for a moment. |
 | Gateway off | Clients keep their queue. A confirmed Client may use a reserved open slot once per record within the 480 s limit, and then a rescue slot until 2,400 s, or up to 4 h with a measured clock. | Restore the Gateway. The newest sample arrives first, then the oldest ones, one per slot. |

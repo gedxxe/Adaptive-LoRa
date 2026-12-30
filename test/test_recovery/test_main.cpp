@@ -241,6 +241,25 @@ void radio_restarts_are_bounded_then_degraded() {
     TEST_ASSERT_EQUAL_UINT32(3, s.failedRestarts());
 }
 
+// ERR-283. A radio that looks healthy between two failed transmissions keeps its attempts until one completes.
+void an_unproven_transmitter_keeps_its_attempts() {
+    RadioSupervisor s;
+    uint64_t t = 0;
+    for (unsigned attempt = 1; attempt <= kRadioRestartLimit; ++attempt) {
+        TEST_ASSERT_FALSE(s.review(t, false, false, attempt > 1));
+        t += kRadioFaultUs + 4000000;
+        TEST_ASSERT_TRUE(s.review(t, false, false, attempt > 1));
+        s.restarted(t, true);
+        TEST_ASSERT_EQUAL_UINT8(attempt, s.attempts());
+        for (unsigned i = 0; i < 4; ++i) TEST_ASSERT_FALSE(s.review(t += kRadioStableUs, true, false, true));
+        TEST_ASSERT_TRUE(s.health() != RadioHealth::OK);
+    }
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::DEGRADED), int(s.health()));
+    TEST_ASSERT_FALSE(s.review(t + 1, true, false, false));
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
+    TEST_ASSERT_EQUAL_UINT8(0, s.attempts());
+}
+
 void radio_attempts_per_day_stay_bounded() {
     RadioSupervisor s;
     unsigned restarts = 0;
@@ -581,6 +600,7 @@ int main() {
     RUN_TEST(newest_copy_wins_across_the_sequence_wrap);
     RUN_TEST(restart_history_matches_its_model_under_random_faults);
     RUN_TEST(radio_restarts_are_bounded_then_degraded);
+    RUN_TEST(an_unproven_transmitter_keeps_its_attempts);
     RUN_TEST(radio_attempts_per_day_stay_bounded);
     RUN_TEST(silent_link_earns_a_restart_per_episode_and_hour);
     RUN_TEST(the_restart_repeats_each_hour_of_silence);
