@@ -20,6 +20,28 @@ the records. Keep the row names.
 | Work on boards | Owner |
 <!-- state:end -->
 
+## Scope of iteration 096
+
+The owner asked on 30 December 2026 for a better balance of wire v11 and a new audit before the unseen study. This opens a third round of the rule, which the scope of
+iteration 095 had excluded. So plan 9 is written now but runs only after this round is merged and frozen, on scenarios that no part of it has seen.
+
+**Problem.** With the default queue of eight records wire v11 is older than wire v10 in 8 of 40 joint cells (up to 1.148) and delivers 0.985 of its records. Under a Gateway
+limit of 1 % the calendar has younger data (1.322). A few faults recover slowly, and 296 B of RAM are free.
+
+**Limits for a change of the rule or the queue**, fixed before the first run. Baseline is wire v10 as in ERR-282, with refused samples counted, 40 joint cells and 24 seeds 896001 to 896024 that no development run may use.
+At most two candidates are judged there, each once.
+
+| | Limit |
+|---|---|
+| Default queue, share delivered | mean at least 1.00, lower end of the interval at least 0.98 |
+| Default queue, data age | mean at most 0.936, and no cell with its whole interval above 1.03 |
+| Default queue, best half | upper end at most 1.02 |
+| Newest sample only, data age | mean at most 0.68 |
+| Stable cells of plan 7 | each within 1 % |
+
+A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
+Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
+
 ## Scope of iteration 095
 
 **One problem.** In [plan 8](../research/README.md#joint-disturbances-plan-8) the data of the schedule are 1.637 times as old as
@@ -98,7 +120,7 @@ Everything on air is NOT MEASURED.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | G1 and G2 wait for a second reader. Iterations 091 to 094 are merged with pull requests 63 to 66. |
+| `claude/096-balance` | [Scope of iteration 096](#scope-of-iteration-096) | Open. Iterations 091 to 095 are merged with pull requests 63 to 67. |
 
 ## Next
 
