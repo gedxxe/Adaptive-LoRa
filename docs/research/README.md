@@ -977,9 +977,9 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ### Wire v11 in unseen networks (Plan 9)
 
-Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rule with a dense calendar tuned for each cell and with wire v10, in 20 new cells with joint disturbances: ten below a Gateway limit of 1 % and ten from 1 % on. Each cell has 24 paired evaluation seeds, and the tuning used 20 others. Scenarios, seeds and the verdict rule were fixed before the run. All arms have a clock error of 16 ppm, and both wires have the same planner and queue rule. [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9)
+**The verdict is "worse".** In 20 networks with joint disturbances that the rule had not seen, the data of wire v11 with the default queue are 1.8126 [1.7420, 1.8859] times as old as those of the tuned calendar, over the seeds, and [1.4119, 2.3269] over the scenarios. Both intervals give the same word, and both lower ends are above 1, so the data are older.
 
-**The verdict is "worse", and the lower end is above 1, so the data are older.** With the default queue the ratio of mean ages is 1.8126 [1.7420, 1.8859] over the seeds and [1.4119, 2.3269] over the scenarios. Both intervals give the same word.
+Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rule with a dense calendar tuned for each cell and with wire v10, in 20 new cells with joint disturbances: ten below a Gateway limit of 1 % and ten from 1 % on. Each cell has 24 paired evaluation seeds, and the tuning used 20 others. Scenarios, seeds and the verdict rule were fixed before the run. All arms have a clock error of 16 ppm, and both wires have the same planner and queue rule. [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9)
 
 | Queue | Against | Cells | Mean age ratio, 95 % interval | v11 younger / older / open |
 |---|---|---|---:|---:|
@@ -1007,7 +1007,7 @@ The headline has an unadjusted interval, all others are simultaneous over 867 co
 
 The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), where all Clients are weak. v11 delivers 19 % there against 76 %, and 12 % against 69 %.
 
-**Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The calendar goes on for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it.
+**Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The calendar goes on for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it. Later development runs on four of these used cells (`MODEL`, seeds 902001 to 902012) show that the Beacon at SF9 is one cause and not the only one: with a Beacon at SF10 the age in N15 is 0.540 [0.500, 0.584] times that of stock v11, still 4.026 [3.665, 4.422] times that of the calendar. Collisions of Clients that heard no table are another: if one contender of a rescue slot always gets through, the ratio is 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
 
 There is no stable network in Plan 9, so the comparisons under stable load remain those of Plan 7 with wire v10. On air: NOT MEASURED. [All cells, metrics and absolute means](../../logs/test/iteration-095-plan-9.md)
 
