@@ -53,41 +53,47 @@ Firmware and model compile the same code for packet sizes, slot tables, SF and a
 
 ## Results
 
-The main measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. The table gives the mean age with wire v11 divided by the mean age with the other design, so a value below 1 means that wire v11 has the more recent data.
+A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the data of wire v11 are 1.81 times as old. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
 
-One reference is wire v10, the previous format. The other is a *fixed calendar*, in which every Client owns permanent slots, nothing is acknowledged and packets are repeated blindly. The calendar is tuned for each network and knows the links and reporting periods beforehand, while the schedule has one setting for all networks and has to learn both.
+These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. The table gives the mean age with wire v11 divided by the mean age with the other design, so a value above 1 means that wire v11 has the older data.
 
-The disturbed networks are 40 modeled cases with 32 to 128 Clients in which links drift, receivers need a stronger signal, interference comes in bursts and extra Beacons are lost, all at the same time. In a stable network none of this happens. "Limit" is the share of time in which the Gateway may send.
-
-| Reference | Networks | Age ratio, 95 % interval | Wire v11 is |
+| Reference | Limit of the Gateway | Age ratio, 95 % interval | Data of wire v11 |
 |---|---|---:|---|
 | **Eight stored readings (default)** | | | |
-| Wire v10 | Disturbed | 0.397 [0.359, 0.444] | better |
-| Wire v10 with the queue rule of v11 | Disturbed | 0.640 [0.590, 0.701] | better |
-| Calendar | Disturbed, limit of 1 % or more | 1.048 [0.984, 1.121] | no difference shown |
-| Calendar | Disturbed, limit below 1 % | 1.768 [1.498, 2.111] | worse |
-| Calendar | All disturbed | 1.397 [1.210, 1.632] | worse |
+| Calendar | All 20 networks | **1.813 [1.742, 1.886]** | older |
+| Calendar | Below 1 % | 1.930 [1.732, 2.150] | older |
+| Calendar | 1 % or more | 1.703 [1.545, 1.876] | older |
+| Wire v10 | All 20 networks | 0.519 [0.486, 0.554] | younger |
 | **Only the newest reading** | | | |
-| Wire v10 | Disturbed | 0.665 [0.609, 0.730] | better |
-| Wire v10 | Stable | 1.000 [1.000, 1.001] | within 1 % in all 21 cases |
-| Calendar | Disturbed, limit of 1 % or more | 0.937 [0.868, 1.009] | no difference shown |
-| Calendar | Disturbed, limit below 1 % | 1.322 [1.199, 1.461] | worse |
-| Calendar | All disturbed | 1.132 [1.028, 1.249] | worse |
+| Calendar | All 20 networks | 1.451 [1.360, 1.549] | older |
+| Calendar | Below 1 % | 1.585 [1.449, 1.733] | older |
+| Calendar | 1 % or more | 1.329 [1.247, 1.416] | older |
+| Wire v10 | All 20 networks | 0.574 [0.541, 0.608] | younger |
 
-All rows are simulations (`MODEL`). The 40 cases are 20 network profiles, each with two assumptions on how packet length affects loss, and a ratio is the geometric mean of paired runs without restarts of the boards. The rows with eight readings use 24 random seeds that were kept for this judgement. The others use four development seeds and are weaker evidence, and their split by limit is exploratory. [Conditions](docs/research/README.md#wire-v11-development-results) In all rows the rule was developed on the same 40 cases, so the table does not show how it performs in networks it has never seen.
+The "limit" is the share of time in which the Gateway may send. The 20 modeled networks have 40 to 128 Clients. Links drift, receivers need a stronger signal, interference comes in bursts and extra Beacons are lost, all at the same time. Each network ran with 24 random seeds for each design. The first row is the headline. Its interval says how well the ratio of these 20 networks is known, and over the choice of networks it is [1.412, 2.327]. The other rows have simultaneous intervals. Wire v10 has the queue rule and the planner repairs of v11 here, so its rows compare the packet formats.
 
-<!-- plan-9-result: replace the next paragraph with the result when the run is complete -->
-> **The unseen study (plan 9) is running.** It compares the frozen wire v11 with the calendar and with wire v10 in new networks, and the scenarios and the rule for the verdict were fixed before the run.
+With the default queue wire v11 is younger than the calendar in none of the 20 networks, older in 18 and undecided in two. It delivers 45.3 % of the readings against 58.7 %, and a delivered reading is 481 s old on arrival against 64 s. The calendar is not only ahead with the worst Clients: in the half with the youngest data, the data of wire v11 are 1.924 [1.816, 2.038] times as old. With only the newest reading, wire v11 is younger in two networks, older in 14 and undecided in four.
 
-Against wire v10 the data in disturbed networks are 0.397 times as old with the default queue, and the share of generated readings that arrive is 1.053 [1.031, 1.078] times as high. Both gains shrink when v10 gets the same queue rule: the age ratio is then 0.640, and for the share no difference is shown, 1.010 [0.996, 1.026]. The gain is also uneven. At limits of 1 % or more, the half of the Clients with the youngest data has data 1.126 [1.010, 1.301] times as old as that half with wire v10. Each design is ranked separately, so the halves can be different Clients.
+What the calendar has that the schedule does not: every Client owns permanent slots, tuned for each network. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. The schedule keeps a reading until it is acknowledged.
 
-Against the calendar the transmit-time limit decides. In the modeled cases below 1 % the Gateway can send a Beacon only every few minutes, and a Client that misses it loses the table slots in it. The calendar needs no such message and keeps the more recent data there. No variant of the wire v11 planner that we tried removed the gap. At 1 % and above no difference is shown, because the intervals include 1. The queues also differ in what they promise: the calendar may drop a reading once it has been sent, whereas the schedule keeps it until it is acknowledged.
+The loss grows with the share of Clients on weak links: from 1.11 to 2.06 in one network and from 0.96 to 1.15 in another, as this share goes from none to all. A possible reason is that a Client that misses the Beacon has no slot in the table, while the calendar goes on for up to 2 h after one synchronization. This is exploratory. The study did not isolate the cause. [All 28 cells, seven metrics and the limits](logs/test/iteration-095-plan-9.md)
 
-In stable networks only wire v10 was compared with the calendar, and wire v11 stays within 1 % of v10 there when only the newest reading is kept. With a fifth of the Clients reporting every 60 s and the others every 900 s, the data of v10 were 3 to 9 % younger in the mean than those of the calendar. This holds at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. The calendar was better with 16 Clients, and with 128 Clients at 0.5 % or when all of them reported every minute. It also won with random sampling times, and at tight limits with weak links or with lost Beacons and blockage ([all cases](docs/research/README.md#where-the-result-ends)). Even where the mean favors the schedule, very old readings can be rarer with the calendar: over all 123 cases of that study it had less time with data older than two reporting periods in 93.
+### What the unseen study does not answer
+
+The rows below come from development runs, on networks for which the rule was also tuned (`MODEL`).
+
+| Reference | Networks | Queue | Age ratio, 95 % interval | Data of wire v11 |
+|---|---|---|---:|---|
+| Wire v10 as it was, with its own queue rule | 40 disturbed cases | Eight readings | 0.397 [0.359, 0.444] | younger |
+| Wire v10 | 21 stable cases | Only the newest | 1.000 [1.000, 1.001] | within 1 % in each case |
+
+The first row contains the gain of the new queue rule as well as that of the packet format. The share of generated readings that arrive is 1.053 [1.031, 1.078] times as high there. The gain is uneven: at limits of 1 % or more, the half of the Clients with the youngest data has data 1.126 [1.010, 1.301] times as old as that half with the original v10. Each design is ranked separately, so the halves can be different Clients. [Conditions](docs/research/README.md#iteration-096-model-results)
+
+In stable networks, with none of these disturbances, only wire v10 was compared with the calendar. With a fifth of the Clients reporting every 60 s and the others every 900 s, the data of v10 were 3 to 9 % younger in the mean than those of the calendar. This holds at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. The calendar was better with 16 Clients, and with 128 Clients at 0.5 % or when all of them reported every minute. It also won with random sampling times, and at tight limits with weak links or with lost Beacons and blockage ([all cases](docs/research/README.md#where-the-result-ends)). Even where the mean favors the schedule, very old readings can be rarer with the calendar: over all 123 cases of that study it had less time with data older than two reporting periods in 93.
 
 The turns for stored readings have a price. Compared with wire v11 before this rule, and with the same queue of eight, the data are 1.237 times as old in the mean with four Clients at a limit of 1 % and 20 % of the Beacons lost, and 1.448 times in the worst case. In the 21 stable cases the mean is 1.064 and the worst 1.252 (`MODEL`, development seeds). Before this version was run, limits of 1.03 and 1.01 had been set for these means, and it missed both. Without the turns a full queue left its old readings waiting, which kept the newest ones young.
 
-After an outage a full queue used to stay full if the reporting period was so short that the airtime of the Client left no room for an extra packet between two regular ones. Unless the table is crowded, the planner now places the slots of such a Client as close together as its airtime allows. The repair was tested with one Client at a limit of 1 %, reporting every 30 s at SF7 or every 60 s at SF9. In the hour that began 30 or 60 min after an outage of 10 min, its queue fell to one reading or none in every 10 min in 80 of 80 runs, against 25 of 80 before (`HOST_SM`). The table predates this repair, which shows no change of the mean age in the disturbed networks, 0.994 [0.985, 1.001] (`MODEL`).
+After an outage a full queue used to stay full if the reporting period was so short that the airtime of the Client left no room for an extra packet between two regular ones. Unless the table is crowded, the planner now places the slots of such a Client as close together as its airtime allows. The repair was tested with one Client at a limit of 1 %, reporting every 30 s at SF7 or every 60 s at SF9. In the hour that began 30 or 60 min after an outage of 10 min, its queue fell to one reading or none in every 10 min in 80 of 80 runs, against 25 of 80 before (`HOST_SM`). The unseen study includes this repair. In the 40 disturbed development cases it shows no change of the mean age, 0.994 [0.985, 1.001] (`MODEL`).
 
 [All results and methods](docs/research/README.md#9-results) · [Claims with their evidence](docs/research/CLAIMS.md)
 

@@ -649,3 +649,15 @@ The first two rows were measured before the repair of the expiry. All rows were 
 **Checks.** Fault runs at `c899a078`: 30 simulated runs of 13 h or more at 1 %, with 2, 9 and 32 Clients. No record was lost from flash, no Client stayed away and no rescue packet left its slot. ASan and UBSan reported nothing in one nine-Client run, 18 fault-injection, 60 span-evidence and 24 virtual-bench tests ([log](../../logs/test/iteration-098-fault-runs.log)). The image and the native tests ran at `b8f1ab84` and the Python tests at `6218f6c1`, on macOS arm64. `git diff` shows no difference in `src`, `include`, `test` and `platformio.ini` between the two. 31 native suites, 678/678 in Adaptive Mode ([log](../../logs/test/iteration-098-native.log)) and 678/678 in Rotation Mode ([log](../../logs/test/iteration-098-native-rotation.log)), each in four parts of 24, 65, 57 and 532. Python 473/473 in three parts of 53, 95 and 325 ([log](../../logs/test/iteration-098-python.log)). One build of the default image ([log](../../logs/build/iteration-098-build.log)). The third Python part first ran in a checkout without the RadioLib source, where one test was skipped. It ran again in full where the source is present, and that run is in the log. The commits after `6218f6c1` change documents, logs, the memory figure and the name of the build log in its script.
 
 **Open.** ERR-293, ERR-295 (misses after DATA in a reserved slot, small), plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+
+### Plan 9 of iteration 095 has run
+
+Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one run gave 227,856 rows and no failure in 4.4 h of engine time in sum.
+
+**Result: worse** (`MODEL`). In 20 unseen networks with joint disturbances the data of wire v11 with the default queue are 1.8126 [1.7420, 1.8859] times as old as those of the tuned calendar, and [1.4119, 2.3269] over the scenarios. From 1 % on the ratio is 1.703 [1.545, 1.876]. Against wire v10 with the same planner and queue rule it is 0.519 [0.486, 0.554]. [Record, rows and hashes](../../logs/test/iteration-095-plan-9.md)
+
+**Correction.** Iterations 095 and 096 reported no difference from the calendar at a Gateway limit of 1 % and above (0.937 [0.868, 1.009] and 1.048 [0.984, 1.121]). Those numbers stand for their development cells. They do not hold in unseen networks, and plan 9 replaces them as the statement on the calendar.
+
+**Checks.** The tables come from the saved rows with `python -m tools.plan9_record --check`. All 868 comparisons made from these rows equal the results file of the run. A second script, written by another agent, gave the same numbers from the database. No engine, firmware or plan changed.
+
+**Open.** Why weak Clients lose so much. Plan 9 shows the size of the loss and does not isolate a cause.

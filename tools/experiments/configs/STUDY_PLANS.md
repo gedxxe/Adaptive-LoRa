@@ -894,3 +894,11 @@ interruption. The final session completed the last pair using the same commit, b
 uses the iteration 095 engine. There is no tuning or evaluation result.
 The counts, the hash and the projection above are those of the plan before its amendments. The manifest now also holds `hold_newest` and `drain`, and its hash changes again
 with the frozen commit.
+
+### Result, 30 December 2026
+
+The plan above is unchanged. The run used the freeze commit `2d8c079b` with the engine of `90630206`. All 227,856 runs of the database are complete, none failed, and no value is undefined.
+
+**Verdict: worse.** The v11/calendar age ratio over the 20 joint cells with the default queue is 1.8126 [1.7420, 1.8859] over the seeds and [1.4119, 2.3269] over the scenarios, which gives the same word. Both lower ends are above 1, so the text says "older". With eight records the calendar is younger in 18 cells: N01 to N10 and N13 to N20. N11 (0.958) and N12 (1.106) are open. Against wire v10 the ratio is 0.519 [0.486, 0.554]. [Record with all planned tables](../../../logs/test/iteration-095-plan-9.md)
+
+The cells and the evaluation seeds 934095300 to 934095323 are used data now and never fresh evidence again.

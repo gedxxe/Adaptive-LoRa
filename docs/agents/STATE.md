@@ -21,7 +21,7 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is finished for this purpose, and what is missing is evidence. Plan 9 supplies the part that a model can give. It compares the frozen rule with a tuned calendar in networks that nobody has seen, and its single run was in progress on 30 December 2026.
+The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. What is missing is the cause of that loss and evidence from boards.
 
 The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteration-095). Name the gate that your work serves.
 
@@ -29,35 +29,41 @@ The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteratio
 |---|---|
 | G1 Cause of the loss under joint disturbances | Found. A repeat by a second agent is still open. |
 | G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
-| G3 Unseen study | [Plan 9](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9) is running. No result yet. |
+| G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
 | G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
 | G5 Paper and boards | Open. Every number of the report needs a line in the claims, a reader who wrote none of it must find no open major point, and the kit for B1 to B4 and B14 needs image, commands, expected lines, run record and a scorer that passed on a virtual capture. |
 
-Plan 9 ends in one of three ways, by the 95 % interval over the seeds of the ratio of the data age, v11 to calendar, with the default queue: *better* if the upper end is below 1, *level* if it is at most 1.05, *worse* otherwise. This verdict holds for its 20 joint scenarios. A sentence about joint disturbances in general takes the worse word of this interval and the one over the scenarios. "Worse" means that better and level were not shown, and the text says "older" only if the lower end is above 1. Whatever the verdict, the report lists the cells where the calendar is younger. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
+**Verdict of plan 9 (`MODEL`).** With the default queue the data of wire v11 are older than those of the tuned calendar, for the 20 scenarios and, by the interval over the scenarios [1.4119, 2.3269], for joint disturbances in general. The calendar also wins from a Gateway limit of 1 % on. The older statement "no difference shown from 1 %" holds for the development cells only and is not used any more. v11 has about half the data age of v10. The calendar is younger in 18 cells, and N11 and N12 are open. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
 
 ## What is frozen
 
 - **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it.
-- **Plan 9 itself**: scenarios, seeds, calendar settings and the limits of the verdict. It was amended four times, each time before any seed of it had run a tuning or an evaluation.
-- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss at Gateway limits below 1 % stays a stated limit.
+- **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
+- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
 
 ## Present numbers
 
-All ratios are mean data age, wire v11 divided by the other design (`MODEL`). A cell is one modeled network with its settings, and the 40 joint cells have all disturbances at once. A ratio below 1 means younger data with v11. The rows with eight records use 24 judge seeds. The rows with the newest sample only use four development seeds.
+All ratios are mean data age, wire v11 divided by the other design (`MODEL`). A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
 
-| Queue | Against | Ratio |
+| Queue | Against | Ratio in unseen networks |
 |---|---|---:|
-| Eight records | Original wire v10 (as in ERR-282) | 0.397 [0.359, 0.444] |
-| Eight records | Wire v10 with the same queue rule | 0.640 [0.590, 0.701] |
-| Eight records | Calendar with the held sample, all cells | 1.397 [1.210, 1.632] |
-| Eight records | The same, Gateway limit below 1 % | 1.768 [1.498, 2.111] |
-| Eight records | The same, 1 % and above | 1.048 [0.984, 1.121] |
-| Newest sample only | Wire v10 | 0.665 [0.609, 0.730] |
-| Newest sample only | Calendar, all cells | 1.132 [1.028, 1.249] |
-| Newest sample only | Calendar, below 1 % | 1.322 [1.199, 1.461] |
-| Newest sample only | Calendar, 1 % and above | 0.937 [0.868, 1.009] |
+| Eight records | Tuned calendar, all cells | **1.813 [1.742, 1.886]** |
+| Eight records | The same, Gateway limit below 1 % | 1.930 [1.732, 2.150] |
+| Eight records | The same, 1 % and above | 1.703 [1.545, 1.876] |
+| Eight records | Wire v10 with the same queue rule and planner | 0.519 [0.486, 0.554] |
+| Newest sample only | Tuned calendar, all cells | 1.451 [1.360, 1.549] |
+| Newest sample only | The same, below 1 % | 1.585 [1.449, 1.733] |
+| Newest sample only | The same, 1 % and above | 1.329 [1.247, 1.416] |
+| Newest sample only | Wire v10 with the same planner | 0.574 [0.541, 0.608] |
 
-The rows with eight records were measured before the drain rule, which changed the age in these cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
+Plan 9 does not answer these, so the development results stand:
+
+| Queue | Against | Ratio in development cells |
+|---|---|---:|
+| Eight records | Original wire v10 (as in ERR-282), 40 joint cells | 0.397 [0.359, 0.444] |
+| Newest sample only | Wire v10, 21 stable cells | 1.000 [1.000, 1.001] |
+
+Plan 9 has the drain rule. The development rows were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
 
 | Last complete check, iteration 098 | Result |
 |---|---|
@@ -81,21 +87,22 @@ The rows with eight records were measured before the drain rule, which changed t
 Numbers and reasons are in the [history](HISTORY.md#parked).
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
-- The loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
+- Remedies for the loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
-- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. The effect is small. A repair changes the planner, so it waits until after plan 9.
+- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. The effect is small. A repair changes the planner, so it waits for a decision of the owner on the rule.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
 
 ## In flight
 
 | Work | State |
 |---|---|
-| Plan 9 | Its one run started from the frozen engine on 30 December 2026. When it is complete, record the result as it comes out, in the report, the claims, this page and the marked place in both README pages. |
-| `gedxxe/099-docs` | README pages and agent pages rewritten for readers. No change of firmware or tools apart from the page list of the checker. |
+| `claude/plan9-freeze-90630206` | The record of plan 9 and the rewritten README and agent pages, in one pull request. No change of the firmware, the engine or the plan. |
 
 Iterations 091 to 098 are merged with pull requests 63 to 70.
 
 ## Next
+
+**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
 
 Work on boards starts when the owner asks for it.
 
@@ -145,9 +152,9 @@ others are NOT MEASURED.
 Remove an item when it is done and never reuse its number. B5 is part of B4,
 H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
 
-### After plan 9
+### Rule, frozen since plan 9
 
-- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 runs with this limit. Two forms were refused, a [stricter guard](HISTORY.md#scope-of-iteration-097) and [no shorter step](HISTORY.md#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
+- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 ran with this limit. Two forms were refused, a [stricter guard](HISTORY.md#scope-of-iteration-097) and [no shorter step](HISTORY.md#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
 
 ### On boards
 
@@ -241,7 +248,7 @@ belong to the owner.
   by measured values with a margin. With slots that are 39 ms shorter the first frame of a span holds one
   more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
   be saved.
-- **H33. Joint disturbances.** In plan 8 the calendar has younger data. The ablation names the walk of the link levels
+- **H33. Joint disturbances.** In plans 8 and 9 the calendar has younger data. The ablation of plan 8 names the walk of the link levels
   as the largest single cause, and it is exploratory. A changed rule needs an ADR and a new study on scenarios that nobody has seen.
 - **H34. Silent Clients at 0.35 %.** After a fault or a Gateway restart single Clients stay silent for hours, because a Beacon
   confirms at most 6 Clients and open SF9 packets use the budget of the SF10 slot. A repair changes the schedule rule.

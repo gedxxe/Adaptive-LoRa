@@ -1,9 +1,81 @@
 {
   "claims": [
     {
+      "id": "V11-unseen-calendar",
+      "text": "In 20 unseen networks with joint disturbances, a calendar tuned for each network has younger data than wire v11, below a Gateway limit of 1 % and from 1 % on.",
+      "scope": "Plan 9, 24 paired evaluation seeds per cell, 20 other seeds for the tuning, 16 ppm clock error. Default queue of eight records: mean age ratio 1.8126 [1.7420, 1.8859] over seeds and [1.4119, 2.3269] over scenarios, verdict worse. 1.930 [1.732, 2.150] below 1 % and 1.703 [1.545, 1.876] from 1 % on. Younger in 0 cells, older in 18, N11 and N12 open. Youngest half 1.924 [1.816, 2.038], oldest 10 % 1.670 [1.459, 1.911]. Newest only: 1.451 [1.360, 1.549], 1.585 [1.449, 1.733] below 1 % and 1.329 [1.247, 1.416] from 1 % on, younger in N11 and N16, older in 14 cells, 4 open. The calendar knows the initial links and the periods and may drop a record after sending it. No stable network.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-plan-9.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/plan9_record.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-unseen-service",
+      "text": "In the same 20 networks wire v11 with eight records delivers fewer samples than the tuned calendar, and they are older on arrival.",
+      "scope": "Share delivered 45.3 % against 58.7 %, difference -13.5 [-14.6, -12.4] points. Age at delivery 481 s against 64 s, difference 416.9 [391.7, 442.1] s. Time with data over two periods old 47.8 % against 23.9 %, difference 24.0 [22.7, 25.3] points. The schedule keeps an accepted record until its ACK. With only the newest sample the shares are 49.8 % and 58.7 %, and the age at delivery is 38 s against 47 s.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-plan-9.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/plan9_record.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-unseen-v10",
+      "text": "In the same 20 networks the data of wire v11 are about half as old as those of wire v10 with the same planner and queue rule.",
+      "scope": "Mean age ratio 0.519 [0.486, 0.554] with eight records, 18 cells younger, N01 and N16 open, and 0.574 [0.541, 0.608] with only the newest sample, 18 younger, N01 older at 1.009, N16 open. Share delivered with eight records 0.3 [0.1, 0.5] points higher. The v10 arm has the queue rule of ADR-126 and the drain rule of ADR-128, so it is not the firmware of iteration 094.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-plan-9.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/plan9_record.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-unseen-weak-share",
+      "text": "All else equal, the loss of wire v11 against the tuned calendar grows with the share of weak Clients.",
+      "scope": "Eight records, 0, 25, 50, 75 and 100 % weak: 1.111, 1.264, 1.683, 1.869 and 2.062 in N01 (limit 0.85 %), and 0.958, 1.006, 1.070, 1.117 and 1.152 in N11 (limit 1 %). Two planned curves. The cause is not isolated by Plan 9.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-095-plan-9.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "tools/plan9_record.py",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V11-joint-age",
       "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
-      "scope": "Four paired development seeds per cell. Newest-only powered age 0.665 [0.609, 0.730], with 38 younger and 2 older. Age at delivery 1.052 [1.007, 1.099] and share delivered 0.998 [0.980, 1.018]. The original eight-record model queue gives powered age 0.936 [0.907, 0.966], best-half age 1.003 [0.983, 1.019], age at delivery 1.004 [0.965, 1.041] and delivered share 0.985 [0.972, 1.000] times v10. With keep_sample=0 and count_refused=1, delivered share counts distinct deliveries over all generated samples, including refused submissions. All 40 cells have zero power cycling. Firmware STORE_AND_FORWARD persists accepted records in flash. This development result has no power-cycle evidence. Plan 9 has not run.",
+      "scope": "Four paired development seeds per cell. Newest-only powered age 0.665 [0.609, 0.730], with 38 younger and 2 older. Age at delivery 1.052 [1.007, 1.099] and share delivered 0.998 [0.980, 1.018]. The original eight-record model queue gives powered age 0.936 [0.907, 0.966], best-half age 1.003 [0.983, 1.019], age at delivery 1.004 [0.965, 1.041] and delivered share 0.985 [0.972, 1.000] times v10. With keep_sample=0 and count_refused=1, delivered share counts distinct deliveries over all generated samples, including refused submissions. All 40 cells have zero power cycling. Firmware STORE_AND_FORWARD persists accepted records in flash. This development result has no power-cycle evidence. V11-unseen-v10 gives the result in unseen networks.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -17,7 +89,7 @@
     {
       "id": "V11-stable-age",
       "text": "With only the newest sample queued, wire v11 is within 1 % of wire v10 in all 21 stable Plan 7 cells.",
-      "scope": "Paired seeds 31 to 34. The 21 stable cells give a mean ratio of 1.000 [1.000, 1.001]. All 123 Plan 7 cells together give 0.985 [0.972, 0.996]. A confirming study is pending.",
+      "scope": "Paired seeds 31 to 34. The 21 stable cells give a mean ratio of 1.000 [1.000, 1.001]. All 123 Plan 7 cells together give 0.985 [0.972, 0.996]. Plan 9 has no stable network, so no confirming study exists.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -30,8 +102,8 @@
     },
     {
       "id": "V11-joint-calendar",
-      "text": "With only the newest sample queued, wire v11 is older than the tuned calendar overall and below a 1 % Gateway airtime limit. At 1 % or above the interval includes equality.",
-      "scope": "Four paired development seeds per cell. Overall ratio 1.132 [1.028, 1.249]. The exploratory split gives 1.322 [1.199, 1.461] below 1 % and 0.937 [0.868, 1.009] at 1 % or above. A confirming study is pending.",
+      "text": "With only the newest sample queued, wire v11 is older than the tuned calendar in the 40 joint development cells, overall and below a 1 % Gateway airtime limit.",
+      "scope": "Four paired development seeds per cell. Overall ratio 1.132 [1.028, 1.249]. The exploratory split gives 1.322 [1.199, 1.461] below 1 % and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. It does not hold in unseen networks, where the ratio at 1 % or above is 1.329 [1.247, 1.416] (V11-unseen-calendar).",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -58,8 +130,8 @@
     },
     {
       "id": "I096-queue-calendar",
-      "text": "With the held-sample option and eight records, wire v11 has older data than the tuned calendar overall and below a 1 % Gateway limit.",
-      "scope": "Same 40 cells and 24 paired seeds. Mean age ratio 1.397 [1.210, 1.632], 1.768 [1.498, 2.111] below 1 % and 1.048 [0.984, 1.121] at 1 % and above. The first candidate was nearer the calendar at 1.120 [1.023, 1.227]. The calendar may release a sent record on overflow. The scheduled arms retain accepted records until ACK.",
+      "text": "With the held-sample option and eight records, wire v11 has older data than the tuned calendar in the 40 joint development cells, overall and below a 1 % Gateway limit.",
+      "scope": "Same 40 cells and 24 paired seeds. Mean age ratio 1.397 [1.210, 1.632], 1.768 [1.498, 2.111] below 1 % and 1.048 [0.984, 1.121] at 1 % and above. The last interval includes 1. It does not hold in unseen networks, where the ratio is 1.703 [1.545, 1.876] (V11-unseen-calendar). The first candidate was nearer the calendar at 1.120 [1.023, 1.227]. The calendar may release a sent record on overflow. The scheduled arms retain accepted records until ACK.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
@@ -73,7 +145,7 @@
     {
       "id": "I096-queue-cost",
       "text": "The turn rule misses both ordinary-load age limits against original wire v11.",
-      "scope": "Eight paired development seeds. For four Clients at 1 % and 20 % Beacon loss, mean 1.237 and worst 1.448. For 21 stable cells with eight records, mean 1.064 and worst 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Plan 9 has not run.",
+      "scope": "Eight paired development seeds. For four Clients at 1 % and 20 % Beacon loss, mean 1.237 and worst 1.448. For 21 stable cells with eight records, mean 1.064 and worst 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
