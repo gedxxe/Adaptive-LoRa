@@ -152,6 +152,16 @@ void a_lost_time_reference_frees_the_sample_on_its_way() {
     TEST_ASSERT_TRUE(waits());
     TEST_ASSERT_EQUAL_INT(int(PayloadResult::UNKNOWN), int(port.result()));
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port));
+    // The attempt is over. The Beacons after the loss report only on the DATA after it.
+    net.drop = nullptr;
+    std::string log;
+    net.serialCapture = [&](size_t node, const std::string& bytes) { if (node) log += bytes; };
+    net.clientDataTx = 0;
+    for (const auto end = net.now + 600000000; port.result() != PayloadResult::ACCEPTED && net.now < end;) net.tick();
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(port.result()));
+    unsigned reports = 0;
+    for (size_t at = 0; (at = log.find("event=V11_ACK,", at)) != std::string::npos; ++at) ++reports;
+    TEST_ASSERT_EQUAL_UINT(net.clientDataTx, reports);
 }
 
 void durable_stage_is_reported_only_by_the_sink() {
