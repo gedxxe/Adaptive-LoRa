@@ -21,11 +21,15 @@
 | `src/app/payload_port.h`, `payload_queue.*`, `record_filter.*` | Port between queue and link, the bounded queue, duplicate suppression on the Gateway |
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client queue in `alora_fifo` |
 | `src/app/restart_guard.*`, `radio_supervisor.*`, `health_report.*` | Restart hold, bounded radio restarts, `HEALTH` line |
+| `src/app/application_record_output.*` | Optional `ALORA1` record output of the Gateway |
 | `src/app/nvs_config_store.*`, `preferences_config_storage.*`, `provisioning_console.*` | Role record in `alora_nvs`, serial commands |
 | `src/common/protocol/beacon_frame.*` | Beacon codec, airtime and calendar of wire v11 in the namespace `v10`, and of wire v8 as a reference |
 | `src/common/protocol/span_schedule.h` | Choice of the span and of its table slots. The engine uses the same file. |
 | `src/common/protocol/demand_schedule.h` | Shared demand state, index, SF rule and Beacon pacer |
 | `src/common/protocol/multiclient_protocol.*` | Time budgets and registry functions of the firmware, and the packet format of wire v7 for the engine |
+| `src/common/protocol/secure_crypto.*`, `secure_wire.h` | Signature, key derivation, AES-CCM, and the sizes and time budgets of the secure envelope |
+| `src/common/protocol/message_types.h`, `payload_types.h` | Message and payload types |
+| `src/common/protocol/frame_codec.*` | Byte-order helpers of the firmware, and the codec of the wire-v7 packets for the engine |
 | `src/common/protocol/freshness_scheduler.*`, `src/app/adr_policy.*` | Selection and SF rules of wire v7. Only the engine uses them (ADR-111). |
 | `src/common/radio/` | `RadioDriver`, `AirtimeAccountant`, the SX1262 adapter |
 | `src/common/config/` | Role record validation and the regional RF checks |
@@ -46,6 +50,7 @@ there.
 | `test_beacon_frame` | The same for wire v8, and the shared SF rule and index |
 | `test_airtime_accountant` | Token bucket and rolling account, with resets |
 | `test_wire_v9_span` | Spans, open slots, their ACKs and long pauses |
+| `test_span_evidence` | Dead spans, random samples, turns, open-slot waits, the rescue slot and its rule, the old grid after a restart, the measured clock |
 | `test_wire_v9_pair` | A Gateway and a Client with `support/link_pair.h`: slots, ACK, SF, pacing, one live Client among many registered ones |
 | `test_virtual_bench` | The complete runtime of one Gateway and several Clients, each with its own clock. `ADAPTIVE_LORA_BENCH_SCENARIO` runs one scenario instead of the tests. |
 | `test_schedule_replay` | `support/schedule_replay.h` compares Adaptive Mode tables using a Gateway log of the present wire; also reads the historical wire-v8 fixture |
@@ -55,7 +60,7 @@ there.
 | `test_delivery`, `test_application_output`, `test_model_check` | Delivery stages, queue, flash FIFO, record output, every queue sequence up to depth 7 |
 | `test_runtime`, `test_display`, `test_serial_logger` | Provisioning, status lines, OLED, whole-line log drops |
 | `test_recovery`, `test_fault_injection` | Restart hold, radio restarts, outages, replays, resets |
-| `test_frame_codec`, `test_fuzz` | Codec of the wire-v7 baseline, seeded fuzzing of all parsers with the v10 envelope |
+| `test_frame_codec`, `test_fuzz` | Codec of the wire-v7 baseline, seeded fuzzing of all parsers with the envelope of wire v11 |
 | `test_bench_acceptance` | Fixture for `tools/bench_acceptance.py` |
 | `test_experiments` | `HOST_SM` experiments; a short check without `ADAPTIVE_LORA_HOST_EXPERIMENTS=1` |
 
@@ -76,6 +81,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `v10_study.py`, `v10_tables.py` | Study plan 7 of wire v10: denser calendar, load boundary, disturbances, service outcomes. It uses the runner of `v9_study.py`. The second file prints its tables | `test_v10_study.py`, `test_v10_tables.py` |
 | `v10_joint_study.py` | Study plan 8: 40 joint scenarios that the rule had not seen, calendar tuned for each, crossed bootstrap and profile interval | `test_v10_joint_study.py` |
 | `v11_unseen_study.py` | Study plan 9: frozen wire v11, true wire v10 and a tuned dense calendar in new joint scenarios | `test_v11_unseen_study.py` |
+| `wire_v11_comparison.py`, `wire_v11_agreement_study.py` | Development comparisons of wire v11 in iteration 095, with a record check | `test_wire_v11_comparison.py` |
 | `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | `test_wait_bound.py` |
 | `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | `test_compare_bench_model.py` |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |
