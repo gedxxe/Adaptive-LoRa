@@ -703,6 +703,10 @@ set only `FROZEN_ENGINE_COMMIT` in [v11_unseen_study.py](../../v11_unseen_study.
 The program refuses evaluation while this constant is unset. It checks the current engine inputs against that commit and requires
 a clean commit. The iteration 095 engine serves for the timing preflight before the freeze only.
 
+**Amended on 2026-12-30, before any tuning or evaluation run**, after a reader who wrote neither the rule nor the plan checked it. No scenario,
+seed or limit of the verdict changed. Added: a third search for the calendar, the held sample of the firmware in every arm, the interval over scenarios with the rule for
+the claim, the count of cells, the direction of each effect, the time of each arm in the projection, and a new folder after a refused projection.
+
 ### Scenarios and arms
 
 There are 20 joint cells, 10 with Gateway limit below 1% and 10 at or above it, including exactly 1%. The model uses the same nominal
@@ -725,7 +729,14 @@ account, 1 dB fading, and modeled clock error of 16 ppm in every arm. The v11 ar
 v10 arm uses `frame_format=v10, rescue=1`. Both select at the v10 launch, as required by ERR-282. The engine's v10 case
 includes the firmware rescue slot. Run both with depth 0 (replace with the newest sample) and the frozen firmware's default
 depth (8 at writing), read from `kPayloadQueueDepth`. The dense calendar uses the same queue depth and newest-first option
-as the schedule. The engine receives `count_refused=1` for every arm and depth as required by ERR-281. The share delivered
+as the schedule.
+
+The sampler of the firmware can hold the newest sample that its full queue refused. This plan fixes a rule for it and no value: at the default
+depth every arm, the calendar too, gets `hold_newest=1` if `FirmwareRuntime::offerSample()` of the frozen source calls `holdSample()`, and no
+arm gets it otherwise. The runner reads this from the source and writes it into the manifest. Depth 0 has no refused sample. The order of
+held and stored records in the schedule is that of the frozen engine. The calendar has no ACK. It sends a held sample first, and a record that it
+sent once makes room for a new one in a full queue, so it does not promise that each accepted record arrives. Both make its data younger.
+The report states this difference beside each result at the default depth. The engine receives `count_refused=1` for every arm and depth as required by ERR-281. The share delivered
 has all generated records in its denominator.
 
 ### Calendar tuning
@@ -736,7 +747,12 @@ Plan 8 search at each guard, 32 and 200 µs per second of hold. The 32 µs optio
 200 µs option keeps the full Plan 8 candidate set. Keep the two guard searches independent until the final choice, so each guard
 gets all 184 settings on the first 3 seeds, the best 12 on the first 8 and the best 4 on all 20. Reuse completed rows for
 shared seeds. Minimize the mean log normalized age, break ties by the smaller setting tuple, then choose the better finalist
-across both guards on all 20 seeds. Save all stage scores and the selected settings before evaluation. This selects the best
+across all searches on all 20 seeds.
+
+A third search has the same stages and 190 settings with long holds and few syncs, at 32 µs per second only: repeats (4, 8, 15) x SF step (0, 1, 2, 3) x weight of
+the period (0.25, 0.5) x weight of the slot length (0.5, 1) x hold (3600, 7200) s x distance of the syncs (30, 120) s, without the two that Plan 8 has. Reason: the grid of
+Plan 8 ends at 960 s, and 28 of its 40 winners came from its 24 extra settings, with holds of 3,600 or 7,200 s. On development
+seeds the wider search gave a calendar 0.976 times as old in the mean of eight Plan 8 cells (0.830 in P10-L0, the others 0.981 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
 calendar found in the prescribed search.
 
 ### Seeds, analysis and reporting
@@ -767,7 +783,16 @@ of distinguishing ratios near 1 or 1.05.
 For age ratios, pair by seed within cell and average log ratios over the selected cells for each seed, then take the
 exponential of the mean over seeds. Use a paired two-sided Student t interval with 23 degrees of freedom, on the log scale
 for ratios. Resampling of scenarios is unnecessary for this conditional estimand. The primary is the only unadjusted 95%
-interval. The secondary family contains the 867 remaining contrasts across the joint set, both Gateway strata and every cell,
+interval in the family of comparisons. Each ratio is v11 over the baseline, so below 1 v11 has the younger data. Each difference is v11 minus
+the baseline: above 0 is better for the share delivered, below 0 for age at delivery and time above two periods.
+
+The interval over seeds says how well the ratio of these 20 scenarios is known. It does not say what other scenarios would give. The report
+therefore puts a second interval next to the ratio of all 20 cells, as Plan 8 did: the mean log ratio of each cell is the unit, the variance within the
+two Gateway strata is pooled, Student t with 18 degrees of freedom, 95% and not adjusted. Its upper end gets the same three words. The verdict of the STATE rule uses the interval over
+seeds and holds for these 20 scenarios. A sentence about joint disturbances in general takes the worse word of the two intervals. "Worse" means that better and level were not shown. The text says "older" only if the lower end is above 1.
+
+For each depth and baseline the report lists the joint cells where v11 is younger, older or open, by the adjusted interval of their age ratio.
+The cells with a ratio above 1 are named too, also when open. The secondary family contains the 867 remaining contrasts across the joint set, both Gateway strata and every cell,
 at both depths, against both baselines, and for all seven metrics. Use two-sided Bonferroni intervals with joint nominal
 coverage of 95% within that family. Publish absolute arm means and each comparison, including both controlled weak-share
 curves identified by the manifest. Direction and precision can vary by metric.
@@ -791,10 +816,13 @@ all evaluation rows, failed attempts and complete results. Publish every planned
 
 `dry-run` prints the plan identity and counts without starting the engine. The preflight uses N06, N08, N16 and N19, one
 preflight seed for each, both depths and all arms with both guards for the calendar. The preflight checks stock and observer
-agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 73,920 single-engine
-tuning runs and 4,032 paired evaluation runs, or 82,048 engine calls in all. In a study folder, budget the longest stock
-preflight time per tuning run and the longest paired time per evaluation run, divide by the worker count, add 25% and
-allow 5 min for outputs. Start tuning only if this projection fits four hours. The projection is an estimate, and actual
+agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 111,888 single-engine
+tuning runs and 4,032 paired evaluation runs, or 120,016 engine calls in all. In a study folder, budget the longest stock
+preflight time of the calendar per tuning run, since only the calendar is tuned, and the longest paired time of each arm per evaluation run. Add 0.05 s per
+engine call for files, lock and process start, divide by the worker count, add 25% and
+allow 5 min for outputs. Start tuning only if this projection fits four hours. The preflight rows stay in the folder, so a refused projection
+stays refused there. While no tuning run exists, the preflight may be repeated in a new folder. After the first tuning run a new folder needs
+a dated note here. The projection is an estimate, and actual
 time depends on load, queue and calendar settings. Use at most four engine processes, one under each shared heavy-work
 lock, and rebuild from the frozen inputs for final preflight. On interruption, use the same command and folder. Completed
 jobs are committed individually to SQLite. Only interrupted or failed jobs without a completed row are run again.
@@ -826,3 +854,5 @@ Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
 The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
 interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
 uses the iteration 095 engine. There is no tuning or evaluation result.
+The counts, the hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest`, and its hash changes again
+with the frozen commit.
