@@ -35,6 +35,7 @@ These files support retained results:
 | 095 | [Development runs after plan 9](test/iteration-095-weak-client-cause.md) on its used cells: why weak Clients lose, with [rows](test/iteration-095-weak-client-cause.csv) and [patch](test/iteration-095-weak-client-cause.patch), and a calendar with one setting for all networks, with [rows](test/iteration-095-common-calendar.csv) and [selection](test/iteration-095-common-calendar-selection.csv.gz) |
 | 095 | Checks at `6a92bba`: [image](build/iteration-095-build.log), native tests in [Adaptive](test/iteration-095-native.log) and [Rotation Mode](test/iteration-095-native-rotation.log), [Python tests](test/iteration-095-python.log), [fault runs of 13 h](test/iteration-095-fault-runs.log) |
 | 096 | [Judgement of the default queue](test/iteration-096-default-queue.md), rows of [candidate 1](test/iteration-096-default-queue-candidate1.csv.gz) and [candidate 2](test/iteration-096-default-queue-candidate2.csv.gz) |
+| 096 | [Remedies at Gateway limits below 1 %](test/iteration-096-below-one-percent.md), refused, with [rows](test/iteration-096-below-one-percent.csv.gz) and [patch](test/iteration-096-below-one-percent.patch) |
 | 096 | Checks at `20493a0`: [image](build/iteration-096-build.log), native tests in [Adaptive](test/iteration-096-native.log) and [Rotation Mode](test/iteration-096-native-rotation.log), [Python tests](test/iteration-096-python.log), [fault runs of 13 h](test/iteration-096-fault-runs.log) |
 | 097 | [A filled queue empties again](test/iteration-097-drain.md), with the [judged rows](test/iteration-097-drain-judged.csv.gz), the [runs of the cure](test/iteration-097-drain-cure.csv), the [development rows](test/iteration-097-drain-development.csv.gz), the [neighbours](test/iteration-097-drain-neighbours.csv.gz) and the [refused guard](test/iteration-097-drain-guard.csv.gz) |
 | 097 | [The move of the rescue grid after a restart](test/iteration-097-grid-move.md) (ERR-292), with its [restarts](test/iteration-097-grid-move-restarts.csv.gz) and [Clients](test/iteration-097-grid-move-clients.csv.gz) |
@@ -42,6 +43,10 @@ These files support retained results:
 | 098 | [The drain rule without the short step](test/iteration-098-step.md), refused, with the [outage runs](test/iteration-098-step-cure.csv) and the [ages](test/iteration-098-step-age.csv.gz) |
 | 098 | Checks at `b8f1ab84`: [image](build/iteration-098-build.log), native tests in [Adaptive](test/iteration-098-native.log) and [Rotation Mode](test/iteration-098-native-rotation.log), [Python tests](test/iteration-098-python.log) of `6218f6c1` |
 | 098 | [Fault runs of 13 h](test/iteration-098-fault-runs.log) at `c899a078` |
+| 099 | [The last change of the rule](test/iteration-099-candidate.md), refused, with the [rows of the return test](test/iteration-099-return.csv) |
+| 099 | Checks of the report branch: [Python tests](test/iteration-099-report-python.log), [three native suites in both modes](test/iteration-099-report-native.log) |
+
+The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md), and the other build and test logs of iterations 089 to 093 from the [build memory](../docs/en/BUILD_MEMORY.md).
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

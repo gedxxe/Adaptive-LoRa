@@ -20,6 +20,14 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - Under a transmit-time limit a queue that an outage filled falls to one record or none again, also at report periods such as 30 s at SF7 and 60 s at SF9. Only the Gateway needs the new image for this. The detour over 31 s and 61 s is no longer needed (ADR-128, ERR-291). A selection for a crowded table with 128 Clients can take about twice as long on the host. In some mixed networks near full load the Clients with the longer report period get data up to about 1.16 times as old in the model (ERR-293, open). [Record](logs/test/iteration-097-drain.md)
 
+- A radio restart of a Client no longer deletes the packet that it planned for the same frame (ERR-298). Host tests only.
+
+- A stored record that is too large for the payload limit of the Gateway keeps its place in the queue, and the records behind it that fit go out (ERR-301).
+
+- `submitPayload` has the new result `TOKEN_EXHAUSTED`, and the console reports `token_exhausted`: the queue has used up its internal numbers, about two billion since the start. Stored records still go out, and a restart of the Client ends it (ERR-302). **An application that handles each `SubmitResult` needs a case for it.**
+
+- `tools/bench_acceptance.py` allows for the end of the last Beacon in fault test A4 and no longer fails a healthy Client at the edge (ERR-297).
+
 - When nobody answers in a span, the Gateway keeps the next sample, the record number and the send time that DATA in a rescue slot of that span told. Before, it gave the Client table slots for a sample that had already come (ERR-294).
 
 - With eight consecutive queue write failures behind it, the built-in sampler holds a further failed sample in RAM and tries each subsequent sample once. Samples can still go out without being stored. `STORE_FAILED` stays visible. If flash stays unwritable, the 32,000-sample record-number gap ends new holds until restart (ERR-290).

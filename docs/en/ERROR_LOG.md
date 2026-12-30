@@ -21,7 +21,7 @@ or in `git show 0f961f8:docs/en/ERROR_LOG.md`.
   Without a full entry, edit the index row. In the same change add, move or
   remove its row in the tables of [open](#open) and
   [board](#fixed-on-the-host-not-yet-checked-on-a-board) errors. A closed error
-  has no row there.
+  has no row there. A row of an open error says what it means for a user.
 - Move closed entries older than about five iterations to the index. The top of
   this page then names the commit that has their full text (ADR-110). ERR-039
   and ERR-040 were never assigned.
@@ -41,17 +41,19 @@ and log. What still needs a board.
 
 ## Open
 
-| Number | What is open | Next step |
-|---|---|---|
-| ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | B3, B6 |
-| ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
-| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
-| ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
-| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
-| ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
-| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
-| ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | A change of the planner. The exact period gave no gain in the model |
-| ERR-300 | The newest queued record can take two consecutive regular DATA while another record is ready | Count the newest turn when that record is sent at the head of the line |
+No entry below reports a lost accepted record, a nonce used twice or a radio that stays silent. How often these faults occur on air is NOT MEASURED.
+
+| Number | What is open | What it means for a user | Next step |
+|---|---|---|---|
+| ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | None seen. A slow call can make a board miss a slot. The record stays in the queue, and a loop that stops for 5 s resets the board. | B3, B6 |
+| ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | None seen. A serial line that blocks can make a board miss a slot. The record stays in the queue. | B1, B6 |
+| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Only boards that ran older firmware: somebody who gets such a board could read keys from the old dump. | B6, and erase the region when a board leaves service |
+| ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | The host tests do not prove that a site keeps its airtime limit. Do not deploy on their word alone. | B10 |
+| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | The line names a wrong reason. The radio stays off, so nothing unsafe is sent. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
+| ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | These Clients have data up to 1.16 times as old in the model. No record is lost, and a `LATEST_VALUE` queue does not have the fault. | A planner rule that drains without this loss, with limits that count the neighbours apart |
+| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A Client on a weak link can get a higher SF than it needs, which costs airtime. No record is lost. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
+| ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | The Gateway expects more samples of this Client than it makes. No record is lost. | A change of the planner. The exact period gave no gain in the model |
+| ERR-300 | The newest queued record can take two consecutive regular DATA while another record is ready | A stored record waits one turn longer. No record is lost. | Count the newest turn when that record is sent at the head of the line |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1995,6 +1997,8 @@ Client restores allocation. The three ERR-302 cases in `test_delivery` exercise
 both former boundaries and the remaining retry and drain path.
 
 ## ERR-303 - The nightly restart experiment reused the queue of a Client
+
+This was a fault of a host experiment, not of the firmware, and it is repaired. No board, record or published number is affected.
 
 Severity LOW. Status CLOSED — VERIFIED on the host. Test code only, `test/test_experiments`. Found on 2026-12-31 by the nightly job on pull requests 72 and 73.
 
