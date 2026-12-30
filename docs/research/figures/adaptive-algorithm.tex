@@ -100,7 +100,7 @@
   \Line{2}{\If $480\ \mathrm{s}<a\le T$\Then$\Call{Launch}$ in slot 246 at SF10 with chance $2^{-(1+\texttt{shift})}$}
   \vspace{4pt}
   \Line{0}{\textbf{function} $\Call{Launch}$}
-  \Line{1}{$D\gets$ eligible held sample unless an eligible head has a stored turn; otherwise use the eligible head or current newest by $u$; in rescue use held first, else current newest if eligible, with head fallback or after a stored size refusal}
+  \Line{1}{$D\gets$ eligible held sample unless an eligible head has a stored turn; otherwise use the eligible head or current newest by $u$; in rescue use held first, else current newest if eligible, with head fallback; pass over stored records refused for size at this limit}
   \Line{1}{require $D$, a valid launch window, boot and radio SF, and no active backoff if unconfirmed; refuse invalid sizes and reserve frame airtime}
   \Line{1}{$\nu\gets$ frames to the next sample\quad(\textit{0 unknown, at most 255})}
   \Line{1}{encrypt $D$ for this boot number and frame. The slot, the SF, $\nu$, $\mathit{conf}$ and a mark for more records go in clear, under the same tag}

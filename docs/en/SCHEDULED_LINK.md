@@ -48,8 +48,8 @@ while records are eligible. After a newest queued record goes ahead of the line,
 A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
 attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
 
-Rescue slots usually prefer the newest sample. If the size check refuses a queued record, the next rescue choice
-from the store begins at the head of the line. A Client that sends only in rescue slots, with a new sample for
+Rescue slots usually prefer the newest sample. A queued record that is
+refused for its size keeps its place and uses no turn, and the Client passes over records too large for this limit (ERR-301). A Client that sends only in rescue slots, with a new sample for
 each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins
 again with the newest one and can add one DATA.
 
@@ -380,6 +380,7 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is accepted, its record holds the header only. |
+| `TOKEN_EXHAUSTED` | Not accepted, because the internal numbers since the last start are used up. Stored records still go out. Restart the Client. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
 A refused call uses no record number, so a new try with the same sample is
