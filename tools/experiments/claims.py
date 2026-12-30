@@ -52,8 +52,8 @@ def render(source, destination, *, root=ROOT):
         "This matrix is generated from the claim definitions. A pending claim names its"
         " planned scope. On-air performance requires physical measurements.",
         "",
-        "Rows V11 describe development results. Rows V10, V9 and V8 cover earlier wire versions. The"
-        " claims of wire v7 are in Git at commit `c558ae8`.",
+        "Rows V11-unseen come from the confirming study of wire v11 (Plan 9). The other rows V11 and the rows I096"
+        " and I097 describe development results. Rows V10, V9 and V8 cover earlier wire versions. The claims of wire v7 are in Git at commit `c558ae8`.",
         "",
         "| ID | Claim | Scope | Evidence | Status | Artifacts |",
         "|---|---|---|---|---|---|",

@@ -25,7 +25,7 @@ baseline for tests on boards. The repository is public.
 3. For a change take a [role](docs/agents/ROLES.md): supervisor, worker or single agent.
    If the task names none and nobody sent you a brief, you are the
    supervisor.
-4. Read the [scope of the current iteration](docs/agents/STATE.md#scope-of-iteration-096)
+4. Read the [scope of the current iteration](docs/agents/STATE.md#scope-of-the-current-iteration)
    and name the gate that your work serves. Work without a gate is parked
    there in one line and not done, unless the owner asks for it.
 

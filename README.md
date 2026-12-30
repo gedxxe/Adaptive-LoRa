@@ -4,248 +4,133 @@
 
 [简体中文](README.zh-CN.md) · [Research report](docs/research/README.md) · [Setup and field test](docs/en/BENCH_RUNBOOK.md)
 
-What if one low-cost Gateway with a single half-duplex LoRa radio could collect
-industrial telemetry from up to 128 Clients, without a multichannel
-concentrator? That question motivates this project. The design draws on
-Max-Weight scheduling for Age of Information
-([Kadota et al., 2018](https://doi.org/10.1109/TNET.2018.2873606)), on age with
-random arrivals
+Adaptive-LoRa is research firmware for a LoRa network in which one Gateway collects readings from up to 128 sensor boards, called Clients. The Gateway is the same ESP32-S3 board as a Client and has a single half-duplex radio, so it either sends or receives, on one channel and at one spreading factor (SF) at a time. The alternative is a multichannel concentrator, which receives several channels and SFs at once. This project examines how far an ordinary radio can go when a schedule keeps the packets apart, and whether the readings stay recent when packets are lost, links are weak and equipment restarts.
+
+> **Status: research prototype.** All results come from calculations, models and host tests, in which the firmware runs on a PC with a simulated radio.
+> No board has run the present firmware. Range, radio timing, energy and delivery on air are NOT MEASURED.
+
+The design builds on Max-Weight scheduling for Age of Information
+([Kadota et al., 2018](https://doi.org/10.1109/TNET.2018.2873606)), on its extension to random arrivals
 ([Kadota and Modiano, 2021](https://doi.org/10.1109/TMC.2019.2959774)) and on
 hardware-aware LoRa scheduling
-([LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)). A scheduling idea can
-look convincing on paper and still leave the practical question open: when
-packets go missing and equipment restarts, does one such Gateway still get
-timely readings over the weakest links? We want to answer it with real hardware
-at an industrial site.
+([LoRaHART](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
 
-**Idea.** Many sensor boards, here called Clients, share one radio channel. If two of them send at once, both packets can be lost. So the Gateway
-gives each Client its own short time to send, a *slot*. This is time division, TDMA. The Gateway is the same low-cost ESP32-S3 board as a
-Client. Its one radio either sends or receives.
+## How it works
 
-1. The Gateway sends one signed packet, the *Beacon*. It lists who may send in the next 15 to 240 s, when, and at which spreading factor (SF).
-   A higher SF reaches farther and takes longer. The Beacon also acknowledges the readings that arrived since the one before.
-2. Each listed Client answers in its slot with one encrypted packet. It holds a reading and says when the next one will be ready.
-3. From these times and from the share of time in which it may transmit, the Gateway chooses the *span*, the time that the next Beacon covers: 2 to 32 frames of 7.5 s.
-
-The end of each frame is open to Clients without a slot. In Adaptive Mode every 3rd frame, or each frame if many Clients are silent, has a slot at SF10 for Clients that no longer hear the Beacon. There are no other packets.
+If two Clients send at once, both packets can be lost. The Gateway therefore gives each Client its own short time to send, a *slot*. This is time division multiple access (TDMA). Time is divided into frames of 7.5 s, and there are two kinds of packet.
 
 ![One Gateway with one radio, up to 128 Clients, and two packet types](docs/research/figures/adaptive-architecture.svg)
 
-**Results in short (`MODEL`).** We compared this schedule with a *fixed calendar*: each Client has its own slots, nobody acknowledges, and the Clients repeat blindly. The calendar is tuned for each case and knows the links and the reporting periods beforehand. The schedule has one setting and learns them.
+The Gateway sends a signed *Beacon* at SF9, which lists the Clients that may send next, their slots and their SF. A higher SF can be received at a lower signal level but occupies the channel for longer. The same Beacon carries acknowledgments for the DATA received since the previous one. A listed Client answers in its slot with one encrypted DATA packet, which carries a reading and announces when the next one will be ready.
 
-- **Under joint disturbances (Plan 8) the calendar has younger data than wire v10.** The readings of the schedule are 1.66 times as old in the mean. It wins in 2 of 40 cases.
-- **In a stable network (Plan 7) wire v10 has younger data than the calendar** by 3 to 9 % in the mean. This holds with 64 or 128 Clients when radios may send at least 1 % of the time, or 0.7 % with 128.
-
-[Both results and where each design wins](#main-result)
-
-> **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
-> NOT MEASURED. One Gateway serves one channel, and the study uses DATA payloads of 32 B, which hold a reading of 26 B.
-
-**Start.** [Test with two boards](docs/en/BENCH_RUNBOOK.md) · [Repeat the tables without a board](#how-to-start) ·
-[Research report](docs/research/README.md) · [Protocol](docs/en/SCHEDULED_LINK.md)
-
-## What is new
-
-1. **Point-to-multipoint LoRa with one ordinary half-duplex radio** at the Gateway, up to 128 Clients and no concentrator.
-   One signed Beacon schedules many frames and acknowledges them, and a Client needs one packet for each reading. Firmware
-   and model share the code for sizes, slot tables, SF and airtime, and the log of a Gateway can be replayed on a host.
-2. **A TDMA schedule whose length follows the transmit-time limit.** Many regions let a radio send only a small share of the time.
-   Before each Beacon the Gateway looks for a span of at most one minute that its airtime pays for and that serves every reading known to be due.
-   If there is none, it weighs the number of slots against the time to the next Beacon. A table entry can repeat if no span serves all readings without that.
-   For 128 Clients and a payload ceiling of 32 B, the wait for a slot or an authenticated reception in an open slot is at most 31 sent Beacons at 1 % and
-   73 without a limit, or 21 and 35 if the Gateway takes no span back ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
-3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
-   wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
-   The bound leaves out the Gateway limit. At 1 % or more, with periodic readings and continuous power, the age with wire v10 is 5 to 8 % above a numerical estimate of it
-   (`MODEL`, [other seeds](docs/research/README.md#cost-and-service)). With wire v9 it was 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts.
-4. **Where the schedule wins.** A map over limit and number of Clients shows where this schedule, with acknowledgments and announced
-   samples, has younger data than a calendar or ALOHA without them, and where it does not.
-
-The next step is the test with two boards, then an industrial trial. [Steps](docs/research/README.md#11-from-the-model-to-an-industrial-trial)
-
-The parts are known one by one, for example a schedule period computed for each round from reported demand
-([Low-Power Wireless Bus, 2012](https://doi.org/10.1145/2426656.2426658)), TDMA with one LoRa radio
-([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), all slots of a node in one reply
-([Haxhibeqiri et al., 2019](https://doi.org/10.1109/JIOT.2018.2878942)), grants that repeat
-([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) and group
-acknowledgments ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
-In a targeted search, which was not a systematic review, we found no LoRa network that computes the span of each Beacon from the airtime
-that is left and from announced readings.
-[Comparison with the closest works](docs/research/README.md#what-is-new)
-
-## New in wire v10 and v11
-
-Wire v10 added five parts against the cases in which wire v9 lost ([decision](docs/en/DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses)). None is a new idea, and the report names [where each is known from](docs/research/README.md#recovery-lists-and-losses).
-
-| Case | What the schedule does now |
-|---|---|
-| Many Clients report every minute, and the Beacon is full | One bit for each Client names it in a list. Listed Clients share a period or take turns, and Gateway and Clients compute the same slots. |
-| Packets are lost although the signal is strong | Such a loss counts less toward a higher SF |
-| Three announced readings stay away and no slot is answered | The Gateway takes back the misses of the span, at most twice in a row |
-| Readings come at random times | Frequent Clients get a repeating slot, rare ones use the open part |
-| A Client no longer hears the Beacon at SF9 | After 8 min without a Beacon it may use the rescue slot at SF10. The limit is 40 min without a clock estimate and up to 4 h with one. |
-
-In wire v11 the Beacon tells how often the rescue slot comes and the chance of using it. [Decision](docs/en/DECISIONS.md#adr-122--the-beacon-tells-the-rule-of-the-rescue-slot)
-
-Mean age of the data in wire v11, relative to the baseline. Below 1 means younger data. Iteration 095 development results (`MODEL`), with 95 % intervals.
-
-| Cells and queue | Baseline | Ratio | Younger / within 1 % / older |
-|---|---|---:|---:|
-| 40 with joint disturbances, newest sample only | Wire v10 | 0.665 [0.609, 0.730] | 38 / 0 / 2 |
-| The same 40, original queue of eight records | Wire v10 | 0.936 [0.907, 0.966] | 30 / 2 / 8 |
-| 123 of Plan 7, newest sample only | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
-| 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
-
-- With eight records the age ratio for the best half of Clients is 1.003 [0.983, 1.019]. The share delivered is 0.985 [0.972, 1.000] times that of v10. Age increases most in P17-L1 (1.148) and P02-L1 (1.117). With only the newest sample queued, records are 1.052 [1.007, 1.099] times as old at delivery.
-- With only the newest sample, against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
-
-In iteration 096 the default flash queue gives each accepted record an attempt within 16 eligible non-rescue DATA. A Client that sends only in rescue slots has no such bound. In 40 joint cells with 24 paired judgement seeds (`MODEL`), mean age is 0.415 [0.373, 0.465] times original v11 and 0.640 [0.590, 0.701] times v10 with the same rule. Against original v10, mean age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Where the Gateway may send 1 % of the time or more, the age ratio of the half of the Clients with the youngest data is 1.126 [1.010, 1.301] against original v10, both with eight queue places, and 1.757 in P11-L0. Each arm ranks its own Clients, so the two halves can be different Clients.
-
-The rule misses limits 9 and 10 in development models against original v11. In ordinary-load runs, the geometric mean age ratio is 1.237 and the worst is 1.448. In the 21 stable cells with eight records, the mean is 1.064 and the worst is 1.252 in 128-05. At Gateway limits of 2 % and above and with no limit, the stable-cell ratios are 1.00 to 1.02. In 128-05 original v11 kept data younger by leaving old records in the full queue for longer.
-
-Against the tuned calendar with the same eight-record depth and held-sample option, mean age is 1.397 [1.210, 1.632] times the calendar's. It is 1.768 below a 1 % Gateway limit and 1.048 [0.984, 1.121] at 1 % and above. The refused first candidate was closer to the calendar at 1.120, but in one host run it delivered zero records from the store. The calendar can release a record after sending it. The schedule keeps accepted records until ACK. [Iteration 096 results](docs/research/README.md#iteration-096-model-results)
-
-When an application needs only the latest value, one-place [`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) replaces the old value and spends no turns on a backlog.
-
-After an outage of 10 min at a limit of 1 %, all 80 host runs with one Client fell to at most one stored record in each of six consecutive windows of 10 min (`HOST_SM`, [decision](docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty)). The windows start 30 min after the outage at SF7 with a report every 30 s, and 60 min after it at SF9 with a report every 60 s. The planner before met this in 25 of 80 runs. In networks of 16 Clients after the same outage, none of 128 Clients stayed above one record through a full window at SF7, and 2 of 128 did at SF9. In a crowded table a queue can still stay full. The default Client keeps accepted records in flash until their ACK. A newer sample can replace a refused sample held in RAM, and a reset loses it.
-
-Other Clients can pay for this. With 96 Clients, half at 60 s and half at 300 s, the data of the Clients with the longer report period gets 1.156 [1.088, 1.227] times as old (`MODEL`, [open](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)).
-
-The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
-
-## Frame
+One Beacon covers a *span* of 2 to 32 frames, that is 15 to 240 s. Many regions allow a radio to send only a small share of the time, for example 1 %, and the Beacon is the most expensive packet that the Gateway sends. A long span saves this airtime, but it delays the acknowledgments and the reaction to a change. Before each Beacon the Gateway therefore looks for a short span that it can afford and that serves every reading known to be due. If there is none, it weighs the number of slots against the time until the next Beacon.
 
 ![Spans and frames of wire v11 to scale](docs/research/figures/adaptive-frame.svg)
 
-A Client attempts each reading at most once between two verified Beacons, as long as at most 64 attempts are open. Its queue retains unacknowledged readings subject to its
-[delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
-With 32 B payloads a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
-[Protocol](docs/en/SCHEDULED_LINK.md)
+The end of each frame is open to Clients without a slot, such as one that has just started or reports at random times. In Adaptive Mode, the default, a Client may also use a *rescue slot* at SF10 once the span is over and it has heard no Beacon for 8 min. It may do so until 40 min after the last Beacon, or up to 4 h if the Client could measure its clock. The slot comes in every third frame, or in each frame if many Clients are silent, and the last Beacon that the Client heard tells it which. The current packet format, wire v11, introduced this announcement. When many Clients report every minute and a table of individual slots would not fit, the Beacon names Clients by one bit each, and all boards compute the same slots from that list.
 
-## Main result
+By default a Client stores up to eight readings in flash and keeps each one until it is acknowledged. New readings go first, but stored ones get regular turns so that they are not left behind. An application that needs only the latest value can use a one-place queue ([`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)), which spends no slots on older readings.
 
-Plans 7 and 8 both use wire v10.
+The [protocol page](docs/en/SCHEDULED_LINK.md) defines the packets, the slot times and the exact conditions for [rescue](docs/en/SCHEDULED_LINK.md#rescue-slot) and repeated attempts. The [report](docs/research/README.md#5-adaptive-schedule) derives the rules and gives them as four algorithms.
 
-Age is the time since the newest received reading was taken, divided by the reporting period of the Client. In steady operation 0.5 is the lowest possible mean for periodic readings.
-The tables give the age with the schedule divided by the age with the other design. Below 1 the schedule has the younger data. Bold values show where the other design is better.
+## What is new
 
-- **The calendar has the younger data** with joint disturbances. With one change at a time it also has them with 16 Clients, with 128 at 0.5 %, with all 128 reporting every minute, with half or all of the Clients every minute at 0.5 %, with readings at random times, with weak links or blockage at tight limits, with interference that nothing survives, and in most cases with thresholds 3 dB higher.
-- **The schedule has the younger data** on stable links with 64 Clients at every tested limit and with 128 from 0.7 %, when a fifth of them report every minute. This also holds when all report every 15 minutes, when half of them or all 64 report every minute at 1 % or more, and with lost packets alone.
-- **Very old readings** are rarer with the calendar: it has less time with readings older than two periods in 93 of the 123 cases of Plan 7.
+Each part of this design is known by itself. Earlier work computes a schedule period for each round from reported demand
+([Low-Power Wireless Bus, 2012](https://doi.org/10.1145/2426656.2426658)), runs TDMA with one LoRa radio
+([Ngo et al., 2026](https://doi.org/10.3390/s26144381)), gives a node all its slots in one reply
+([Haxhibeqiri et al., 2019](https://doi.org/10.1109/JIOT.2018.2878942)), repeats a grant
+([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) or acknowledges a group of packets at once
+([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
+The contribution is their combination on one ordinary radio: the Gateway computes the span of each Beacon from the airtime it has left and from the readings that the Clients have announced.
+In a targeted search, not a systematic review, we found no LoRa network that does this.
+[Comparison with the closest works](docs/research/README.md#what-is-new)
 
-### Joint disturbances, Plan 8
+The report also derives what a transmit-time limit costs in slots, in waiting time and in age. With 128 Clients, a payload ceiling of 32 B and a limit of 1 %, a Client is assigned a slot or heard in an open one within 31 sent Beacons. This assumes one Gateway session, completed spans and a full search, and does not guarantee delivery (`ANALYTICAL`, [all conditions](docs/research/README.md#bound-on-the-wait)).
 
-Links drift, receivers need a stronger signal, bursts disturb the channel and extra Beacons are lost, all in the same run. 20 random networks with 32 to 128 Clients run twice each, without and with a loss that grows with the length of a packet: 40 cases, 24 seeds each (`MODEL`).
+Firmware and model compile the same code for packet sizes, slot tables, SF and airtime, so the log of a real Gateway can be replayed on a PC to check the slots that the board chose.
 
-| Schedule against the tuned calendar | Cases | Age ratio | 95 % interval |
-|---|---:|---:|---:|
-| Planned comparison: 64 or 128 Clients, loss grows with the length | 10 | **1.637** | 1.380 to 1.941 |
-| All cases | 40 | **1.664** | 1.469 to 1.884 |
+<a name="main-result"></a>
 
-Case by case, with simultaneous intervals, the schedule wins 2, loses 34, and 4 are open. Its readings are older than two periods in 23.2 % of the time, those of the calendar in 21.0 %, and this difference is open.
-[Method and all cases](docs/research/README.md#joint-disturbances-plan-8)
+## Results
 
-### One change at a time, Plan 7
+A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the data of wire v11 are 1.81 times as old. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
 
-The [plan](tools/v10_study.py) was committed before the run: 123 cases, 40 seeds, 45,040 runs. Its 33 tests are all supported (`MODEL`), and 8 of them say that this calendar is better. The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939, in the same cases.
-Over the 123 cases the schedule is younger in 73, the calendar in 40, and 10 are open.
+These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. The table gives the mean age with wire v11 divided by the mean age with the other design, so a value above 1 means that wire v11 has the older data.
 
-![Age ratio of wire v10 to a tuned calendar, ALOHA and ideal carrier sense against the limit](docs/research/figures/adaptive-results-v10.svg)
+| Reference | Limit of the Gateway | Age ratio, 95 % interval | Data of wire v11 |
+|---|---|---:|---|
+| **Eight stored readings (default)** | | | |
+| Calendar | All 20 networks | **1.813 [1.742, 1.886]** | older |
+| Calendar | Below 1 % | 1.930 [1.732, 2.150] | older |
+| Calendar | 1 % or more | 1.703 [1.545, 1.876] | older |
+| Wire v10 | All 20 networks | 0.519 [0.486, 0.554] | younger |
+| **Only the newest reading** | | | |
+| Calendar | All 20 networks | 1.451 [1.360, 1.549] | older |
+| Calendar | Below 1 % | 1.585 [1.449, 1.733] | older |
+| Calendar | 1 % or more | 1.329 [1.247, 1.416] | older |
+| Wire v10 | All 20 networks | 0.574 [0.541, 0.608] | younger |
 
-In ALOHA the Clients send without slots. Like the calendar it has no acknowledgments, sends blind repeats and has its best setting for each case.
+The "limit" is the share of time in which the Gateway may send. The 20 modeled networks have 40 to 128 Clients. Links drift, receivers need a stronger signal, interference comes in bursts and extra Beacons are lost, all at the same time. Each network ran with 24 random seeds for each design. The first row is the headline. Its interval says how well the ratio of these 20 networks is known, and over the choice of networks it is [1.412, 2.327]. The other rows have simultaneous intervals. Wire v10 has the queue rule and the planner repairs of v11 here, so its rows compare the packet formats.
 
-| Against, Clients | 0.5 % | 0.7 % | 1 % | 2 % | 5 % | 10 % | No limit |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Tuned calendar, 16 | **1.020** | **1.024** | **1.023** | **1.023** | **1.021** | **1.019** | **1.018** |
-| Tuned calendar, 64 | 0.990 | 0.980 | 0.972 | 0.971 | 0.969 | 0.967 | 0.966 |
-| Tuned calendar, 128 | **1.063** | 0.929 | 0.914 | 0.908 | 0.909 | 0.911 | 0.911 |
-| ALOHA, 16 | 0.937 | 0.963 | 0.985 | 0.965 | 0.990 | 0.981 | 0.980 |
-| ALOHA, 64 | 0.789 | 0.816 | 0.818 | 0.801 | 0.798 | 0.796 | 0.795 |
-| ALOHA, 128 | 0.721 | 0.639 | 0.620 | 0.608 | 0.606 | 0.607 | 0.607 |
+With the default queue wire v11 is younger than the calendar in none of the 20 networks, older in 18 and undecided in two. It delivers 45.3 % of the readings against 58.7 %, and a delivered reading is 481 s old on arrival against 64 s. The calendar is not only ahead with the worst Clients: in the half with the youngest data, the data of wire v11 are 1.924 [1.816, 2.038] times as old. With only the newest reading, wire v11 is younger in two networks, older in 14 and undecided in four.
 
-In this table each Client reports every 60 s with a chance of 20 % and else every 900 s, links are stable with 3 dB of margin, and nothing interferes. Other conditions, with 64 and 128 Clients in the first five rows:
+What the calendar has that the schedule does not: every Client owns permanent slots, tuned for each network. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. The schedule keeps a reading until it is acknowledged. The tuning is not the main reason for the lead: in later development runs one common setting for all 20 networks did nearly as well, with data 1.028 [1.009, 1.048] times as old as with the tuned settings ([runs](logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)).
 
-| Condition | Age ratio to the calendar |
-|---|---:|
-| All report every 900 s | 0.95 to 0.98 |
-| Half report every 60 s, 1 % or more | 0.83 to 0.94 |
-| Half report every 60 s, 0.5 % | **1.05 and 1.17** |
-| All 64 report every 60 s, 1 % or more | 0.82 to 0.90 |
-| All 128 report every 60 s | **1.40 to 1.63** |
-| Lost DATA, lost Beacons, or interference with 6 dB capture | 0.95 in the mean |
-| Interference without capture | **1.03** |
-| Readings at random times | **1.01** |
-| Weak links or lost Beacons with blockage, tight limits | **1.04** |
-| Reception thresholds 3 dB higher | **1.09** |
-| Links that drift | 1.02, open (0.98 to 1.07) |
+The loss grows with the share of Clients on weak links: from 1.11 to 2.06 in one network and from 0.96 to 1.15 in another, as this share goes from none to all. A possible reason is that a Client that misses the Beacon has no slot in the table, while the calendar goes on for up to 2 h after one synchronization. This is exploratory. The study did not isolate the cause. [All 28 cells, seven metrics and the limits](logs/test/iteration-095-plan-9.md)
 
-- **Very old readings.** With 128 Clients in the first table 0.42 % of the time is older than two periods, against 0.56 % with the schedule.
-- **Transmit time.** In the first table a Client of the schedule transmits 0.23 to 0.60 times as long as one of the calendar. Listening time was not counted.
-- **Better references.** A calendar that also knows all sampling times has younger data, ratio 1.05. So does ALOHA in which every Client can sense every other one, 1.04.
-- **Against wire v9**, the version before, the data are 1 % younger in the first table and 25 % when half or all of the Clients report every 60 s. Wire v9 is younger in 2 of the 123 cases, by at most 1 %.
-- **Without a test.** 29 cases have no test against the calendar. The [report](docs/research/README.md#hypotheses) names them.
+### What the unseen study does not answer
 
-[All results](docs/research/README.md#9-results)
+The rows below come from development runs, on networks for which the rule was also tuned (`MODEL`).
 
-## State of the firmware
+| Reference | Networks | Queue | Age ratio, 95 % interval | Data of wire v11 |
+|---|---|---|---:|---|
+| Wire v10 as it was, with its own queue rule | 40 disturbed cases | Eight readings | 0.397 [0.359, 0.444] | younger |
+| Wire v10 | 21 stable cases | Only the newest | 1.000 [1.000, 1.001] | within 1 % in each case |
 
-No board has run this state of the firmware. Host tests check it, with the firmware compiled for a PC and a simulated radio. An audit in iteration 094 changed what an operator sees:
+The first row contains the gain of the new queue rule as well as that of the packet format. The share of generated readings that arrive is 1.053 [1.031, 1.078] times as high there. The gain is uneven: at limits of 1 % or more, the half of the Clients with the youngest data has data 1.126 [1.010, 1.301] times as old as that half with the original v10. Each design is ranked separately, so the halves can be different Clients. [Conditions](docs/research/README.md#iteration-096-model-results)
 
-- **Samples.** The built-in sampler offers a sample again when the flash was busy. If the next sample is due first, it gives the old one up and `SAMPLE_LOST` reports it. A full queue still refuses new samples.
-  An application on the Gateway can refuse a record for good, so that it no longer blocks the queue.
-- **Worn flash.** The queue goes past a sector that it cannot write and reports `DELIVERY_SECTOR`. A damaged old sector no longer keeps a board off.
-- **Radio restarts.** A silent Client or Gateway repeats the restart of its radio every 600 s, because a receiver can stop without an error. Two transmissions in a row that fail also restart the radio. The Gateway keeps its session and what it knows of its Clients.
-- **Replaced boards.** There is a [procedure to replace a defective Client](docs/en/OPERATIONS.md#replace-a-defective-client-board). It includes a RESET of the Gateway.
-- **Two boards with one image.** The installer lists the board of each image in a file beside the images and refuses a second board. If two boards still share an image, the Gateway reports packets with a lower boot number in `lower_boots`. It cannot see every such case.
+In stable networks, with none of these disturbances, only wire v10 was compared with the calendar. With a fifth of the Clients reporting every 60 s and the others every 900 s, the data of v10 were 3 to 9 % younger in the mean than those of the calendar. This holds at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. The calendar was better with 16 Clients, and with 128 Clients at 0.5 % or when all of them reported every minute. It also won with random sampling times, and at tight limits with weak links or with lost Beacons and blockage ([all cases](docs/research/README.md#where-the-result-ends)). Even where the mean favors the schedule, very old readings can be rarer with the calendar: over all 123 cases of that study it had less time with data older than two reporting periods in 93.
 
-[Operation](docs/en/OPERATIONS.md) · [Test status](docs/en/ASSURANCE.md#status)
+The turns for stored readings have a price. Compared with wire v11 before this rule, and with the same queue of eight, the data are 1.237 times as old in the mean with four Clients at a limit of 1 % and 20 % of the Beacons lost, and 1.448 times in the worst case. In the 21 stable cases the mean is 1.064 and the worst 1.252 (`MODEL`, development seeds). Before this version was run, limits of 1.03 and 1.01 had been set for these means, and it missed both. Without the turns a full queue left its old readings waiting, which kept the newest ones young.
 
-<a name="mode-comparison"></a>
+After an outage a full queue used to stay full if the reporting period was so short that the airtime of the Client left no room for an extra packet between two regular ones. Unless the table is crowded, the planner now places the slots of such a Client as close together as its airtime allows. The repair was tested with one Client at a limit of 1 %, reporting every 30 s at SF7 or every 60 s at SF9. In the hour that began 30 or 60 min after an outage of 10 min, its queue fell to one reading or none in every 10 min in 80 of 80 runs, against 25 of 80 before (`HOST_SM`). The unseen study includes this repair. In the 40 disturbed development cases it shows no change of the mean age, 0.994 [0.985, 1.001] (`MODEL`).
 
-## Two modes
+[All results and methods](docs/research/README.md#9-results) · [Claims with their evidence](docs/research/CLAIMS.md)
 
-Both modes use the same packet format and security. They differ in how they choose table slots and use
-open slots, next-sample hints and the correction for missed polls.
+### Earlier formats
 
-![Example of slot tables in Rotation and Adaptive Mode with eight Clients](docs/research/figures/adaptive-slots.svg)
+In wire v9 one Beacon first covered many frames. Wire v10 added the list, the rescue slot and a milder reaction to losses. With [one disturbance at a time](docs/research/README.md#plan-7-results-on-the-development-grid) it had younger data than the calendar in 73 of 123 cases and older data in 40, with 10 open. Under [joint disturbances](docs/research/README.md#joint-disturbances-plan-8) it lost, with an age ratio of 1.664 [1.469, 1.884], and that loss led to wire v11 (all `MODEL`).
 
-| | Adaptive Mode (default) | Rotation Mode |
-|---|---|---|
-| Next Clients | Those that waited for more than 16 Beacons, then due probes and due samples, then Clients without a known sample, older records and other probes | The next ones in the registry |
-| Span | 2 to 32 frames, entries can repeat | 2 to 16 frames, one slot for each Client |
-| Uses the announced sample time | Yes | No |
-| A slot does not fit in the frame | Try other candidates. A due sample can move to a later frame | Use the next frame |
-| Compact list | Yes, when entries cannot serve the demand | No, and no rescue slot |
-| A Client stays silent | Rarer probes | One slot in each pass |
-| Use it for | Normal operation | Baseline of a comparison |
-| Build | `heltec_wifi_lora_32_V3_secure` | `heltec_rotation` |
+<a name="limits"></a>
 
-## Algorithms
+## Known limits
 
-[Symbols and derivation](docs/research/README.md#5-adaptive-schedule) ·
-[LaTeX source](docs/research/figures/adaptive-algorithm.tex)
+Nothing is proven on air. The time budgets for signature, encryption and radio changes are design values that a board has to confirm. Next come the [test with two boards](docs/en/BENCH_RUNBOOK.md), a trial with more Clients and an [industrial trial](docs/research/README.md#11-from-the-model-to-an-industrial-trial).
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1, wire v10 Gateway. Choose the span and its table under the transmit-time limit, send the Beacon and learn from each slot." width="560">
+Some Clients pay for others. In a modeled network of 96 Clients with mixed SF, a limit of 1 % and 10 % of Beacons and DATA lost, half report every 60 s and half every 300 s. With the repair above, the data of the slower half are 1.156 [1.088, 1.227] times as old as without it, and 1.101 [1.059, 1.144] times on fresh seeds (`MODEL`). This fault is [open](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). In a crowded network a queue can also stay full.
 
-<img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
+Recovery can be slow. At a very tight limit of 0.35 %, single Clients can remain silent for hours after a fault or a Gateway restart (`HOST_SM`). A restarted Gateway listens for Clients that still use the old rescue slots, but with one such Client it heard nothing in 44.8 % of the restarts if the slot comes in every frame, and in 76.0 % if it comes in every third (`HOST_SM`). Its Beacons and their packets can then collide for a time. [Operating limits](docs/en/OPERATIONS.md#limits-that-remain)
 
-<img src="docs/research/figures/adaptive-algorithm-adr.png" alt="Algorithm 3. Smooth the SNR, correct the thresholds from unanswered polls and choose the lowest SF that the corrected SNR allows." width="560">
+One Gateway serves one channel. If it fails, the network stops and the Clients hold what fits in their queues until it returns. A full queue refuses new readings. The built-in sampler holds the newest of them in RAM, where a reset loses it.
 
-<img src="docs/research/figures/adaptive-algorithm-turns.png" alt="Algorithm 4. Give the entries their slots, then let the members of the list take turns in registry order through the room of each frame." width="560">
+An acknowledgment is not storage. It means that the Gateway has dealt with the reading: its application accepted it, already knew it, or refused it for good. The Client then deletes its copy. A temporary refusal is not acknowledged, and the reading is sent again. Durable storage is the task of the application. [Delivery semantics](docs/en/SCHEDULED_LINK.md#delivery-semantics)
+
+After a reset a Client sends its first packet without proof that the Gateway it hears is live ([threat model](docs/en/THREAT_MODEL.md)). The firmware refuses invalid radio profiles, but this does not prove that a site complies with its regulations.
+
+The study uses payloads of 32 B, which hold a reading of 26 B, and the energy that Clients spend on listening was not counted.
 
 ## How to start
 
-Use two Heltec WiFi LoRa 32 V3.4 boards of the 902–928 MHz variant, two antennas
-and two USB-C data cables. Follow the [setup guide](docs/en/BENCH_RUNBOOK.md) in order:
+You need two Heltec WiFi LoRa 32 V3.4 boards of the 902–928 MHz variant, two antennas
+and two USB-C data cables. In outline, with every step in the [setup guide](docs/en/BENCH_RUNBOOK.md):
 
-1. Attach the antennas before powering the boards and confirm the permitted RF setup for your site.
-2. Install PlatformIO and the host tools, identify both serial ports, and build and upload
+1. Attach the antennas before powering the boards, and confirm the permitted RF setup for your site.
+2. Install PlatformIO and the host tools, then build and upload
    `heltec_wifi_lora_32_V3_secure` to both boards.
-3. Provision one Gateway and one Client using the same credential generation. Reset both boards, check their
-   configuration and capture the first DATA deliveries and their ACKs.
+3. Provision one board as the Gateway and one as a Client from the same credential generation, reset both, and check that the first DATA packets arrive and are acknowledged.
 
-No board is needed to repeat the results. The last command prints the tables of
-Plan 7 from the recorded runs. It needs Python 3.9 or newer and no packages:
+The results can be repeated without a board. The last command below prints the tables of the
+wire v10 study from the recorded runs. It needs Python 3.10 or newer and no packages.
 
 ```sh
 git clone https://github.com/gedxxe/Adaptive-LoRa.git
@@ -253,34 +138,28 @@ cd Adaptive-LoRa
 python -m tools.v10_tables
 ```
 
-[All commands](docs/research/EXPERIMENTS.md)
+The commands for the other results, including those of wire v11, are on the [reproduction page](docs/research/EXPERIMENTS.md).
 
-## Limits
+<a name="mode-comparison"></a>
 
-- One Gateway serves one channel. If it fails, the network stops, and the
-  Clients keep their records until it returns.
-- Periodic readings cannot have a mean age below half a reporting period.
-- The time budgets for signature, encryption and radio changes are design values
-  that a board has to confirm.
-- A Client sends its first packet after a reset without proof that a live Gateway
-  is present. [Threat model](docs/en/THREAT_MODEL.md)
-- Accepted DATA is not yet stored DATA. The application on the Gateway has to
-  store it.
-- The firmware refuses invalid radio profiles. This does not prove legal
-  compliance at a site.
+### Two modes
 
-## Repository
+The firmware has two modes with the same packet format and security. Adaptive Mode is the one described above and the default build. Rotation Mode (`heltec_rotation`) gives each Client one slot in the order of the registry and ignores the announced reading times, the list and the rescue slot. It serves as the baseline for tests on boards. [Rules of both modes](docs/en/SCHEDULED_LINK.md#slot-selection)
 
-| Folder | Content |
+![Example of slot tables in Rotation and Adaptive Mode with eight Clients](docs/research/figures/adaptive-slots.svg)
+
+## Where to read on
+
+| Page | Content |
 |---|---|
-| [docs/research](docs/research/README.md) | Research report, commands, claims |
-| `docs/en`, `docs/zh-CN` | [Protocol](docs/en/SCHEDULED_LINK.md), [configuration](docs/en/CONFIGURATION.md), [radio profiles](docs/en/RF_PROFILES.md), [operation](docs/en/OPERATIONS.md), [test status](docs/en/ASSURANCE.md) |
-| `src`, `include`, `test` | Firmware and its tests |
-| `tools` | Models, experiments, provisioning and bench tools |
-| `logs` | Recorded runs |
+| [Research report](docs/research/README.md) | Design, proofs, experiments, results and threats to validity |
+| [Protocol](docs/en/SCHEDULED_LINK.md) | Packets, slot times, slot selection, delivery |
+| [Configuration](docs/en/CONFIGURATION.md) and [radio profiles](docs/en/RF_PROFILES.md) | Settings, build options, regional limits |
+| [Operation](docs/en/OPERATIONS.md) | Status lines, faults, [replacing a board](docs/en/OPERATIONS.md#replace-a-defective-client-board), connecting an application |
+| [Test status](docs/en/ASSURANCE.md) | What has been tested, and what has not |
 | [AGENTS.md](AGENTS.md) | Rules for contributors and AI agents |
 
-The report on the earlier format, wire v7, is at commit
+The firmware and its tests are in `src`, `include` and `test`. The models, experiments and bench tools are in `tools`, and the recorded runs in `logs`. The report on the older wire v7 is at commit
 [`07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md).
 
 ## Citation and license

@@ -735,6 +735,8 @@ A Client uses the values of the last Beacon that it heard. An old value can cost
 
 **Result (`MODEL`).** In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. The restart result is in ADR-124. On-air performance is NOT MEASURED. [Wire v11 results](../research/README.md#wire-v11-development-results)
 
+Added on 30 December 2026: the 0.937 at 1 % or above does not hold in unseen networks. Plan 9 gives 1.329 [1.247, 1.416] there with only the newest sample. No decision of this ADR rests on it. [Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+
 **Consequences in the firmware.** Boards with wire v10 and v11 refuse each other. A Beacon is 3 bits longer, which is one byte or none.
 If the Clients do not hear the Gateway but it hears them, it hears them for up to 4 h. So it restarts its radio later than with v10, because it does that only when it hears nobody. The Clients restart theirs as before.
 
@@ -822,6 +824,8 @@ Under heavy overload the turn rule can increase repeat offers at the application
 | 16, 5 s, 1.5 h | 0 / 9,871 | 20 / 9,964 (0.2 %) |
 
 In the judged `MODEL` run the final v11 mean age is 0.415 [0.373, 0.465] times original v11 and 0.640 [0.590, 0.701] times v10 with the same rule and 0.397 [0.359, 0.444] times original v10. Delivered share against original v10 is 1.053 [1.031, 1.078]. With the same hold option in the calendar, the mean age ratio is 1.397 [1.210, 1.632], against 1.120 [1.023, 1.227] for the refused candidate. [Rows, intervals and all limits](../../logs/test/iteration-096-default-queue.md). On air: NOT MEASURED. Plan 9 has not run.
+
+Added on 30 December 2026: Plan 9 has run with this rule. In unseen networks the ratio to the calendar is 1.813 [1.742, 1.886], and 0.519 [0.486, 0.554] to v10 with the same rule. [Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 ## ADR-127 - Restart silent radios every 600 s
 

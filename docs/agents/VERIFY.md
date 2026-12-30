@@ -74,7 +74,8 @@ assigned.
 | File | When | Write |
 |---|---|---|
 | [BUILD_MEMORY](../en/BUILD_MEMORY.md) | Every iteration | One section at the end. Keep about five in full, move older ones to the index. |
-| [STATE](STATE.md) | Every iteration | Table, last iteration, in flight, open work. Replace old text. |
+| [STATE](STATE.md) | Every iteration | Table, scope, present numbers, in flight, open work. Replace old text. |
+| [HISTORY](HISTORY.md) | An iteration closes | Its scope with limits and result, moved from STATE without a change |
 | [ASSURANCE](../en/ASSURANCE.md) | A requirement, its test, a failure mode or the evidence changes | The status table and the affected rows |
 | [ERROR_LOG](../en/ERROR_LOG.md) | An error, failed test or blocking warning | A new entry, or a status note |
 | [DECISIONS](../en/DECISIONS.md) | A decision changes | A new entry. Move the replaced one to the index with its successor. |

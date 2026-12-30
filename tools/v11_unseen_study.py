@@ -30,7 +30,7 @@ from tools.wire_v11_comparison import engine_csv
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFLIGHT_ENGINE_COMMIT = "4cd018d"
-FROZEN_ENGINE_COMMIT = None  # Set to the merged engine commit at the freeze after iteration 097.
+FROZEN_ENGINE_COMMIT = "90630206d210d44dc016c88c3c4db355d3ce76d9"  # Set to the merged engine commit at the freeze after iteration 097.
 ENGINE_DIR = Path("tools/experiments/engine")
 ENGINE_INPUTS = ("src", "include", str(ENGINE_DIR))
 ENGINE_LINK = (
