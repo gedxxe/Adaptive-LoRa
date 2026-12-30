@@ -136,7 +136,7 @@
   \Line{2}{end the loop if frame $f$ has 32 slots or $n\ge\lfloor216\,(f+1)/F\rfloor$}
   \Line{2}{\If a slot at SF $s_i$ fits in frame $f$ by (2)\Then give it to $i$;\enspace$n\gets n+1$ and record its last turn}
   \Line{2}{\Else remember the first such $i$ with its $\xi$, and break after 16 more such visits, or as soon as even the shortest member slot exceeds the time left}
-  \Line{2}{on each advance, move $\pi$ by one; on wrap set $\xi\gets(\xi+1)\bmod8$}
+  \Line{2}{advance $\pi$ on every visit unless breaking; on wrap set $\xi\gets(\xi+1)\bmod8$}
   \Line{1}{$(\pi,\xi)\gets$ the remembered member and its round, if held, else keep the advanced cursor}
 \end{algorithm}
 \end{document}
