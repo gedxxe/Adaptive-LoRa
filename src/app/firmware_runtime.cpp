@@ -592,7 +592,7 @@ void FirmwareRuntime::loop() {
     if (!clientDisplayUntil_) superviseRadio(appNow);
     for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));
-    if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
+    if (nextDeliveryMode_ && !(queue_ ? queue_->depth() : payload_.pending()) && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
         if (sampleWaits_) loseSample();
         const int16_t code = radio_.initialized() ? radio_.stop() : 0;

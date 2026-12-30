@@ -42,8 +42,14 @@ Gateway echoes only while the confirmation bit in DATA is zero. A Beacon carries
 echoes, the longest wait first. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
-the DATA, so a record that became ready after the Beacon can go out. The newest record is sent first, then
-the oldest that is not on its way. The next-sample hint counts frames of 7.5 s from the start of the
+the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
+queued records take turns. After a [held sample](#integration) the next four DATA take the first
+record of the line, after a queued one the next. A record without an ACK goes to the end of the line, and
+one that is on its way is passed over. So while new samples come without end, each of eight records goes out
+within 16 DATA, and again within 16 after a lost ACK. DATA in a rescue slot do not count: there the newest sample always
+goes first, because an ACK is rare and a record would go out again. A Client that sends only there, with a new
+sample for each of these slots, therefore gives its stored records no bound. A record leaves the queue only with
+its ACK. A restart begins again with the newest one, so it adds one DATA. The next-sample hint counts frames of 7.5 s from the start of the
 frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
@@ -342,7 +348,7 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    and a stable measurement ID. Submit it with
    `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
    passes its bytes to that loop through its own synchronized buffer. The
-   Client queue holds eight records, and one record goes out per slot, the newest first. Call
+   Client queue holds eight records, and one record goes out per slot. The newest one and the older ones take turns. Call
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
    When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
@@ -367,11 +373,15 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
-Only `QUEUED` uses a record number, so a new try with the same sample is
-free. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. `holdSample` also uses one number and
-keeps the bytes in one place in RAM, without a flash write. A held sample goes out before the queued
-records and can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+A refused call uses no record number, so a new try with the same sample is
+free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
+leaves a gap of one for a sample that is never sent. `holdSample` also
+keeps the bytes in one place in RAM, without a flash write. While records wait, a held sample gets one of
+five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
+younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
+periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
+queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
+lost, the data is 1.2 to 1.4 times as old as with the older rule and nothing held. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
 replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
 means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
@@ -431,7 +441,7 @@ no order across Clients.
 | Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
 |---|---|---|
 | `LATEST_VALUE` | Only the newest value matters | The new value replaces the one that was not sent yet, and in a full queue the oldest one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
-| `ORDERED` | Newest record first, then the oldest available | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
+| `ORDERED` | Newest record and the line of the others by turns | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
 
 The default firmware runs `STORE_AND_FORWARD` on the `alora_fifo` partition

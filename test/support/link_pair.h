@@ -20,8 +20,8 @@ namespace adaptive_lora {
 // Lets host tests exercise slot-time selection, attempts and reception without a link.
 struct PayloadPortTestAccess {
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
-    static auto candidate(PayloadPort& port) { return port.candidate(); }
-    static void start(PayloadPort& port, uint32_t token) { port.startAttempt(token); }
+    static auto candidate(PayloadPort& port, bool rescue = false) { return port.candidate(rescue); }
+    static void start(PayloadPort& port, uint32_t token, bool rescue = false) { port.startAttempt(token, rescue); }
     static void end(PayloadPort& port, uint32_t token, PayloadResult result) { port.endAttempt(token, result); }
 };
 }  // namespace adaptive_lora

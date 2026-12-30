@@ -66,8 +66,10 @@ private:
         committed_ = false;
         ++revision_;
     }
-    Candidate candidate() const;
-    void startAttempt(uint32_t token);
+    // In a rescue slot a held sample goes first and uses no turn: such a DATA rarely gets its ACK, so a record would
+    // stay stored and go out again.
+    Candidate candidate(bool rescue = false) const;
+    void startAttempt(uint32_t token, bool rescue = false);
     void endAttempt(uint32_t token, PayloadResult result);
     uint8_t spanHint(uint64_t frameUs) const;
     friend class MulticlientLink;
