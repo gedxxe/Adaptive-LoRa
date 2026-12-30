@@ -996,20 +996,21 @@ void accepted_records_keep_a_share_of_the_slots() {
 // sample and a period of 4 or 8 frames no slot between two samples kept the rest on both sides. So a queue that an outage filled
 // stayed full for hours. All seeds count: before the repair the result depended on the phase.
 void a_queue_that_an_outage_filled_empties() {
-    struct Case { uint32_t period; float snr; };
-    for (const auto c : {Case{30, 6}, Case{60, -9}}) for (uint64_t seed = 893401; seed <= 893404; ++seed) {
+    // At SF9 the limit leaves about one DATA in seven min beside the new samples, so eight records need nearly an hour.
+    struct Case { uint32_t period; float snr; uint32_t minutes; };
+    for (const auto c : {Case{30, 6, 30}, Case{60, -9, 60}}) for (uint64_t seed = 893401; seed <= 893404; ++seed) {
         Settings s;
         s.registered = s.live = 1;
         s.periods = {c.period};
         s.snr = c.snr;
         s.seed = seed;
-        s.seconds = 6000;
+        s.seconds = 4200 + 60 * c.minutes;
         s.durable = true;
         s.deaf = {{1, 3600, 4200}};
         Bench bench(s);
         bench.run();
         bench.report("outage_fills_queue");
-        std::printf("period %u s, seed %u: %u records wait 30 min after the outage\n", unsigned(c.period), unsigned(seed), bench.stored(1));
+        std::printf("period %u s, seed %u: %u records wait %u min after the outage\n", unsigned(c.period), unsigned(seed), bench.stored(1), unsigned(c.minutes));
         // Rotation Mode gives each Client its turn whatever its queue holds.
         if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_OR_EQUAL_UINT(2, bench.stored(1));
     }
