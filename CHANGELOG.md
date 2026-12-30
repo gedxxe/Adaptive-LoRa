@@ -16,6 +16,12 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Wire v11
 
+- The default flash queue gives stored records turns. The stock sampler keeps the newest refused sample in RAM. After a held sample, four DATA go to the line while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line. A record missing its ACK goes to the tail. Rescue slots use their own order (ADR-126, ERR-289). Turns can make data older under sustained load. [Queue results](logs/test/iteration-096-default-queue.md)
+
+- A restarted Adaptive Gateway also listens for the old rescue grid in the span of its first Beacon. The restart hold stays at 24.022 s for a 32 B ceiling (ADR-124, ERR-276).
+- Silent radios retry every 600 s. The Gateway waits up to 4,200 s without DATA before its silence-driven restart (ADR-127, ERR-287).
+- A duplicate uplink refreshes its own record window (ERR-286). The recovery indicator of a stalled transmitter waits for a successful transmission (ERR-283). Client status follows the new session frame and reports whether the session floor is saved (ERR-284, ERR-285).
+
 - The Beacon has three bits more. They tell whether the rescue slot at SF10 comes in each frame or in every 3rd, and with which chance a Client uses it (ADR-122).
 - A Client can estimate its clock drift from two Beacons at least 900 s apart on the same time reference. Its rescue limit can then reach 4 h, depending on the baseline. The limit without an estimate is 2,400 s (ADR-121).
 - `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.

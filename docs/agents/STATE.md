@@ -13,10 +13,10 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 095 |
-| Last error entry | ERR-285 |
-| Last decision | ADR-125 |
-| Next numbers | Iteration 096, ERR-286, ADR-126 |
+| Last iteration | 096 |
+| Last error entry | ERR-289 |
+| Last decision | ADR-127 |
+| Next numbers | Iteration 097, ERR-290, ADR-128 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -114,6 +114,9 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
   differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 
 ## Last iteration
+
+Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
+[Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
 Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
 G1 traced the loss in the joint cells chiefly to missed Beacons that leave
@@ -245,7 +248,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [acceptance table](../en/OPERATIONS.md#acceptance-criteria) with the real
   application store at the Gateway, and power cuts during flash erase, body
   and commit writes.
-  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client restarts its radio when it passes the link-loss threshold and then once an hour (ERR-262).
+  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client restarts its radio when it passes the link-loss threshold and then every 600 s (ADR-127, ERR-287).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.

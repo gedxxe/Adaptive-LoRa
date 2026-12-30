@@ -43,14 +43,17 @@ echoes, the longest wait first. While a Client has waited more than 16 Beacons f
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
-queued records take turns. After a [held sample](#integration) the next four DATA take the first
-record of the line, after a queued one the next. A record without an ACK goes to the end of the line, and
-one that is on its way is passed over. So while new samples come without end, each of eight records goes out
-within 16 DATA, and again within 16 after a lost ACK. DATA in a rescue slot do not count: there the newest sample always
-goes first, because an ACK is rare and a record would go out again. A Client that sends only there, with a new
-sample for each of these slots, therefore gives its stored records no bound. A record leaves the queue only with
-its ACK. A restart begins again with the newest one, so it adds one DATA. The next-sample hint counts frames of 7.5 s from the start of the
-frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
+queued records take turns. After a [held sample](#integration) the next four DATA go to the head of the line
+while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line.
+A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
+attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
+
+Rescue slots usually prefer the newest sample. If the size check refuses a queued record, the next rescue choice
+from the store begins at the head of the line. A Client that sends only in rescue slots, with a new sample for
+each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins
+again with the newest one and can add one DATA.
+
+The next-sample hint counts frames of 7.5 s from the start of the frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 
@@ -479,8 +482,9 @@ out of its window, takes the window that was used longest ago. A repeat that the
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.
-On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost the application got 14 repeat offers among 10,671 distinct records in 24 h, and none among 7,256 with a sample every 15 s in 16 h (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
-So the application needs the key below also without a Gateway reset.
+With the earlier queue rule, the virtual bench gave 14 repeat offers among 10,671 distinct records in 24 h (four Clients, one sample every 3 s, 1 % and 10 % packet loss, `HOST_SM`). With a 15 s period it gave none among 7,256 records in 16 h. [Earlier host record](../../logs/test/iteration-092-record-filter-and-store.md)
+
+The turn rule sends a stored record to the tail after a lost ACK. Under heavy overload the filter can forget the record before its next attempt. With four Clients at 3 s, a 1 % limit and 10 % loss each for Beacons and DATA, repeats rose from 4 of 3,445 to 34 of 3,546 distinct records (`HOST_SM`, four 2 h runs in each arm, seeds 890001 to 890004). Use the application key below even without a Gateway reset. [Repeat results](DECISIONS.md#adr-126---give-stored-records-turns)
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
 After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number
 that the Gateway still remembers. The Gateway acknowledges a sample with that number without
