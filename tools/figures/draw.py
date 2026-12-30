@@ -222,7 +222,7 @@ def packets():
     """Fields of the two packets of wire v11, widths not to scale."""
     f = Figure("adaptive-packets", 1200, 330, "Fields of the two packets of wire v11",
                "The two packets of wire v11, field widths not to scale. *F* frames and *n* table entries of the span, *R* of them with repeats, *U* bits for a compact list of Clients, *m* slots and *o* open receptions of the acknowledged span, *e* echoes for Clients "
-               f"after a boot, *L* payload bytes. The bits for repeats, the list and the open ACKs are there only if they are needed. A bit for the repeat stands in each entry, followed by its distance. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
+               f"after a boot, *L* payload bytes. The bits for repeats, the list and the open ACKs are there only if they are needed. When the global repeats flag is set, each entry has a repeat flag. Only flagged entries carry a distance. With 64 entries without repeats, 16 frames, 64 acknowledged slots and 16 open receptions the Beacon has {span.beacon_bytes(64, 16, 64, 16)} B. DATA with *L* = 32 has "
                f"{beacon.DATA_FIXED + 32} B.")
     rows = (("Beacon, SF9", 62, (("Header", "28 B", 70, "grey"), ("Counts, rules", "46 bits", 108, "control"),
                                  ("Table", "9*n* bits, with repeats 10*n* + 5*R*", 272, "control"), ("Frames", "*n* + *F* bits", 100, "control"), ("List", "0 or *U* bits", 84, "data"), ("ACK bits", "*m* bits", 82, "control"),
