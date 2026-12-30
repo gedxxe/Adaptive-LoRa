@@ -28,7 +28,7 @@ B=108+\left\lceil\frac{46+F+10n+[R>0]\,(n+5R)+m+8o+32\,[o>0]+U}{8}\right\rceil+9
 
 没有名单时 $`U=0`$。有名单时 $`n\le62`$，$`U`$ 由[布局](#list)得出。`ackBack` 为距被确认跨度的 Beacon 的帧数，范围 2 至 255，0 表示不确认。客户端记录自最近收到的 Beacon 以来的每次发送，包括帧、时隙、记录和标签。收到下一个 Beacon 时，把这份清单与表内时隙的位和开放接收的帧逐一核对，然后清空。启动号未确认时，还须匹配标签回显，即 DATA 标签的前 8 B。仅当 DATA 中的确认位为 0 时，网关才回显。每个 Beacon 最多携带六个回显，等待最久优先。只要有客户端等待时隙超过 16 个 Beacon，最多携带一个。
 
-载荷为 $`L`$ B 的 DATA 全长为 $`49+L`$ B。客户端在密封 DATA 时才取记录，因此收到 Beacon 后才就绪的记录也能发出。先发最新的记录，然后发尚未在途的最旧记录。采样提示从本 DATA 所在帧的起点按 7.5 s 的帧计。`1` 表示下一帧前就绪，`0` 表示未知，`255` 表示至少 255 帧。报头中的第二个标志位表示还有更旧的记录在等待。参见[启动号与密钥分离](../en/THREAT_MODEL.md#cryptographic-design)。
+载荷为 $`L`$ B 的 DATA 全长为 $`49+L`$ B。客户端在密封 DATA 时才取记录，因此收到 Beacon 后才就绪的记录也能发出。最新样本与队列中排队的记录轮流发送。发送一个保留样本（`holdSample`）后，接下来三个 DATA 取队首记录；发送一条最新的入队记录后，下一个 DATA 取队首记录。未收到 ACK 的记录排到队尾，在途的记录被跳过。因此即使新样本不断产生，八条记录中的每一条也会在 16 个 DATA 内发出，丢失 ACK 后再在 16 个 DATA 内重发。救援时隙中的 DATA 不计入：那里总是先发最新样本，因为很少能收到 ACK，记录之后还得重发。记录只有收到 ACK 才离开队列。重启后先发最旧的记录。采样提示从本 DATA 所在帧的起点按 7.5 s 的帧计。`1` 表示下一帧前就绪，`0` 表示未知，`255` 表示至少 255 帧。报头中的第二个标志位表示还有更旧的记录在等待。参见[启动号与密钥分离](../en/THREAT_MODEL.md#cryptographic-design)。
 
 <a name="packet-layout"></a>
 
@@ -257,7 +257,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
    [配置](CONFIGURATION.md#delivery-mode)
 2. 定义带版本的二进制载荷，明确字节序、单位、采样时间和稳定的测量标识。在固件循环中用
    `Esp32Firmware::submitPayload` 提交。采样任务通过自己的同步缓冲区把字节交给该循环。
-   客户端队列保存八条记录，每个时隙发送一条，最新的优先。用 `Esp32Firmware::setNextSampleAt` 告知下一个样本的时间，
+   客户端队列保存八条记录，每个时隙发送一条，最新的与较旧的轮流发送。用 `Esp32Firmware::setNextSampleAt` 告知下一个样本的时间，
    以板卡时钟的微秒计。0 表示未知。
    [载荷接口](../../src/app/payload_port.h)
 3. 在网关调用 `setup()` 之前挂接 `RecordSink`。没有挂接时，网关在记录的元数据行写入串口日志后即确认该记录，
@@ -275,7 +275,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 | `INACTIVE` | 检查角色、配置和待重启状态。FIFO 有效时，射频停用期间仍可提交。 |
 
 只有 `QUEUED` 占用记录序号，因此同一样本可以反复重试。网关从这些序号学习上报速率。
-放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。`Esp32Firmware::holdSample` 同样占用一个序号，并把字节保留在 RAM 中，不写闪存。该样本先于队列中的记录发送，ACK 丢失后可重发。它未被接受：下一个被保留或入队的样本会取代它，复位会使其丢失。不要再次提交它，否则它可能以两个序号到达。返回 `false` 表示只计数，与 `skipSample` 相同。样本得到 `BUSY` 或 `STORE_FAILED` 时，内置的周期采样器保留该样本及其采样时间，在下一个样本到期前重试，`STORE_FAILED` 后至少等待一帧。FIFO 已满时它调用 `holdSample`，下一个样本先到期（`SAMPLE_LOST`）时调用 `skipSample`。
+放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。`Esp32Firmware::holdSample` 同样占用一个序号，并把字节保留在 RAM 中，不写闪存。有记录等待时，救援时隙以外每四个 DATA 中该样本占一个，ACK 丢失后可重发。它未被接受：下一个被保留或入队的样本会取代它，复位会使其丢失。不要再次提交它，否则它可能以两个序号到达。返回 `false` 表示只计数，与 `skipSample` 相同。样本得到 `BUSY` 或 `STORE_FAILED` 时，内置的周期采样器保留该样本及其采样时间，在下一个样本到期前重试，`STORE_FAILED` 后至少等待一帧。FIFO 已满时它调用 `holdSample`，下一个样本先到期（`SAMPLE_LOST`）时调用 `skipSample`。
 一段空位最多增长到 32,000 个序号，仍在 FIFO 中的序号不会再次使用。
 
 `payloadResult()` 返回最近一次链路结果，不是某条提交记录的回执。
@@ -320,7 +320,7 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 | [`PayloadQueue`](../../src/app/payload_queue.h) 策略 | 用途 | 队列满时 |
 |---|---|---|
 | `LATEST_VALUE` | 只需要最新值 | 新值替换尚未发送的值；队列满时替换最旧的值，即使它正在等待 ACK（`superseded`）。不使用闪存队列时的默认策略，容量为一条 |
-| `ORDERED` | 先发最新记录，再发可用的最旧记录 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除尚未在途的最旧样本，全部在途时删除最旧的样本（`evicted`） |
+| `ORDERED` | 最新记录与其余排队的记录轮流发送 | `REJECT_NEW` 返回 `QUEUE_FULL`；`DROP_OLDEST` 删除尚未在途的最旧样本，全部在途时删除最旧的样本（`evicted`） |
 | `STORE_AND_FORWARD` | 样本须在客户端复位后保留 | 返回 `QUEUE_FULL`，全部记录保留在 `RecordStore` 中 |
 
 默认固件在 `alora_fifo` 分区上运行 `STORE_AND_FORWARD`，容量八条，没有尝试次数上限。

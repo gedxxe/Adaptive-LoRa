@@ -259,6 +259,22 @@ void the_sampler_holds_a_sample_that_the_full_queue_refused() {
     TEST_ASSERT_EQUAL_UINT(erases, flash.erases);
 }
 
+// Only accepted records hold up the change of the mode. A held sample in RAM may be lost.
+void a_held_sample_does_not_hold_up_the_end_of_delivery() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::CLIENT, 2, Workload::APPLICATION));
+    device.runtime.setup();
+    device.loops(80);
+    const uint8_t byte = 1;
+    TEST_ASSERT_TRUE(device.runtime.holdSample(&byte, 1));
+    device.type("delivery off\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_CHANGE", "saved"));
+}
+
 // A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
 void a_damaged_queue_store_stops_only_a_client() {
     for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
@@ -1434,6 +1450,7 @@ int main() {
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
     RUN_TEST(the_sampler_holds_a_sample_that_the_full_queue_refused);
+    RUN_TEST(a_held_sample_does_not_hold_up_the_end_of_delivery);
     RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);
