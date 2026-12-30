@@ -59,11 +59,13 @@ class Plan9RecordTest(unittest.TestCase):
                 subprocess.run([sys.executable, *call, "--check"], cwd=root, check=True, capture_output=True)
 
     def test_each_cell_stands_in_one_class_of_each_pair(self):
-        lines = self.tables.split("### Age ratio with each interval")[1].split("###")[0].strip().splitlines()[2:]
+        section = self.tables.split("### Age ratio with each interval")[1].split("###")[0].strip().splitlines()
+        lines = [line for line in section if line.startswith("|")][2:]
         self.assertEqual(len(lines), 4)
         for line in lines:
             self.assertEqual(sorted(word.strip(",") for word in line.split() if word.strip(",") in plan9_record.study.JOINT),
                              sorted(plan9_record.study.JOINT))
+        self.assertIn("eight records against calendar: N12 (1.106).", section[-1])
 
     def test_an_undefined_age_at_delivery_is_shown(self):
         undefined = plan9_record.tables([self.rows[0] | {"delivery_age_s": "None"}, *self.rows[1:]], self.settings)
