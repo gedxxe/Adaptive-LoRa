@@ -322,11 +322,15 @@ class Study:
         self.started = time.monotonic()
 
     def identify(self):
+        self.db.execute("CREATE TABLE IF NOT EXISTS identity (id INTEGER PRIMARY KEY, value TEXT)")
+        if not self.db.execute("SELECT 1 FROM identity WHERE id = 1").fetchone():
+            build(self.engine.parent)
+        elif not self.engine.is_file() or not self.observer.is_file():
+            raise ValueError("Resume requires both original binaries")
         identity = {
             "commit": v9_study.git("rev-parse", "HEAD"), "engine_sha256": digest(self.engine),
             "observer_sha256": digest(self.observer), "manifest_sha256": digest(self.out / "manifest.json"),
         }
-        self.db.execute("CREATE TABLE IF NOT EXISTS identity (id INTEGER PRIMARY KEY, value TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS runs (job TEXT PRIMARY KEY, data TEXT NOT NULL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS failures (job TEXT, error TEXT)")
         encoded = json.dumps(identity, sort_keys=True)
@@ -527,10 +531,6 @@ def main():
             with closing(sqlite3.connect(out / "runs.sqlite")) as db:
                 study = Study(out, db, args.workers)
                 publish(out / "manifest.json", manifest(), frozen=True)
-                if not study.engine.exists() or not study.observer.exists():
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'identity'").fetchone():
-                        raise ValueError("Resume requires both original binaries")
-                    build(out / "build")
                 identity = study.identify()
                 if (out / "results.json").exists():
                     print("Study already complete.")

@@ -187,6 +187,7 @@ constexpr uint8_t kOpenBase = kMaxSlots;  // A slot number is one byte: 216 tabl
 constexpr uint8_t kReservedOpenBase = kOpenBase + 30;
 constexpr uint8_t kReservedOpen = 2;
 constexpr uint8_t kMaxFrames = 32;
+constexpr uint8_t kMaxClientAttempts = 2 * kMaxFrames;
 constexpr uint8_t kMinFrames = 2;
 constexpr uint32_t kFrameUs = 7500000;
 constexpr uint32_t kClockGuardUs = 48000;  // Over the longest span. A table slot has the share since its Beacon.
