@@ -49,6 +49,20 @@ python -m tools.queue_judgement logs/test/iteration-096-default-queue-candidate1
 
 Ratios use paired logs averaged across seeds, cells within a profile and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Cell intervals use a paired 24-seed t interval.
 
+## Caveat of 30 December 2026: the attempt list of the engine
+
+Both candidates were judged with an engine that kept every attempt without feedback. The firmware keeps 64 and gives up the oldest one. A long time without a Beacon, with new held samples, fills this list. The engine has the firmware limit since `f7ccf56`, and `test_span_queue_matches_firmware` compares both queues. The judged runs are not repeated, and the tables below are unchanged.
+
+The effect was measured on development seeds 892001 to 892008 in the same 40 cells (`MODEL`, eight records, the turn rule in both arms). 100 of 320 v11 rows change and none of 320 v10 rows. No overall ratio moves by 0.0005 or more, and no cell crosses 1.03.
+
+| v11 / v10 | Before | After | Cells that move by more than 0.01 | Largest decrease | Largest increase |
+|---|---|---|---:|---|---|
+| Mean age | 0.6567 [0.6143, 0.7088] | 0.6567 [0.6139, 0.7089] | 6 | P19-L1 0.682 to 0.652 | P16-L1 0.687 to 0.723 |
+| Best half age | 0.9574 [0.9083, 1.0036] | 0.9578 [0.9089, 1.0039] | 1 | P16-L0 1.048 to 1.041 | P13-L1 0.885 to 0.900 |
+| Share delivered | 1.0110 [0.9977, 1.0269] | 1.0111 [0.9979, 1.0270] | 0 | P13-L1 1.019 to 1.017 | P11-L0 1.018 to 1.020 |
+
+A second check on seeds 890611 and 890612 covers the other arms. `v10:0`, `v10:1`, `v11:0`, `calendar:0`, `calendar:1` and the three arms with only the newest sample give identical age and share in 80 of 80 runs each. `v11:1` changes in 26 of 80.
+
 <!-- queue-judgement-start -->
 ### Candidate 1
 
