@@ -166,6 +166,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     const auto framed = frame(bytes, length, record);
     if (framed != SubmitResult::QUEUED) return framed;
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
+        if (port_) port_->pending_ = false;  // As below.
         put(uint8_t(count_ - 1), record, now);
         numbers_.use();
         ++counters_.superseded;

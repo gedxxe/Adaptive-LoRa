@@ -654,6 +654,22 @@ void a_held_sample_is_pending_after_the_queue_is_empty() {
     TEST_ASSERT_FALSE(port.pending());
 }
 
+// Without the flash queue a new sample replaces the unsent one in its place. It is newer than a held one too.
+void a_replacing_sample_ends_a_held_one() {
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::LATEST_VALUE, 1, OverflowRule::REJECT_NEW, 8, true), 32, 17));
+    queue.serviceSpan(port, 0, true);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+    const uint8_t value = 2;
+    TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
+    TEST_ASSERT_EQUAL_UINT16(2, get16(candidate(port).bytes + 4));
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_FALSE(port.pending());
+}
+
 void a_held_sample_never_shares_a_record_number() {
     MemoryRecordStore store;
     PayloadQueue queue;
@@ -2298,6 +2314,7 @@ int main() {
     RUN_TEST(a_refused_size_in_a_rescue_slot_uses_no_turn);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
+    RUN_TEST(a_replacing_sample_ends_a_held_one);
     RUN_TEST(a_held_sample_never_shares_a_record_number);
     RUN_TEST(queued_record_number_is_never_used_twice);
     RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
