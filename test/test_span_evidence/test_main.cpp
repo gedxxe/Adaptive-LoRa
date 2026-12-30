@@ -1171,6 +1171,7 @@ void the_span_of_the_first_beacon_still_finds_the_old_grid() {
     const auto session = MulticlientLinkTestAccess::session(*source.gateway().link);
     const auto air = airAtSf(bf::kDataOverhead + 7, v10::kRescueSf);
     const auto room = v10::reservedStartUs(v10::kRescueSlot, kDefaultPayloadCeiling), guard = v10::rescueGuardUs(kDefaultPayloadCeiling);
+    unsigned clear = 0;
     for (unsigned phase = 0; phase <= 24; ++phase) {  // 24: no old packet comes.
         unsigned delivered = 0;
         LinkPair pair(1, [](void* context, const PayloadDelivery&) { ++*static_cast<unsigned*>(context); return SinkResult::ACCEPTED; },
@@ -1215,8 +1216,12 @@ void the_span_of_the_first_beacon_still_finds_the_old_grid() {
         }
         while (beacons.size() < 4) nextBeacon();
         TEST_ASSERT_EQUAL_UINT(0, pair.gateway().link->telemetry().authDrops);
-        if (phase == 24) TEST_ASSERT_UINT64_WITHIN(100000, beacons[0] + v10::kMinFrames * uint64_t(v10::kFrameUs), beacons[1]);
-        else {
+        // A packet that already lies clear of the next Beacon moves nothing.
+        const auto place = (old - beacons[0]) % v10::kFrameUs;
+        const bool isClear = phase < 24 && place > room + guard / 2 + 50000 && place < room + guard + bf::kTailUs - 50000;
+        clear += isClear;
+        if (phase == 24 || isClear) TEST_ASSERT_UINT64_WITHIN(100000, beacons[0] + v10::kMinFrames * uint64_t(v10::kFrameUs), beacons[1]);
+        if (phase < 24) {
             const auto start = (old + 100 * uint64_t(v10::kFrameUs) - beacons[1]) % v10::kFrameUs;
             TEST_ASSERT_GREATER_THAN_UINT32(room + guard / 2 - 100000, start);
             TEST_ASSERT_LESS_THAN_UINT32(v10::kFrameUs - 200000, start + air);
@@ -1225,6 +1230,7 @@ void the_span_of_the_first_beacon_still_finds_the_old_grid() {
         const bool moved = (beacons[1] - beacons[0] + 100000) % v10::kFrameUs > 200000;
         TEST_ASSERT_TRUE(delivered >= (moved ? 1u : 2u));
     }
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, clear);
 }
 
 // The table of the first Beacon counts as a turn although nobody can answer it. The second table goes on with the next Clients.
