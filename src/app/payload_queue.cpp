@@ -10,24 +10,25 @@ bool PayloadPort::pending() const {
 }
 
 PayloadPort::Candidate PayloadPort::candidate() const {
-    if (queue_) return queue_->candidate();
-    if (!pending_ || committed_) return {};
-    return {bytes_, revision_, size_, false};
+    const auto queued = queue_ ? queue_->candidate() : Candidate{};
+    if (!pending_ || committed_) return queued;
+    return {bytes_, ownToken(), size_, bool(queued)};
 }
 
 void PayloadPort::startAttempt(uint32_t token) {
-    if (queue_) queue_->startAttempt(token);
-    else if (pending_ && token == revision_) committed_ = true;
+    if (pending_ && token == ownToken()) committed_ = true;
+    else if (queue_) queue_->startAttempt(token);
 }
 
 void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
-    if (queue_) {
-        queue_->endAttempt(token, result);
-        result_ = result;
-    } else if (pending_ && token == revision_) {
+    if (pending_ && token == ownToken()) {
         result_ = result;
         committed_ = false;
         if (result == PayloadResult::ACCEPTED || result == PayloadResult::NOT_ADMITTED) pending_ = false;
+        if (queue_ && result == PayloadResult::ACCEPTED) ++queue_->counters_.heldDelivered;
+    } else if (queue_) {
+        queue_->endAttempt(token, result);
+        result_ = result;
     }
 }
 
@@ -39,6 +40,7 @@ uint8_t PayloadPort::spanHint(uint64_t frameUs) const {
 void PayloadQueue::reset() {
     settings_ = QueueSettings{};
     store_ = nullptr;
+    port_ = nullptr;
     for (uint8_t i = 0; i < kPayloadQueueDepth; ++i) {
         records_[i] = StoredRecord{};
         queuedAt_[i] = 0;
@@ -120,23 +122,38 @@ bool PayloadQueue::queued(uint16_t sequence) const {
     return false;
 }
 
-SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
+// Builds the record with the next free number, but does not use the number.
+SubmitResult PayloadQueue::frame(const uint8_t* bytes, size_t length, StoredRecord& record) {
     if (!active_) return SubmitResult::INACTIVE;
     if ((!bytes && length) || (!length && !settings_.recordHeader)) return SubmitResult::INVALID_BYTES;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
     if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;
     while (queued(numbers_.next())) numbers_.pass();
-    const uint16_t sequence = numbers_.next();
-    StoredRecord record;
     record.stream = stream_;
-    record.sequence = sequence;
+    record.sequence = numbers_.next();
     record.size = uint8_t(length + header);
     if (header) {
         put32(record.bytes, stream_);
-        put16(record.bytes + 4, sequence);
+        put16(record.bytes + 4, record.sequence);
     }
     if (length) std::memcpy(record.bytes + header, bytes, length);
+    return SubmitResult::QUEUED;
+}
 
+bool PayloadQueue::holdSample(const uint8_t* bytes, size_t length) {
+    StoredRecord record;
+    const bool valid = port_ && frame(bytes, length, record) == SubmitResult::QUEUED;
+    // At the limit of a gap the number is free for another sample, so this one may not use it.
+    if (!active_ || !numbers_.skip() || !valid) return false;
+    port_->take(record.bytes, record.size);
+    ++counters_.held;
+    return true;
+}
+
+SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t now) {
+    StoredRecord record;
+    const auto framed = frame(bytes, length, record);
+    if (framed != SubmitResult::QUEUED) return framed;
     if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
         put(uint8_t(count_ - 1), record, now);
         numbers_.use();
@@ -174,6 +191,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     }
     put(count_, record, now);
     numbers_.use();
+    if (port_) port_->pending_ = false;  // A held sample is older than this one.
     ++count_;
     ++counters_.submitted;
     if (count_ > counters_.highWater) counters_.highWater = count_;
@@ -258,6 +276,7 @@ void PayloadQueue::countRemoval(Removal reason) {
 void PayloadQueue::serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite) {
     if (!active_) return;
     port.queue_ = this;
+    port_ = &port;
     const uint8_t settled = settledRecords();
     if (!settled || !allowStoreWrite || now < retryRemovalAt_) return;
     if (!store_->update(settled, nullptr)) {

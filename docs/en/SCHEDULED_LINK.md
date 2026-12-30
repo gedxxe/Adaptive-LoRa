@@ -345,7 +345,8 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    Client queue holds eight records, and one record goes out per slot, the newest first. Call
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
-   When you give up a refused sample, call `Esp32Firmware::skipSample` once.
+   When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
+   `Esp32Firmware::holdSample` with its bytes if it may still use the next slot.
    [Payload boundary](../../src/app/payload_port.h)
 3. Attach a `RecordSink` on the Gateway before `setup()`. Without
    it the Gateway
@@ -361,17 +362,21 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 |---|---|
 | `QUEUED` | The bytes were copied. With record delivery the flash commit is confirmed. |
 | `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
-| `QUEUE_FULL` | Keep the new sample or apply a loss policy. The FIFO keeps its older records. |
+| `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
 Only `QUEUED` uses a record number, so a new try with the same sample is
 free. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. The built-in periodic
+leaves a gap of one for a sample that is never sent. `holdSample` also uses one number and
+keeps the bytes in one place in RAM, without a flash write. A held sample goes out before the queued
+records and can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
+means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
 time, and retries while it is still current, waiting at least one frame after
-`STORE_FAILED`. It calls `skipSample` if the FIFO is full or if the
+`STORE_FAILED`. It calls `holdSample` if the FIFO is full, and `skipSample` if the
 next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
 numbers, and a number that is still in the FIFO is not used again.
 

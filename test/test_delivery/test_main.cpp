@@ -437,6 +437,79 @@ void queued_record_number_is_never_used_twice() {
     TEST_ASSERT_EQUAL_UINT8(5, rebooted.depth());
 }
 
+// A full queue refuses the newest sample. The place in RAM lets it use the next slot, and the store does not change.
+void a_held_sample_goes_first_and_is_never_stored() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    submitByte(queue, 0);
+    submitByte(queue, 1);
+    const auto hold = [&](uint8_t value) {
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, value)));
+        return queue.holdSample(&value, 1);
+    };
+    TEST_ASSERT_TRUE(hold(2));
+    TEST_ASSERT_TRUE(hold(3));  // Replaces sample 2.
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT16(3, get16(candidate(port).bytes + 4));  // The gap still shows both samples.
+    const auto first = start(port);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // Then the queue in its own order.
+    TEST_ASSERT_TRUE(hold(4));  // A newer one also replaces a sample that waits for its ACK.
+    PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);  // Its late ACK removes nothing else.
+    TEST_ASSERT_EQUAL_UINT8(4, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::MISSING);
+    TEST_ASSERT_EQUAL_UINT8(4, portFirst(port, kRecordHeaderBytes));  // It stays until its ACK.
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT(2, store.records.size());
+    TEST_ASSERT_EQUAL_UINT32(3, queue.counters().held);
+    TEST_ASSERT_EQUAL_UINT32(1, queue.counters().heldDelivered);
+
+    // A queued sample is newer, so it ends the held one.
+    TEST_ASSERT_TRUE(hold(5));
+    const auto held = start(port);
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 6)));
+    PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
+    TEST_ASSERT_EQUAL_UINT8(6, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_TRUE(hold(7));
+    assertAccounting(queue);
+
+    // A reset loses it and keeps every accepted record.
+    PayloadQueue rebooted;
+    TEST_ASSERT_TRUE(rebooted.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true),
+                                    32, 18, &store));
+    TEST_ASSERT_EQUAL_UINT16(0, store.records[0].sequence);
+    TEST_ASSERT_EQUAL_UINT16(6, store.records[1].sequence);
+    TEST_ASSERT_EQUAL_UINT8(2, rebooted.depth());
+}
+
+void a_held_sample_never_shares_a_record_number() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 1, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    submitByte(queue, 1);
+    uint8_t value = 2, tooLarge[32]{};
+    TEST_ASSERT_FALSE(queue.holdSample(tooLarge, sizeof(tooLarge)));  // Counted, as by skipSample().
+    TEST_ASSERT_FALSE(queue.holdSample(nullptr, 1));
+    for (unsigned i = 2; i < RecordNumbers::kMaxSkipped; ++i) TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+    TEST_ASSERT_EQUAL_UINT16(RecordNumbers::kMaxSkipped, get16(candidate(port).bytes + 4));
+    TEST_ASSERT_FALSE(queue.holdSample(&value, 1));  // Its number would be that of the next queued record.
+    attempt(port, PayloadResult::ACCEPTED);
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
+    TEST_ASSERT_EQUAL_UINT16(RecordNumbers::kMaxSkipped + 1, store.records.back().sequence);
+    TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+    PayloadQueue closed;
+    TEST_ASSERT_FALSE(closed.holdSample(&value, 1));
+}
+
 void attempts_are_bounded_and_expiry_is_counted() {
     PayloadQueue q;
     PayloadPort port;
@@ -933,12 +1006,17 @@ struct ModelQueue {
     };
     QueueSettings s;
     std::deque<Item> items;
+    std::deque<Item> held;  // At most one.
+    uint32_t heldDelivered = 0;
     uint32_t delivered = 0, expired = 0, superseded = 0, evicted = 0, rejected = 0, notAdmitted = 0, retried = 0;
 
     auto next() {
+        if (!held.empty() && !held.back().token) return held.begin();
         if (!items.empty() && !items.back().token) return std::prev(items.end());
         return std::find_if(items.begin(), items.end(), [](const Item& item) { return !item.token; });
     }
+
+    bool ready(std::deque<Item>::iterator item) { return item != items.end() && item != held.end(); }
 
     SubmitResult submit(uint16_t id) {
         if (s.policy == QueuePolicy::LATEST_VALUE &&
@@ -956,10 +1034,17 @@ struct ModelQueue {
             ++evicted;
         }
         items.push_back({id});
+        held.clear();
         return SubmitResult::QUEUED;
     }
     void outcome(std::deque<Item>::iterator item, PayloadResult result) {
         item->token = 0;
+        if (!held.empty() && item == held.begin()) {
+            if (result == PayloadResult::ACCEPTED) ++heldDelivered;
+            else if (result != PayloadResult::NOT_ADMITTED) return;
+            held.clear();
+            return;
+        }
         if (result == PayloadResult::ACCEPTED) {
             ++delivered;
         } else if (result == PayloadResult::NOT_ADMITTED) {
@@ -1001,15 +1086,21 @@ void queue_matches_its_reference_model() {
                 put16(bytes, id);
                 const auto expected = model.submit(id++);
                 TEST_ASSERT_EQUAL_INT(int(expected), int(q.submit(bytes, sizeof(bytes), step)));
+                if (expected == SubmitResult::QUEUE_FULL && rng.below(2)) {
+                    TEST_ASSERT_TRUE(q.holdSample(bytes, sizeof(bytes)));
+                    model.held = {{uint16_t(id - 1)}};
+                }
             } else if (op < 7) {
                 auto next = model.next();
-                if (next != model.items.end()) {
+                if (model.ready(next)) {
                     next->token = start(port);
                     ++next->attempts;
                 }
             } else {
                 auto item = std::find_if(model.items.begin(), model.items.end(),
                                          [](const ModelQueue::Item& item) { return item.token != 0; });
+                if (!model.held.empty() && model.held.back().token && (item == model.items.end() || rng.below(2)))
+                    item = model.held.begin();
                 if (item != model.items.end()) {
                     const PayloadResult results[] = {PayloadResult::ACCEPTED, PayloadResult::MISSING,
                                                      PayloadResult::UNKNOWN, PayloadResult::NOT_ADMITTED};
@@ -1025,10 +1116,11 @@ void queue_matches_its_reference_model() {
             TEST_ASSERT_EQUAL(outstanding, q.inFlight());
             const auto next = model.next();
             const auto record = PayloadPortTestAccess::candidate(port);
-            TEST_ASSERT_EQUAL(next != model.items.end(), bool(record));
+            TEST_ASSERT_EQUAL(model.ready(next), bool(record));
             if (record) TEST_ASSERT_EQUAL_UINT16(next->id, get16(record.bytes + offset));
             const auto& c = q.counters();
             TEST_ASSERT_EQUAL_UINT32(model.delivered, c.delivered);
+            TEST_ASSERT_EQUAL_UINT32(model.heldDelivered, c.heldDelivered);
             TEST_ASSERT_EQUAL_UINT32(model.expired, c.expired);
             TEST_ASSERT_EQUAL_UINT32(model.superseded, c.superseded);
             TEST_ASSERT_EQUAL_UINT32(model.evicted, c.evicted);
@@ -1959,6 +2051,8 @@ int main() {
     RUN_TEST(latest_value_refreshes_after_a_turn_without_data);
     RUN_TEST(record_number_counts_given_up_and_replaced_samples);
     RUN_TEST(refused_retries_use_no_record_number);
+    RUN_TEST(a_held_sample_goes_first_and_is_never_stored);
+    RUN_TEST(a_held_sample_never_shares_a_record_number);
     RUN_TEST(queued_record_number_is_never_used_twice);
     RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);
     RUN_TEST(attempts_are_bounded_and_expiry_is_counted);

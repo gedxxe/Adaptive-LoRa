@@ -269,13 +269,13 @@ DATA 从 SF9 开始。网关用 DATA 的 SNR，EWMA 权重为 0.25。SF7 到 SF1
 |---|---|
 | `QUEUED` | 字节已复制。记录交付时闪存提交已确认。 |
 | `BUSY` | 端口被占用、当前不能安全写闪存，或正在切换模式。保留样本并重试。 |
-| `QUEUE_FULL` | 保留新样本或执行丢弃策略。FIFO 保留旧记录。 |
+| `QUEUE_FULL` | 未接受。保留新样本并重试，或用 `holdSample` 或 `skipSample` 放弃它。FIFO 保留旧记录。 |
 | `STORE_FAILED` | 报告存储故障。用同一测量标识处理不确定的提交。 |
 | `TOO_LARGE`、`INVALID_BYTES` | 修正长度或缓冲区。空样本会被拒绝。 |
 | `INACTIVE` | 检查角色、配置和待重启状态。FIFO 有效时，射频停用期间仍可提交。 |
 
 只有 `QUEUED` 占用记录序号，因此同一样本可以反复重试。网关从这些序号学习上报速率。
-放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。样本得到 `BUSY` 或 `STORE_FAILED` 时，内置的周期采样器保留该样本及其采样时间，在下一个样本到期前重试，`STORE_FAILED` 后至少等待一帧。只有 FIFO 已满，或下一个样本先到期（`SAMPLE_LOST`）时，它才调用 `skipSample`。
+放弃被拒绝的样本时，对该样本调用一次 `Esp32Firmware::skipSample`，序号留出一个空位。`Esp32Firmware::holdSample` 同样占用一个序号，并把字节保留在 RAM 中，不写闪存。该样本先于队列中的记录发送，ACK 丢失后可重发。它未被接受：下一个被保留或入队的样本会取代它，复位会使其丢失。不要再次提交它，否则它可能以两个序号到达。返回 `false` 表示只计数，与 `skipSample` 相同。样本得到 `BUSY` 或 `STORE_FAILED` 时，内置的周期采样器保留该样本及其采样时间，在下一个样本到期前重试，`STORE_FAILED` 后至少等待一帧。FIFO 已满时它调用 `holdSample`，下一个样本先到期（`SAMPLE_LOST`）时调用 `skipSample`。
 一段空位最多增长到 32,000 个序号，仍在 FIFO 中的序号不会再次使用。
 
 `payloadResult()` 返回最近一次链路结果，不是某条提交记录的回执。
