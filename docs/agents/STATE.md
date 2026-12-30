@@ -49,6 +49,10 @@ The baseline of both is merged wire v11 with nothing held, on development seeds.
 | 10. The 21 stable cells of plan 7 with a queue of eight, data age | mean at most 1.01, no cell above 1.05 |
 
 If no form meets 9 and 10, limits 1 to 8 still decide, and the cost is stated beside the result.
+If the final rule misses one of the limits 1 to 8 in the judged run, the order of sending returns to that of merged wire v11, the sampler does not hold a refused sample by default,
+and only the repairs of the independent reading stay (the count of replaced held samples, the pending state, the tests, the pages, the comparison tool and the number limit in the engine).
+Limits 1 to 5 are the table above. Limits 6 to 8 are the three on stored records: from a full store at least 0.45 of the deliveries without the held sample (8 Clients, 10 s, 1 %, every Beacon heard), mean wait of a stored record over the 40 cells at most 1.5 times,
+and age with against without the held sample at most 0.45.
 
 A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
 Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
