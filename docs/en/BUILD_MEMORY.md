@@ -662,7 +662,7 @@ Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one 
 
 **Open.** Why weak Clients lose so much. Plan 9 shows the size of the loss and does not isolate a cause.
 
-## Iteration 099 report and operator pages for wire v11
+## Open work in iteration 099: report and operator pages for wire v11
 
 2026-12-31. Branch `gedxxe/099-report` from `main` at `0ab870b934a8f4373965d3368c25c51d1a48d1da`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
 
