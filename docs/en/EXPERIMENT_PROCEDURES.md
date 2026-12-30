@@ -45,7 +45,7 @@ Serial lines used below. The Gateway lines `V11_BEACON_TX` with `result=sent`, `
 |---|---|
 | `V11_BEACON_TX` with `result=sent` | `frame_id`, `entries`, `slots`, `frames` and `airtime_us` of each Beacon |
 | `V11_DATA_TX` with `result=started` | `uptime_us`, `frame_id`, `sequence` (the slot), `sf` and `toa_us` of each DATA of the Client |
-| `V11_BEACON_RX` | A verified Beacon on the Client with `uptime_us`, `rssi_dbm` and `snr_db` |
+| `V11_BEACON_RX` | A verified Beacon on the Client with `uptime_us`, `toa_us`, `rssi_dbm` and `snr_db` |
 | `V11_DATA_RX` | An authenticated DATA on the Gateway with `rssi_dbm` and `snr_db`. The `result` is the answer of the application. |
 | `V11_SLOT`, `V11_OPEN` | A table slot without valid DATA, and one summary of the open slots for each frame |
 | `V11_ACK` | On the Client, for each sent DATA: `accepted`, `missing` or `unknown` |
@@ -94,7 +94,9 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    `pio run -e heltec_rotation -t upload --upload-port COMx` for each board. An upload keeps the credentials. Check `scheduler` and `registered_count=128` in the Gateway's `SCHEDULE_CONFIG`.
 3. Press RESET on the Client. Hold RESET on the Gateway, start the capture, and release it after 5 s. The log must
    hold `V11_SESSION` with `result=started`, because the replay needs it. The first Beacon follows after 5 to 6 min at a limit of
-   1 %, or after about 15 s without a duty-cycle limit.
+   1 %. With a 32 B ceiling and no duty-cycle limit, the initial grid starts after a hold of
+   24.022 s for a restarted Adaptive Gateway, or 15.160 s for its first session or for Rotation Mode.
+   Finding the old grid may add less than one frame. [Frame grid](SCHEDULED_LINK.md#frame-grid)
 
    ```sh
    python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 29400 --out "$HOME/alora-private/pair1-adaptive"
