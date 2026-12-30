@@ -57,6 +57,10 @@ struct MulticlientLinkTestAccess {
     static void confirm(MulticlientLink& link) { link.confirmed_ = true; }
     static uint32_t measuredFrames(const MulticlientLink& link) { return link.driftFrames_; }
     static bool anchored(const MulticlientLink& link) { return link.anchored_; }
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
+    static uint64_t plannedSlot(const MulticlientLink& link) { return link.slotStart_; }
+    static void refuteAnchor(MulticlientLink& link) { link.refusedBeacon_ = true; }
+#endif
     // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
     static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
         link.beacon_.rescue = rule;
@@ -1649,6 +1653,76 @@ void rescue_starts_after_480_seconds() {
     TEST_ASSERT_TRUE(MulticlientLinkTestAccess::plansRescue(*client.link, 65, event.completionUs + 480000000));
 }
 
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
+void a_radio_restart_honors_the_table_window_and_sf_once() {
+    using namespace adaptive_lora::multiclient;
+    enum class RestartAt { BEFORE, INSIDE, EXPIRED, NEXT_FRAME, AFTER_TX, REFUTED };
+    for (const auto where : {RestartAt::BEFORE, RestartAt::INSIDE, RestartAt::EXPIRED, RestartAt::NEXT_FRAME,
+                             RestartAt::AFTER_TX, RestartAt::REFUTED}) {
+        LinkPair pair(1, nullptr, nullptr, 32, nullptr, ScheduleMode::ADAPTIVE);
+        auto& client = pair.client();
+        const auto at = [&](uint64_t now, const RadioEvent& event = {}) {
+            host_clock::set(now);
+            client.link->update(now, event);
+        };
+        at(0);
+        PayloadQueue queue;
+        QueueSettings settings;
+        TEST_ASSERT_TRUE(queue.begin(settings, 32, 7));
+        queue.serviceSpan(*client.port, 0, true);
+        const uint8_t sample[7]{1};
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(sample, sizeof(sample))));
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(sample, sizeof(sample))));
+
+        constexpr uint64_t first = 20000000, second = first + 2 * v10::kFrameUs;
+        constexpr uint8_t tableSf = 10;
+        const auto session = pair.gateway().security->newBoot(0);
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        const auto receive = [&](uint32_t frame, uint64_t start) {
+            CapturedPacket packet;
+            TEST_ASSERT_TRUE(pair.gateway().security->sealSpan({session, frame}, beacon, packet.bytes, packet.length));
+            at(start);
+            auto event = client.radio.deliver(packet);
+            TEST_ASSERT_EQUAL_INT(int(RadioEventType::RX_DONE), int(event.type));
+            event.hasCompletionTime = true;
+            event.completionUs = start + v10::beaconAir(beacon);
+            at(event.completionUs, event);
+        };
+        receive(1, first);
+        beacon.n = beacon.count[0] = 1;
+        beacon.entries[0] = {0, tableSf, 32};
+        receive(3, second);
+        const auto slot = MulticlientLinkTestAccess::plannedSlot(*client.link);
+        TEST_ASSERT_GREATER_THAN_UINT64(second, slot);
+        TEST_ASSERT_EQUAL_UINT32(3, MulticlientLinkTestAccess::frame(*client.link));
+        at(slot - kRetuneLeadUs);
+        if (where == RestartAt::AFTER_TX) {
+            at(slot);
+            TEST_ASSERT_EQUAL_UINT(1, client.radio.successfulTxStarts);
+            TEST_ASSERT_EQUAL_UINT8(tableSf, client.radio.sf);
+        }
+        if (where == RestartAt::REFUTED) MulticlientLinkTestAccess::refuteAnchor(*client.link);
+        client.radio.mode = FakeRadioTransport::Mode::IDLE;
+        client.radio.sf = kBaseSf;
+        client.link->radioRestarted();
+        const auto resume = where == RestartAt::EXPIRED ? slot + kLaunchUs + 1 :
+            where == RestartAt::NEXT_FRAME ? second + v10::kFrameUs :
+            where == RestartAt::INSIDE || where == RestartAt::AFTER_TX ? slot + 1 : slot - kRetuneLeadUs;
+        at(resume);
+        if (resume < slot) at(slot);
+        const bool starts = where == RestartAt::BEFORE || where == RestartAt::INSIDE || where == RestartAt::AFTER_TX;
+        TEST_ASSERT_EQUAL_UINT(starts, client.radio.successfulTxStarts);
+        if (starts) {
+            TEST_ASSERT_EQUAL_UINT32(3, get32(client.radio.lastTx.bytes + 16));
+            TEST_ASSERT_EQUAL_UINT8(tableSf, client.link->telemetry().lastDataSf);
+            TEST_ASSERT_LESS_OR_EQUAL_UINT64(slot + kLaunchUs, client.radio.lastTxStartedAt);
+        }
+        if (where == RestartAt::BEFORE || where == RestartAt::INSIDE) TEST_ASSERT_EQUAL_UINT8(tableSf, client.radio.sf);
+    }
+}
+#endif
+
 // The clocks differ by 60 or 100 ppm and each Beacon starts up to one launch window late. After the last Beacon the crystal
 // changes by the 7 ppm of the budget, in the direction that adds to the error of the measurement.
 // A Client that heard Beacons for some time measures this. It then sends in the rescue slot for up to 4 h, and each packet
@@ -2323,6 +2397,9 @@ int main() {
     RUN_TEST(only_an_old_rescue_packet_can_move_the_new_grid);
     RUN_TEST(the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon);
     RUN_TEST(rescue_starts_after_480_seconds);
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
+    RUN_TEST(a_radio_restart_honors_the_table_window_and_sf_once);
+#endif
     RUN_TEST(a_measured_clock_keeps_the_rescue_slot_for_hours);
     RUN_TEST(a_refuted_time_reference_takes_its_clock_measurement_with_it);
     RUN_TEST(a_beacon_after_the_expiry_ends_a_wrong_clock_measurement);
