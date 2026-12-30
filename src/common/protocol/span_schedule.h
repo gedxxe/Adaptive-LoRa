@@ -321,6 +321,7 @@ struct Rules {
     float open = 2.5f;    // Open slots kept free in a frame for each sample expected there from irregular Clients.
     float time = 0.6f;    // And at most this share of the time of a frame beside the open slots. 0: no limit.
     float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
+    bool drain = true;    // A Client with older records and a period below two rests gets its slots one rest apart (ERR-291).
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -487,6 +488,7 @@ private:
             if (useHint_ && c.knownDue() && !c.silent()) announced_[p / 64] |= uint64_t{1} << (p % 64);
             if (servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax) steady_[p / 64] |= uint64_t{1} << (p % 64);
             step_[p] = uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
+            if (drains(p)) step_[p] = uint8_t(spacing_[dataSf_[p] - phy::dataSf]);
             const auto tier = priority(p, 0).tier;
             first_[p] = tier == 3 ? kOverdue : tier == 2 ? 0 : announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
@@ -742,6 +744,12 @@ private:
     uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(share_ * cycle(p)), 1l, 31l)); }
     bool announced(uint16_t p) const { return announced_[p / 64] >> (p % 64) & 1; }
 
+    // older() needs a full rest before and after a slot. With slots right after the samples, less than two rests apart, there is
+    // no such frame, and if the period is a whole number of frames that never changes: the queue would stay full.
+    bool drains(uint16_t p) const {
+        return rules_.drain && backlog_(uint8_t(p)) && std::ceil(cycle(p) - 0.1f) < float(2 * spacing_[dataSf_[p] - phy::dataSf]);
+    }
+
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
 
     // A Client sends its newest sample, so after a slot only a later sample needs one more. An overdue sample keeps its phase.
@@ -755,6 +763,7 @@ private:
         const long last = slot.every ? slot.offset + (frames - 1 - slot.offset) / slot.every * slot.every : slot.offset;
         const long due = std::clamp<int32_t>(int32_t(clients_[p].nextDue - frame_), -kNever, kNever);
         due_[p] = int16_t(std::min<long>(kNever, due > last ? due : due + cycle * (1 + (last - due) / cycle)));
+        if (drains(p)) due_[p] = int16_t(std::min<long>(due_[p], last + long(spacing_[dataSf_[p] - phy::dataSf])));
     }
 
     // The Clients without a known sample, each once, in the first frame with room.
