@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -32,7 +33,11 @@ struct PayloadPortTestAccess {
     static bool sent(const PayloadPort& port) { return port.pending_ && port.committed_; }
     static unsigned stored(const PayloadPort& port) { return port.queue_->depth(); }
 };
+struct MulticlientLinkTestAccess {
+    static const beacon_frame::v10::Rest& rest(const MulticlientLink& link) { return link.rest_; }
+};
 struct FirmwareRuntimeTestAccess {
+    static const auto& link(const FirmwareRuntime& runtime) { return runtime.link_; }
     static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
 };
 }  // namespace adaptive_lora
@@ -64,6 +69,10 @@ struct Settings {
     uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
+    std::vector<double> first;          // Second of the first sample of each Client.
+    // Takes the place of both losses: sender, receiver, start and end of the packet, its SF and its length. It gives the SNR,
+    // and returns whether the packet is lost.
+    std::function<bool(size_t, size_t, uint64_t, uint64_t, uint8_t, size_t, float&)> channel;
 };
 
 struct Radio final : RadioHardware {
@@ -181,6 +190,12 @@ struct Source {
     std::set<uint32_t> delivered, accepted;  // Accepted: stored in the queue.
 };
 
+// What happened to one Client from the end of the warm-up on. Slots are those of the table.
+struct Census {
+    unsigned heard = 0, usable = 0, slots = 0, slotsHeard = 0;  // Beacons at the radio, and those that the link took.
+    unsigned table = 0, open = 0, rescue = 0, collided = 0, lost = 0, received = 0, acks = 0, restarts = 0;
+};
+
 class Bench {
 public:
     explicit Bench(const Settings& settings) : s_(settings), rng_(settings.seed), sink_(1, store, this) {
@@ -212,6 +227,7 @@ public:
                 source.period = s_.randomPeriods[i + s_.randomPeriods.size() - s_.live - 1] * kSecond;
             }
             source.next = 20 * kSecond + 1000ull * phase.below(uint32_t(source.period / 1000));
+            if (!s_.first.empty()) source.next = uint64_t(s_.first[i - 1u] * 1000) * 1000;
         }
     }
 
@@ -236,6 +252,7 @@ public:
                 if (i && !board.radio.flags && (t / kTick + i) % s_.idleTicks) continue;
                 enter(board, t);
                 board.runtime->loop();
+                if (i) countClient(uint16_t(i));
                 if (s_.deadTx && int(i) == s_.silentTx && board.runtime->nodeState() != NodeState::RADIO_DEGRADED) notDegradedAt = t;
                 scanLog(Serial.output, i);
             }
@@ -261,6 +278,14 @@ public:
         }
         return answer;
     }
+    const Census& census(size_t client) const { return census_.at(client); }
+    double age(uint16_t client) const {
+        const auto& source = sources_.at(client);
+        return source.area / double(source.period) / double((s_.seconds - s_.warmup) * kSecond);
+    }
+    // Times at which records of this Client came to the application, and at which it heard an ACK.
+    const std::vector<uint64_t>& arrivals(uint16_t client) { return arrivals_[client]; }
+    const std::vector<uint64_t>& acks(uint16_t client) { return acks_[client]; }
     const Nvs& nvs(size_t board) const { return boards_[board]->nvs; }
     unsigned stored(size_t board) const { return PayloadPortTestAccess::stored(FirmwareRuntimeTestAccess::port(*boards_[board]->runtime)); }
 
@@ -320,7 +345,9 @@ private:
         uint64_t start, end;
         uint8_t sf;
         bool open, collided = false;
+        std::vector<uint8_t> slots;  // Of a Beacon: table slots of each Client.
     };
+    bool measured() const { return now_ >= s_.warmup * kSecond; }
 
     void enter(Board& board, uint64_t t) {
         host_clock::set(board.local(t));
@@ -391,6 +418,7 @@ private:
             return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
         }
         ++bench.distinct;
+        bench.arrivals_[client].push_back(bench.now_);
         if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
         bench.fromStore += source.accepted.count(made);
         bench.advanceAge(source, bench.now_);
@@ -409,11 +437,21 @@ private:
         radio.fresh = false;
         const bool beacon = radio.out[3] == uint8_t(MessageType::BEACON);
         TEST_ASSERT_EQUAL(i == 0, beacon);
-        Packet packet{i, board.real(radio.txStart), board.real(radio.txEnd), radio.sf, !beacon && v10::openSlot(radio.out[20])};
+        Packet packet{i, board.real(radio.txStart), board.real(radio.txEnd), radio.sf, !beacon && v10::openSlot(radio.out[20]), false, {}};
         beacon ? ++beacons : ++data;
         if (beacon) {
             v10::Beacon body;
             TEST_ASSERT_TRUE(v10::decode(radio.out + kHeaderSize, radio.out[26], body));
+            if (measured()) {
+                v10::Beacon known;  // With the rest of the Clients, which the turns need. It is not on air.
+                TEST_ASSERT_TRUE(v10::decode(radio.out + kHeaderSize, radio.out[26], known, MulticlientLinkTestAccess::rest(*FirmwareRuntimeTestAccess::link(*board.runtime))));
+                packet.slots.resize(s_.live + 1u);
+                for (uint8_t f = 0; f < known.frames; ++f) {
+                    const auto frame = v10::frameSlots(known, f);
+                    for (unsigned k = 0; k < frame.count; ++k)
+                        if (frame.slots[k].position < s_.live) ++packet.slots[frame.slots[k].position + 1u], ++census_[frame.slots[k].position + 1u].slots;
+                }
+            }
             ++listed[body.list.form];
             lists.push_back({uint32_t(now_ / kSecond), body.list.form, body.list.members()});
         } else if (radio.out[20] == v10::kRescueSlot && radio.sf == v10::kRescueSf) ++rescues;
@@ -426,6 +464,10 @@ private:
             board.heldLast = held;
         }
         open += packet.open;
+        if (!beacon && measured()) {
+            auto& census = census_[i];
+            ++(!packet.open ? census.table : radio.sf == v10::kRescueSf ? census.rescue : census.open);
+        }
         for (auto& other : air_) {
             if (packet.start >= other.end) continue;
             TEST_ASSERT_TRUE_MESSAGE(packet.open && other.open, "Two packets overlap outside the open slots");
@@ -457,19 +499,43 @@ private:
                 const bool listened = !radio.stalled && radio.rx && !radio.flags && radio.sf == packet.sf &&
                     radio.rxSince <= board.local(packet.start) + 1000;
                 const bool lost = rng_.next() / 4294967296.0 < (beacon ? s_.beaconLoss : s_.dataLoss);
+                float snr = s_.snr;
+                const bool faded = s_.channel && s_.channel(packet.sender, j, packet.start, packet.end, packet.sf, sender.outLength, snr);
                 const bool deaf = beacon && std::any_of(s_.deaf.begin(), s_.deaf.end(), [&](const auto& d) {
                     return d[0] == j && t >= d[1] * kSecond && t < d[2] * kSecond; });
                 const bool rescue = !beacon && sender.out[20] == v10::kRescueSlot && packet.sf == v10::kRescueSf;
                 rescuesCollided += rescue && packet.collided;
-                if (!listened || lost || packet.collided || deaf) continue;
+                if (measured() && !beacon) {
+                    auto& census = census_[packet.sender];
+                    ++(packet.collided ? census.collided : !listened || lost || faded ? census.lost : census.received);
+                }
+                if (!listened || lost || faded || packet.collided || deaf) continue;
+                if (measured() && beacon) {
+                    ++census_[j].heard;
+                    if (!packet.slots.empty()) census_[j].slotsHeard += packet.slots[j];
+                }
                 rescuesHeard += rescue;
                 std::memcpy(radio.in, sender.out, sender.outLength);
                 radio.inLength = sender.outLength;
                 radio.flags = radio_irq::rxDone | radio_irq::headerValid;
                 radio.irqAt = board.local(packet.end);
-                radio.snr = s_.snr;
+                radio.snr = snr;
             }
         }
+    }
+
+    void countClient(uint16_t i) {
+        const auto& link = FirmwareRuntimeTestAccess::link(*boards_[i]->runtime);
+        if (!link) return;
+        const auto now = link->telemetry();
+        auto& last = counted_[i];
+        if (now.accepted < last.first || now.authenticated < last.second) last = {};  // After a reset.
+        for (auto n = last.first; n < now.accepted; ++n) acks_[i].push_back(now_);
+        if (measured()) {
+            census_[i].acks += now.accepted - last.first;
+            census_[i].usable += now.authenticated - last.second;
+        }
+        last = {now.accepted, now.authenticated};
     }
 
     void scanLog(const std::string& output, size_t board) {
@@ -478,6 +544,7 @@ private:
         for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) {
             ++restarts;
             gatewayRestarts += !board;
+            if (board && measured()) ++census_[board].restarts;
             if (!board) gatewayRestartTimes.push_back(now_);
         }
         sessions += output.find("event=V11_SESSION,result=started") != std::string::npos;
@@ -491,6 +558,9 @@ private:
     std::map<uint16_t, Source> sources_;
     std::vector<Packet> air_;
     std::map<uint16_t, std::set<uint32_t>> seen_;
+    std::map<uint16_t, std::vector<uint64_t>> arrivals_, acks_;
+    std::map<size_t, Census> census_;
+    std::map<uint16_t, std::pair<uint32_t, uint32_t>> counted_;  // ACKs and Beacons that the link of a Client has counted.
     std::set<std::vector<uint8_t>> nonces_;
     std::map<size_t, std::vector<std::pair<uint64_t, uint32_t>>> airtime_;
 };
@@ -1016,6 +1086,83 @@ void a_queue_that_an_outage_filled_empties() {
     }
 }
 
+// Limit 7 of iteration 099: 24 Clients, each of which hears about 30 % of the Beacons, half of them in bursts, and loses 20 % of its
+// DATA. After 2 h no Beacon comes through for 10 min, or the Gateway restarts. A Client is back with its first new record at the
+// application, and confirmed again with its first ACK.
+struct Return { double record = 0, ack = 0; };
+std::vector<Return> weak_clients_return(bool restart, unsigned seed) {
+    constexpr uint32_t kEvent = 7200, kOutage = 600;
+    constexpr double kNever = 1e9;
+    const double from = restart ? kEvent : kEvent + kOutage;
+    Settings s;
+    s.registered = s.live = 24;
+    s.seconds = kEvent + kOutage + 14400;
+    s.warmup = kEvent;
+    s.periods = {120, 300};
+    s.idleTicks = 4;
+    s.driftPpm = 16;
+    s.durable = true;
+    s.seed = seed;
+    s.snr = -13;
+    if (restart) s.resets = {{kEvent, 0}};
+    else for (uint32_t i = 1; i <= s.live; ++i) s.deaf.push_back({i, kEvent, kEvent + kOutage});
+    // Fixed times in bursts: 15 % good with 90 %, the other time 20 %. In the mean 30 %, as for the others.
+    soak::Rng rng(seed + 991);
+    std::vector<std::vector<bool>> good(s.live + 1u);
+    for (auto& times : good) {
+        bool now = false;
+        for (uint32_t t = 0; t <= s.seconds; t += 15) {
+            now = rng.perMille(now ? 945 : 10);  // 4.5 min in the mean.
+            times.push_back(now);
+        }
+    }
+    s.channel = [&](size_t sender, size_t receiver, uint64_t start, uint64_t, uint8_t, size_t, float&) {
+        if (sender) return rng.perMille(200);
+        if (receiver % 2) return rng.perMille(700);
+        return rng.perMille(good[receiver][size_t(start / 15000000)] ? 100 : 807);
+    };
+    Bench bench(s);
+    bench.run();
+    std::vector<Return> back;
+    std::vector<double> records, acks;
+    unsigned heard = 0;
+    const auto first = [&](const std::vector<uint64_t>& times) {
+        for (const auto at : times) if (double(at) / kSecond >= from) return double(at) / kSecond - from;
+        return kNever;
+    };
+    for (uint16_t i = 1; i <= s.live; ++i) {
+        back.push_back({first(bench.arrivals(i)), first(bench.acks(i))});
+        records.push_back(back.back().record);
+        acks.push_back(back.back().ack);
+        heard += bench.census(i).heard;
+    }
+    std::sort(records.begin(), records.end());
+    std::sort(acks.begin(), acks.end());
+    const auto mean = [&](const std::vector<double>& x) { double sum = 0; for (double v : x) sum += v; return sum / double(x.size()); };
+    std::printf("WEAK_RETURN,evidence=HOST_SM,event=%s,seed=%u,heard=%.3f,record_mean_s=%.0f,record_median_s=%.0f,record_last_s=%.0f,"
+                "ack_mean_s=%.0f,ack_median_s=%.0f,ack_last_s=%.0f,age=%.3f,late=%u\n", restart ? "restart" : "outage", seed,
+                double(heard) / s.live / bench.lists.size() * s.seconds / (s.seconds - s.warmup), mean(records), records[12], records.back(), mean(acks), acks[12],
+                acks.back(), bench.age(), bench.lateOrDropped);
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    return back;
+}
+
+// The fixed limits lie above what 12 seeds of 0.4.0-alpha.1 gave: the last Client after 2575 s and 3464 s, in the mean after 611 s and
+// 1314 s. They find a Client that stays away. Whether a change makes the return later needs the comparison with the same seeds.
+void every_weak_client_returns() {
+    if (kScheduleMode != ScheduleMode::ADAPTIVE) return;  // Rotation Mode has no slot for a Client without a Beacon.
+    for (const bool restart : {false, true}) {
+        double sum = 0;
+        const auto back = weak_clients_return(restart, 903001);
+        for (const auto& client : back) {
+            TEST_ASSERT_TRUE(client.record < 5400);
+            TEST_ASSERT_TRUE(client.ack < 10800);
+            sum += client.record;
+        }
+        TEST_ASSERT_TRUE(sum / double(back.size()) < (restart ? 2000 : 1200));
+    }
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -1044,6 +1191,14 @@ int main() {
         scenario_from_the_environment(scenario);
         return 0;
     }
+    // ADAPTIVE_LORA_WEAK_RETURN=FIRST,LAST gives one line for each seed and event, to compare two versions with the same seeds.
+    if (const char* range = std::getenv("ADAPTIVE_LORA_WEAK_RETURN")) {
+        unsigned first = 0, last = 0;
+        if (std::sscanf(range, "%u,%u", &first, &last) != 2) return 2;
+        for (unsigned seed = first; seed <= last; ++seed)
+            for (const bool restart : {false, true}) weak_clients_return(restart, seed);
+        return 0;
+    }
     UNITY_BEGIN();
     RUN_TEST(two_boards_deliver_each_record_once);
     RUN_TEST(clocks_that_differ_by_40_ppm_stay_inside_the_slots);
@@ -1069,5 +1224,6 @@ int main() {
     RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
     RUN_TEST(a_queue_that_an_outage_filled_empties);
+    RUN_TEST(every_weak_client_returns);
     return UNITY_END();
 }
