@@ -146,7 +146,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Static RAM and flash use of the default wire v11 image, with CI limits and flash partitions" width="100%">
 
-The default wire v11 image uses 71,384 B of static RAM and 496,484 B of flash at `6a92bba`. That leaves 296 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-095-build.log) · [Assurance](ASSURANCE.md#status)
+The default wire v11 image uses 69,328 B of static RAM and 497,556 B of flash at `20493a0`. That leaves 2,352 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-096-build.log) · [Assurance](ASSURANCE.md#status)
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
