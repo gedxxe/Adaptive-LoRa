@@ -155,7 +155,7 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 2. Recorded results: `logs/`.
 3. Current pages, with [STATE](STATE.md) for the open work.
 4. Records: [decisions](../en/DECISIONS.md), [error log](../en/ERROR_LOG.md),
-   [build memory](../en/BUILD_MEMORY.md). Search them for one number.
+   [build memory](../en/BUILD_MEMORY.md), [closed iterations](HISTORY.md). Search them for one number.
 
 ## The system
 

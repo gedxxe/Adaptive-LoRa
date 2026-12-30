@@ -21,7 +21,7 @@ from model_multiclient import AIRTIME_BUCKETS, FRAME_US, TX_HEADROOM_US
 
 # The complete set of pages under docs/. A new page needs a reason to exist (ADR-110).
 LAYOUT = {
-    "docs/agents": ("README", "STATE", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY"),
+    "docs/agents": ("README", "STATE", "HISTORY", "REPO_MAP", "ROLES", "FIRMWARE", "VERIFY"),
     "docs/en": ("ASSURANCE", "BENCH_RUNBOOK", "BUILD_MEMORY", "CI", "CONFIGURATION", "DECISIONS", "ERROR_LOG",
                 "EXPERIMENT_PROCEDURES", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
     "docs/zh-CN": ("BENCH_RUNBOOK", "CONFIGURATION", "OPERATIONS", "RF_PROFILES", "SCHEDULED_LINK", "THREAT_MODEL"),
@@ -47,7 +47,7 @@ ERROR_LOG = "docs/en/ERROR_LOG.md"
 DECISIONS = "docs/en/DECISIONS.md"
 RECORDS = (BUILD_MEMORY, ERROR_LOG, DECISIONS)
 # History: may name a removed file, an old value or a closed item.
-HISTORY = RECORDS + ("CHANGELOG.md",)
+HISTORY = RECORDS + ("CHANGELOG.md", "docs/agents/HISTORY.md")
 # Numbers that were never assigned.
 NEVER_ASSIGNED = {"Iteration": {17}, "ERR": {39, 40}, "ADR": {29}}
 BOARD = "heltec_wifi_lora_32_V3"
