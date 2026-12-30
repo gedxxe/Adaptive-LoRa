@@ -116,6 +116,25 @@ void ack_means_application_acceptance_not_durability() {
     TEST_ASSERT_NOT_NULL(std::strstr(line, "app_accepted=1,app_persisted=0"));
 }
 
+// Each transmission carries the end of its launch window. The radio refuses a start after it.
+void no_packet_may_start_60_ms_after_its_time() {
+    LinkPair net(1, nullptr, nullptr);
+    net.tickUs = 1000;
+    unsigned sent[2]{};
+    submitSample(net.client(), 1);
+    for (size_t seen = 0; net.now < 300000000;) {
+        const auto at = net.now;
+        net.tick();
+        if (net.history.size() == seen) continue;
+        seen = net.history.size();
+        const bool data = net.history.back().bytes[3] == uint8_t(MessageType::DATA);
+        const auto end = (data ? net.client() : net.gateway()).radio.lastTxDeadline;
+        TEST_ASSERT_TRUE(end > at && end <= at + 60000);
+        ++sent[data];
+    }
+    TEST_ASSERT_TRUE(sent[0] && sent[1]);
+}
+
 // No Beacon can tell any more what became of a DATA when the time reference is lost. The sample may go out again.
 void a_lost_time_reference_frees_the_sample_on_its_way() {
     App app;
@@ -677,6 +696,35 @@ void the_link_keeps_rescue_slots_out_of_the_turns() {
     const uint8_t large[40]{6};
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(large, sizeof(large))));
     TEST_ASSERT_EQUAL_UINT8(1, next());
+}
+
+// A Client without a Beacon keeps 64 open attempts. With the next DATA it gives up the oldest one, and that record goes out again.
+void the_oldest_of_64_open_attempts_is_given_up() {
+    App app;
+    LinkPair net(1, App::sink, &app, 0, nullptr, ScheduleMode::ADAPTIVE);
+    net.tickUs = 4000;
+    net.runUntil(8000000000);  // Two hours measure the clock well, so the rescue slot stays for 4 h.
+    net.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+    net.runUntil(8600000000);
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 1, OverflowRule::REJECT_NEW, 0, true), 32, 17, &store));
+    net.client().queue = &queue;
+    submitByte(queue, 1);
+    const auto next = [&] {
+        const auto count = net.clientDataTx;
+        for (const auto end = net.now + 1800000000; net.clientDataTx == count && net.now < end;) net.tick();
+        TEST_ASSERT_EQUAL_UINT(count + 1, net.clientDataTx);
+    };
+    next();
+    const auto waits = [&] { return bool(PayloadPortTestAccess::candidate(*net.client().port)); };
+    for (unsigned sent = 1; sent <= 64; ++sent) {
+        TEST_ASSERT_FALSE(waits());
+        const uint8_t value = 2;
+        TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+        next();
+    }
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(*net.client().port, kRecordHeaderBytes));
 }
 
 // The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
@@ -2456,6 +2504,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(ack_means_application_acceptance_not_durability);
+    RUN_TEST(no_packet_may_start_60_ms_after_its_time);
     RUN_TEST(a_lost_time_reference_frees_the_sample_on_its_way);
     RUN_TEST(durable_stage_is_reported_only_by_the_sink);
     RUN_TEST(refusing_sink_never_produces_an_ack);
@@ -2477,6 +2526,7 @@ int main() {
     RUN_TEST(a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn);
     RUN_TEST(a_refused_size_in_a_rescue_slot_uses_no_turn);
     RUN_TEST(the_link_keeps_rescue_slots_out_of_the_turns);
+    RUN_TEST(the_oldest_of_64_open_attempts_is_given_up);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);

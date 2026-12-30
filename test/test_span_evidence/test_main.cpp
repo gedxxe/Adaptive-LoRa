@@ -24,6 +24,7 @@ namespace ss = span_schedule;
 namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void holdOpen(MulticlientLink& link, uint64_t until) { link.backoff_[true] = {until, 4}; link.openTries_ = 3; }
+    static unsigned openTries(const MulticlientLink& link) { return link.openTries_; }
     static void missedOnce(MulticlientLink& link) { link.openTries_ = 1; }
     static uint64_t selection(const MulticlientLink& link) { return link.nextBeacon_ - bf::kTailUs - bf::kPrepareUs; }
     static ds::Client& demandOf(MulticlientLink& link, uint16_t p) { return link.demand_[p]; }
@@ -754,6 +755,40 @@ void the_random_wait_begins_after_the_backoff() {
         frames.insert(frame);
     }
     TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
+}
+
+// The random wait grows only with spans whose open DATA got no answer, and at most to 8 frames.
+void only_unanswered_open_data_raise_the_random_wait() {
+    LinkPair pair(1, nullptr, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 4000;
+    pair.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::DATA; };
+    PayloadQueue queue;
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+    pair.client().queue = &queue;
+    auto& link = *pair.client().link;
+    const uint8_t sample[7]{1};
+    unsigned tries = 0, open = 0, table = 0, onlyTable = 0, raised = 0;
+    uint32_t frame = 0;
+    uint64_t next = 0;
+    for (size_t seen = 0; pair.now < 3600000000; pair.tick()) {
+        if (pair.now >= next) queue.submit(sample, sizeof(sample)), next += 10000000;
+        for (; seen < pair.history.size(); ++seen) if (pair.history[seen].bytes[3] == uint8_t(MessageType::DATA))
+            ++(v10::openSlot(pair.history[seen].bytes[20]) ? open : table);
+        const auto now = MulticlientLinkTestAccess::openTries(link);
+        if (link.telemetry().session && MulticlientLinkTestAccess::attempts(link).count == 0 && link.telemetry().frame != frame && (open || table)) {
+            TEST_ASSERT_EQUAL_UINT(std::min(3u, tries + (open ? 1 : 0)), now);
+            onlyTable += !open;
+            raised += open && tries >= 3;
+            tries = now;
+            frame = link.telemetry().frame;
+            open = table = 0;
+        }
+    }
+    std::printf("OPEN_WAIT,only_table=%u,raised_at_the_limit=%u\n", onlyTable, raised);
+    TEST_ASSERT_GREATER_THAN_UINT(0, onlyTable);
+    TEST_ASSERT_GREATER_THAN_UINT(0, raised);
 }
 
 // Every third frame gives its two reserved slots to the rescue slot. If its table is full, no open slot is left. A random wait
@@ -2007,6 +2042,7 @@ int main() {
     RUN_TEST(a_restart_inside_a_long_span_with_turns);
     RUN_TEST(the_random_wait_begins_after_the_backoff);
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
+    RUN_TEST(only_unanswered_open_data_raise_the_random_wait);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(a_dead_client_counts_for_4_hours_in_the_rescue_rule);
     RUN_TEST(rescue_data_is_no_answer_to_a_table_slot);
