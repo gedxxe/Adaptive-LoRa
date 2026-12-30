@@ -4,7 +4,7 @@
 
 **Answer.** The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions of Clients that heard no table are another. Neither of the two changes below brings N15, N05 or N18 near the calendar. The tuning for each network explains little of the calendar's lead: a [calendar with one setting for all 20 networks](#one-calendar-setting-for-all-networks) did nearly as well.
 
-**What this is not.** The cells are used cells of [plan 9](iteration-095-plan-9.md), chosen after its result, and the seeds 902001 to 902012 are development seeds, used in both parts of this page. So this explains a known loss and confirms nothing. The changes are switches of the model and no candidates for the firmware. The verdict of plan 9 does not depend on them. The runs were checked by their author. The writer of this page made the numbers again from the rows.
+**What this is not.** The cells are used cells of [plan 9](iteration-095-plan-9.md), chosen after its result, and the seeds 902001 to 902012 are development seeds, used in all parts of this page. So this explains a known loss and confirms nothing. The changes are switches of the model and no candidates for the firmware. The verdict of plan 9 does not depend on them. The runs were checked by their author. The writer of this page made the numbers again from the rows.
 
 ## Setup
 
@@ -66,6 +66,18 @@ So the tuning for each network is not the main reason for the lead of the calend
 Every Client still has a slot that needs no recent Beacon, blind repeats, a known initial link and period, and no promise to keep a sent record. Which of these gives the lead was not separated.
 The common setting was selected on the same 20 networks on which it was judged, only with other seeds. How it does in further networks is not known. Only eight records were run.
 
+## A calendar with a wrong link estimate
+
+The calendar chooses its SF from the first link level, which it knows exactly in the study. Here each Client got one random error in that level, normal with a standard deviation of 2 dB. Only the choice of the SF saw it, not the channel. The settings stayed the same. Same 20 cells and seeds 902007 to 902012, eight records:
+
+| Cells | Common setting, wrong against right | Tuned setting, wrong against right | Common setting, wrong, against v11 |
+|---|---|---|---|
+| All 20 | 1.003 [0.980, 1.026] | 1.040 [1.020, 1.061] | 0.556 [0.500, 0.618] |
+| Ten below 1 % | 1.018 [0.998, 1.038] | 1.055 [1.032, 1.078] | 0.525 [0.473, 0.583] |
+| Ten from 1 % on | 0.988 [0.959, 1.019] | 1.026 [1.004, 1.048] | 0.588 [0.525, 0.658] |
+
+So an error of this size does not explain the lead of the calendar. It costs the tuned calendar 4 % in the mean and up to 1.411 [1.150, 1.731] in N05. The common setting takes two more SF steps, and no change of its mean is shown. In single cells it is worse too, 1.126 in N02 and 1.105 in N01. Larger errors, an error in the same direction for all Clients and a calendar without any link estimate were not run.
+
 ## What is not shown
 
 - The collisions in the open slots are counted and were not removed, so their share of the loss is unknown. Only the rescue slot had such a run.
@@ -73,6 +85,8 @@ The common setting was selected on the same 20 networks on which it was judged, 
 - The age also depends on the calendar's long hold and its blind repeats, which these runs do not separate.
 
 ## Files
+
+Wrong link estimate: [rows](iteration-095-calendar-wrong-links.csv), 240 runs. The engine of plan 9 has one change in `environment.h`: a calendar compares `snr + 2.0 * Stream(seed, 991001, client).normal()` with the thresholds instead of `snr`. The runs without the error are those of the common setting.
 
 Common setting: [rows](iteration-095-common-calendar.csv), 360 runs, and the [selection](iteration-095-common-calendar-selection.csv.gz), 3,120 runs, both with the unchanged engine of plan 9.
 

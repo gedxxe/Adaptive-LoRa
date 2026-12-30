@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Keep the constants and formulas of the report tied to the code of the schedule."""
+import csv
+import gzip
+import math
 from pathlib import Path
 import re
+from statistics import fmean
 import unittest
+
+from tools.wire_v11_agreement_study import cluster_interval
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/research/README.md"
@@ -69,7 +75,7 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertIn("client.duePolls/2", self.code)
         self.assertIn(r"\lfloorM_i/2\rfloor", self.figure)
         self.assertEqual("3", self.value("probeEvery"))
-        self.assertIn("everythirdattempt", self.figure)
+        self.assertIn(r"$s_i\gets10$if$U_i\bmod3=2$", self.figure)
 
     def test_span(self):
         for name, value in (("kFrameUs", 7500000), ("kMinFrames", 2), ("kMaxFrames", 32), ("kEveryLength", 16), ("kEntries", 64),
@@ -104,6 +110,26 @@ class ResearchSyncTest(unittest.TestCase):
         self.assertEqual(sorted(calls), calls)
         rows = [self.figure.index(compact(text)) for text in ("Clients without an announcement", "Clients with older records", "silent Clients by falling")]
         self.assertEqual(sorted(rows), rows)
+
+    def test_parts_of_the_loss_below_one_percent(self):
+        with gzip.open(ROOT / "logs/test/iteration-096-below-one-percent.csv.gz", "rt", newline="") as stream:
+            ages = {(r["study"], r["limit_ppm"], r["cell"], r["arm"], r["seed"]): float(r["age"]) for r in csv.DictReader(stream)}
+
+        def ratio(study, arm, limits):
+            profiles = {}
+            for (name, limit, cell, found, seed), age in ages.items():
+                if (name, found) == (study, arm) and limit in limits:
+                    base = ages[study, limit, cell, "calendar", seed]
+                    profiles.setdefault(cell.partition("-")[0], []).append(math.log(age / base))
+            return "%.3f [%.3f, %.3f]" % cluster_interval([fmean(profiles[name]) for name in sorted(profiles)])
+
+        low = {"3500", "6000", "8500"}
+        for arm in ("v11", "no_gateway_limit", "all_beacons_heard", "no_signature", "table_bits_free", "slots_known_2h", "ack_bits_free"):
+            with self.subTest(arm=arm):
+                self.assertIn(compact(ratio("idealization", arm, low)), self.page)
+        for limit in ("10000", "13000", "20000"):
+            with self.subTest(limit_ppm=limit):
+                self.assertIn(compact(ratio("limit", "v11", {limit})), self.page)
 
 
 if __name__ == "__main__":
