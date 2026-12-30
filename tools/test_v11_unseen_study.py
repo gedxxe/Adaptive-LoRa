@@ -76,6 +76,7 @@ class DesignTests(unittest.TestCase):
             study.main()
         simulate.assert_not_called()
         self.assertIn("120016 engine calls", stdout.getvalue())
+        self.assertIn(f"hold_newest={study.HOLD_NEWEST}", stdout.getvalue())
         if study.FROZEN_ENGINE_COMMIT is None:
             with (mock.patch("sys.argv", ["study", "evaluation", "--out", "unused"]),
                   contextlib.redirect_stderr(io.StringIO()) as stderr,

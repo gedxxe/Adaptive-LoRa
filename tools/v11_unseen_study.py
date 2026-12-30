@@ -502,6 +502,7 @@ def main():
         print(f"MODEL: {len(JOINT)} joint cells, {len(CELLS)} total, {len(DEPTHS)} depths, {len(EVALUATION_SEEDS)} evaluation seeds")
         print(f"Plan: {n_pre} preflight, {n_tune} tuning, {n_eval} evaluation runs; "
               f"{2 * (n_pre + n_eval) + n_tune} engine calls")
+        print(f"Queue at depth {DEPTHS[1]}, all arms: hold_newest={HOLD_NEWEST}")
         print(f"Manifest SHA-256: {hashlib.sha256(json.dumps(manifest(), sort_keys=True).encode('ascii')).hexdigest()}")
         return
     if not args.out:
