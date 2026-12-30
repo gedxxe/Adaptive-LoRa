@@ -52,6 +52,23 @@ A limit does not move after a result.
 One correction, 30 December 2026, after first runs of limit 7 and before any complete table: limit 7 said 30 min for both cases. At 60 s and SF9 no rule can meet that. A DATA with 32 B takes 472 ms and the account refills 33.14 s an hour, which is 35.1 DATA in 30 min
 for 30 new samples. The saved credit adds 0.8 at most, and from eight records to two it takes six. In 60 min there is room for ten. The author had already seen A leave 4 or 5 records after 30 min and at most 2 after 60 min, so this case is reported with both times.
 
+**Result on development seeds, and a second, narrower question. 30 December 2026, 13:00, before any run on the judge seeds.**
+
+Neither candidate meets all limits on development seeds, so neither was judged. A misses 1 (0.998, needs 0.98) and 5 (0.970, needs 0.95). B misses 8 (stored wait 1.609 times 095, needs 1.50). Both miss 7 by one record in one of 20 runs at SF7.
+B is refused. A is refused as an improvement of the age. The text above said that ERR-291 then stays open. That rule mixed two questions. Limits 1 and 5 ask for a gain, but A cures a fault, and on development seeds it harmed no case.
+So A is examined once more as a repair, under the rule for repairs (a test that fails without it, a reader who did not write it) and with limits that only ask for the cure and for no harm. This is a decision after development results and is named as such. The judge seeds have not been used.
+
+| Repair of ERR-291 by A | Limit |
+|---|---|
+| Cure, 30 s at SF7 and 60 s at SF9, development seeds 895101 to 895110, both forms of the outage | from 30 min (SF7) and 60 min (SF9) after the outage on, the queue falls to one record or none in each full 10 min of the next hour. The present rule fails this |
+| Joint cells, queue of eight, judge seeds, age against present | upper end at most 1.01, no cell with its whole interval above 1.03 |
+| Joint cells, best half | upper end at most 1.02 |
+| Joint cells, share delivered | lower end at least 0.98 |
+| Joint cells, newest sample only | mean within 1 % |
+| Stable cells, 4 Clients at 5 to 60 s, 16 to 128 Clients at 30 to 60 s, development seeds 895201 to 895208 | no case above 1.03, stable mean at most 1.00 |
+
+If one is missed, ERR-291 stays open and there is no third form before plan 9. If all are met, the claim is "the queue empties again", and no page says that the data in the joint cells get younger.
+
 ## Scope of iteration 096
 
 The owner asked on 30 December 2026 for a better balance of wire v11 and a new audit before the unseen study. This opens a third round of the rule, which the scope of
