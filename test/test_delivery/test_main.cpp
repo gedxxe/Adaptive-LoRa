@@ -756,6 +756,134 @@ void a_refused_size_does_not_block_the_held_sample() {
     TEST_ASSERT_EQUAL_UINT8(1, queue.depth());
 }
 
+void a_settled_newest_record_does_not_hide_an_older_ready_record() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    const auto newest = PayloadPortTestAccess::candidate(port, true);
+    TEST_ASSERT_TRUE(bool(newest));
+    TEST_ASSERT_EQUAL_UINT8(2, newest.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, newest.token, true);
+    PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED, true);
+    queue.serviceSpan(port, 0, false);
+    TEST_ASSERT_EQUAL_UINT(2, store.records.size());
+    for (const bool rescue : {false, true}) {
+        const auto older = PayloadPortTestAccess::candidate(port, rescue);
+        TEST_ASSERT_TRUE(bool(older));
+        TEST_ASSERT_EQUAL_UINT8(1, older.bytes[kRecordHeaderBytes]);
+    }
+}
+
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
+void the_latest_queued_record_does_not_repeat_with_an_older_record_ready() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true),
+                                 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    for (const uint8_t expected : {2, 1, 2, 1}) {
+        TEST_ASSERT_EQUAL_UINT8(expected, portFirst(port, kRecordHeaderBytes));
+        attempt(port, PayloadResult::MISSING);
+    }
+}
+
+void a_size_refusal_does_not_spend_an_eligible_records_turn() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    auto config = settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true);
+    config.retainNotAdmitted = true;
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    submitByte(queue, 1, 16);  // Gateway accepts at most header plus four bytes.
+    submitByte(queue, 2, 4);
+    const uint8_t held = 3;
+    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+    TEST_ASSERT_EQUAL_UINT8(held, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::MISSING);
+    const auto refused = candidate(port);
+    TEST_ASSERT_GREATER_THAN_UINT(kRecordHeaderBytes + 4, refused.size);
+    PayloadPortTestAccess::end(port, refused.token, PayloadResult::NOT_ADMITTED);
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+}
+
+void one_power_cut_keeps_the_sixteen_data_bound() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 8, OverflowRule::REJECT_NEW, 0, true);
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    for (uint8_t record = 1; record <= 8; ++record) submitByte(queue, record);
+    const uint8_t held = 9;
+    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+    TEST_ASSERT_EQUAL_UINT8(held, portFirst(port, kRecordHeaderBytes));
+    start(port);  // TX starts and power is cut before feedback or any other durable write.
+    queue = PayloadQueue{};
+    port = PayloadPort{};
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 18, &store));
+    queue.serviceSpan(port, 0, true);
+    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+    for (unsigned data = 2; data <= 17; ++data) {
+        const auto value = portFirst(port, kRecordHeaderBytes);
+        if (value == 8) {
+            TEST_ASSERT_LESS_OR_EQUAL_UINT(16, data);
+            return;
+        }
+        attempt(port, value == held ? PayloadResult::MISSING : PayloadResult::ACCEPTED);
+        queue.serviceSpan(port, 0, true);
+    }
+    TEST_FAIL_MESSAGE("Record 8 still waits after 17 DATA");
+}
+
+// Seed the private counter through an explicit instantiation so the test
+// exercises the real queue without making billions of submissions.
+struct QueueTokenCounter {
+    using Member = uint32_t PayloadQueue::*;
+    friend Member tokenCounter(QueueTokenCounter);
+};
+template <QueueTokenCounter::Member Counter>
+struct SeedQueueTokenCounter {
+    friend QueueTokenCounter::Member tokenCounter(QueueTokenCounter) { return Counter; }
+};
+template struct SeedQueueTokenCounter<&PayloadQueue::nextToken_>;
+
+void the_queued_token_does_not_alias_the_held_namespace() {
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 1), 32, 17));
+    queue.serviceSpan(port, 0, true);
+    queue.*tokenCounter(QueueTokenCounter{}) = 0x7fffffff;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_FALSE(queue.inFlight());
+    TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
+}
+
+void a_wrapping_token_never_hides_an_older_ready_record() {
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 2), 32, 17));
+    queue.serviceSpan(port, 0, true);
+    queue.*tokenCounter(QueueTokenCounter{}) = 0xfffffffe;
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    const uint8_t held = 3;
+    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+    TEST_ASSERT_EQUAL_UINT8(held, portFirst(port));
+    start(port);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port));
+}
+#endif
+
 void a_held_sample_is_pending_after_the_queue_is_empty() {
     MemoryRecordStore store;
     PayloadQueue queue;
@@ -2538,6 +2666,14 @@ int main() {
     RUN_TEST(the_link_keeps_rescue_slots_out_of_the_turns);
     RUN_TEST(the_oldest_of_64_open_attempts_is_given_up);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
+    RUN_TEST(a_settled_newest_record_does_not_hide_an_older_ready_record);
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
+    RUN_TEST(the_latest_queued_record_does_not_repeat_with_an_older_record_ready);
+    RUN_TEST(a_size_refusal_does_not_spend_an_eligible_records_turn);
+    RUN_TEST(one_power_cut_keeps_the_sixteen_data_bound);
+    RUN_TEST(the_queued_token_does_not_alias_the_held_namespace);
+    RUN_TEST(a_wrapping_token_never_hides_an_older_ready_record);
+#endif
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
     RUN_TEST(an_attached_queue_rejects_reinitialization_without_losing_work);
