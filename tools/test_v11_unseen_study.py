@@ -23,7 +23,7 @@ class DesignTests(unittest.TestCase):
         self.assertEqual(study.CELLS, study.generate())
         self.assertEqual(hashlib.sha256(json.dumps(study.CELLS, sort_keys=True).encode()).hexdigest(),
                          "bcc6692bf06fdf94dc8acba991e0a8439f01d4fb091c27c956d5330646f74ebe")
-        self.assertEqual(study.run_counts(), (32, 111888, 4032))
+        self.assertEqual(study.run_counts(), (48, 223776, 4032))
         self.assertEqual(sum(study.CELLS[cell]["ppm"] < 10000 for cell in study.JOINT), 10)
         self.assertEqual(study.CELLS["N11"]["ppm"], 10000)
         for anchor, cells in study.SWEEPS.items():
@@ -36,12 +36,12 @@ class DesignTests(unittest.TestCase):
             v11 = study.options_for(cell, depth, "v11")
             self.assertEqual(v11, v10 | {"rescue": 3})
             self.assertEqual((v10["frame_format"], v10["rescue"], v10.get("drain", 0)), ("v10", 1, study.DRAIN))
-            for guard in study.GUARDS:
-                dense = study.options_for(cell, depth, "dense", (*study.plan8.PREFLIGHT_SETTING, guard))
+            for guard, airtime in itertools.product(study.GUARDS, (0, 1)):
+                dense = study.options_for(cell, depth, "dense", (*study.plan8.PREFLIGHT_SETTING, guard, airtime))
                 self.assertEqual(dense["fixed_guard_us"], dense["fixed_hold_s"] * guard)
                 self.assertNotIn("drain", dense)
-                self.assertEqual(dense["fixed_launch"], 1)
-                self.assertNotIn("fixed_launch", v10 | v11)
+                self.assertEqual((dense["fixed_launch"], dense.get("fixed_airtime", 0)), (1, airtime))
+                self.assertFalse({"fixed_launch", "fixed_airtime"} & (v10 | v11).keys())
                 for options in (v10, v11, dense):
                     self.assertEqual((options["queue_depth"], options["count_refused"], options["newest_first"]),
                                      (depth, 1, int(depth > 0)))
@@ -64,7 +64,7 @@ class DesignTests(unittest.TestCase):
         with (mock.patch.object(compare_bench_model.subprocess, "run", side_effect=self.keep_scenario),
               self.assertRaises(FileNotFoundError)):
             compare_bench_model.model("engine", (8, 60, 0, 1, 1), 890001, 0, 3600)
-        for arm, setting in (("v11", None), ("v10", None), ("dense", (*study.plan8.PREFLIGHT_SETTING, 32))):
+        for arm, setting in (("v11", None), ("v10", None), ("dense", (*study.plan8.PREFLIGHT_SETTING, 32, 0))):
             options = study.options_for("N01", study.DEPTHS[1], arm, setting)
             self.assertEqual({key: str(options.get(key, 0)) for key in self.QUEUE},
                              {key: self.scenario.get(key, "0") for key in self.QUEUE})
@@ -96,7 +96,7 @@ class DesignTests(unittest.TestCase):
               contextlib.redirect_stdout(io.StringIO()) as stdout):
             study.main()
         simulate.assert_not_called()
-        self.assertIn("120016 engine calls", stdout.getvalue())
+        self.assertIn("231936 engine calls", stdout.getvalue())
         self.assertIn(f"hold_newest={study.HOLD_NEWEST}", stdout.getvalue())
         self.assertIn(f"drain={study.DRAIN}", stdout.getvalue())
         if study.FROZEN_ENGINE_COMMIT is None:
@@ -173,19 +173,20 @@ class ReportingTests(unittest.TestCase):
     def test_projection_uses_the_time_of_each_arm(self):
         def simulate(engine, observer, job, slot):
             slow = job[2] != "dense"
-            return {"seconds": 1.2 if slow else .4, "stock_seconds": .6 if slow else .2}
+            return {"seconds": 1.2 if slow else .4, "stock_seconds": .6 if slow else .1}
         with tempfile.TemporaryDirectory() as folder, contextlib.closing(sqlite3.connect(":memory:")) as db:
             run = study.Study(Path(folder), db, 4)
             db.execute("CREATE TABLE runs (job TEXT PRIMARY KEY, data TEXT NOT NULL)")
             with (mock.patch.object(study, "simulate", simulate), contextlib.redirect_stdout(io.StringIO())):
                 need = run.preflight()
         # Tuning runs only the calendar. A slow first run of v11 must not refuse the study.
-        self.assertAlmostEqual(need, 1.25 * (111888 * .25 + 1344 * (1.2 + 1.2 + .4) + 2 * 4032 * .05) / 4 + 300)
+        self.assertAlmostEqual(need, 1.25 * (223776 * .15 + 1344 * (1.2 + 1.2 + .4) + 2 * 4032 * .05) / 4 + 300)
         self.assertLess(need, study.BUDGET_S)
 
     def test_each_calendar_search_can_give_the_winner(self):
-        self.assertEqual(study.SEARCHES[:2], tuple((study.plan8.SETTINGS, guard) for guard in study.GUARDS))  # Plan 8 stays whole.
-        for best in ((*study.plan8.SETTINGS[7], 32), (*study.plan8.SETTINGS[170], 200), (*study.LONG_HOLDS[100], 32)):
+        self.assertEqual(study.SEARCHES[:2], tuple((study.plan8.SETTINGS, guard, 0) for guard in study.GUARDS))  # Plan 8 stays whole.
+        for setting, airtime in itertools.product(((*study.plan8.SETTINGS[7], 32), (*study.plan8.SETTINGS[170], 200), (*study.LONG_HOLDS[100], 32)), (0, 1)):
+            best = (*setting, airtime)
             jobs = set()
 
             def run(found):
@@ -271,14 +272,14 @@ def small_study():
     with contextlib.ExitStack() as stack:
         for name, value in {
             "CELLS": {cell: study.CELLS[cell] for cell in ("N01", "N02", "N11", "N12")}, "JOINT": ("N01", "N02", "N11", "N12"),
-            "SEARCHES": ((settings, 32), (settings, 200)), "STAGES": ((1, 1), (2, 1)),
+            "SEARCHES": ((settings, 32, 0), (settings, 200, 1)), "STAGES": ((1, 1), (2, 1)),
             "PREFLIGHT_SEEDS": range(895931, 895932), "TUNING_SEEDS": range(895932, 895934),
             "EVALUATION_SEEDS": range(895934, 895937), "FROZEN_ENGINE_COMMIT": "frozen",
         }.items():
             stack.enter_context(mock.patch.object(study, name, value))
         stack.enter_context(mock.patch.object(study, "check_design"))
         stack.enter_context(mock.patch.object(
-            study, "preflight_jobs", lambda: (("N01", 0, arm, 895931, (*settings[0], 32) if arm == "dense" else None) for arm in study.ARMS)))
+            study, "preflight_jobs", lambda: (("N01", 0, arm, 895931, (*settings[0], 32, 0) if arm == "dense" else None) for arm in study.ARMS)))
         yield
 
 
@@ -403,7 +404,7 @@ class OneRunTests(unittest.TestCase):
     def test_first_failure_keeps_the_runs_beside_it(self):
         self.main("preflight")
         self.change("DELETE FROM runs")
-        jobs = list(itertools.islice(study.evaluation_jobs(dict.fromkeys(itertools.product(study.CELLS, study.DEPTHS), (0,) * 7)), 9))
+        jobs = list(itertools.islice(study.evaluation_jobs(dict.fromkeys(itertools.product(study.CELLS, study.DEPTHS), (0,) * 8)), 9))
         together = threading.Barrier(4)
 
         def simulate(engine, observer, job, slot):

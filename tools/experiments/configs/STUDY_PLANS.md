@@ -719,8 +719,16 @@ weaker than this plan says, and a test of the engine confirmed both. The rule of
 - The calendar took its sample 40 ms before the launch, v11 and v10 at the launch.
 
 The calendar arm now sets `fixed_launch=1`. A packet may start and end later by half of the guard, beside these 60 and 80 ms. The other half is for a next Client that is early. It takes
-its sample at the launch, as both schedules do. The option is 0 unless a scenario asks for it, so the studies before this plan keep their results. No scenario, seed, calendar setting
+its sample at the launch, as both schedules do. The hold now ends at the time of the slot. Before, a frame without a sync lost its first slots 0.6 s too early. The option is 0 unless a scenario asks for it, so the studies before this plan keep their results. No scenario, seed, calendar setting
 or limit of the verdict changed. The timing preflight of iteration 095 ran without the option and is repeated at the freeze in any case.
+
+**Amended a fourth time on 2026-12-30, before the freeze. No seed of this plan has run a tuning or an evaluation.** The table of the calendar gave slots to Clients whose airtime limit let
+them send nothing. On development seeds up to 48% of the slots in one network met a sample without airtime. The Gateway of v11 and v10 plans with this limit, and a designer of a calendar knows
+it too. The tuning now also chooses `fixed_airtime`: with 1 two slots of a Client are at least as far apart as its limit asks at its SF, and the freed time goes to the other
+Clients by the same rule. It can also make a calendar older at a given setting, so it is a choice and not a repair. Every search runs once with each value. The three searches without it
+stay whole, so on the tuning seeds the choice cannot give an older winner. The tuning grows from 111,888 to 223,776 runs, and the preflight from 32 to 48 pairs, as the calendar has both values there. The
+build now starts each new binary once before the preflight. The first start takes 0.2 to 0.4 s longer on macOS, and the projection would count that for each tuning run. No scenario, seed,
+existing calendar setting or limit of the verdict changed.
 
 ### Scenarios and arms
 
@@ -763,7 +771,7 @@ has all generated records in its denominator.
 
 ### Calendar tuning
 
-The calendar knows nominal periods and true initial link SNR. It has no knowledge of sample phases, later link changes or
+The calendar knows nominal periods and true initial link SNR, and with `fixed_airtime=1` also the airtime limit. It has no knowledge of sample phases, later link changes or
 outcomes and repeats without acknowledgments. Tune separately for every cell and queue depth using the complete 184-setting
 Plan 8 search at each guard, 32 and 200 µs per second of hold. The 32 µs option covers 16 ppm in both directions and the
 200 µs option keeps the full Plan 8 candidate set. Keep the two guard searches independent until the final choice, so each guard
@@ -776,6 +784,8 @@ the period (0.25, 0.5) x weight of the slot length (0.5, 1) x hold (3600, 7200) 
 Plan 8 ends at 960 s, and 28 of its 40 winners came from its 24 extra settings, with holds of 3,600 or 7,200 s. On development
 seeds the wider search gave a calendar 0.976 times as old in the mean of eight Plan 8 cells (0.830 in P10-L0, the others 0.981 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
 calendar found in the prescribed search.
+
+Each of these three searches runs twice, with `fixed_airtime` 0 and 1, so there are six. All six have the same stages and rule and are independent until the final choice. A tie goes to 0.
 
 ### Seeds, analysis and reporting
 
@@ -837,9 +847,9 @@ all evaluation rows, failed attempts and complete results. Publish every planned
 ### Runtime and model limits
 
 `dry-run` prints the plan identity and counts without starting the engine. The preflight uses N06, N08, N16 and N19, one
-preflight seed for each, both depths and all arms with both guards for the calendar. The preflight checks stock and observer
-agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 111,888 single-engine
-tuning runs and 4,032 paired evaluation runs, or 120,016 engine calls in all. In a study folder, budget the longest stock
+preflight seed for each, both depths and all arms, with both guards and both values of `fixed_airtime` for the calendar. The preflight checks stock and observer
+agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 48 preflight pairs, 223,776 single-engine
+tuning runs and 4,032 paired evaluation runs, or 231,936 engine calls in all. In a study folder, budget the longest stock
 preflight time of the calendar per tuning run, since only the calendar is tuned, and the longest paired time of each arm per evaluation run. Add 0.05 s per
 engine call for files, lock and process start, divide by the worker count, add 25% and
 allow 5 min for outputs. Start tuning only if this projection fits four hours. The preflight rows stay in the folder, so a refused projection
@@ -882,5 +892,5 @@ Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
 The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
 interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
 uses the iteration 095 engine. There is no tuning or evaluation result.
-The counts, the hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest` and `drain`, and its hash changes again
+The counts, the hash and the projection above are those of the plan before its amendments. The manifest now also holds `hold_newest` and `drain`, and its hash changes again
 with the frozen commit.

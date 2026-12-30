@@ -154,7 +154,7 @@ struct Scenario {
     uint8_t jamWhere{};
     bool lengthLoss{}, evenPhases{};
     // The dense calendar and its clock guard, and ALOHA with carrier sense.
-    bool fixedDense{}, fixedManySlots = true, fixedLaunch{};
+    bool fixedDense{}, fixedManySlots = true, fixedLaunch{}, fixedAirtime{};
     double fixedSyncS{}, fixedSlotWeight{}, fixedHoldS = 3600, alohaSense{};
     uint32_t fixedGuardUs{}, fixedTailUs{}, fixedPlanPpm{};
     std::vector<double> gatewayRestarts;
@@ -496,13 +496,14 @@ Scenario parseScenario(const std::string& path) {
     s.fixedPlanPpm = uint32_t(integer(file.take("fixed_plan_ppm", "0"), "fixed_plan_ppm", 0, 1000000));
     if (s.fixedPlanPpm && s.fixedPhase != 2) invalid("fixed_plan_ppm", "requires fixed_phase=2");
     s.fixedDense = integer(file.take("fixed_dense", "0"), "fixed_dense", 0, 1) != 0;
-    for (const char* key : {"fixed_sync_s", "fixed_slot_weight", "fixed_many_slots", "fixed_tail_us", "fixed_launch"})
+    for (const char* key : {"fixed_sync_s", "fixed_slot_weight", "fixed_many_slots", "fixed_tail_us", "fixed_launch", "fixed_airtime"})
         if (!s.fixedDense && file.has(key)) invalid(key, "requires fixed_dense");
     s.fixedSyncS = real(file.take("fixed_sync_s", "0"), "fixed_sync_s", 0, 3600);
     s.fixedSlotWeight = real(file.take("fixed_slot_weight", "0"), "fixed_slot_weight", 0, 1);
     s.fixedManySlots = integer(file.take("fixed_many_slots", "1"), "fixed_many_slots", 0, 1) != 0;
     s.fixedTailUs = uint32_t(integer(file.take("fixed_tail_us", "0"), "fixed_tail_us", 0, 1000000));
     s.fixedLaunch = integer(file.take("fixed_launch", "0"), "fixed_launch", 0, 1) != 0;
+    s.fixedAirtime = integer(file.take("fixed_airtime", "0"), "fixed_airtime", 0, 1) != 0;
     s.fixedGuardUs = uint32_t(integer(file.take("fixed_guard_us", "0"), "fixed_guard_us", 0, 2000000));
     s.fixedHoldS = real(file.take("fixed_hold_s", "3600"), "fixed_hold_s", 1, 7200);
     s.alohaSense = real(file.take("aloha_sense", "0"), "aloha_sense", 0, 1);
@@ -510,6 +511,7 @@ Scenario parseScenario(const std::string& path) {
     s.requestBoostMetrics = integer(file.take("request_boost_metrics", "0"), "request_boost_metrics", 0, 1) != 0;
     if (integer(file.take("tx_watchdog_reserve", "0"), "tx_watchdog_reserve", 0, 1)) s.txReserveUs = kTxTimeoutUs;
     s.pacedDuty = integer(file.take("paced_duty", "0"), "paced_duty", 0, 1) != 0;
+    if (s.fixedAirtime && !s.pacedDuty) invalid("fixed_airtime", "requires paced_duty");
     s.silenceMetrics = integer(file.take("silence_metrics", "0"), "silence_metrics", 0, 1) != 0;
     const auto format = file.take("frame_format", "handshake");
     if (format != "handshake" && format != "v8" && format != "v9" && format != "v10") invalid("frame_format");

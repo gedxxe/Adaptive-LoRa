@@ -49,6 +49,7 @@ public:
 private:
     friend struct QueueAgreement;
     friend struct CalendarLaunch;
+    friend struct CalendarTable;
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
     static constexpr unsigned kTableSlots = ss::kGroupSlots;  // Open slots follow in the feedback.
     using Bits = std::bitset<kTableSlots + kOpenLists>;
@@ -192,17 +193,23 @@ private:
     }
 
     // fixed_dense: a calendar without empty time. Frames of 7.5 s, time for the sync only in frames with a sync, a Client may have
-    // more than one slot in a frame, slots in proportion to period^-w * slot^-v.
+    // more than one slot in a frame, slots in proportion to period^-w * slot^-v. fixed_airtime: two slots of a Client are at least
+    // as far apart as its airtime limit asks at its SF, also when the second one is on time after a late first one. A Client that
+    // waits keeps its turn, and the next turns take the time.
     struct Place { uint16_t p; double at; };
     std::vector<std::vector<Place>> places_;
     void denseCalendar() {
         const auto frames = unsigned(e_.measure.end / frameS_) + 1;
         std::vector<std::pair<double, uint16_t>> turns;
-        std::vector<double> step(e_.s.clients), length(e_.s.clients);
+        std::vector<double> step(e_.s.clients), length(e_.s.clients), apart(e_.s.clients), last(e_.s.clients, -kNever);
         for (uint16_t p = 0; p < e_.s.clients; ++p) {
             length[p] = seconds(bf::slotUs({uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling})) + seconds(e_.s.fixedGuardUs);
             step[p] = std::pow(e_.nodes[p].config.period, e_.s.fixedWeight) * std::pow(length[p], e_.s.fixedSlotWeight);
             turns.push_back({step[p] * (p + 1) / e_.s.clients, p});
+            const auto pace = paceOf(e_.nodes[p].air, e_.s);
+            if (e_.s.fixedAirtime && pace.windowUs && pace.limitUs > pace.reserveUs)
+                apart[p] = seconds(kLaunchUs + lateUs_) + seconds(bf::dataAir(e_.s.ceiling, e_.nodes[p].config.sf)) *
+                    double(pace.windowUs) / double(pace.limitUs - pace.reserveUs);
         }
         std::sort(turns.begin(), turns.end());
         places_.assign(frames, {});
@@ -215,7 +222,8 @@ private:
                 placed = false;
                 for (auto turn = turns.begin(); turn != turns.end(); ++turn) {
                     const auto p = turn->second;
-                    if (at + length[p] > stop || (!e_.s.fixedManySlots && used[p])) continue;
+                    if (at + length[p] > stop || (!e_.s.fixedManySlots && used[p]) || f * frameS_ + at - last[p] < apart[p]) continue;
+                    last[p] = f * frameS_ + at;
                     places_[f].push_back({p, at});
                     at += length[p];
                     used[p] = placed = true;
@@ -244,7 +252,7 @@ private:
         for (const auto& place : places_[(frame - 1) % places_.size()]) {
             auto& node = e_.nodes[place.p];
             const double start = t + place.at;
-            const bool useAnchor = !hears[place.p] && fixedAnchor(uint8_t(place.p), frame, t, t + seconds(air)) &&
+            const bool useAnchor = !hears[place.p] && fixedAnchor(uint8_t(place.p), frame, t, e_.s.fixedLaunch ? start : t + seconds(air)) &&
                 start - node.anchor.acceptedAt < e_.s.fixedHoldS;
             const double offset = useAnchor ? node.anchor.start + (frame - node.anchor.lattice) * frameS_ - t : 0;
             data(lattice, frame, {uint8_t(place.p), node.config.sf, e_.s.ceiling}, 0, start, offset, hears[place.p] || useAnchor, denseFree_, fs);
@@ -585,7 +593,8 @@ private:
         const auto at = open ? open->at : rescuing_ ? rescueStart(lattice, frame, p)
                                   : e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs + lateUs_, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= kTableSlots].until)) return;
-        if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= anchorLifeUs_) return;
+        // With fixed_launch the hold ends at the time of the slot. The guard covers the clock error of the last one.
+        if (freeRunning_ && micros((e_.s.fixedLaunch ? start : at) - node.anchor.acceptedAt) >= anchorLifeUs_) return;
         // Wire v10 and v11 read the queue in launchData(), before sealing the packet.
         // Earlier studies place sample selection before the modeled seal budget, and so does a calendar without fixed_launch.
         if (!open) node.advance(e_.s, e_.measure, at - (e_.s.firmwareLaunch || e_.s.fixedLaunch ? 0 : seconds(secure::cryptoTxBudgetUs)));

@@ -87,7 +87,10 @@ STAGES = ((3, 12), (8, 4), (20, 1))
 # Long holds with few syncs. Plan 8 has them only among its 24 extra settings, and 28 of its 40 winners came from there.
 LONG_HOLDS = tuple(setting for setting in itertools.product((4, 8, 15), (0, 1, 2, 3), (0.25, 0.5), (0.5, 1), (3600, 7200), (30, 120))
                    if setting not in plan8.SETTINGS)
-SEARCHES = ((plan8.SETTINGS, 32), (plan8.SETTINGS, 200), (LONG_HOLDS, 32))  # Each search is independent up to its winner.
+# Candidates, guard in us for each second of hold, and 1 if the table knows the airtime limit. Each search is independent up to its
+# winner, so the searches without the limit stay whole and the ones with it can only add settings.
+SEARCHES = tuple((settings, guard, airtime) for airtime in (0, 1)
+                 for settings, guard in ((plan8.SETTINGS, 32), (plan8.SETTINGS, 200), (LONG_HOLDS, 32)))
 METRICS = ("age", "worst10", "worst50", "best50", "delivery_share", "delivery_age_s", "over_two_periods")
 PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
@@ -151,12 +154,12 @@ def options_for(cell, depth, arm, setting=None):
     if depth and HOLD_NEWEST:  # The same for every arm. An engine without the option gets no unknown key.
         options["hold_newest"] = 1
     if arm == "dense":
-        repeats, step, period_weight, slot_weight, hold, sync, guard = setting
+        repeats, step, period_weight, slot_weight, hold, sync, guard, airtime = setting
         return options | plan7.ARMS["dense"][2] | {
             "fixed_repeats": repeats, "fixed_link_step": step, "fixed_weight": period_weight,
             "fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
             "fixed_guard_us": guard * hold, "fixed_launch": 1,
-        }
+        } | ({"fixed_airtime": 1} if airtime else {})
     # Both arms have the planner of the firmware, at each depth. The calendar has none.
     planner = {"drain": 1} if DRAIN else {}
     return options | plan7.RULE | {"frame_format": "v10", "rescue": {"v10": 1, "v11": 3}[arm]} | planner
@@ -173,6 +176,9 @@ def check_design():
         raise ValueError("Duplicate or previously used scenario")
     if len(plan8.SETTINGS) != 184 or len(set(plan8.SETTINGS)) != 184:
         raise ValueError("Calendar candidate set differs from Plan 8")
+    if [search[1:] for search in SEARCHES] != [(guard, airtime) for airtime in (0, 1) for guard in (*GUARDS, GUARDS[0])] or SEARCHES[:3] != tuple(
+            (settings, guard, 0) for settings, guard, _ in SEARCHES[3:]):
+        raise ValueError("Each calendar search needs both values of the airtime choice")
     if len(LONG_HOLDS) != 190 or not all(value in ladder for setting in LONG_HOLDS for value, ladder in
                                          zip(plan8.plan7_setting(setting), plan7.LADDERS["dense"], strict=True)):
         raise ValueError("Unexpected settings with long holds")
@@ -183,14 +189,14 @@ def preflight_jobs():
         for depth in DEPTHS:
             for arm in ARMS[:2]:
                 yield cell, depth, arm, seed, None
-            for guard in GUARDS:
-                yield cell, depth, "dense", seed, (*plan8.PREFLIGHT_SETTING, guard)
+            for guard, airtime in itertools.product(GUARDS, (0, 1)):
+                yield cell, depth, "dense", seed, (*plan8.PREFLIGHT_SETTING, guard, airtime)
 
 
 def run_counts():
     # Each stage runs only the seeds that the stage before it did not have.
     tuning = 0
-    for settings, _ in SEARCHES:
+    for settings, *_ in SEARCHES:
         kept, seen = len(settings), 0
         for n, keep in STAGES:
             tuning += len(CELLS) * len(DEPTHS) * kept * (n - seen)
@@ -379,6 +385,11 @@ def build(out):
                 raise ValueError(f"The build of the {name} failed\n{errors}")
         for name in ("engine", "observer"):
             (scratch / name).replace(out / name)
+            # The system can check a new binary at its first start. That took 0.2 to 0.4 s on macOS, and the preflight would
+            # count it for each tuning run.
+            code, _, errors = locked(1, [out / name, "--list"])
+            if code:
+                raise ValueError(f"The {name} does not start\n{errors}")
 
 
 def digest(path):
@@ -607,8 +618,8 @@ class Study:
         winners, scores = {}, []
         for cell, depth in itertools.product(CELLS, DEPTHS):
             finalists = []
-            for candidates, guard in SEARCHES:
-                settings = [(*setting, guard) for setting in candidates]
+            for candidates, *known in SEARCHES:
+                settings = [(*setting, *known) for setting in candidates]
                 for n, keep in STAGES:
                     seeds = TUNING_SEEDS[:n]
                     runs = self.run((cell, depth, "dense", seed, setting)

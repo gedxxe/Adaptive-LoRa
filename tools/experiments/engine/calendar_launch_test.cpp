@@ -26,6 +26,7 @@ struct CalendarLaunch {
         s.margin = 60;  // No loss by the link.
         s.fadingDb = 0;
         s.fixedHoldS = 7200;
+        s.fixedSyncS = 240;
         s.clockDrift = 100;
         if (arm == DENSE_OLD || arm == DENSE) {
             s.v8 = s.fixedDense = true;
@@ -49,6 +50,23 @@ struct CalendarLaunch {
           engine(env, arm == DENSE_OLD || arm == DENSE ? Access::FIXED_TDMA : Access::ADAPTIVE) {
         for (auto& node : env.nodes) node.pending = Sample{1, 1, 100, 32, 1};
         for (auto& client : engine.clients_) client.anchored = client.confirmed = true, client.resetBoot = 1;
+    }
+    // A frame without a sync. Its first slot is this long before the end of the hold since the last sync.
+    bool firstSlot(double before) {
+        engine.reset(0);
+        constexpr uint32_t frames = 961;
+        const double t = frames * engine.frameS_, at = engine.places_[frames].front().at;
+        const auto p = engine.places_[frames].front().p;
+        check(at == 0, "this frame has a sync", at);
+        for (auto& client : engine.clients_) client.anchored = false;
+        engine.clients_[p].anchored = engine.clients_[p].confirmed = true;
+        engine.clients_[p].resetBoot = 1;
+        auto& node = env.nodes[p];
+        // The sync started 960 frames ago, 7,200 s. The hold counts from its end.
+        node.anchor = {1, frames + 1 - 960, t - 960 * engine.frameS_, t + at + before - config.fixedHoldS};
+        engine.denseFree_ = 0;
+        engine.denseFrame(frames, frames + 1, t, frame);
+        return env.stats.dataTx > 0;
     }
     // One slot of a Client whose clock is late by errorUs. True if the Gateway has its DATA.
     bool slot(uint8_t p, double start, double errorUs) {
@@ -97,6 +115,14 @@ void windows() {
     check(pair.slot(1, C::kSlot + length, 0), "next slot lost", 0);
 }
 
+void expiry() {
+    using C = CalendarLaunch;
+    // The sync part of a frame lasts 0.6 s. The old check took its end also in a frame that has none.
+    for (const double before : {0.01, 0.3, 1.0}) check(C(C::DENSE, 1440000).firstSlot(before), "first slot before the expiry lost", before);
+    for (const double before : {-0.01, -0.3, -1.0}) check(!C(C::DENSE, 1440000).firstSlot(before), "slot after the expiry", before);
+    check(!C(C::DENSE_OLD, 1440000).firstSlot(0.3), "the old check changed", 0.3);
+}
+
 void choices() {
     using C = CalendarLaunch;
     for (const double before : {0.001, 0.02, 0.039, 0.041}) {
@@ -105,10 +131,95 @@ void choices() {
     }
     for (const auto arm : {C::DENSE_OLD, C::DENSE, C::V10, C::V11}) check(!takes(arm, -0.001), "sample of the future", arm);
 }
+
+// The table with the airtime limit of each Client. Half of the Clients need SF10.
+struct CalendarTable {
+    Scenario config;
+    CsvFile disabled{"", "", "", false};
+    Environment env;
+    V8Scheduled engine;
+    static const SfPolicy& linkPolicy() {
+        return *std::find_if(std::begin(kSfPolicies), std::end(kSfPolicies), [](const SfPolicy& x) { return !std::strcmp(x.name, "FIXED_LINK"); });
+    }
+    static Scenario scenario(uint64_t ppm, bool airtime, double hours) {
+        auto s = CalendarLaunch::scenario(CalendarLaunch::DENSE, 230400);
+        s.clients = 40;
+        s.ceiling = s.payloadMin = s.payloadMax = 32;
+        s.hours = hours;
+        s.rf = Rf::SF_MIX;
+        s.sfWeights[0] = s.sfWeights[3] = 0.5, s.sfWeights[1] = s.sfWeights[2] = 0;
+        s.periodMix = PeriodMix::TWO_CLASS;
+        s.periodB = 900;
+        s.fastShare = 0.5;
+        s.fixedWeight = 0.5;
+        s.fixedRepeats = 4;
+        s.fixedSyncS = 120;
+        s.controlLoss = 0.95;  // Late Clients that are on time again after a sync.
+        s.clockDrift = 16;
+        s.txReserveUs = kTxTimeoutUs;
+        s.pacedDuty = true;
+        s.clientRules.duty = {3600000000ull, 3600 * ppm};
+        s.fixedAirtime = airtime;
+        return s;
+    }
+    CalendarTable(uint64_t ppm, bool airtime, double hours = 24)
+        : config(scenario(ppm, airtime, hours)), env(config, linkPolicy(), 892001, disabled), engine(env, Access::FIXED_TDMA) { engine.reset(0); }
+    uint64_t withoutAirtime() {
+        engine.run(true);
+        uint64_t count = 0;
+        for (const auto& node : env.nodes) count += node.air.totals().framesDeferred;
+        return count;
+    }
+    // Slots, each after the end of the one before it.
+    std::vector<std::pair<uint16_t, double>> slots() const {
+        std::vector<std::pair<uint16_t, double>> found;
+        double free = 0;
+        for (size_t f = 0; f < engine.places_.size(); ++f)
+            for (const auto& place : engine.places_[f]) {
+                const double at = double(f) * engine.frameS_ + place.at;
+                check(at >= free - 1e-6, "slots overlap", at);
+                free = at + seconds(bf::slotUs({uint8_t(place.p), env.nodes[place.p].config.sf, config.ceiling}) + config.fixedGuardUs);
+                found.push_back({place.p, at});
+            }
+        return found;
+    }
+    // Every slot is used, and each second launch of a Client is as late as its window allows.
+    uint64_t refused() const {
+        std::vector<AirtimeAccountant> air(config.clients);
+        for (auto& account : air) account.configure(config.clientRules, 0, clientBurst(config));
+        std::vector<bool> late(config.clients);
+        uint64_t count = 0;
+        for (const auto& [p, at] : slots()) {
+            const auto start = at < 7200 ? 0 : micros(at) + (late[p] ? kLaunchUs + config.fixedGuardUs / 2 - 1 : 0);
+            const auto length = bf::dataAir(config.ceiling, env.nodes[p].config.sf);
+            if (!start) continue;  // The account fills after the start.
+            late[p] = !late[p];
+            if (!air[p].reserveFrame(start, length, 0, config.txReserveUs)) ++count;
+            else check(air[p].admit(start, length), "not admitted", at);
+        }
+        return count;
+    }
+};
+
+void airtime() {
+    // The account starts empty, so the first slots after the start have no airtime. After 2 h there may be no other.
+    check(CalendarTable(4000, false).withoutAirtime() > 2 * CalendarTable(4000, false, 2).withoutAirtime(), "every slot had airtime without the option", 0);
+    const auto start = CalendarTable(4000, true, 2).withoutAirtime(), day = CalendarTable(4000, true).withoutAirtime();
+    check(day == start, "slots without airtime", double(day - start));
+    // At this limit the table is full, so slots stand at the least distance.
+    check(CalendarTable(14000, true).refused() == 0, "a late slot took the airtime of the next one", 0);
+    const auto plain = CalendarTable(4000, false).slots(), spaced = CalendarTable(4000, true).slots();
+    check(plain != spaced, "the limit changed nothing", 0);
+    const auto wide = CalendarTable(900000, false).slots();
+    check(wide == CalendarTable(900000, true).slots(), "a wide limit changed the table", double(wide.size()));
+    check(plain == wide, "the table without the option depends on the limit", 0);
+}
 }  // namespace experiment
 
 int main() {
+    experiment::airtime();
     experiment::windows();
+    experiment::expiry();
     experiment::choices();
     return experiment::failures != 0;
 }

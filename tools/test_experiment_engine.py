@@ -728,6 +728,8 @@ int main(int, char** argv) {
             ("fixed_dense", dict(v8, fixed_dense=1, v8_fixed_gated=1), {"access": "FIXED_TDMA"}),
             ("fixed_slot_weight", dict(v8, fixed_dense=1, fixed_slot_weight=1.1), {"access": "FIXED_TDMA"}),
             ("fixed_launch", dict(v8, fixed_launch=1), {"access": "FIXED_TDMA"}),
+            ("fixed_airtime", dict(v8, fixed_airtime=1, paced_duty=1), {"access": "FIXED_TDMA"}),
+            ("fixed_airtime", dict(v8, fixed_dense=1, fixed_airtime=1), {"access": "FIXED_TDMA"}),
             ("fixed_guard_us", dict(v8, fixed_guard_us=1), {"access": "ROTATION"}),
             ("fixed_guard_us", dict(v8, fixed_guard_us=2000001), {"access": "FIXED_TDMA"}),
             ("fixed_hold_s", dict(v8, fixed_hold_s=60), {"access": "ROTATION"}),
