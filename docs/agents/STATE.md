@@ -14,8 +14,8 @@ the records. Keep the row names.
 | Schedule revision | `8` |
 | Last iteration | 098 |
 | Last error entry | ERR-295 |
-| Last decision | ADR-128 |
-| Next numbers | Iteration 099, ERR-296, ADR-129 |
+| Last decision | ADR-130 |
+| Next numbers | Iteration 099, ERR-296, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 

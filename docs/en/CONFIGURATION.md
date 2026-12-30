@@ -305,6 +305,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
+| `ADAPTIVE_LORA_HELD_TURNS` | 1 or more | `4` | DATA of the stored records after a held sample. `1` is the proposal of [ADR-130](DECISIONS.md#adr-130---newest-sample-and-stored-records-take-turns-one-by-one). For studies only. | none |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
