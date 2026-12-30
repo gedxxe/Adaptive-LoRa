@@ -16,6 +16,8 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Wire v11
 
+- With eight consecutive queue write failures behind it, the built-in sampler holds a further failed sample in RAM and tries each subsequent sample once. Samples can still go out without being stored. `STORE_FAILED` stays visible. If flash stays unwritable, the 32,000-sample record-number gap ends new holds until restart (ERR-290).
+
 - The default flash queue gives stored records turns. The stock sampler keeps the newest refused sample in RAM. After a held sample, four DATA go to the line while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line. A record missing its ACK goes to the tail. Rescue slots use their own order (ADR-126, ERR-289). Turns can make data older under sustained load. [Queue results](logs/test/iteration-096-default-queue.md)
 
 - A restarted Adaptive Gateway also listens for the old rescue grid in the span of its first Beacon. The restart hold stays at 24.022 s for a 32 B ceiling (ADR-124, ERR-276).

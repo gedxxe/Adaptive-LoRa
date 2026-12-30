@@ -389,11 +389,20 @@ lost, the data is 1.2 to 1.5 times as old as with the older rule and nothing hel
 records in the store, some for hundreds of report periods. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
 replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
 means that it was only counted, as by `skipSample`. The built-in periodic
-sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
-time, and retries while it is still current, waiting at least one frame after
-`STORE_FAILED`. It calls `holdSample` if the FIFO is full, and `skipSample` if the
-next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
-numbers, and a number that is still in the FIFO is not used again.
+sampler keeps a sample and its sampling time on `BUSY`. For the first eight
+consecutive `STORE_FAILED` results it waits at least one frame before retrying,
+so a later sector can take the sample. If the write still fails, it uses
+`holdSample` and tries each subsequent sample once when a write is possible.
+It also calls `holdSample` when the FIFO is full. If a sample expires while
+waiting to retry, the sampler calls `skipSample` (`SAMPLE_LOST`).
+
+After a failed write in this mode the held sample stays in RAM. It has not
+been accepted into the flash queue. `STORE_FAILED` still increments
+`QUEUE.store_failed`. A successful write clears the failure streak. The
+record-number gap is capped at 32,000 samples without an accepted one.
+With flash still failing, this stops newly held samples until a restart.
+The cap is reached in about 22 days at 60 s per sample or 3.7 days at 10 s.
+A number still in the FIFO is not used again. See ERR-290.
 
 `payloadResult()` returns the latest link outcome. It is not a receipt for
 one submitted record.

@@ -108,6 +108,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
+| B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
 | B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
@@ -1222,6 +1223,8 @@ Correction, 2026-12-29: the count is of repeat offers, not of records that were 
 
 2026-12-30. After a lost ACK, the turn rule puts an accepted record at the tail. Under heavy overload, newer records can displace its filter window before it comes around again. In the 3 s case on four seeds, repeat offers rose from 4 of 3,445 distinct records to 34 of 3,546 (`HOST_SM`). The application needs the network, Client ID and measurement ID as its key, even without a Gateway reset. [Full comparison](DECISIONS.md#adr-126---give-stored-records-turns)
 
+Host regression, 2026-12-30. `a_full_queue_repeats_few_records_to_the_application` in `test_virtual_bench` ran four one-hour seeds (890001 to 890004) with four Clients, a 1 s report period and 10 % loss each for Beacons and DATA (`HOST_SM`). It counted 104 repeat offers per 1,625 distinct records in Adaptive Mode (6.4 %, limit 7.5 %) and 17 per 388 in Rotation Mode (4.4 %, limit 7 %). Both passed. On air: NOT MEASURED.
+
 ## ERR-243 — A cut sector erase could keep a Client off
 
 Severity LOW. Flash queue of the Client. Status FIXED — UNVERIFIED. Iteration 092, found by reading and a host model. Fixed in iteration 093.
@@ -1754,3 +1757,11 @@ Severity HIGH. Status FIXED — UNVERIFIED. Iteration 096, default Client flash 
 The first held-sample rule gave each new refusal priority over accepted records. With eight Clients at 10 s and a 1 % limit, the one-hour `HOST_SM` run on seed 890001 heard all 344 Client Beacon receptions in both arms. Stored deliveries fell from 1,095 to zero. Total distinct deliveries rose from 1,095 to 1,101 and mean age fell from 6.2644 to 3.6119 report periods. All 64 stored records still occupied the queues at the end of each run.
 
 ADR-126 gives stored records turns in `payload_queue.cpp`. The host regression `accepted_records_keep_a_share_of_the_slots` reports 917 stored deliveries with holding and 1,095 with skipping. `each_stored_record_goes_out_within_sixteen_data` checks first attempts and attempts after lost ACKs. `a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn` checks the separate rescue order. See the [queue record](../../logs/test/iteration-096-default-queue.md#limits). On air: NOT MEASURED.
+
+## ERR-290 - A failed queue flash silenced new samples
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, built-in Client sampler. Found by the second reader. The fault predates the turn rule.
+
+With a failed queue flash and a working radio, the sampler retried each new sample until it expired, then skipped it. It sent no new samples. In `b18ff80` the sampler still retries the first eight consecutive failed writes so it can step over bad sectors. Holding on the first failure could lose a sample that the next sector could store (ERR-251). If the next write fails too, the sampler holds that sample in RAM and tries each subsequent sample once when a write is possible. The sample can go out without being stored, and `STORE_FAILED` keeps incrementing `QUEUE.store_failed`. A successful write clears the failure streak.
+
+With the flash still failing, 32,000 samples without an acceptance exhaust the record-number gap and stop new holds until restart. That is about 22 days at 60 s or 3.7 days at 10 s. The runtime check `a_dead_flash_does_not_silence_the_sampler` covers the threshold, the record-number limit, a successful write and restart. `a_client_with_a_dead_flash_goes_on_sending` checks delivery on the virtual bench. Both passed on the host and fail without the fix. On air: NOT MEASURED.
