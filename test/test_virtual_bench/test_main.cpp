@@ -777,7 +777,9 @@ void a_transmitter_that_stays_dead_shows_degraded() {
         bench.report(board ? "dead_client" : "dead_gateway");
         TEST_ASSERT_LESS_OR_EQUAL_UINT64(3600 * kSecond, bench.notDegradedAt);
         TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, bench.restarts);  // It still probes.
-        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + (s.seconds - s.silentAt) * kSecond / kRadioProbeUs, bench.restarts);
+        // Two clocks add up: the probes of a failed radio, and the restarts of a link that hears no answer (kSilentRepeatUs).
+        const auto dead = (s.seconds - s.silentAt) * kSecond;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + dead / kRadioProbeUs + dead / kSilentRepeatUs, bench.restarts);
     }
 }
 
