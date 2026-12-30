@@ -295,6 +295,7 @@ public:
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
+    unsigned distinct = 0, repeats = 0;  // Records at the application, and those that the filter gave it once more.
     unsigned fromStore = 0;  // Deliveries of samples that the queue accepted.
     unsigned heldData = 0, heldTwice = 0, longestWait = 0;  // DATA of held samples, two in a row, DATA before one that waited.
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
@@ -383,7 +384,11 @@ private:
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
-        if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
+        if (!bench.seen_[client].insert(made).second) {
+            ++bench.repeats;
+            return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
+        }
+        ++bench.distinct;
         if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
         bench.fromStore += source.accepted.count(made);
         bench.advanceAge(source, bench.now_);
@@ -915,6 +920,34 @@ void a_full_queue_does_not_hide_the_newest_sample() {
     TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
 }
 
+// A record with a lost ACK goes behind the other seven. When samples come much faster than slots, each accepted number lies far
+// from the last one, and the Gateway can have forgotten the record when it comes again (ERR-242). The application then gets it twice.
+// Values at the time of writing, seeds 890001 to 890004, one hour each: 104 repeats for 1,625 records, Rotation Mode 17 for 388.
+// With three windows in the filter in place of four it is 129. With the older order, newest and then oldest, it was 44 for 2,605
+// in 1.5 h, where this rule gives 155 for 2,619. A higher limit needs a reason and a new number on the pages.
+void a_full_queue_repeats_few_records_to_the_application() {
+    unsigned distinct = 0, repeats = 0;
+    for (uint64_t seed = 890001; seed <= 890004; ++seed) {
+        soak::soakEntropyCalls = 0;
+        Settings s;
+        s.registered = s.live = 4;
+        s.periods = {1};
+        s.beaconLoss = s.dataLoss = 0.1;
+        s.seed = seed;
+        s.idleTicks = 4;
+        s.durable = true;
+        Bench bench(s);
+        bench.run();
+        bench.report("full_queue_repeats");
+        TEST_ASSERT_GREATER_THAN_UINT(10000, bench.refused);
+        distinct += bench.distinct;
+        repeats += bench.repeats;
+    }
+    std::printf("repeats at the application: %u of %u records\n", repeats, distinct);
+    TEST_ASSERT_GREATER_THAN_UINT(kScheduleMode == ScheduleMode::ADAPTIVE ? 1400 : 300, distinct);
+    TEST_ASSERT_TRUE(repeats <= (kScheduleMode == ScheduleMode::ADAPTIVE ? 0.075 : 0.07) * distinct);
+}
+
 // Without a Beacon the queue stays full. In the rescue slot the held sample goes first, so the Gateway still gets new data.
 void a_held_sample_keeps_the_data_young_without_a_beacon() {
     double age[2]{};
@@ -1006,6 +1039,7 @@ int main() {
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     RUN_TEST(a_client_with_a_dead_flash_goes_on_sending);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
+    RUN_TEST(a_full_queue_repeats_few_records_to_the_application);
     RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
     return UNITY_END();
