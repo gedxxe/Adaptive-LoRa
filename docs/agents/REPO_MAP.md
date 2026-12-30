@@ -5,7 +5,7 @@
 | `VERSION`, `platformio.ini`, `partitions.csv` | Release, build environments, flash layout |
 | `LICENSE`, `NOTICE`, `THIRD_PARTY.md` | License, copyright line with attribution terms, terms of dependencies |
 | `CITATION.cff`, `CITATION.bib`, `CITATION.ris` | Citation data |
-| `docs/` | `en/` with the records, `zh-CN/` for operators, `research/`, `references/` |
+| `docs/` | `agents/`, `en/` with the records, `zh-CN/` for operators, `research/`, `references/` |
 | `logs/` | Output that a page, claim or test uses. [Index](../../logs/README.md) |
 | `.github/` | [Workflows](../en/CI.md), pull request form |
 

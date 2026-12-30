@@ -90,7 +90,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
    and a test in `tools/test_experiment_engine.py`.
 4. A new plan is a new file with its test and a section in
    [STUDY_PLANS](../../tools/experiments/configs/STUDY_PLANS.md). Do not edit `tools/v9_study.py`,
-   `tools/v10_study.py`, `tools/v10_joint_study.py` or an old section, because recorded results name them.
+   `tools/v10_study.py`, `tools/v10_joint_study.py`, `tools/v11_unseen_study.py` or an old section, because recorded results name them.
    Import what you can use: `v10_joint_study.py` takes the arms from `v10_study.py` and the call of the
    engine from `v9_study.py`. Write the scenarios, the hypothesis, its margin and seeds that no plan
    has used, and commit them before the first run.
@@ -99,7 +99,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 
    ```sh
    python -m unittest discover -s tools -p "test_experiment_engine.py"
-   python -m unittest discover -s tools -p "test_v10*_study.py"
+   python -m unittest discover -s tools -p "test_v1*_study.py"
    ```
 
 ### Correct a number in the report
@@ -162,10 +162,9 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 One Gateway polls up to 128 registered Clients over one LoRa channel. All
 boards run the same image. A credential record selects the role.
 
-Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames (at most 16 in Rotation Mode), with a
-table of up to 64 entries and 128 table slots (216 slots with a compact list) and the ACKs for the span before. Each Client with a record sends
-encrypted DATA at the SF listed for its slot, the newest record first. The free time of each frame holds open
-slots at SF9 for Clients without a slot. Up to 8 frames the Gateway chooses the shortest span that
+Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the ACKs for the span before. Each Client with a record sends
+encrypted DATA at the SF listed for its slot, the newest record first, with regular turns for the stored ones (ADR-126). The free time of each frame holds open
+slots at SF9 for Clients without a slot, and in rescue frames one at SF10 for Clients that no longer hear the Beacon. Up to 8 frames the Gateway chooses the shortest span that
 the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the squared length. The Client accepts an ACK only for the matching
 attempt and requires an echo while its boot is unconfirmed.
 
