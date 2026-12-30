@@ -39,6 +39,17 @@ At most two candidates are judged there, each once.
 | Newest sample only, data age | mean at most 0.68 |
 | Stable cells of plan 7 | each within 1 % |
 
+**Limits 9 and 10**, added on 30 December 2026 after development results and before the next version of the turn rule had any. Reason: a form of the rule that met every limit above and three more on the stored records (deliveries from a full store, their wait, age with
+against without the held sample) was 1.24 to 1.36 times as old at ordinary loads, 4 Clients with a sample each 20 to 60 s and 20 % of the Beacons lost, and 6 % older in the stable cells of plan 7 with a queue of eight. No limit covered that.
+The baseline of both is merged wire v11 with nothing held, on development seeds.
+
+| | Limit |
+|---|---|
+| 9. 4 Clients, limit of 1 %, 20 % Beacon loss, periods of 5 to 60 s, data age | mean at most 1.03, no period above 1.10 |
+| 10. The 21 stable cells of plan 7 with a queue of eight, data age | mean at most 1.01, no cell above 1.05 |
+
+If no form meets 9 and 10, limits 1 to 8 still decide, and the cost is stated beside the result.
+
 A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
 Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
 
