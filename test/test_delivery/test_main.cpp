@@ -666,6 +666,9 @@ void a_replacing_sample_ends_a_held_one() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
     TEST_ASSERT_EQUAL_UINT16(2, get16(candidate(port).bytes + 4));
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_FALSE(port.pending());
+}
 
 void an_attached_queue_rejects_reinitialization_without_losing_work() {
     MemoryRecordStore store;
@@ -2336,7 +2339,6 @@ int main() {
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
-
     RUN_TEST(an_attached_queue_rejects_reinitialization_without_losing_work);
     RUN_TEST(a_held_sample_never_shares_a_record_number);
     RUN_TEST(queued_record_number_is_never_used_twice);
