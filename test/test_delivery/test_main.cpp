@@ -863,7 +863,6 @@ void adr_130_a_power_cut_restores_the_turn_and_store_order() {
     }
 }
 
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
 // Seed the private counter through an explicit instantiation so the test
 // exercises the real queue without making billions of submissions.
 struct QueueTokenCounter {
@@ -876,33 +875,53 @@ struct SeedQueueTokenCounter {
 };
 template struct SeedQueueTokenCounter<&PayloadQueue::nextToken_>;
 
-void the_queued_token_does_not_alias_the_held_namespace() {
+void err_302_the_queued_token_stops_before_the_held_namespace() {
     PayloadQueue queue;
     PayloadPort port;
     TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 1), 32, 17));
     queue.serviceSpan(port, 0, true);
-    queue.*tokenCounter(QueueTokenCounter{}) = 0x7fffffff;
+    queue.*tokenCounter(QueueTokenCounter{}) = 0x7ffffffe;
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+    TEST_ASSERT_EQUAL_HEX32(0x7fffffff, candidate(port).token);
     attempt(port, PayloadResult::ACCEPTED);
     TEST_ASSERT_FALSE(queue.inFlight());
     TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOKEN_EXHAUSTED), int(submitByte(queue, 2)));
+    TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
 }
 
-void a_wrapping_token_never_hides_an_older_ready_record() {
+void err_302_the_line_keeps_rotating_without_wrapping_tokens() {
     PayloadQueue queue;
     PayloadPort port;
-    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 2), 32, 17));
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::ORDERED, 3), 32, 17));
     queue.serviceSpan(port, 0, true);
+    queue.*tokenCounter(QueueTokenCounter{}) = 0x7ffffffc;
+    for (const uint8_t value : {1, 2, 3})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, value)));
+    for (const uint8_t expected : {3, 1, 3, 2}) {
+        TEST_ASSERT_EQUAL_UINT8(expected, portFirst(port));
+        attempt(port, PayloadResult::MISSING);
+    }
+    for (unsigned i = 0; i < 3; ++i) attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT8(0, queue.depth());
+
+    // Also seed the old UINT32 wrap boundary. Neither insertion can issue an aliased or zero token.
     queue.*tokenCounter(QueueTokenCounter{}) = 0xfffffffe;
-    submitByte(queue, 1);
-    submitByte(queue, 2);
-    const uint8_t held = 3;
-    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
-    TEST_ASSERT_EQUAL_UINT8(held, portFirst(port));
-    start(port);
-    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOKEN_EXHAUSTED), int(submitByte(queue, 4)));
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOKEN_EXHAUSTED), int(submitByte(queue, 5)));
+    TEST_ASSERT_FALSE(port.pending());
 }
-#endif
+
+void err_302_the_direct_payload_token_never_wraps() {
+    PayloadPort port;
+    PayloadPortTestAccess::seedRevision(port, 0x7ffffffe);
+    const uint8_t value = 1;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(port.submit(&value, 1)));
+    TEST_ASSERT_EQUAL_HEX32(0xffffffff, candidate(port).token);
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::TOKEN_EXHAUSTED), int(port.submit(&value, 1)));
+    TEST_ASSERT_FALSE(port.pending());
+}
 
 void a_held_sample_is_pending_after_the_queue_is_empty() {
     MemoryRecordStore store;
@@ -2690,10 +2709,9 @@ int main() {
     RUN_TEST(err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready);
     RUN_TEST(err_301_a_size_refusal_keeps_the_line_turn);
     RUN_TEST(adr_130_a_power_cut_restores_the_turn_and_store_order);
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
-    RUN_TEST(the_queued_token_does_not_alias_the_held_namespace);
-    RUN_TEST(a_wrapping_token_never_hides_an_older_ready_record);
-#endif
+    RUN_TEST(err_302_the_queued_token_stops_before_the_held_namespace);
+    RUN_TEST(err_302_the_line_keeps_rotating_without_wrapping_tokens);
+    RUN_TEST(err_302_the_direct_payload_token_never_wraps);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
     RUN_TEST(an_attached_queue_rejects_reinitialization_without_losing_work);

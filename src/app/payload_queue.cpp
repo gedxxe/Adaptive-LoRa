@@ -54,7 +54,7 @@ void PayloadQueue::reset() {
         records_[i] = StoredRecord{};
         queuedAt_[i] = 0;
         attempts_[i] = 0;
-        sentInSpan_[i] = false;
+        position_[i] = {};
         settled_[i] = Removal::NONE;
         token_[i] = 0;
     }
@@ -120,10 +120,12 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
 }
 
 void PayloadQueue::put(uint8_t index, const StoredRecord& record, uint64_t now) {
+    if (index < count_) moveToBack(index);
+    else position_[index].rank = count_;
     records_[index] = record;
     queuedAt_[index] = now;
     attempts_[index] = 0;
-    sentInSpan_[index] = false;
+    position_[index].sent = false;
     settled_[index] = Removal::NONE;
     token_[index] = ++nextToken_;
 }
@@ -140,6 +142,7 @@ SubmitResult PayloadQueue::frame(const uint8_t* bytes, size_t length, StoredReco
     if ((!bytes && length) || (!length && !settings_.recordHeader)) return SubmitResult::INVALID_BYTES;
     const uint8_t header = settings_.recordHeader ? kRecordHeaderBytes : 0;
     if (length > size_t(ceiling_ - header)) return SubmitResult::TOO_LARGE;
+    if (nextToken_ >= PayloadPort::kMaxTokenNumber) return SubmitResult::TOKEN_EXHAUSTED;
     while (queued(numbers_.next())) numbers_.pass();
     record.stream = stream_;
     record.sequence = numbers_.next();
@@ -157,7 +160,7 @@ bool PayloadQueue::holdSample(const uint8_t* bytes, size_t length) {
     const bool valid = port_ && frame(bytes, length, record) == SubmitResult::QUEUED;
     // At the limit of a gap the number is free for another sample, so this one may not use it.
     if (!active_ || !numbers_.skip() || !valid) return false;
-    port_->take(record.bytes, record.size);
+    if (!port_->take(record.bytes, record.size)) return false;
     ++counters_.held;
     return true;
 }
@@ -166,7 +169,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     StoredRecord record;
     const auto framed = frame(bytes, length, record);
     if (framed != SubmitResult::QUEUED) return framed;
-    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !sentInSpan_[count_ - 1]) {
+    if (settings_.policy == QueuePolicy::LATEST_VALUE && count_ && !position_[count_ - 1].sent) {
         if (port_) port_->pending_ = false;  // As below.
         put(uint8_t(count_ - 1), record, now);
         numbers_.use();
@@ -190,7 +193,7 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         }
         // Drop the oldest waiting sample, or the oldest in-flight sample if all are on air.
         uint8_t victim = 0;
-        while (victim < count_ && sentInSpan_[victim]) ++victim;
+        while (victim < count_ && position_[victim].sent) ++victim;
         if (victim == count_) victim = 0;
         removeAt(victim);
         ++counters_.evicted;
@@ -211,14 +214,21 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     return SubmitResult::QUEUED;
 }
 
+void PayloadQueue::moveToBack(uint8_t index) {
+    const uint8_t previous = position_[index].rank;
+    for (uint8_t i = 0; i < count_; ++i) if (position_[i].rank > previous) --position_[i].rank;
+    position_[index].rank = count_ - 1;
+}
+
 void PayloadQueue::removeAt(uint8_t index) {
     if (index >= count_) return;
-    if (sentInSpan_[index]) --spanInFlight_;
+    if (position_[index].sent) --spanInFlight_;
+    moveToBack(index);
     for (uint8_t i = index; i + 1 < count_; ++i) {
         records_[i] = records_[i + 1];
         queuedAt_[i] = queuedAt_[i + 1];
         attempts_[i] = attempts_[i + 1];
-        sentInSpan_[i] = sentInSpan_[i + 1];
+        position_[i] = position_[i + 1];
         settled_[i] = settled_[i + 1];
         token_[i] = token_[i + 1];
     }
@@ -229,13 +239,13 @@ bool PayloadQueue::fits(uint8_t index, uint8_t ceiling) const {
     return ceiling != refusedCeiling_ || records_[index].size <= ceiling;
 }
 
-// The first eligible record of the line that does not wait for its ACK. A smaller token is earlier.
+// The first eligible record of the line that does not wait for its ACK.
 uint8_t PayloadQueue::first(unsigned& ready, uint8_t ceiling) const {
     uint8_t index = count_;
     ready = 0;
     for (uint8_t i = 0; i < count_; ++i) {
-        if (sentInSpan_[i] || settled_[i] != Removal::NONE || !fits(i, ceiling)) continue;
-        if (index == count_ || token_[i] < token_[index]) index = i;
+        if (position_[i].sent || settled_[i] != Removal::NONE || !fits(i, ceiling)) continue;
+        if (index == count_ || position_[i].rank < position_[index].rank) index = i;
         ++ready;
     }
     return index;
@@ -247,7 +257,7 @@ PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue, uint8_t c
     auto index = first(ready, ceiling);
     if (!ready) return {};
     const uint8_t newest = count_ - 1;
-    if ((rescue || !oldestTurns_) && !held && !sentInSpan_[newest] &&
+    if ((rescue || !oldestTurns_) && !held && !position_[newest].sent &&
         settled_[newest] == Removal::NONE && fits(newest, ceiling)) index = newest;
     const auto& record = records_[index];
     return {record.bytes, token_[index], record.size, ready > 1};
@@ -255,13 +265,13 @@ PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue, uint8_t c
 
 void PayloadQueue::startAttempt(uint32_t token, bool rescue, uint8_t ceiling) {
     for (uint8_t i = 0; i < count_; ++i) {
-        if (token_[i] != token || sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
+        if (token_[i] != token || position_[i].sent || settled_[i] != Removal::NONE) continue;
         unsigned ready;
         if (!rescue) {
             if (first(ready, ceiling) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
             else if (oldestTurns_) --oldestTurns_;
         }
-        sentInSpan_[i] = true;
+        position_[i].sent = true;
         ++spanInFlight_;
         if (attempts_[i] < UINT8_MAX) ++attempts_[i];
         return;
@@ -271,8 +281,8 @@ void PayloadQueue::startAttempt(uint32_t token, bool rescue, uint8_t ceiling) {
 void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || settled_[i] != Removal::NONE) continue;
-        if (sentInSpan_[i]) {
-            sentInSpan_[i] = false;
+        if (position_[i].sent) {
+            position_[i].sent = false;
             --spanInFlight_;
         }
         Removal terminal = Removal::NONE;
@@ -295,7 +305,11 @@ void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, uint8_t refu
                 countRemoval(terminal);
                 removeAt(i);
             }
-        } else if (count_ > 1) token_[i] = ++nextToken_;  // The Gateway may have it already, so it goes behind the others.
+        } else if (count_ > 1) {
+            // Its previous attempt has settled. Keep rotating the line even after token exhaustion.
+            moveToBack(i);
+            if (nextToken_ < PayloadPort::kMaxTokenNumber) token_[i] = ++nextToken_;
+        }
         return;
     }
 }

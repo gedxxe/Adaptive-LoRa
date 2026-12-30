@@ -168,6 +168,7 @@ private:
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
+    void moveToBack(uint8_t index);
     void removeAt(uint8_t index);
     uint8_t settledRecords() const;
     void forget(uint8_t settled);
@@ -183,7 +184,12 @@ private:
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
-    bool sentInSpan_[kPayloadQueueDepth]{};
+    struct Position {
+        uint8_t rank : 3;  // Retry order, independent of the attempt token.
+        uint8_t sent : 1;
+    };
+    static_assert(sizeof(Position) == 1);
+    Position position_[kPayloadQueueDepth]{};
     Removal settled_[kPayloadQueueDepth]{};
     uint32_t token_[kPayloadQueueDepth]{};
     uint32_t nextToken_ = 0;
