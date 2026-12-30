@@ -687,3 +687,142 @@ Simultaneous intervals give 2 schedule wins, 34 losses and 4 open.
 [Results](../../../logs/test/iteration-094-joint-results.json) ·
 [Scenarios](../../../logs/test/iteration-094-joint-scenarios.csv) ·
 [Run log](../../../logs/test/iteration-094-joint-run.log)
+
+## Iteration 095, plan 9
+
+**Question and evidence.** In new modeled networks with joint disturbances, how old are the data from the frozen wire v11 rule compared with
+a tuned dense calendar and wire v10? Evidence class MODEL. The G3 headline is the v11/dense calendar ratio of mean normalized age over all
+20 joint cells, both Gateway strata equally weighted, with the frozen default queue. The calendar is the comparison named in the G3 scope.
+The default queue represents ordinary operation. The newest-only case tests the consequences of retaining just one sample.
+Apply the STATE rules to the unrounded headline interval in order: better if the upper end is below 1, level if it is at most 1.05,
+worse otherwise. Publish the cells where the calendar is younger, including after a better or level verdict. The rules and scenarios
+stay frozen after the result.
+
+The plan is committed before any evaluation or tuning. Evaluation starts after iteration 096 is merged and frozen. At the freeze,
+set only `FROZEN_ENGINE_COMMIT` in [v11_unseen_study.py](../../v11_unseen_study.py) to the merged commit with the frozen engine.
+The program refuses evaluation while this constant is unset. It checks the current engine inputs against that commit and requires
+a clean commit. The iteration 095 engine serves for the timing preflight before the freeze only.
+
+### Scenarios and arms
+
+There are 20 joint cells, 10 with Gateway limit below 1% and 10 at or above it, including exactly 1%. The model uses the same nominal
+airtime limit for each role. Run and report both Gateway strata at both depths and against both baselines. For each stratum use
+the five limits in order twice: (8,500, 4,000, 5,500, 7,000, 9,500) ppm below 1%, and (10,000, 11,000, 14,000, 20,000, 30,000) ppm
+at or above it. In each pass use weak shares (0, 25, 50, 75, 100)%. A weak Client starts in the SF10 link band and the rest start
+in SF7. The share is a probability of assignment per Client, and the realized share can vary by seed. The first pass has length
+correction off, the second on. The split and weights describe a stress design with unknown prevalence on air.
+
+In the above order, `random.Random(934095001)` draws Client count from (40, 64, 88, 104, 128), fast period from
+(50, 65, 75, 95, 110) s, slow period from (420, 570, 780, 990, 1,170, 1,350) s, and fast share as an integer from 18 to 82%.
+It then draws threshold shift from 1 to 16 quarter-dB steps, link walk from 3 to 17 tenths of a dB per square root of an hour,
+burst occupancy from 1 to 10%, extra Beacon or sync loss from 3 to 21%, and capture from (0, 4, 6, 8) dB. Tuple choices and
+inclusive integer draws are in the runner. Bursts last 0.5 s and affect both roles. Eight extra cells vary only weak share across
+the same five levels in N01 and N11, using the same seed and hence the same initial link-band draw per Client. N01 and N11 are
+already the 0% points. The eight extra cells stay outside the headline. All 28 cells are published.
+
+Run 24 h, warm up 4 h, with 32 B samples, periodic sampling with random phases, continuous power, the production airtime
+account, 1 dB fading, and modeled clock error of 16 ppm in every arm. The v11 arm uses `frame_format=v10, rescue=3` and the
+v10 arm uses `frame_format=v10, rescue=1`. Both select at the v10 launch, as required by ERR-282. The engine's v10 case
+includes the firmware rescue slot. Run both with depth 0 (replace with the newest sample) and the frozen firmware's default
+depth (8 at writing), read from `kPayloadQueueDepth`. The dense calendar uses the same queue depth and newest-first option
+as the schedule. The engine receives `count_refused=1` for every arm and depth as required by ERR-281. The share delivered
+has all generated records in its denominator.
+
+### Calendar tuning
+
+The calendar knows nominal periods and true initial link SNR. It has no knowledge of sample phases, later link changes or
+outcomes and repeats without acknowledgments. Tune separately for every cell and queue depth using the complete 184-setting
+Plan 8 search at each guard, 32 and 200 µs per second of hold. The 32 µs option covers 16 ppm in both directions and the
+200 µs option keeps the full Plan 8 candidate set. Keep the two guard searches independent until the final choice, so each guard
+gets all 184 settings on the first 3 seeds, the best 12 on the first 8 and the best 4 on all 20. Reuse completed rows for
+shared seeds. Minimize the mean log normalized age, break ties by the smaller setting tuple, then choose the better finalist
+across both guards on all 20 seeds. Save all stage scores and the selected settings before evaluation. This selects the best
+calendar found in the prescribed search.
+
+### Seeds, analysis and reporting
+
+| Use | Seeds |
+|---|---|
+| Generator | 934095001 |
+| Preflight | 934095100–934095103 |
+| Tuning | 934095200–934095219 |
+| Evaluation | 934095300–934095323 |
+
+The seed audit searches tracked source, study plans, run commands and logs for seed declarations and scans seed fields in
+tracked CSV and compressed CSV. The largest archived seed is 734109403 (32 seed-bearing CSVs). The earlier plans include
+1–60 for tuning, the 1060, 1900, 2600 and 2700 blocks, and 9100–9939 for confirmation across Plans 5–7. The independent
+model uses seeds starting at 50000. Plan 8 uses 83124051–83124052 and the three 734108100, 734108200 and 734108300 blocks.
+Iteration 095 development uses the 734109100–734109403 and 881001–886024 blocks, as well as earlier small seeds.
+Iteration 096 reserves 890001–896024. No tracked run, generator or reserved seed falls in 934095000–934095999 before this
+plan. Plan 8 cells and all its evaluation seeds are development data now. The runner checks that even the Client count,
+periods, fast share and limit tuple of each new cell differs from all Plan 8 profiles. The tests pin the generated scenario table.
+
+Use 24 paired seeds in every cell and arm. In the 40 development cells, the 90th percentile of within-cell paired log-age
+standard deviations was 0.297 for newest-only v11/calendar, 0.331 for newest-only v11/v10 and 0.206 for depth-8 v11/v10.
+At 0.331, 24 paired seeds give an approximate single-cell 95% log half-width of 0.14 before adjustment. The primary averages
+20 cells per seed to improve precision. A depth-8 v11/calendar spread is unavailable in the development rows, and cross-cell
+dependence can limit the gain. This seed count targets an informative estimate with the available runtime. It gives no promise
+of distinguishing ratios near 1 or 1.05.
+
+For age ratios, pair by seed within cell and average log ratios over the selected cells for each seed, then take the
+exponential of the mean over seeds. Use a paired two-sided Student t interval with 23 degrees of freedom, on the log scale
+for ratios. Resampling of scenarios is unnecessary for this conditional estimand. The primary is the only unadjusted 95%
+interval. The secondary family contains the 867 remaining contrasts across the joint set, both Gateway strata and every cell,
+at both depths, against both baselines, and for all seven metrics. Use two-sided Bonferroni intervals with joint nominal
+coverage of 95% within that family. Publish absolute arm means and each comparison, including both controlled weak-share
+curves identified by the manifest. Direction and precision can vary by metric.
+
+The primary metric is the mean time-age of the freshest accepted sample over all Clients, normalized by each Client's
+report period. Also report the mean within the oldest 10% (round up), oldest half and youngest half of Clients, ranked
+within each arm by that age. For share delivered and time above two periods use paired differences in percentage points.
+For age at delivery use paired mean differences in seconds. Count only distinct first acceptances with both generation and
+acceptance inside the measurement window, and include older delivered records in age at delivery. Report absolute counts
+and delivery-age sums in the evaluation rows. The stock engine and a scratch observer must match run and per-Client
+reports except host times. The observer inserts only the delivery-age print used in the iteration 095 comparison. Zero
+deliveries leave that run's delivery age undefined. Publish the undefined count and leave the corresponding comparison
+unavailable if any constituent run is undefined.
+
+A failed, missing, infeasible or invalid run blocks the complete report. Keep the successful rows and the failed job keys
+in the run database. Resume the exact same job, setting and seed with the same clean commit, binaries and output folder.
+There are no replacement seeds and no partial-set verdicts. Preserve the manifest, frozen settings and tuning scores,
+all evaluation rows, failed attempts and complete results. Publish every planned result and the failure record regardless of direction.
+
+### Runtime and model limits
+
+`dry-run` prints the plan identity and counts without starting the engine. The preflight uses N06, N08, N16 and N19, one
+preflight seed for each, both depths and all arms with both guards for the calendar. The preflight checks stock and observer
+agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 73,920 single-engine
+tuning runs and 4,032 paired evaluation runs, or 82,048 engine calls in all. In a study folder, budget the longest stock
+preflight time per tuning run and the longest paired time per evaluation run, divide by the worker count, add 25% and
+allow 5 min for outputs. Start tuning only if this projection fits four hours. The projection is an estimate, and actual
+time depends on load, queue and calendar settings. Use at most four engine processes, one under each shared heavy-work
+lock, and rebuild from the frozen inputs for final preflight. On interruption, use the same command and folder. Completed
+jobs are committed individually to SQLite. Only interrupted or failed jobs without a completed row are run again.
+
+```sh
+export PYTHONDONTWRITEBYTECODE=1
+python -m tools.v11_unseen_study dry-run
+python -m tools.v11_unseen_study preflight --out .pio/plan9-preflight --workers 4
+# After iteration 096 is merged and the engine constant is set:
+python -m tools.v11_unseen_study evaluation --out .pio/plan9 --workers 4
+```
+
+This MODEL uses one Gateway, idealized radios, a synthetic burst and link model, and one clock-error input. The packet-length
+curve is a sensitivity assumption. Neither the prevalence of the stress scenarios nor a 16 ppm residual error on boards has
+been established. The intervals describe seeds conditional on the fixed modeled cells and chosen settings. They provide
+no estimate of network performance across installations. Range, timing, energy and all delivery performance on air
+are NOT MEASURED.
+
+### Dry run and timing preflight before the freeze
+
+```text
+MODEL: 20 joint cells, 28 total, 2 depths, 24 evaluation seeds
+Plan: 32 preflight, 73920 tuning, 4032 evaluation runs; 82048 engine calls
+Manifest SHA-256: 4afecc9c9bdce46e1c4a0aa07d1430416d637beba60a74e75c64225b4f6933f5
+Preflight: 32 paired runs, 64 engine calls, 0.37 s wall
+Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
+```
+
+The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
+interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
+uses the iteration 095 engine. There is no tuning or evaluation result.
