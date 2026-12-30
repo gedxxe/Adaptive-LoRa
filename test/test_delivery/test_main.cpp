@@ -455,11 +455,13 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     TEST_ASSERT_TRUE(hold(2));
     TEST_ASSERT_TRUE(hold(3));  // Replaces sample 2.
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_TRUE(candidate(port).backlog);  // The held sample announces the waiting records.
     TEST_ASSERT_EQUAL_UINT16(3, get16(candidate(port).bytes + 4));  // The gap still shows both samples.
     const auto first = start(port);
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // Then four DATA of the line.
     TEST_ASSERT_TRUE(hold(4));  // A newer one also replaces a sample that waits for its ACK.
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // It does not take the turn of the record.
+    TEST_ASSERT_TRUE(candidate(port).backlog);  // Another stored record is still waiting.
     PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);  // The late ACK counts and removes nothing else.
     TEST_ASSERT_EQUAL_UINT32(1, queue.counters().heldDelivered);
     attempt(port, PayloadResult::MISSING);
@@ -614,6 +616,7 @@ void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     PayloadPortTestAccess::start(port, rescue().token, true);  // The held sample.
     TEST_ASSERT_EQUAL_UINT8(0, rescue().bytes[kRecordHeaderBytes]);
     PayloadPortTestAccess::start(port, rescue().token, true);
+    TEST_ASSERT_EQUAL_UINT8(2, rescue().bytes[kRecordHeaderBytes]);  // The rescue turn returns to the newest record.
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
 }
 
@@ -1003,6 +1006,29 @@ void durable_handoff_preserves_gateway_backfill_identity() {
     TEST_ASSERT_EQUAL_UINT32(100, get32(old.bytes));
     TEST_ASSERT_EQUAL_UINT16(0, get16(old.bytes + 4));
     TEST_ASSERT_EQUAL_INT(int(RecordFilter::Verdict::DUPLICATE), int(filter.check(0, 100, 0)));
+}
+
+void durable_append_replaces_only_the_record_acknowledged() {
+    MemoryRecordStore store;
+    store.limit = 3;
+    PayloadQueue queue;
+    PayloadPort port;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    queue.serviceSpan(port, 0, false);
+    for (const uint8_t value : {1, 2, 3})
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, value)));
+    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+    const auto newest = start(port);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
+    start(port);
+    PayloadPortTestAccess::end(port, newest, PayloadResult::ACCEPTED);
+
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 4)));
+    TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+    TEST_ASSERT_EQUAL_UINT16(0, store.records[0].sequence);
+    TEST_ASSERT_EQUAL_UINT16(1, store.records[1].sequence);
+    TEST_ASSERT_EQUAL_UINT16(3, store.records[2].sequence);
 }
 
 void shrinking_capacity_must_not_hide_durable_records() {
@@ -2354,6 +2380,7 @@ int main() {
     RUN_TEST(durable_removal_retries_at_the_frame_boundary);
     RUN_TEST(durable_ack_hands_off_inside_read_only_window);
     RUN_TEST(durable_handoff_preserves_gateway_backfill_identity);
+    RUN_TEST(durable_append_replaces_only_the_record_acknowledged);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
     RUN_TEST(unframed_queue_and_port_refuse_empty_records);
     RUN_TEST(empty_unframed_record_cannot_be_restored);
