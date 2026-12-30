@@ -42,10 +42,12 @@ struct Settings {
     std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
     int silentTx = -1;                  // From silentAt on no TX of this board completes, until its radio starts again.
     uint32_t silentAt = 0;
+    bool deadTx = false;                // No restart of the radio brings that transmitter back.
     int stalled = -1;                   // The receiver of this board stops at stallAt until the radio starts again.
     uint32_t stallAt = 0;
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
+    uint32_t floorFailsUntil = 0;       // Client 1 cannot write its session floor to NVS before this second.
     bool synthetic = false;             // The sampler of the firmware makes the samples.
     uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
@@ -60,10 +62,15 @@ struct Radio final : RadioHardware {
     uint8_t in[kRadioPacketLimit]{}, out[kRadioPacketLimit]{};
     size_t inLength = 0, outLength = 0;
     float snr = 0;
-    bool stalled = false, silentTx = false;
+    bool stalled = false, silentTx = false, deadTx = false;
 
     static uint64_t now() { return uint64_t(esp_timer_get_time()); }
-    int16_t begin(const phy::RfSettings&) override { *this = Radio{}; return 0; }
+    int16_t begin(const phy::RfSettings&) override {
+        const bool dead = deadTx;
+        *this = Radio{};
+        silentTx = deadTx = dead;
+        return 0;
+    }
     int16_t explicitHeader() override { return 0; }
     int16_t setCRC(uint8_t) override { return 0; }
     void enableDio1() override {}
@@ -104,6 +111,8 @@ struct Nvs final : ConfigStorage {
     uint8_t record[kConfigBlobSize]{};
     std::unique_ptr<soak::Credentials> credentials;
     bool secret = false;
+    bool floorFails = false;
+    std::vector<uint64_t> floorTries;  // Board clock.
 
     void provision(const DeviceConfig& config, uint16_t registered) {
         TEST_ASSERT_TRUE(encodeConfig(config, record, sizeof(record)));
@@ -125,6 +134,10 @@ struct Nvs final : ConfigStorage {
         return sizeof(record);
     }
     size_t putBytes(const char* key, const void* bytes, size_t length) override {
+        if (secret && !std::strcmp(key, "floor")) {
+            floorTries.push_back(uint64_t(esp_timer_get_time()));
+            if (floorFails) return 0;
+        }
         return secret ? credentials->putBytes(key, bytes, length) : 0;
     }
     void end() override {
@@ -194,7 +207,12 @@ public:
         for (uint64_t t = kTick; t < end; t += kTick) {
             now_ = t;
             if (reset < s_.resets.size() && t >= s_.resets[reset].first * kSecond) boot(s_.resets[reset++].second, t);
-            if (s_.silentTx >= 0 && t == s_.silentAt * kSecond) boards_[size_t(s_.silentTx)]->radio.silentTx = true;
+            if (s_.silentTx >= 0 && t == s_.silentAt * kSecond) {
+                auto& radio = boards_[size_t(s_.silentTx)]->radio;
+                radio.silentTx = true;
+                radio.deadTx = s_.deadTx;
+            }
+            boards_[1]->nvs.floorFails = t < s_.floorFailsUntil * kSecond;
             if (s_.stalled >= 0 && t == s_.stallAt * kSecond) boards_[size_t(s_.stalled)]->radio.stalled = true;
             for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
             for (size_t i = 0; i < boards_.size(); ++i) {
@@ -203,6 +221,7 @@ public:
                 if (i && !board.radio.flags && (t / kTick + i) % s_.idleTicks) continue;
                 enter(board, t);
                 board.runtime->loop();
+                if (s_.deadTx && int(i) == s_.silentTx && board.runtime->nodeState() != NodeState::RADIO_DEGRADED) notDegradedAt = t;
                 scanLog(Serial.output, i);
             }
             for (size_t i = 0; i < boards_.size(); ++i) {
@@ -213,6 +232,20 @@ public:
         }
         for (auto& entry : sources_) advanceAge(entry.second, end);
     }
+
+    // What the board answers to the console command "status".
+    std::string status(size_t board) {
+        std::string answer;
+        for (unsigned i = 0; i < 40; ++i) {
+            now_ += kTick;
+            enter(*boards_[board], now_);
+            if (!i) TEST_ASSERT_TRUE(Serial.inject("status\n", 7));
+            boards_[board]->runtime->loop();
+            answer += Serial.output;
+        }
+        return answer;
+    }
+    const Nvs& nvs(size_t board) const { return boards_[board]->nvs; }
 
     double age() const {  // Mean over the Clients of the age in report periods.
         double sum = 0;
@@ -253,6 +286,7 @@ public:
     std::vector<uint64_t> gatewayRestartTimes;
     struct Listed { uint32_t at; uint8_t form; unsigned members; };
     std::vector<Listed> lists;  // Of each Beacon.
+    uint64_t notDegradedAt = 0;  // The last time at which the board with the dead transmitter showed another state.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
         return double(source.delivered.size()) / source.generated;
@@ -728,6 +762,50 @@ void a_transmitter_that_stops_comes_back() {
     }
 }
 
+// The transmitter stays dead. At 1 % its tries are more than 60 s apart, and the radio looks healthy between them (ERR-283).
+void a_transmitter_that_stays_dead_shows_degraded() {
+    for (const int board : {0, 1}) {
+        Settings s;
+        s.registered = s.live = 2;
+        s.idleTicks = 4;
+        s.seconds = 7200;
+        s.silentTx = board;
+        s.silentAt = 1200;
+        s.deadTx = true;
+        Bench bench(s);
+        bench.run();
+        bench.report(board ? "dead_client" : "dead_gateway");
+        TEST_ASSERT_LESS_OR_EQUAL_UINT64(3600 * kSecond, bench.notDegradedAt);
+        TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, bench.restarts);  // It still probes.
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + (s.seconds - s.silentAt) * kSecond / kRadioProbeUs, bench.restarts);
+    }
+}
+
+// The flash refuses the session floor of a Client for a time. The Client tries again each 600 s, not at each Beacon, and
+// tells that the number is not saved (ERR-285).
+void a_session_floor_that_was_not_saved_is_saved_later() {
+    for (const bool recovers : {false, true}) {
+        Settings s;
+        s.registered = s.live = 1;
+        s.duty = false;
+        s.seconds = 3000;
+        s.floorFailsUntil = recovers ? 1500 : s.seconds;
+        Bench bench(s);
+        bench.run();
+        bench.report(recovers ? "floor_saved_late" : "floor_never_saved");
+        const auto& tries = bench.nvs(1).floorTries;
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, tries.size());
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(1 + s.seconds / 600, tries.size());
+        for (size_t i = 1; i < tries.size(); ++i) TEST_ASSERT_GREATER_OR_EQUAL_UINT64(600 * kSecond, tries[i] - tries[i - 1]);
+        const auto& flash = bench.nvs(1).credentials->session;
+        TEST_ASSERT_EQUAL_UINT(recovers ? 1 : 0, flash.count("floor"));
+        if (recovers) TEST_ASSERT_LESS_THAN_UINT64((s.floorFailsUntil + 620) * kSecond, tries.back());
+        const auto status = bench.status(1);
+        TEST_ASSERT_TRUE(status.find(recovers ? "session_floor=1,floor_saved=1" : "session_floor=1,floor_saved=0") != std::string::npos);
+        TEST_ASSERT_TRUE(bench.delivery() > share(0.9));
+    }
+}
+
 // The built-in sampler with the flash queue, both factory defaults. An interval of whole frames keeps its place in the
 // frame, also where no flash write is possible (ERR-251).
 void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
@@ -819,6 +897,8 @@ int main() {
     RUN_TEST(a_receiver_that_stops_during_an_outage_comes_back);
     RUN_TEST(a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage);
     RUN_TEST(a_transmitter_that_stops_comes_back);
+    RUN_TEST(a_transmitter_that_stays_dead_shows_degraded);
+    RUN_TEST(a_session_floor_that_was_not_saved_is_saved_later);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
     return UNITY_END();

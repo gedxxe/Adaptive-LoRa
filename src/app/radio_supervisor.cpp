@@ -12,12 +12,13 @@ const char* radioHealthName(RadioHealth health) {
     return "degraded";
 }
 
-bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent) {
+bool RadioSupervisor::review(uint64_t now, bool healthy, bool silent, bool unproven) {
     if (healthy) {
         faulty_ = false;
         if (!healthyRun_) { healthyRun_ = true; healthySince_ = now; }
-        // A healthy minute ends a recovery and clears the attempt count.
-        if (health_ != RadioHealth::OK && now - healthySince_ >= kRadioStableUs) {
+        // A healthy minute ends a recovery and clears the attempt count. A radio that was restarted because its
+        // transmitter stopped must also have completed a transmission.
+        if (!unproven && health_ != RadioHealth::OK && now - healthySince_ >= kRadioStableUs) {
             health_ = RadioHealth::OK;
             attempts_ = 0;
             nextAttempt_ = 0;

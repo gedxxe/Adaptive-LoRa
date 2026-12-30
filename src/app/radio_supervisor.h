@@ -29,8 +29,9 @@ constexpr uint64_t kSilentRepeatUs = 600000000;
 
 class RadioSupervisor {
 public:
-    // Returns true when the runtime should restart the radio now.
-    bool review(uint64_t now, bool healthy, bool silent);
+    // Returns true when the runtime should restart the radio now. While unproven is true, a healthy minute does not
+    // end the recovery (ERR-283).
+    bool review(uint64_t now, bool healthy, bool silent, bool unproven = false);
     // Reports the restart outcome.
     void restarted(uint64_t now, bool ok);
     RadioHealth health() const { return health_; }

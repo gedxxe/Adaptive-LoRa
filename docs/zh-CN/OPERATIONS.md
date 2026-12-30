@@ -144,8 +144,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 |---|---|---|
 | `PROVISIONING` | 角色、凭据或区域射频配置缺失或被拒绝。射频关闭。 | 安装有效记录并重启 |
 | `RESTART_HOLD` | 连续第三次或更多次异常复位。推迟射频启动，控制台可用。 | 30 s 后，每多一次复位加倍，最长 15 min |
-| `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s |
-| `RADIO_RECOVERING` | 射频已重启或尚未启动 | 射频正常工作 60 s |
+| `RADIO_DEGRADED` | 三次射频重启后仍没有稳定工作满一分钟，重启成功也计入。之后两次尝试至少相隔 300 s。 | 射频正常工作 60 s；若因发射故障重启，还须完成一次发射 |
+| `RADIO_RECOVERING` | 射频已重启或尚未启动 | 同 `RADIO_DEGRADED`。发射故障后没有数据可发的板卡保持此状态。 |
 | `LINK_LOST` | 客户端超过其掉线阈值，或网关把所有客户端标为不可达 | 收到经验证的 Beacon。网关侧：在表内时隙或 SF9 开放时隙收到 DATA |
 | `PEERS_UNREACHABLE` | 至少一个客户端未在其表内时隙应答。其他客户端正常服务。收不到 Beacon 的客户端即使其记录经救援时隙到达，仍保持此状态（ADR-125）。 | 该客户端在表内时隙或 SF9 开放时隙发送有效 DATA |
 | `OK` | 以上均不成立 | |
@@ -176,8 +176,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
    需要[恢复会话](#recover-a-gateway-session)。`V11_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
-   客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
-   客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
+   客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。客户端显示 `floor_saved=0` 或 `session_floor` 变小，表示它未能保存该会话号。
+   客户端仍能工作，但复位后可能再次接受旧 Beacon。它每 600 s 重试一次，并记录 `FLOOR_SAVE`，结果为 `saved` 或 `failed`。若 `floor_saved=0` 持续超过 20 分钟，或该值变小，则停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
    遇到第一条失败的命令即停止。
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
@@ -194,7 +194,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 情况 | 固件 | 运维人员 |
 |---|---|---|
 | 看门狗、异常或欠压复位 | 计数。连续第三次起射频等待。 | 根据 `reset` 查找原因。`brownout` 时在发射状态下检查电缆和电源。 |
-| 运行中射频故障，或连续两次发送失败 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启。三次尝试之间若未连续正常工作 60 s，则显示 `degraded`，故障持续时两次探测至少相隔 300 s。 | 检查电源和模块。`reboot` 重新开始。 |
+| 运行中射频故障，或连续两次发送失败 | 3 s 后重启，之后在上次尝试结束 1 s 和 4 s 后重启。三次尝试之间若未连续正常工作 60 s，或发射故障后未完成一次发射，则显示 `degraded`，故障持续时两次探测至少相隔 300 s。 | 检查电源和模块。`reboot` 重新开始。 |
 | 启动时射频无应答 | 按相同的时间重启和探测。每次尝试期间暂停看门狗。 | 同上 |
 | `RADIO_INIT` 或 `RADIO_RESTART` 显示 `result=failed`，代码为 -705 | 芯片的 BUSY 保持高电平过久。本次尝试会自行结束（模型中最多约 6 s），之后按相同的时间继续（ERR-269）。 | 同上。若持续出现，请短暂断电。 |
 | 网关关闭 | 客户端保留队列。已确认的客户端可在 480 s 内用预留开放时隙，之后可用救援时隙直到 2,400 s，测得时钟后最长 4 h，每条记录最多尝试一次。 | 恢复网关。最新的样本先送达，然后从最旧的开始，每个时隙一个。 |
@@ -434,7 +434,7 @@ reboot
 | `SECURE_PROFILE` `schedule_version` | 每块板均为 `8` |
 | `SECURE_PROFILE` `generation` | `generation.json` 中 `generation` 的前八位十六进制数 |
 | `SECURE_PROFILE` `profile_binding` | `bound`。较旧的 `AL07` 格式显示 `legacy`。 |
-| `SECURE_PROFILE` `session`、`session_floor` | 网关值每次启动加一。客户端值随之更新，复位后保留。 |
+| `SECURE_PROFILE` `session`、`session_floor` | 网关值每次启动加一。客户端值随之更新，`floor_saved=1` 时复位后保留。 |
 | `RF_PROFILE` | 现场的区域配置，`tx_allowed=1` |
 
 板卡应放在无法接触 USB 口的外壳中。Secure Boot 和闪存加密均未开启，能接触该端口的人可以读出密钥（ADR-074）。

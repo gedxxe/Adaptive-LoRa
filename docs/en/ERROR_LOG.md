@@ -83,6 +83,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
 | B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
+| B11 | ERR-283 | With a transmitter that stays dead at a limit of 1 %, `HEALTH` shows `RADIO_DEGRADED` after three `RADIO_RESTART` and never `OK` in between. A board needs a fault made on purpose for this. |
 | B11 | ERR-269 | With BUSY held high from the end of the calibration, `RADIO_INIT` or `RADIO_RESTART` gives `result=failed` with code -705 after about 6 s, and the console answers. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
@@ -102,6 +103,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-272 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-284 | After a Gateway RESET, `frame` in `V11_LINK_STATUS` of a Client starts again at the number of the first Beacon it hears. |
+| B12 | ERR-285 | `SECURE_PROFILE` of a Client shows `floor_saved=1` after its first ACK in a session, and the same `session_floor` after a RESET. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
@@ -1685,3 +1688,33 @@ The model skipped record numbers for samples refused by a full queue. Firmware c
 Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
 
 The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).
+
+## ERR-283 - A dead transmitter showed OK under a duty limit
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, radio driver and radio supervisor, wire v11, found by audit. Older than wire v11.
+
+After two failed transmissions the supervisor restarts the radio (ERR-267). The restart clears the count of failures, and 60 s without a new fault ended the recovery and cleared the attempts. At a limit of 1 % two transmissions are more than 60 s apart, so a transmitter that never works again looked healthy between them. In the virtual bench with 2 Clients, a limit of 1 % and a transmitter dead from 3,600 s on (`HOST_SM`, seed 1), the Gateway showed `OK` for 12,840 of 14,340 s and a Client for 12,592 s, and neither reached `RADIO_DEGRADED`. Without a limit both did.
+
+Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
+
+Checks: `a_transmitter_that_stays_dead_shows_degraded` in `test_virtual_bench` for both roles, which fails without the fix, `an_unproven_transmitter_keeps_its_attempts` in `test_recovery`, and `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver`. No board has run it (B11).
+
+## ERR-284 - The Client showed a frame number of the old session
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client status, wire v11, found by audit. Older than wire v11.
+
+The status takes the larger of the frame of the last Beacon and the frame planned last. The second one stayed from the old session after a Gateway restart, until the Client planned a frame again. In a host run the Client heard one Beacon of session 2 and missed the next three: for 60 s it reported session 2 with frame 122, while the Gateway was at frame 1. This went into `frame` of `V11_LINK_STATUS` and the display.
+
+Fix: a Beacon without a continuous time reference sets the planned frame to its own number. Nothing is planned at that moment, so no slot and no packet changes: the 38 report lines of `test_virtual_bench`, 20 in Adaptive Mode and 18 in Rotation Mode, are the same with and without the fix. Some of these runs reset the Gateway.
+
+Check: `the_status_shows_no_frame_of_an_older_session` in `test_fault_injection`. It fails without the fix. No board has run it (B12).
+
+## ERR-285 - A session floor that was not saved was shown as saved
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client session floor, wire v11, found by audit. Older than wire v11.
+
+A Client writes its session floor to flash once for each newer session (ADR-071). If that write failed, it never tried again in that session, and `SECURE_PROFILE` showed the number from RAM without a sign. After a reset the floor was the older one, so the Client could accept Beacons of an older session again (TH3 of the [threat model](THREAT_MODEL.md)). In a host run with one failed write of session 6, 1,000 more confirmations wrote nothing, the status showed 6, and after the reset the floor was 5.
+
+Fix: `FirmwareRuntime::retryFloor` writes the floor again 600 s after it saw the failure and then at most every 600 s, in a window of 500 ms without a radio deadline, as for the restart history (ERR-260). A flash fault that stays costs at most 144 tries a day, and one that passes leaves the floor unsaved for about 600 s. A newer session still writes at once. Each new try logs `FLOOR_SAVE`. `SECURE_PROFILE` has the new field `floor_saved`. The number itself is still the one from RAM, because the recovery of a Gateway session needs the highest one.
+
+Check: `a_session_floor_that_was_not_saved_is_saved_later` in `test_virtual_bench`, with a fault that stays and one that ends after 1,500 s. It fails without the fix. A Client that resets before the next try still loses the number. No board has run it (B12).
