@@ -49,6 +49,7 @@ and log. What still needs a board.
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
 | ERR-291 | A filled queue stays full at some report periods, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. No record is lost. | A round of its own for the planner, before plan 9 is frozen. Until then 31 s or 61 s |
+| ERR-292 | A Client that hears only the first Beacon of a restarted Gateway can send its rescue DATA outside the slot, if that Gateway then moves its grid. | A comparison that also counts such Clients, before the restart rule changes again |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1787,3 +1788,13 @@ Input: one Client, 32 B, a limit of 1 %, no loss, 12 seeds of 4 h (`HOST_SM`). R
 Root, in `span_schedule.h`: `served()` puts the next table slot right after the next sample, so the Client gets one slot for each sample. `older()` gives a slot for waiting records only where a full rest is free on both sides. With a period below two rests there is no such frame. A period that slips against the frames opens one now and then. The study engine shares the code and shows the same.
 
 A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.
+
+## ERR-292 - A grid move leaves a Client that heard only the first Beacon
+
+Severity LOW. Status OPEN, not repaired in iteration 096. Gateway, Adaptive Mode, wire v11, since `f163c5c`. Found in the fault runs.
+
+Input: the complete firmware with nine Clients, a limit of 1 %, random faults and seed 22 (`HOST_SM`). In three of the 30 runs with wire v11, all with this seed and different clock changes, five rescue packets of one Client ended up to 254 ms after their frame. In iteration 095 no run had one. No packet overlapped another, no record was lost and the Client came back. The packets can also meet a Beacon or a table slot.
+
+Root: a restarted Gateway listens for the old rescue grid in the span of its first Beacon too, and an old packet there moves the grid (ADR-124). In seed 22 the move was 6.105 s. The Client heard the first Beacon and none after it for 1,073 s, until its own reset. It kept the grid before the move, where its slot starts 5.477 s into the frame. On the new grid that is 6.872 s, and the packet of 0.862 s ends after 7.5 s. The next Beacon that the Client hears ends this. Without the move this Client would have had the right grid.
+
+What stays: the comparison for the move counted only blind Clients of the old session. How often a Client hears the first Beacon and no later one was not measured. A comparison that counts both kinds has to come before the restart rule changes again. [Fault runs](../../logs/test/iteration-096-fault-runs.log)

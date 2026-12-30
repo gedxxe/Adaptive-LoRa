@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 096 |
-| Last error entry | ERR-291 |
+| Last error entry | ERR-292 |
 | Last decision | ADR-127 |
-| Next numbers | Iteration 097, ERR-292, ADR-128 |
+| Next numbers | Iteration 097, ERR-293, ADR-128 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -187,6 +187,10 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 ## Last iteration
 
 Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
+At `20493a0` all 31 native suites pass, 659/659 in each mode, and 446/446 Python
+tests. The default image uses 69,328 B static RAM and 497,556 B flash. In the fault
+runs no record was lost from flash. In three of 30, all with
+seed 22, five rescue packets left their slot (ERR-292, OPEN).
 [Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
 Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
@@ -270,6 +274,7 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 ### Next, before plan 9 is frozen
 
 - **ERR-291. A filled queue stays full at some report periods**, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. The repair changes the planner. It gets a round of its own with limits that are fixed before its first run and with new seeds.
+- **ERR-292. A grid move leaves a Client that heard only the first Beacon** on the grid before it. The gain of `f163c5c` was measured on blind Clients of the old session only. Before the restart rule changes again, a comparison must also count Clients that heard only the first Beacon.
 
 ### On boards
 
