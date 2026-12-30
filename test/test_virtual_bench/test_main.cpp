@@ -30,6 +30,7 @@ namespace adaptive_lora {
 struct PayloadPortTestAccess {
     static bool waits(const PayloadPort& port) { return port.pending_ && !port.committed_; }
     static bool sent(const PayloadPort& port) { return port.pending_ && port.committed_; }
+    static unsigned stored(const PayloadPort& port) { return port.queue_->depth(); }
 };
 struct FirmwareRuntimeTestAccess {
     static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
@@ -261,6 +262,7 @@ public:
         return answer;
     }
     const Nvs& nvs(size_t board) const { return boards_[board]->nvs; }
+    unsigned stored(size_t board) const { return PayloadPortTestAccess::stored(FirmwareRuntimeTestAccess::port(*boards_[board]->runtime)); }
 
     double age() const {  // Mean over the Clients of the age in report periods.
         double sum = 0;
@@ -990,6 +992,30 @@ void accepted_records_keep_a_share_of_the_slots() {
     TEST_ASSERT_TRUE(stored[1] >= 0.45 * stored[0]);
 }
 
+// ERR-291. A Client under a limit of 1 % keeps a rest between two DATA, 3 frames at SF7 and 7 at SF9. With a slot right after each
+// sample and a period of 4 or 8 frames no slot between two samples kept the rest on both sides. So a queue that an outage filled
+// stayed full for hours. All seeds count: before the repair the result depended on the phase.
+void a_queue_that_an_outage_filled_empties() {
+    // At SF9 the limit leaves about one DATA in seven min beside the new samples, so eight records need nearly an hour.
+    struct Case { uint32_t period; float snr; uint32_t minutes; };
+    for (const auto c : {Case{30, 6, 30}, Case{60, -9, 60}}) for (uint64_t seed = 893401; seed <= 893404; ++seed) {
+        Settings s;
+        s.registered = s.live = 1;
+        s.periods = {c.period};
+        s.snr = c.snr;
+        s.seed = seed;
+        s.seconds = 4200 + 60 * c.minutes;
+        s.durable = true;
+        s.deaf = {{1, 3600, 4200}};
+        Bench bench(s);
+        bench.run();
+        bench.report("outage_fills_queue");
+        std::printf("period %u s, seed %u: %u records wait %u min after the outage\n", unsigned(c.period), unsigned(seed), bench.stored(1), unsigned(c.minutes));
+        // Rotation Mode gives each Client its turn whatever its queue holds.
+        if (kScheduleMode == ScheduleMode::ADAPTIVE) TEST_ASSERT_LESS_OR_EQUAL_UINT(2, bench.stored(1));
+    }
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -1042,5 +1068,6 @@ int main() {
     RUN_TEST(a_full_queue_repeats_few_records_to_the_application);
     RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
+    RUN_TEST(a_queue_that_an_outage_filled_empties);
     return UNITY_END();
 }

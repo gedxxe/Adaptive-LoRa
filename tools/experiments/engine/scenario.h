@@ -544,6 +544,7 @@ Scenario parseScenario(const std::string& path) {
         s.v9Rules.group = s.partList ? 3 : 0;  // Members with a common period or with turns.
         s.v9Rules.tight = s.partList;
         if (!s.partIrregular) s.v9Rules.steady = s.v9Rules.time = s.v9Rules.fill = s.v9Rules.open = 0;
+        s.v9Rules.drain = integer(file.take("drain", "0"), "drain", 0, 1) != 0;
         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
     }
     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
