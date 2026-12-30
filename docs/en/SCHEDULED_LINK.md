@@ -227,7 +227,7 @@ counts all grid points. After a restart, the Gateway waits for the airtime spaci
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. If the Gateway hears no old packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. No Client sends before its second Beacon of a session, so a restarted Gateway also listens in the span of its first Beacon. A packet heard there moves the second Beacon later by less than one frame, unless it already lies clear of the next Beacon. That Beacon carries the next frame number, so to a Client it is early, and an unconfirmed Client takes it as its new time reference. If the Gateway hears no old packet by then, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
@@ -345,7 +345,8 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    Client queue holds eight records, and one record goes out per slot, the newest first. Call
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
-   When you give up a refused sample, call `Esp32Firmware::skipSample` once.
+   When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
+   `Esp32Firmware::holdSample` with its bytes if it may still use the next slot.
    [Payload boundary](../../src/app/payload_port.h)
 3. Attach a `RecordSink` on the Gateway before `setup()`. Without
    it the Gateway
@@ -361,17 +362,21 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 |---|---|
 | `QUEUED` | The bytes were copied. With record delivery the flash commit is confirmed. |
 | `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
-| `QUEUE_FULL` | Keep the new sample or apply a loss policy. The FIFO keeps its older records. |
+| `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
 Only `QUEUED` uses a record number, so a new try with the same sample is
 free. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. The built-in periodic
+leaves a gap of one for a sample that is never sent. `holdSample` also uses one number and
+keeps the bytes in one place in RAM, without a flash write. A held sample goes out before the queued
+records and can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
+means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
 time, and retries while it is still current, waiting at least one frame after
-`STORE_FAILED`. It calls `skipSample` if the FIFO is full or if the
+`STORE_FAILED`. It calls `holdSample` if the FIFO is full, and `skipSample` if the
 next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
 numbers, and a number that is still in the FIFO is not used again.
 
@@ -458,7 +463,7 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps four windows of 64 sequence numbers per Client in RAM, each for one stream. The Client
 can deliver newer records first. A new stream, a jump of 64 numbers or more as after an outage, or a number that would push an accepted one
-out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
+out of its window, takes the window that was used longest ago. A repeat that the filter refuses counts as a use. Old records never move the newest number of a window back.
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.

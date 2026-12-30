@@ -83,9 +83,10 @@ struct Credentials final : ConfigStorage {
 };
 
 // Deterministic and unique for every boot in a run, unlike an 8-bit counter.
+// A suite whose results depend on the draws sets this to 0 before each test. Else a test depends on those before it.
+inline uint32_t soakEntropyCalls = 0;
 inline int soakEntropy(void*, unsigned char* out, size_t length) {
-    static uint32_t calls = 0;
-    ++calls;
+    const auto calls = ++soakEntropyCalls;
     for (size_t i = 0; i < length; ++i) out[i] = uint8_t((calls >> (8 * (i % 4))) ^ (i * 29 + 7));
     return 0;
 }

@@ -126,6 +126,7 @@ struct Scenario {
     uint16_t ghosts{};                                  // Registered Clients that never had power.
     bool powerDetail{};
     bool countRefused{};                                // The record number counts samples that a full queue refused.
+    bool holdNewest{};                                  // The sample that a full queue refused last can still use a slot.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
     bool alohaSlotted{};
@@ -346,6 +347,7 @@ void parseChannel(ScenarioFile& file, Scenario& s) {
 // queue_depth=N: the durable FIFO of the firmware, oldest first, a full queue rejects the new sample.
 // Record numbers restart at each boot. Firmware uses count_refused=1: count all samples,
 // including samples that a full queue refused. With 0, only accepted samples count.
+// hold_newest=1: PayloadQueue::holdSample() of the firmware, one place in RAM for the newest refused sample.
 // keep_sample=1, boot_delay=MIN_S:MAX_S, sequence_jump=PER_DAY:SIZE (one draw for each sample).
 // rate_change: return:FACTOR:SHARE or at:H1,H2:FACTOR:SHARE, each change toggles the factor.
 void parsePower(ScenarioFile& file, Scenario& s) {
@@ -382,6 +384,8 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     s.queueDepth = unsigned(integer(file.take("queue_depth", "0"), "queue_depth", 0, 64));
     s.newestFirst = integer(file.take("newest_first", "0"), "newest_first", 0, 1) != 0;
     if (s.newestFirst && !s.queueDepth) invalid("newest_first", "needs a queue_depth above 0");
+    s.holdNewest = integer(file.take("hold_newest", "0"), "hold_newest", 0, 1) != 0;
+    if (s.holdNewest && !s.newestFirst) invalid("hold_newest", "needs newest_first");
     s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");

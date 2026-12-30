@@ -17,14 +17,15 @@ const char* radioHealthName(RadioHealth health);
 // and probes once every kRadioProbeUs. A healthy minute returns it to OK. A silent link (a Client
 // without a Beacon, a Gateway that should hear a Client) can be a stalled
 // receiver or an absent peer. It earns one restart at the start of a silent episode and
-// one more in each kSilentRepeatUs, because the receiver can also stop while the peer is absent. It is
+// one more in each kSilentRepeatUs, because the receiver can also stop while the peer is absent. Such a
+// restart costs one log line and at most one packet that is on air, and writes nothing to flash. It is
 // never DEGRADED, because a restart cannot bring back a missing peer.
 constexpr uint64_t kRadioFaultUs = 3000000;
 constexpr uint8_t kRadioRestartLimit = 3;
 constexpr uint64_t kRadioBackoffBaseUs = 1000000;
 constexpr uint64_t kRadioProbeUs = 300000000;
 constexpr uint64_t kRadioStableUs = 60000000;
-constexpr uint64_t kSilentRepeatUs = 3600000000;
+constexpr uint64_t kSilentRepeatUs = 600000000;
 
 class RadioSupervisor {
 public:

@@ -508,12 +508,13 @@ private:
 
     // Newest first, and the older records of the queue behind it. A record of this span that waits for
     // its ACK comes again only if there is no other.
-    // Wire v9: the newest record, then the oldest. A record is sent once between two Beacons that the Client hears.
+    // Wire v9: the newest record, which can be a held sample, then the oldest. A record is sent once between two Beacons that the Client hears.
     Sample choose(const Node& node, const Client& client) const {
         const auto open = [&](const Sample& x) {
             return std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
         };
         if (!e_.s.newestFirst) return !e_.s.wireV9 || open(node.pending) ? node.pending : Sample{};
+        if (node.held.serial && open(node.held)) return node.held;
         if (!node.behind.empty() && open(node.behind.back())) return node.behind.back();
         if (node.pending.serial && open(node.pending)) return node.pending;
         for (const auto& x : node.behind) if (open(x)) return x;
@@ -523,7 +524,9 @@ private:
     // Fixed TDMA: a repeat, or with newest_first an older record, uses only airtime that the next sample
     // does not need. The Client knows its period, but not the next event of random traffic.
     bool spareAirtime(const Node& node, const Client& client, const Sample& sample, uint32_t frame, double at, uint32_t air) const {
-        const bool older = e_.s.newestFirst && !node.behind.empty() && sample.serial != node.behind.back().serial;
+        // A held sample is newer than the queue, also when the next one replaced it since the choice.
+        const bool older = e_.s.newestFirst && !node.behind.empty() &&
+            (node.held.serial ? sample.serial <= node.behind.back().serial : sample.serial != node.behind.back().serial);
         if ((!sample.sends && !older) || !client.sentFrame) return true;
         const auto since = frame - client.sentFrame;
         const auto rest = paceFrames(paceOf(node.air, e_.s), air, periodUs_);
@@ -563,7 +566,7 @@ private:
             return s.serial && s.serial != sample.serial && std::none_of(client.span.begin(), client.span.end(),
                 [&](const Attempt& a) { return a.serial == s.serial; });
         };
-        const bool backlog = ready(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), ready);
+        const bool backlog = ready(node.pending) || ready(node.held) || std::any_of(node.behind.begin(), node.behind.end(), ready);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;

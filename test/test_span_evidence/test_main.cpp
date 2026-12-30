@@ -1163,6 +1163,87 @@ void a_stalled_gateway_still_finds_the_old_grid() {
     }
 }
 
+// No Client sends in the span of the first Beacon of a session, so the Gateway goes on listening for the old grid in it. A packet that
+// it hears there moves the second Beacon. A Client that heard the first one follows it and delivers one Beacon later (ERR-276).
+void the_span_of_the_first_beacon_still_finds_the_old_grid() {
+    LinkPair source(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+    source.runFrames(8);
+    const auto session = MulticlientLinkTestAccess::session(*source.gateway().link);
+    const auto air = airAtSf(bf::kDataOverhead + 7, v10::kRescueSf);
+    const auto room = v10::reservedStartUs(v10::kRescueSlot, kDefaultPayloadCeiling), guard = v10::rescueGuardUs(kDefaultPayloadCeiling);
+    for (unsigned phase = 0; phase <= 24; ++phase) {  // 24: no old packet comes.
+        unsigned delivered = 0;
+        LinkPair pair(1, [](void* context, const PayloadDelivery&) { ++*static_cast<unsigned*>(context); return SinkResult::ACCEPTED; },
+                      &delivered, 1, nullptr, ScheduleMode::ADAPTIVE);
+        PayloadQueue queue;
+        QueueSettings newest;
+        newest.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+        pair.client().queue = &queue;
+        const uint8_t sample[7]{1};
+        uint64_t next = 0;
+        const auto drive = [&](uint64_t end) {
+            for (; pair.now < end; pair.tick()) if (pair.now >= next) {
+                queue.submit(sample, sizeof(sample));
+                next += 7000000;
+            }
+        };
+        std::vector<uint64_t> beacons;
+        const auto nextBeacon = [&] {
+            for (auto i = pair.history.size();;) {
+                drive(pair.now + 1);
+                for (; i < pair.history.size(); ++i) if (pair.history[i].bytes[3] == uint8_t(MessageType::BEACON)) {
+                    beacons.push_back(pair.historyStarts[i]);
+                    return;
+                }
+            }
+        };
+        drive(100000000);
+        TEST_ASSERT_GREATER_THAN_UINT(0, delivered);
+        pair.restart(0);
+        nextBeacon();
+        const auto& radio = pair.gateway().radio;
+        CapturedPacket packet;
+        TEST_ASSERT_TRUE(source.client().security->sealSpanData({{session, 900 + phase}, source.client().security->clientBoot(), 2,
+            v10::kRescueSlot, v10::kRescueSf, sizeof(sample), ds::kNoHint, false, false}, sample, packet.bytes, packet.length));
+        const auto old = beacons[0] + 700000 + phase * 550000;
+        delivered = 0;
+        if (phase < 24) {
+            drive(old);
+            for (; pair.now < old + air; drive(pair.now + 1)) TEST_ASSERT_TRUE(radio.receiving() && radio.sf == v10::kRescueSf);
+            TEST_ASSERT_TRUE(pair.inject(0, packet));
+        }
+        while (beacons.size() < 4) nextBeacon();
+        TEST_ASSERT_EQUAL_UINT(0, pair.gateway().link->telemetry().authDrops);
+        if (phase == 24) TEST_ASSERT_UINT64_WITHIN(100000, beacons[0] + v10::kMinFrames * uint64_t(v10::kFrameUs), beacons[1]);
+        else {
+            const auto start = (old + 100 * uint64_t(v10::kFrameUs) - beacons[1]) % v10::kFrameUs;
+            TEST_ASSERT_GREATER_THAN_UINT32(room + guard / 2 - 100000, start);
+            TEST_ASSERT_LESS_THAN_UINT32(v10::kFrameUs - 200000, start + air);
+            TEST_ASSERT_TRUE(beacons[1] < beacons[0] + (v10::kMinFrames + 1) * uint64_t(v10::kFrameUs) + 100000);
+        }
+        const bool moved = (beacons[1] - beacons[0] + 100000) % v10::kFrameUs > 200000;
+        TEST_ASSERT_TRUE(delivered >= (moved ? 1u : 2u));
+    }
+}
+
+// The table of the first Beacon counts as a turn although nobody can answer it. The second table goes on with the next Clients.
+void the_silent_first_span_keeps_the_order_of_the_turns() {
+    LinkPair pair(1, nullptr, nullptr, 64, nullptr, ScheduleMode::ADAPTIVE);
+    pair.power(1, false);
+    pair.tick();
+    pair.restart(0);
+    while (pair.history.size() < 2) pair.tick();
+    uint64_t listed[2]{};
+    for (unsigned b = 0; b < 2; ++b) {
+        v10::Beacon body;
+        TEST_ASSERT_TRUE(v10::decode(pair.history[b].bytes + kHeaderSize, pair.history[b].bytes[26], body));
+        for (unsigned i = 0; i < body.n; ++i) listed[b] |= uint64_t{1} << body.entries[i].position;
+        TEST_ASSERT_GREATER_THAN_UINT(4, body.n);
+    }
+    TEST_ASSERT_EQUAL_UINT64(0, listed[0] & listed[1]);
+}
+
 // An airtime deferral leaves another gap in which the Adaptive Gateway can listen
 // for the old grid. Rotation Mode does not listen for old rescue packets.
 void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
@@ -1834,6 +1915,8 @@ int main() {
     RUN_TEST(a_damaged_old_packet_shows_the_old_grid);
     RUN_TEST(a_restarted_gateway_listens_for_a_whole_rescue_period);
     RUN_TEST(a_stalled_gateway_still_finds_the_old_grid);
+    RUN_TEST(the_span_of_the_first_beacon_still_finds_the_old_grid);
+    RUN_TEST(the_silent_first_span_keeps_the_order_of_the_turns);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
     RUN_TEST(the_rescue_rule_changes_at_its_documented_borders);
     RUN_TEST(the_rescue_rule_counts_a_client_for_1920_frames);

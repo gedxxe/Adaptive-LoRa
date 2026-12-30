@@ -19,7 +19,13 @@ public:
     static constexpr uint16_t kMaxSkipped = 32000;
     uint16_t next() const { return next_; }
     void use() { ++next_; skipped_ = 0; }
-    void skip() { if (skipped_ < kMaxSkipped) { ++next_; ++skipped_; } }
+    // False at the limit: the number then stays free for the next sample.
+    bool skip() {
+        if (skipped_ >= kMaxSkipped) return false;
+        ++next_;
+        ++skipped_;
+        return true;
+    }
     void pass() { ++next_; }  // Steps over a number that is still queued.
 
 private:
@@ -95,6 +101,9 @@ struct QueueCounters {
     uint32_t notAdmitted = 0;   // Larger than the Gateway's announced ceiling.
     uint32_t restored = 0;      // Loaded from the RecordStore at begin().
     uint32_t storeErrors = 0;   // A RecordStore call failed after an ACK or expiry.
+    // Samples of holdSample() are in no other count.
+    uint32_t held = 0;           // Kept in RAM after a refusal.
+    uint32_t heldDelivered = 0;  // The Gateway's ACK for one of them. The others were replaced or lost.
     uint8_t highWater = 0;
 };
 
@@ -114,6 +123,11 @@ public:
     // Call once for each sample that is given up after a refusal. It leaves a
     // gap in the numbers, from which the Gateway learns the report rate.
     void skipSample() { if (active_) numbers_.skip(); }
+    // Call instead of skipSample() to give up a refused sample but let it use a slot that comes in time.
+    // The attached port keeps it in RAM and sends it before the queued records. It is not accepted:
+    // the next sample that is held or queued replaces it, and a reset loses it. Returns false if it was
+    // only counted, as by skipSample(). Do not submit a held sample again.
+    bool holdSample(const uint8_t* bytes, size_t length);
     // Attach for direct slot-time reads, and remove every settled record from
     // the store in one write. submit() does the same with the write of its record.
     void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
@@ -131,6 +145,7 @@ public:
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     friend class PayloadPort;
+    SubmitResult frame(const uint8_t* bytes, size_t length, StoredRecord& record);
     PayloadPort::Candidate candidate() const;
     void startAttempt(uint32_t token);
     void endAttempt(uint32_t token, PayloadResult result);
@@ -146,6 +161,7 @@ private:
 
     QueueSettings settings_{};
     RecordStore* store_ = nullptr;
+    PayloadPort* port_ = nullptr;  // Attached by serviceSpan().
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};

@@ -70,8 +70,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
-| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
-| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
+| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then every 600 s. It delivers again when the Gateway returns. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` every 600 s, and `session` stays the same. |
 | B6 | ERR-270 | After three lost Beacons in a row a Client accepts the fourth one and logs no `RADIO_RESTART`. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
@@ -1647,6 +1647,8 @@ Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them 
 
 The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well. A loop that stopped for more than about 7 s at the end of the wait gave a wrong shift, because the unsigned time difference went below zero. The 5 s watchdog restarts a board before that.
 
+Iteration 096: the Gateway stopped listening at its first Beacon and then waited for answers in a span in which no Client sends. It now listens for the old grid there too, and a move takes the next frame number (ADR-124). Checks: `the_span_of_the_first_beacon_still_finds_the_old_grid` and `the_silent_first_span_keeps_the_order_of_the_turns`.
+
 Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
 ## ERR-277 - A departed Client held the rescue slot open
@@ -1693,7 +1695,7 @@ Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, radio driver and ra
 
 After two failed transmissions the supervisor restarts the radio (ERR-267). The restart clears the count of failures, and 60 s without a new fault ended the recovery and cleared the attempts. At a limit of 1 % two transmissions are more than 60 s apart, so a transmitter that never works again looked healthy between them. In the virtual bench with 2 Clients, a limit of 1 % and a transmitter dead from 3,600 s on (`HOST_SM`, seed 1), the Gateway showed `OK` for 12,840 of 14,340 s and a Client for 12,592 s, and neither reached `RADIO_DEGRADED`. Without a limit both did.
 
-Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
+Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts of all boards is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
 
 Checks: `a_transmitter_that_stays_dead_shows_degraded` in `test_virtual_bench` for both roles, which fails without the fix, `an_unproven_transmitter_keeps_its_attempts` in `test_recovery`, and `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver`. No board has run it (B11).
 

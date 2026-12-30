@@ -486,6 +486,12 @@ void FirmwareRuntime::skipSample() {
     else records_.skip();
 }
 
+bool FirmwareRuntime::holdSample(const uint8_t* bytes, size_t length) {
+    if (queue_ && !nextDeliveryMode_ && !rebootPending_) return queue_->holdSample(bytes, length);
+    skipSample();
+    return false;
+}
+
 SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
     if (!runtime.recordSink_) return SinkResult::REFUSED;
@@ -549,7 +555,9 @@ void FirmwareRuntime::offerSample(uint64_t now) {
         return;
     }
     sampleWaits_ = false;
-    if (result != SubmitResult::QUEUED) skipSample();  // The queue counts a refusal because it is full.
+    // The queue counts a refusal because it is full. The sample can still use a slot before the next one is due.
+    if (result == SubmitResult::QUEUE_FULL) holdSample(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes());
+    else if (result != SubmitResult::QUEUED) skipSample();
 }
 
 void FirmwareRuntime::loseSample() {

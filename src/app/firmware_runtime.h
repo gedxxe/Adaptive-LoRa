@@ -41,6 +41,8 @@ public:
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     // Call once for each sample that the application gives up after a refusal.
     void skipSample();
+    // The same for a sample that may still use a slot: PayloadQueue::holdSample(). False if it was only counted.
+    bool holdSample(const uint8_t* bytes, size_t length);
     void setNextSampleAt(uint64_t atUs) { payload_.setNextSampleAt(atUs); }
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
