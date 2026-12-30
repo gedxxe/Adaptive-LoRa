@@ -264,6 +264,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 Iteration 098 tried the drain rule without its shorter step and refused it: the neighbours lose nothing, but in a network the queues stay full. The rule of 097 is frozen for plan 9, and ERR-293 stays open. In a network of 16 Clients the rule of 097 also empties the queues (`HOST_SM`).
 A dead span no longer erases what rescue DATA told (ERR-294). Its repair shows no change of the mean age (`MODEL`).
+Plan 9 was held on 30 December 2026 before its freeze, and no result of it existed. An outside critic found that its calendar was weaker than its plan and that its tool could lose or mix rows. The tool is repaired and merged. The calendar gets its full launch window on `gedxxe/098-calendar`, which is not merged yet. Plan 9 is frozen only after that merge and the full run.
 [Record](../en/BUILD_MEMORY.md#iteration-098-the-planner-is-frozen) · [Rows](../../logs/test/iteration-098-step.md)
 
 
