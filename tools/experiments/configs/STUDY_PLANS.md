@@ -812,3 +812,17 @@ curve is a sensitivity assumption. Neither the prevalence of the stress scenario
 been established. The intervals describe seeds conditional on the fixed modeled cells and chosen settings. They provide
 no estimate of network performance across installations. Range, timing, energy and all delivery performance on air
 are NOT MEASURED.
+
+### Dry run and timing preflight before the freeze
+
+```text
+MODEL: 20 joint cells, 28 total, 2 depths, 24 evaluation seeds
+Plan: 32 preflight, 73920 tuning, 4032 evaluation runs; 82048 engine calls
+Manifest SHA-256: 4afecc9c9bdce46e1c4a0aa07d1430416d637beba60a74e75c64225b4f6933f5
+Preflight: 32 paired runs, 64 engine calls, 0.37 s wall
+Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
+```
+
+The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
+interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
+uses the iteration 095 engine. There is no tuning or evaluation result.
