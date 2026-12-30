@@ -506,21 +506,23 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     TEST_ASSERT_TRUE(candidate(port).backlog);  // The held sample announces the waiting records.
     TEST_ASSERT_EQUAL_UINT16(3, get16(candidate(port).bytes + 4));  // The gap still shows both samples.
     const auto first = start(port);
-    TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // Then four DATA of the line.
+    TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // Then kTurnsAfterHeld DATA of the line.
     TEST_ASSERT_TRUE(hold(4));  // A newer one also replaces a sample that waits for its ACK.
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // It does not take the turn of the record.
     TEST_ASSERT_TRUE(candidate(port).backlog);  // Another stored record is still waiting.
     PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);  // The late ACK counts and removes nothing else.
     TEST_ASSERT_EQUAL_UINT32(1, queue.counters().heldDelivered);
-    attempt(port, PayloadResult::MISSING);
-    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // Record 0 goes behind record 1.
-    for (unsigned i = 0; i < 3; ++i) attempt(port, PayloadResult::MISSING);
+    unsigned line = 0;
+    const auto turns = [&] {  // A record without an ACK goes behind the other one.
+        for (unsigned i = 0; i < PayloadQueue::kTurnsAfterHeld; ++i) {
+            TEST_ASSERT_EQUAL_UINT8(line++ % 2, portFirst(port, kRecordHeaderBytes));
+            attempt(port, PayloadResult::MISSING);
+        }
+    };
+    turns();
     TEST_ASSERT_EQUAL_UINT8(4, portFirst(port, kRecordHeaderBytes));
     attempt(port, PayloadResult::MISSING);
-    for (const uint8_t value : {0, 1, 0, 1}) {
-        TEST_ASSERT_EQUAL_UINT8(value, portFirst(port, kRecordHeaderBytes));
-        attempt(port, PayloadResult::MISSING);
-    }
+    turns();
     TEST_ASSERT_EQUAL_UINT8(4, portFirst(port, kRecordHeaderBytes));  // The held one stays until its ACK.
     attempt(port, PayloadResult::ACCEPTED);
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));
@@ -531,13 +533,14 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     // A queued sample is newer, so it ends the held one.
     TEST_ASSERT_TRUE(hold(5));
     attempt(port, PayloadResult::ACCEPTED);  // Record 0.
-    attempt(port, PayloadResult::MISSING);   // Record 1, three times.
-    for (unsigned i = 0; i < 2; ++i) attempt(port, PayloadResult::MISSING);
+    for (unsigned i = 1; i < PayloadQueue::kTurnsAfterHeld; ++i) attempt(port, PayloadResult::MISSING);  // Record 1.
     const auto held = start(port);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 6)));
     PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
-    for (const uint8_t value : {1, 6, 1, 6, 6, 1}) {
-        TEST_ASSERT_EQUAL_UINT8(value, portFirst(port, kRecordHeaderBytes));
+    // The line until record 6 was its first and used its turn, then record 6 as the newest, then the line.
+    constexpr unsigned lineTurns = PayloadQueue::kTurnsAfterHeld + PayloadQueue::kTurnsAfterHeld % 2;
+    for (unsigned i = 0; i < lineTurns + 2; ++i) {
+        TEST_ASSERT_EQUAL_UINT8((i < lineTurns ? i % 2 : i == lineTurns) ? 6 : 1, portFirst(port, kRecordHeaderBytes));
         attempt(port, PayloadResult::MISSING);
     }
     TEST_ASSERT_TRUE(hold(7));
@@ -613,7 +616,8 @@ void each_stored_record_goes_out_within_sixteen_data() {
         TEST_ASSERT_TRUE(left >= (lost ? 0.3 : 0.5) * data);
         if (samples == 2) TEST_ASSERT_TRUE(held >= 0.1 * data);
     }
-    for (const auto longest : most) TEST_ASSERT_EQUAL_UINT(bound - 1, longest);  // The most that these runs reach.
+    // The most that these runs reach. With one turn they reach the bound itself.
+    for (const auto longest : most) TEST_ASSERT_EQUAL_UINT(bound - (PayloadQueue::kTurnsAfterHeld > 1), longest);
 }
 
 // The ACK of a DATA in a rescue slot is rare, so a record would stay stored and go out again.
@@ -1396,7 +1400,7 @@ struct ModelQueue {
         for (auto& item : items) if (!item.token && (!best || item.line < best->line)) best = &item;
         return best;
     }
-    // The newest sample, held or queued, then the line: four DATA after a held sample, one after a queued one.
+    // The newest sample, held or queued, then the line: kTurnsAfterHeld DATA after a held sample, one after a queued one.
     // A rescue slot is for the newest one and uses no turn.
     Item* next(bool rescue = false) {
         if (oldestTurns && !rescue && first()) return first();
@@ -1407,7 +1411,7 @@ struct ModelQueue {
     void sent(Item& item, uint32_t token, bool rescue) {
         if (rescue) {}
         else if (&item == first()) oldestTurns -= oldestTurns != 0;
-        else if (!held.empty() && &item == &held.back()) oldestTurns = 4;
+        else if (!held.empty() && &item == &held.back()) oldestTurns = PayloadQueue::kTurnsAfterHeld;
         else oldestTurns = std::max(oldestTurns, 1u);
         item.token = token;
         ++item.attempts;

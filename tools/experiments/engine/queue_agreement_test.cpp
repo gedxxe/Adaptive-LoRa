@@ -39,6 +39,7 @@ struct QueueAgreement {
         s.clients = 1;
         s.queueDepth = 8;
         s.newestFirst = s.holdNewest = s.countRefused = s.wireV9 = true;
+        s.heldTurns = PayloadQueue::kTurnsAfterHeld;
         s.hours = 24;
         return s;
     }

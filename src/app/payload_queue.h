@@ -107,6 +107,11 @@ struct QueueCounters {
     uint8_t highWater = 0;
 };
 
+// Turns of the line after a held sample. The study of iteration 099 builds with 1, option held_turns of the engine.
+#ifndef ADAPTIVE_LORA_HELD_TURNS
+#define ADAPTIVE_LORA_HELD_TURNS 4
+#endif
+
 // Bounded Client-side queue in front of PayloadPort. All storage is fixed;
 // restore checks pairs of identities once at startup. Loop operations are
 // O(capacity) and allocation-free.
@@ -137,7 +142,8 @@ public:
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }
-    static constexpr uint8_t kTurnsAfterHeld = 4;  // See candidate().
+    static constexpr uint8_t kTurnsAfterHeld = ADAPTIVE_LORA_HELD_TURNS;  // See candidate().
+    static_assert(kTurnsAfterHeld > 0, "The line needs a turn after each held sample");
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
