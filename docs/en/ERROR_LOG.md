@@ -1851,6 +1851,9 @@ Repair in `span_schedule.h`: only the six fields that an empty slot writes go ba
 
 A second reader compared 100,000 random spans with a copy that got only the DATA. All 500,000 ends of dead frames were equal byte for byte (host probe, rows not archived).
 
+The link test first depended on the random numbers of the tests before it: 8 of 31 other seeds failed, because the test was too strict and not because the repair failed. It now loses both Beacons around the sample and does not count probes of a silent Client as early slots.
+Over 200 seeds it passes 200 times with the repair and 0 times without it (`HOST_SM`).
+
 ## ERR-295 - Misses after DATA in a reserved slot each count as a loss
 
 Severity LOW. Status OPEN. Link estimate of the Gateway, Adaptive Mode, wire v11, older than ERR-294. Found by the second reader of ERR-294. No record is lost.
