@@ -121,9 +121,20 @@ jobs:
           retention-days: 30
 
   sanitizers:
-    name: Native tests with ASan and UBSan
+    name: Native tests with ASan and UBSan (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two slowest suites run alone. The last part takes every suite that no other part names.
+        include:
+          - part: virtual bench
+            select: -f test_virtual_bench
+          - part: span evidence
+            select: -f test_span_evidence
+          - part: other suites
+            select: -i test_virtual_bench -i test_span_evidence -i test_secure_link
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,10 +157,12 @@ jobs:
           ADAPTIVE_LORA_SANITIZE: "1"
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1:detect_stack_use_after_return=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          SELECT: ${{ matrix.select }}
         run: |
           mkdir -p ci-logs
           # The 128-Client soak runs sanitized in nightly.yml.
-          pio test -e native -i test_secure_link -v 2>&1 | tee ci-logs/sanitizers.log
+          # shellcheck disable=SC2086 # The options have to split.
+          pio test -e native $SELECT -v 2>&1 | tee ci-logs/sanitizers.log
           # A pass counts only if the last test program carries both runtimes.
           ldd .pio/build/native/program | tee ci-logs/runtimes.txt
           grep -q libasan ci-logs/runtimes.txt
@@ -157,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: sanitizer-logs
+          name: sanitizer-logs-${{ strategy.job-index }}
           path: ci-logs/
           retention-days: 30
 
