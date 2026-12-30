@@ -698,7 +698,7 @@ Apply the STATE rules to the unrounded headline interval in order: better if the
 worse otherwise. Publish the cells where the calendar is younger, including after a better or level verdict. The rules and scenarios
 stay frozen after the result.
 
-The plan is committed before any evaluation or tuning. Evaluation starts after iteration 096 is merged and frozen. At the freeze,
+The plan is committed before any evaluation or tuning. Evaluation starts after iteration 097 is merged and frozen. At the freeze,
 set only `FROZEN_ENGINE_COMMIT` in [v11_unseen_study.py](../../v11_unseen_study.py) to the merged commit with the frozen engine.
 The program refuses evaluation while this constant is unset. It checks the current engine inputs against that commit and requires
 a clean commit. The iteration 095 engine serves for the timing preflight before the freeze only.
@@ -706,6 +706,10 @@ a clean commit. The iteration 095 engine serves for the timing preflight before 
 **Amended on 2026-12-30, before any tuning or evaluation run**, after a reader who wrote neither the rule nor the plan checked it. No scenario,
 seed or limit of the verdict changed. Added: a third search for the calendar, the held sample of the firmware in every arm, the interval over scenarios with the rule for
 the claim, the count of cells, the direction of each effect, the time of each arm in the projection, and a new folder after a refused projection.
+
+**Amended again on 2026-12-30, before the freeze and before any tuning or evaluation run.** Iteration 097 repairs ERR-291 in the slot planner, so the freeze moves
+behind it. The engine has the repaired rule as the option `drain`, which is 0 unless a scenario asks for it. Without this amendment the study would have measured a planner that the
+firmware no longer has. No scenario, seed, calendar setting or limit of the verdict changed. The seed check now also covers the block 897001–897024 of iteration 097.
 
 ### Scenarios and arms
 
@@ -736,7 +740,14 @@ depth every arm, the calendar too, gets `hold_newest=1` if `FirmwareRuntime::off
 arm gets it otherwise. The runner reads this from the source and writes it into the manifest. Depth 0 has no refused sample. The order of
 held and stored records in the schedule is that of the frozen engine. The calendar has no ACK. It sends a held sample first, and a record that it
 sent once makes room for a new one in a full queue, so it does not promise that each accepted record arrives. Both make its data younger.
-The report states this difference beside each result at the default depth. The engine receives `count_refused=1` for every arm and depth as required by ERR-281. The share delivered
+The report states this difference beside each result at the default depth.
+
+The slot planner follows the firmware by a rule too: the v11 and the v10 arm both get `drain=1` at both depths if `Rules::drain` is true in `span_schedule.h` of the frozen source and
+the Gateway does not set it, and neither gets it otherwise. The runner reads this, stops if it cannot, and writes the value into the manifest. Both arms run the same planner, so
+v11/v10 compares the rescue slots of the two wires and not two planners. The v10 arm is therefore not the firmware of iteration 094, whose planner had the fault. The calendar has no
+planner and no such option. At depth 0 there is no older record, and the option changes nothing.
+
+The engine receives `count_refused=1` for every arm and depth as required by ERR-281. The share delivered
 has all generated records in its denominator.
 
 ### Calendar tuning
@@ -769,7 +780,7 @@ tracked CSV and compressed CSV. The largest archived seed is 734109403 (32 seed-
 1–60 for tuning, the 1060, 1900, 2600 and 2700 blocks, and 9100–9939 for confirmation across Plans 5–7. The independent
 model uses seeds starting at 50000. Plan 8 uses 83124051–83124052 and the three 734108100, 734108200 and 734108300 blocks.
 Iteration 095 development uses the 734109100–734109403 and 881001–886024 blocks, as well as earlier small seeds.
-Iteration 096 reserves 890001–896024. No tracked run, generator or reserved seed falls in 934095000–934095999 before this
+Iterations 096 and 097 reserve 890001–897024. No tracked run, generator or reserved seed falls in 934095000–934095999 before this
 plan. Plan 8 cells and all its evaluation seeds are development data now. The runner checks that even the Client count,
 periods, fast share and limit tuple of each new cell differs from all Plan 8 profiles. The tests pin the generated scenario table.
 
@@ -831,7 +842,7 @@ jobs are committed individually to SQLite. Only interrupted or failed jobs witho
 export PYTHONDONTWRITEBYTECODE=1
 python -m tools.v11_unseen_study dry-run
 python -m tools.v11_unseen_study preflight --out .pio/plan9-preflight --workers 4
-# After iteration 096 is merged and the engine constant is set:
+# After iteration 097 is merged and the engine constant is set:
 python -m tools.v11_unseen_study evaluation --out .pio/plan9 --workers 4
 ```
 
@@ -854,5 +865,5 @@ Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
 The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
 interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
 uses the iteration 095 engine. There is no tuning or evaluation result.
-The counts, the hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest`, and its hash changes again
+The counts, the hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest` and `drain`, and its hash changes again
 with the frozen commit.

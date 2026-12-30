@@ -28,7 +28,7 @@ from tools.wire_v11_comparison import engine_csv
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFLIGHT_ENGINE_COMMIT = "4cd018d"
-FROZEN_ENGINE_COMMIT = None  # Set to the merged engine commit at the iteration 096 freeze.
+FROZEN_ENGINE_COMMIT = None  # Set to the merged engine commit at the freeze after iteration 097.
 ENGINE_DIR = Path("tools/experiments/engine")
 ENGINE_INPUTS = ("src", "include", str(ENGINE_DIR))
 ENGINE_LINK = (
@@ -61,8 +61,23 @@ def default_hold_newest(source=None):
     return int("holdSample" in calls)
 
 
+def default_drain(rules=None, link=None):
+    """1 if the slot planner of the firmware drains a queue (ERR-291), else 0. The engine has 0 unless a scenario asks for it."""
+    if rules is None:
+        rules = (ROOT / "src/common/protocol/span_schedule.h").read_text(encoding="utf8")
+    if link is None:
+        link = (ROOT / "src/app/multiclient_link.cpp").read_text(encoding="utf8")
+    rules, link = (re.sub(r"//.*", "", source) for source in (rules, link))
+    values = re.findall(r"\bbool drain\s*=\s*(true|false)\s*;", rules)
+    # A planner without the rule does not name it. Anything else must be the one default that the Gateway takes.
+    if len(values) != int(bool(re.search(r"\bdrain", rules))) or re.search(r"\bdrain\b", link):
+        raise ValueError("Cannot read whether the firmware drains a queue")
+    return int(values == ["true"])
+
+
 DEPTHS = (0, default_queue_depth())
 HOLD_NEWEST = default_hold_newest()
+DRAIN = default_drain()
 ARMS = ("v11", "v10", "dense")
 GUARDS = (32, 200)
 SHARES = (0, 25, 50, 75, 100)
@@ -134,12 +149,14 @@ def options_for(cell, depth, arm, setting=None):
             "fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
             "fixed_guard_us": guard * hold,
         }
-    return options | plan7.RULE | {"frame_format": "v10", "rescue": {"v10": 1, "v11": 3}[arm]}
+    # Both arms have the planner of the firmware, at each depth. The calendar has none.
+    planner = {"drain": 1} if DRAIN else {}
+    return options | plan7.RULE | {"frame_format": "v10", "rescue": {"v10": 1, "v11": 3}[arm]} | planner
 
 
 def check_design():
     seeds = [{GENERATOR_SEED}, set(PREFLIGHT_SEEDS), set(TUNING_SEEDS), set(EVALUATION_SEEDS)]
-    old = set().union(plan8.PREFLIGHT_SEEDS, plan8.TUNING_SEEDS, plan8.EVALUATION_SEEDS, range(734109100, 734109404), range(890001, 896025))
+    old = set().union(plan8.PREFLIGHT_SEEDS, plan8.TUNING_SEEDS, plan8.EVALUATION_SEEDS, range(734109100, 734109404), range(890001, 897025))
     if sum(map(len, seeds)) != len(set().union(*seeds)) or set().union(*seeds) & old:
         raise ValueError("Overlapping seed blocks")
     signatures = [(row["clients"], row["fast"], row["slow"], row["fast_share"], row["ppm"]) for row in CELLS.values()]
@@ -286,7 +303,7 @@ def manifest():
         "evidence": "MODEL", "engine_base": FROZEN_ENGINE_COMMIT or PREFLIGHT_ENGINE_COMMIT, "generator_seed": GENERATOR_SEED,
         "preflight_seeds": list(PREFLIGHT_SEEDS), "tuning_seeds": list(TUNING_SEEDS),
         "evaluation_seeds": list(EVALUATION_SEEDS), "cells": CELLS, "joint": JOINT, "sweeps": SWEEPS,
-        "depths": DEPTHS, "hold_newest": HOLD_NEWEST, "arms": ARMS, "primary": PRIMARY,
+        "depths": DEPTHS, "hold_newest": HOLD_NEWEST, "drain": DRAIN, "arms": ARMS, "primary": PRIMARY,
         "guards_us_per_s": GUARDS, "calendar_searches": SEARCHES, "stages": STAGES,
         "metrics": METRICS, "preflight_jobs": list(preflight_jobs()),
     }
@@ -507,12 +524,13 @@ def main():
         print(f"Plan: {n_pre} preflight, {n_tune} tuning, {n_eval} evaluation runs; "
               f"{2 * (n_pre + n_eval) + n_tune} engine calls")
         print(f"Queue at depth {DEPTHS[1]}, all arms: hold_newest={HOLD_NEWEST}")
+        print(f"Slot planner of v11 and v10, both depths: drain={DRAIN}")
         print(f"Manifest SHA-256: {hashlib.sha256(json.dumps(manifest(), sort_keys=True).encode('ascii')).hexdigest()}")
         return
     if not args.out:
         parser.error("--out is required after dry-run")
     if args.stage == "evaluation" and FROZEN_ENGINE_COMMIT is None:
-        parser.error("evaluation requires the merged iteration 096 engine freeze")
+        parser.error("evaluation requires the merged iteration 097 engine freeze")
     if v9_study.git("status", "--porcelain", "--untracked-files=no"):
         parser.error("preflight and evaluation require a clean commit")
     engine_commit = FROZEN_ENGINE_COMMIT or PREFLIGHT_ENGINE_COMMIT

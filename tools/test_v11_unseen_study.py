@@ -32,10 +32,11 @@ class DesignTests(unittest.TestCase):
             v10 = study.options_for(cell, depth, "v10")
             v11 = study.options_for(cell, depth, "v11")
             self.assertEqual(v11, v10 | {"rescue": 3})
-            self.assertEqual((v10["frame_format"], v10["rescue"]), ("v10", 1))
+            self.assertEqual((v10["frame_format"], v10["rescue"], v10.get("drain", 0)), ("v10", 1, study.DRAIN))
             for guard in study.GUARDS:
                 dense = study.options_for(cell, depth, "dense", (*study.plan8.PREFLIGHT_SETTING, guard))
                 self.assertEqual(dense["fixed_guard_us"], dense["fixed_hold_s"] * guard)
+                self.assertNotIn("drain", dense)
                 for options in (v10, v11, dense):
                     self.assertEqual((options["queue_depth"], options["count_refused"], options["newest_first"]),
                                      (depth, 1, int(depth > 0)))
@@ -63,6 +64,21 @@ class DesignTests(unittest.TestCase):
             self.assertEqual({key: str(options.get(key, 0)) for key in self.QUEUE},
                              {key: self.scenario.get(key, "0") for key in self.QUEUE})
 
+    def test_drain_follows_the_firmware(self):
+        self.assertEqual(study.default_drain("    bool drain = true;    // x\n    drain_ = rules_.drain;\n", ""), 1)
+        self.assertEqual(study.default_drain("bool drain = false; // not bool drain = true;", ""), 0)
+        self.assertEqual(study.default_drain("bool repeat = true;", "ss::Rules rules;"), 0)
+        for rules, link in (("bool drain{true};", ""), ("drain_ = true;", ""), ("bool drain = true;", "rules.drain = false;")):
+            with self.subTest(rules=rules, link=link), self.assertRaisesRegex(ValueError, "drains a queue"):
+                study.default_drain(rules, link)
+        self.assertEqual(study.manifest()["drain"], study.DRAIN)
+        # The tool that compares firmware and engine describes the same planner. Its value is written there by hand.
+        with (mock.patch.object(compare_bench_model.subprocess, "run", side_effect=self.keep_scenario),
+              self.assertRaises(FileNotFoundError)):
+            compare_bench_model.model("engine", (8, 60, 0, 1, 1), 890001, 0, 3600)
+        for arm, depth in itertools.product(("v11", "v10"), study.DEPTHS):
+            self.assertEqual(str(study.options_for("N01", depth, arm).get("drain", 0)), self.scenario.get("drain", "0"))
+
     QUEUE = ("queue_depth", "newest_first", "count_refused", "hold_newest")
 
     def keep_scenario(self, command, **_):
@@ -77,6 +93,7 @@ class DesignTests(unittest.TestCase):
         simulate.assert_not_called()
         self.assertIn("120016 engine calls", stdout.getvalue())
         self.assertIn(f"hold_newest={study.HOLD_NEWEST}", stdout.getvalue())
+        self.assertIn(f"drain={study.DRAIN}", stdout.getvalue())
         if study.FROZEN_ENGINE_COMMIT is None:
             with (mock.patch("sys.argv", ["study", "evaluation", "--out", "unused"]),
                   contextlib.redirect_stderr(io.StringIO()) as stderr,
