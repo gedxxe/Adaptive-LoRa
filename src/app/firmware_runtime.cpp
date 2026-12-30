@@ -41,8 +41,8 @@ void FirmwareRuntime::showConfig(const DeviceConfig& c, const char* scope, const
 void FirmwareRuntime::showRfProfile(const DeviceConfig& c) {
     const auto* profile = regulatory::find(c.site.profile);
     const bool gateway = c.role == DeviceRole::GATEWAY;
-    const char* reason = c.site.profile == regulatory::ProfileId::NONE ? kRfProfileMissing :
-        checkRfCompliance(c.site, c.rf, gateway);
+    // A refused record leaves the defaults in memory: only the load error tells why (ERR-167).
+    const char* reason = loadError_ ? loadError_ : checkRfCompliance(c.site, c.rf, gateway);
     char line[kLogLineBytes];
     std::snprintf(line, sizeof(line),
         "event=RF_PROFILE,profile=%s,revision=%u,table_version=%u,evidence=%s,antenna_gain_ddbi=%d"
@@ -54,7 +54,7 @@ void FirmwareRuntime::showRfProfile(const DeviceConfig& c) {
         int(eirpDdbm(c.site, c.rf)), profile ? int(regulatory::eirpLimit(*profile, gateway)) : 0,
         profile ? regulatory::dutyPpm(*profile, gateway) : 0u, profile ? profile->dutyWindowS : 0u,
         unsigned(!loadError_ && radio_.healthy()),
-        reason ? reason : loadError_ ? loadError_ : radioDeferred_ ? "restart_hold" : radio_.healthy() ? "ok" : "radio_fault");
+        reason ? reason : radioDeferred_ ? "restart_hold" : radio_.healthy() ? "ok" : "radio_fault");
     log_.text(line);
 }
 void FirmwareRuntime::showAirtime() {
