@@ -58,6 +58,7 @@ struct Settings {
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
     uint32_t floorFailsUntil = 0;       // Client 1 cannot write its session floor to NVS before this second.
+    uint32_t flashDeadFrom = 0, flashDeadUntil = 0;  // Seconds in which no write or erase of the queue store of Client 1 works.
     bool synthetic = false;             // The sampler of the firmware makes the samples.
     uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
@@ -224,6 +225,7 @@ public:
                 radio.silentTx = true;
                 radio.deadTx = s_.deadTx;
             }
+            boards_[1]->flash.dead = t >= s_.flashDeadFrom * kSecond && t < s_.flashDeadUntil * kSecond ? ~uint64_t{0} : 0;
             boards_[1]->nvs.floorFails = t < s_.floorFailsUntil * kSecond;
             if (s_.stalled >= 0 && t == s_.stallAt * kSecond) boards_[size_t(s_.stalled)]->radio.stalled = true;
             for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
@@ -293,6 +295,7 @@ public:
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
+    unsigned distinct = 0, repeats = 0;  // Records at the application, and those that the filter gave it once more.
     unsigned fromStore = 0;  // Deliveries of samples that the queue accepted.
     unsigned heldData = 0, heldTwice = 0, longestWait = 0;  // DATA of held samples, two in a row, DATA before one that waited.
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
@@ -381,7 +384,11 @@ private:
         TEST_ASSERT_EQUAL_UINT16(packet.source, get16(packet.bytes));
         auto& source = bench.sources_.at(client);
         const auto made = get32(packet.bytes + 2);
-        if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
+        if (!bench.seen_[client].insert(made).second) {
+            ++bench.repeats;
+            return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
+        }
+        ++bench.distinct;
         if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
         bench.fromStore += source.accepted.count(made);
         bench.advanceAge(source, bench.now_);
@@ -861,6 +868,27 @@ void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
     }
 }
 
+// The flash of the queue is dead for half an hour, the radio works. The Client goes on with its newest samples. Only the first
+// ones are lost, while the store looks for a good sector (store() checks each record number).
+void a_client_with_a_dead_flash_goes_on_sending() {
+    Settings s;
+    s.registered = 2;
+    s.live = 1;
+    s.duty = false;
+    s.durable = s.synthetic = true;
+    s.periods = {60};
+    s.startMs = 1000;
+    s.seconds = 3600;
+    s.flashDeadFrom = 900;
+    s.flashDeadUntil = 2700;
+    Bench bench(s);
+    bench.run();
+    const auto& got = bench.synthetic[1];
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    for (unsigned n = 1; n <= 58; ++n)
+        if (n < 16 || n > 17) TEST_ASSERT_EQUAL_UINT_MESSAGE(1, got.count(n), std::to_string(n).c_str());
+}
+
 // More samples than slots, all the time. The rule promises turns here, and no younger data: held, the age is 7.28 report
 // periods, skipped 6.97, and 6.17 before the records had their line. With four of five DATA for the records, the held
 // sample waits too long. An older form of this test demanded 0.6 of the age. That took every slot from the records.
@@ -890,6 +918,34 @@ void a_full_queue_does_not_hide_the_newest_sample() {
     // 1.045, and 1.126 in Rotation Mode, which has fewer slots.
     TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 1.06 : 1.14) * age[0]);
     TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
+}
+
+// A record with a lost ACK goes behind the other seven. When samples come much faster than slots, each accepted number lies far
+// from the last one, and the Gateway can have forgotten the record when it comes again (ERR-242). The application then gets it twice.
+// Values at the time of writing, seeds 890001 to 890004, one hour each: 104 repeats for 1,625 records, Rotation Mode 17 for 388.
+// With three windows in the filter in place of four it is 129. With the older order, newest and then oldest, it was 44 for 2,605
+// in 1.5 h, where this rule gives 155 for 2,619. A higher limit needs a reason and a new number on the pages.
+void a_full_queue_repeats_few_records_to_the_application() {
+    unsigned distinct = 0, repeats = 0;
+    for (uint64_t seed = 890001; seed <= 890004; ++seed) {
+        soak::soakEntropyCalls = 0;
+        Settings s;
+        s.registered = s.live = 4;
+        s.periods = {1};
+        s.beaconLoss = s.dataLoss = 0.1;
+        s.seed = seed;
+        s.idleTicks = 4;
+        s.durable = true;
+        Bench bench(s);
+        bench.run();
+        bench.report("full_queue_repeats");
+        TEST_ASSERT_GREATER_THAN_UINT(10000, bench.refused);
+        distinct += bench.distinct;
+        repeats += bench.repeats;
+    }
+    std::printf("repeats at the application: %u of %u records\n", repeats, distinct);
+    TEST_ASSERT_GREATER_THAN_UINT(kScheduleMode == ScheduleMode::ADAPTIVE ? 1400 : 300, distinct);
+    TEST_ASSERT_TRUE(repeats <= (kScheduleMode == ScheduleMode::ADAPTIVE ? 0.075 : 0.07) * distinct);
 }
 
 // Without a Beacon the queue stays full. In the rescue slot the held sample goes first, so the Gateway still gets new data.
@@ -981,7 +1037,9 @@ int main() {
     RUN_TEST(a_transmitter_that_stays_dead_shows_degraded);
     RUN_TEST(a_session_floor_that_was_not_saved_is_saved_later);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
+    RUN_TEST(a_client_with_a_dead_flash_goes_on_sending);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
+    RUN_TEST(a_full_queue_repeats_few_records_to_the_application);
     RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
     return UNITY_END();

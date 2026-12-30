@@ -55,7 +55,7 @@ struct SpanAttempts {
     // When the list fills, the oldest attempt is at least kCapacity frames older than the one added.
     // A Beacon can still report a dropped attempt if the Client has sent nothing for more than kCapacity frames.
     void dropOldest() { if (count) std::copy(entries + 1, entries + count, entries), --count; }
-    static constexpr uint8_t kCapacity = 2 * beacon_frame::v10::kMaxFrames;
+    static constexpr uint8_t kCapacity = beacon_frame::v10::kMaxClientAttempts;
     SpanAttempt entries[kCapacity]{};
     uint32_t session = 0;
     uint32_t boot = 0;

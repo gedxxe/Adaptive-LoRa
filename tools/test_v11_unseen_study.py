@@ -185,6 +185,36 @@ class ReportingTests(unittest.TestCase):
                 study.publish(path, {"design": 2}, frozen=True)
             self.assertEqual(json.loads(path.read_text()), {"design": 1})
 
+    def test_fresh_study_builds_both_engines_before_recording_identity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "build").mkdir()
+            for name in ("engine", "observer"):
+                (out / "build" / name).write_bytes(b"stale")
+
+            def build(path):
+                for name in ("engine", "observer"):
+                    (path / name).write_bytes(b"built from checked source")
+
+            args = ["study", "preflight", "--out", str(out)]
+            with (mock.patch.object(study.v9_study, "git", return_value=""),
+                  mock.patch.object(study, "build", side_effect=build) as builder,
+                  mock.patch.object(study.Study, "preflight"),
+                  mock.patch("sys.argv", args)):
+                study.main()
+                study.main()
+                for name in ("engine", "observer"):
+                    self.assertEqual((out / "build" / name).read_bytes(), b"built from checked source")
+                builder.assert_called_once_with(out / "build")
+                observer = out / "build" / "observer"
+                observer.write_bytes(b"changed after identity")
+                with self.assertRaisesRegex(SystemExit, "original clean commit, manifest and binaries"):
+                    study.main()
+                observer.unlink()
+                with self.assertRaisesRegex(SystemExit, "original binaries"):
+                    study.main()
+                builder.assert_called_once_with(out / "build")
+
     def test_failed_run_leaves_completed_rows_for_resume(self):
         first, second = itertools.islice(study.preflight_jobs(), 2)
         record = {"seconds": .01, "stock_seconds": .005}
@@ -196,7 +226,8 @@ class ReportingTests(unittest.TestCase):
                     path.parent.mkdir(exist_ok=True)
                     path.write_bytes(b"fake binary")
                 (run.out / "manifest.json").write_bytes(b"fake manifest")
-                run.identify()
+                with mock.patch.object(study, "build"):
+                    run.identify()
                 with (mock.patch.object(study, "simulate", side_effect=(record, ValueError("fake engine failure"))),
                       self.assertRaisesRegex(ValueError, "study incomplete")):
                     run.run([first, second])

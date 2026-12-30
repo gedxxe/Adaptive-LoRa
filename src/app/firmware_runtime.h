@@ -108,6 +108,7 @@ private:
     // One sample of the built-in sampler that waits until it can be stored. sampledAt_ is when it was made.
     char sample_[kSyntheticSampleBytes]{};
     bool sampleWaits_ = false;
+    uint8_t storeFailures_ = 0;  // Failed writes of samples in a row, up to kMaxSkippedSectors.
     uint64_t sampledAt_ = 0, sampleRetryAt_ = 0;
     uint64_t floorRetryAt_ = 0;  // Next try to save a session floor whose write failed, 0 if it is saved.
     uint32_t samplesLost_ = 0;
