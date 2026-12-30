@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 097 |
-| Last error entry | ERR-292 |
+| Last error entry | ERR-293 |
 | Last decision | ADR-128 |
-| Next numbers | Iteration 098, ERR-293, ADR-129 |
+| Next numbers | Iteration 098, ERR-294, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -69,7 +69,7 @@ So A is examined once more as a repair, under the rule for repairs (a test that 
 
 If one is missed, ERR-291 stays open and there is no third form before plan 9. If all are met, the claim is "the queue empties again", and no page says that the data in the joint cells get younger.
 
-**Result of A as a repair, 30 December 2026.** `HOST_SM` for the cure, `MODEL` for the rest. All six limits are met. A second reader has not read the change yet.
+**Result of A as a repair, 30 December 2026.** `HOST_SM` for the cure, `MODEL` for the rest. All six limits are met. A second reader has since read the change and accepts the code, see below.
 
 The development seeds named above were not fresh: earlier forms of the cure had run on 895101 to 895110 and 895201 to 895208 during the audit. So both checks ran again on seeds that nobody had used, 895401 to 895410 and 895501 to 895508. The second column is the clean evidence.
 
@@ -103,6 +103,28 @@ The cost is a second search when a table is crowded and a Client has older recor
 | Joint cells, once, judge seeds 898001 to 898024 | the four limits above |
 
 If one is missed or no cause is found in time, the form that was judged is merged as it is, because it met every limit that was fixed for it, and the loss of the neighbours stays as an open entry in the error log and in the text of ADR-128.
+
+**Result of the bounded round, 30 December 2026, 14:53.** The cause was found and shown. All fast Clients share one spacing, 8 frames at 60 s, and the compact list takes only Clients with its spacing. A draining Client at SF9 gets 7 frames, leaves the list and takes frames ahead of others. With 96 Clients the list falls from 31 to 21 members. Without that one line the neighbours are at 1.019 [0.989, 1.049] instead of 1.156.
+
+The changed guard makes both tables and takes the one with the drain only if no other Client gets its slot later.
+
+| Changed guard, once, on the fresh seeds | Limit | Result |
+|---|---|---|
+| Neighbours, eight mixed cells, 898101 to 898116 | no cell wholly above 1.03, mean at most 1.00 | Met. Worst 1.007 [0.992, 1.021] at 96 Clients, mean 0.996. The judged form has 1.101 [1.059, 1.144] there |
+| Cure, 898201 to 898210 | all runs | Met. 20 of 20 at SF7 and at SF9, the rule of 096 15 and 0 of 20 |
+| 21 stable cells, 898301 to 898308 | none above 1.03, mean at most 1.00 | Met. Worst 1.000, mean 0.991 |
+| 4 Clients at 5 to 60 s, same seeds | none above 1.03 | Met. Worst 1.011 |
+| 16 to 128 Clients at 30 to 60 s, same seeds | none above 1.03 | **Missed. 16 Clients at 60 s: 1.0302.** The others up to 1.008 |
+| Joint cells, judge seeds 898001 to 898024 | the four limits above | Not run. These seeds were not used |
+
+One limit is missed, so by the rule fixed before the round the judged form is merged as it is. The limit was not changed after the result.
+About the miss, from runs made after it: the judged form gives 1.0295 on the same seeds. On 64 development seeds (894701 to 894764) the changed guard gives 1.003 [0.979, 1.028] and the judged form 1.001 [0.977, 1.025]. One seed scatters by 0.096, so a mean of eight moves by 0.068 by chance. Eight seeds cannot resolve 3 % in that cell.
+The changed guard also has a price: networks of 96 and 128 Clients with mixed SF almost never drain, so there ERR-291 would stay.
+
+Correction of the sentence above that A "harmed no case" on development seeds: that holds for means over all Clients only. The neighbours lose in some mixed networks. This is open as [ERR-293](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks).
+The rows of the neighbours and of the development cells are in the [record](../../logs/test/iteration-097-drain.md). The rows of the last cure and of the 64 seeds are not saved.
+
+**ERR-292 is decided, 30 December 2026.** The present grid move stays, without new code. A comparison that counts all Clients found no better rule ([record](../../logs/test/iteration-097-grid-move.md)). ERR-292 is a written limit.
 
 ## Scope of iteration 096
 
@@ -196,17 +218,18 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
   persistent grants with a time reference of their own (`MODEL`, engine only, 40 joint cells, 8 development seeds) and missed its fixed limits. Age against v11 under 1 %: 1.147 [1.062, 1.245]
   with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
   differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
+- With turns the first slot of a Client can come sooner than one rest after its last DATA of the span before, because `takeTurns()` does not know when that was sent. This is older than iteration 097 (6,589 tables without the drain and 6,136 with it, in the random sets of the second reader). Its effect was not examined.
 
 ## Last iteration
 
-Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. Plan 9 gives the v11 and the v10 arm the planner of the firmware. The full run on the merged commit is pending.
+Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients without older records get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware. The full run on the merged commit is pending.
 [Record](../en/BUILD_MEMORY.md#iteration-097-a-filled-queue-empties-again) · [Rows](../../logs/test/iteration-097-drain.md)
 
 Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
 At `20493a0` all 31 native suites pass, 659/659 in each mode, and 446/446 Python
 tests. The default image uses 69,328 B static RAM and 497,556 B flash. In the fault
 runs no record was lost from flash. In three of 30, all with
-seed 22, five rescue packets left their slot (ERR-292, OPEN).
+seed 22, five rescue packets left their slot (ERR-292).
 [Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
 Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
@@ -289,7 +312,7 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 
 ### Next, before plan 9 is frozen
 
-- **ERR-292. A grid move leaves a Client that heard only the first Beacon** on the grid before it. The gain of `f163c5c` was measured on blind Clients of the old session only. Before the restart rule changes again, a comparison must also count Clients that heard only the first Beacon.
+- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Decide before the freeze if plan 9 runs with this limit. A new form needs its own limits, more seeds in the cell of 16 Clients at 60 s, and a separate count of the neighbours. The refused guard is described in the [scope of iteration 097](#scope-of-iteration-097).
 
 ### On boards
 

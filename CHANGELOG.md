@@ -16,7 +16,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Wire v11
 
-- Under a transmit-time limit a queue that filled once empties again also at report periods such as 30 s at SF7 and 60 s at SF9. Only the Gateway needs the new image for this. The detour over 31 s and 61 s is no longer needed (ADR-128, ERR-291). A selection for a crowded table with 128 Clients can take about twice as long on the host. [Record](logs/test/iteration-097-drain.md)
+- Under a transmit-time limit a queue that filled once empties again also at report periods such as 30 s at SF7 and 60 s at SF9. Only the Gateway needs the new image for this. The detour over 31 s and 61 s is no longer needed (ADR-128, ERR-291). A selection for a crowded table with 128 Clients can take about twice as long on the host. In some mixed networks near full load the Clients without older records get data up to about 1.16 times as old in the model (ERR-293, open). [Record](logs/test/iteration-097-drain.md)
 
 - With eight consecutive queue write failures behind it, the built-in sampler holds a further failed sample in RAM and tries each subsequent sample once. Samples can still go out without being stored. `STORE_FAILED` stays visible. If flash stays unwritable, the 32,000-sample record-number gap ends new holds until restart (ERR-290).
 

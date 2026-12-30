@@ -107,7 +107,7 @@ Against the tuned calendar with the same eight-record depth and held-sample opti
 
 When an application needs only the latest value, one-place [`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) replaces the old value and spends no turns on a backlog.
 
-Under a limit of 1 % a queue that an outage filled empties again, also at 30 s with SF7 and 60 s with SF9, where it stayed full before ([decision](docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty)). In host runs it fell to one record or none within 40 and 70 min. In a crowded table it can still stay full. No record is lost.
+Under a limit of 1 % a queue that an outage filled empties again, also at 30 s with SF7 and 60 s with SF9, where it stayed full before ([decision](docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty)). In host runs it fell to one record or none within 40 and 70 min. In a crowded table it can still stay full. No record is lost. Other Clients can pay for this: with 96 Clients, half at 60 s and half at 300 s, the data of the slower half gets 1.156 [1.088, 1.227] times as old (`MODEL`, [open](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)).
 
 The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 

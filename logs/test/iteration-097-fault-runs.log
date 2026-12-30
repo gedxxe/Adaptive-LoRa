@@ -1,0 +1,64 @@
+Fault runs of the complete firmware on the host (HOST_SM). On air: NOT MEASURED.
+Source: c6830524 (ver 11, a trial merge with the same src and include as this branch) and 6152b16 (ver 10). One Gateway and 2, 9 or 32 Clients, 1 % for each device.
+Method and columns as in iteration-096-fault-runs.log.
+Every run with ver 11: no Client stayed away, no record was lost from flash and no packet left its slot, also with seed 22.
+In iteration 096 five packets left their slot in three runs with seed 22 (ERR-292). The planner has changed, so the course of these runs is another one. This is no repair of ERR-292.
+
+run            ver new_max any_max never lost twice_ss bad out(most_us) rr_gw rr_cl overlap made delivered
+s4              11    4170    4170     0    0        0   0 0(0)    14    31 0/0 1260 1010
+f2_11           11     563     370     0    0        0   0 0(0)    11    37 0/0 780 598
+f2_12           11     369     270     0    0        0   0 0(0)    14    33 0/0 780 609
+f2_13           11    3645    3498     0    0        0   0 0(0)     6    38 0/0 779 528
+f2_14           11     631     574     0    0        0   0 0(0)    13    40 0/0 778 590
+f2_15           11     790     573     0    0        0   0 0(0)     3    36 0/0 780 598
+f2_16           11    3159    3012     0    0        0   0 0(0)     2    34 0/0 780 554
+f9_11           11     862     742     0    0        0   0 0(0)    10   170 0/0 3508 2680
+f9_12           11     946     873     0    0        1   0 0(0)    11   155 0/0 3509 2764
+f9_13           11    1034     874     0    0        0   0 0(0)     3   161 0/0 3508 2618
+f32_11          11    2062    1298     0    0        5   0 0(0)     2   595 0/0 12472 8962
+f32_12          11    2717    2416     0    0        4   0 0(0)     7   575 0/0 12475 8690
+rot9_11         11    1013     773     0    0        0   0 0(0)     9   148 0/0 3508 2372
+rot9_12         11    3784    3425     0    0        0   0 0(0)     8   159 0/0 3509 2166
+w9_21           11    2981    2759     0    0        0   0 0(0)     4   166 0/0 3508 2447
+w9_22           11    1055     972     0    0        1   0 0(0)    10   163 0/0 3508 2632
+w9_23           11     777     601     0    0        0   0 0(0)     4   157 0/0 3508 2674
+w9_24           11     700     654     0    0        0   0 0(0)     3   161 0/0 3509 2686
+s4              10    7187    7187     0    0        0   0 0(0)    15    26 0/0 1260 961
+f2_11           10     541     422     0    0        0   0 0(0)     5    32 0/0 780 597
+f2_12           10    1147    1028     0    0        0   0 0(0)     7    27 0/0 780 589
+f2_13           10    6636    6541     0    0        0   0 0(0)     4    25 0/0 779 458
+f2_14           10    3249    3085     0    0        0   0 0(0)     6    29 0/0 778 561
+f2_15           10    2807    2673     0    0        0   0 0(0)     3    24 0/0 780 569
+f2_16           10    6032    5962     0    0        0   0 0(0)     2    25 0/1 780 491
+f9_11           10    3263    3210     0    0        0   0 0(0)     5   123 0/0 3508 2607
+f9_12           10    3158    3046     0    0        0   0 0(0)     6   128 0/0 3509 2633
+f9_13           10    3683    3579     0    0        0   0 0(0)     1   119 0/1 3508 2532
+f32_11          10    6062    5503     0    0        0   0 0(0)     2   421 0/1 12472 7713
+f32_12          10    3819    3679     0    0        0   0 0(0)     9   395 0/6 12475 8722
+rot9_11         10    3423    3302     0    0        0   0 0(0)     6   108 0/0 3508 2292
+rot9_12         10    6305    6305     0    0        0   0 0(0)    12   131 0/0 3509 1876
+w9_21           10    3109    2990     0    0        0   0 0(0)     4   108 0/0 3508 2589
+w9_22           10    3736    3639     0    0        0   0 0(0)     5   123 0/2 3508 2547
+w9_23           10    3353    3211     0    0        0   0 0(0)     6   105 0/0 3508 2547
+w9_24           10    3170    3059     0    0        0   0 0(0)     1   113 0/0 3509 2612
+w0_21           11    2981    2759     0    0        0   0 0(0)     4   166 0/0 3508 2447
+wl9_21          11    2981    2759     0    0        0   0 0(0)     4   166 0/0 3508 2447
+wlsq9_21        11    2981    2759     0    0        0   0 0(0)     4   166 0/0 3508 2447
+wl9_21          10    3109    2990     0    0        0   0 0(0)     4   108 0/0 3508 2589
+w0_22           11    1055     972     0    0        1   0 0(0)    10   163 0/0 3508 2632
+wl9_22          11    1055     972     0    0        1   0 0(0)    10   163 0/0 3508 2632
+wlsq9_22        11    1055     972     0    0        1   0 0(0)    10   163 0/0 3508 2632
+wl9_22          10    3736    3639     0    0        0   0 0(0)     5   123 0/2 3508 2547
+w0_23           11     777     601     0    0        0   0 0(0)     4   157 0/0 3508 2674
+wl9_23          11     777     601     0    0        0   0 0(0)     4   157 0/0 3508 2674
+wlsq9_23        11     777     601     0    0        0   0 0(0)     4   157 0/0 3508 2674
+wl9_23          10    3353    3211     0    0        0   0 0(0)     6   105 0/0 3508 2547
+w0_24           11     700     654     0    0        0   0 0(0)     3   161 0/0 3509 2686
+wl9_24          11     700     603     0    0        0   0 0(0)     4   162 0/0 3509 2672
+wlsq9_24        11     700     603     0    0        0   0 0(0)     4   162 0/0 3509 2672
+wl9_24          10    3170    3059     0    0        0   0 0(0)     1   113 0/0 3509 2612
+san_chaos9 sanitizer_reports=0 SUM,seed=11,clients=9,duty=1,durable=1,mask=2047,made=3508,queued=2682,delivered=2680,full=617,store_failed=1480,inactive=133,lost_from_flash=0,twice=31,twice_same_session=0,beacons=549,data=3162,resc
+san_test_beacon_frame_v9 not built: this suite does not link in the light build
+san_test_fault_injection sanitizer_reports=0 18 Tests 0 Failures 0 Ignored 
+san_test_span_evidence sanitizer_reports=0 58 Tests 0 Failures 0 Ignored 
+san_test_virtual_bench sanitizer_reports=0 24 Tests 0 Failures 0 Ignored 

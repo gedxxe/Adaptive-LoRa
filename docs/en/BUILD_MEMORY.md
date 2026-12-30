@@ -589,7 +589,9 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 **Change.** The planner of the Gateway gives a Client with older records its slots one rest apart if its period is below two rests, except in a crowded table (ADR-128). This repairs ERR-291.
 
-**Result.** The queue emptied after an outage in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`). All six limits of the repair are met. The age in the 40 joint cells is 0.994 [0.985, 1.001] times that of iteration 096, which holds 1 (`MODEL`). Two candidates were refused as improvements of the age before that. The first check of the cure and of the development cells used seeds that earlier trials had used, so both ran again on fresh ones. [Record and rows](../../logs/test/iteration-097-drain.md) · [Limits and seeds](../agents/STATE.md#scope-of-iteration-097)
+**Result.** The queue emptied after an outage in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`). All six limits of the repair are met. The age in the 40 joint cells is 0.994 [0.985, 1.001] times that of iteration 096, which holds 1 (`MODEL`). Two candidates were refused as improvements of the age before that. The first check of the cure and of the development cells used seeds that earlier trials had used, so both ran again on fresh ones. A second reader accepts the code and found a loss that the limits did not count: in some mixed networks the Clients without older records get older data, 1.156 [1.088, 1.227] times in the worst cell (`MODEL`, ERR-293, OPEN). A changed guard was judged once and missed one limit, so the judged form is merged as it is. [Record and rows](../../logs/test/iteration-097-drain.md) · [Limits and seeds](../agents/STATE.md#scope-of-iteration-097)
+
+**Grid move after a restart.** A comparison over all Clients found no rule that beats the present one. ERR-292 is now an accepted limit, without a change of the code (ADR-124). [Record](../../logs/test/iteration-097-grid-move.md)
 
 **Plan 9.** The tool gives the v11 and the v10 arm the planner of the frozen firmware. Without this it would have measured the planner of iteration 096. The plan has a dated note. Nothing of it has run.
 
@@ -597,4 +599,4 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 **Checks.** Pending: the full run on the merged commit in both modes, the image, the fault runs.
 
-**Open.** ERR-292, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+**Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.

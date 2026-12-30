@@ -767,6 +767,16 @@ If the hold yields no old packet, the Gateway keeps its original grid. With one 
 
 2026-12-30, a cost found in the fault runs. A Client that hears the first Beacon and none after the move stays on the grid before the move (ERR-292). The comparison above counted only blind Clients of the old session.
 
+2026-12-30, iteration 097, the same question with all Clients counted (`HOST_SM`, 747 restarts with poor downlinks, 2 to 128 Clients, 16 seeds, no transmit limit). Difference to the present rule in the time to the next record, 95 % interval over the seeds:
+
+| Rule | All Clients | Blind Clients | Not blind |
+|---|---|---|---|
+| No move | +25.5 s [0.7, 57.2] | +40.4 s | +22.6 s [-0.1, 51.8] |
+| A move only before the first Beacon | +1.2 s [-1.0, 3.5] | +3.3 s | +0.8 s [-1.3, 3.1] |
+| E: after the first Beacon only if the old packet would lie on a Beacon | +0.5 s [-1.6, 2.7] | +2.9 s [-1.9, 10.5] | +0.1 s [-1.9, 2.4] |
+
+The present rule stays. The move is worth it, and its part after the first Beacon hardly changes the total. A narrower rule had to keep the upper end for blind Clients at 10 s or less, and had to be better for the others with its whole interval. E missed the first limit by 0.5 s and also the second, so it was not taken. ERR-292 is an accepted limit. [Record](../../logs/test/iteration-097-grid-move.md)
+
 2026-12-30, hold decision. Keep the minimum of 24.022 s at a 32 B ceiling. A 15.160 s hold followed by listening during the first span brings the first record 7 to 9 s earlier when no Client is blind. With 16 blind Clients using every third frame, it increases restarts with overlap from 0.5 % to 3.3 %. With one or two blind Clients the four comparisons against the prior v11 rule still have intervals that reach zero. Adding a further 22.5 s to the hold reduced some overlaps at the cost of delaying every restart by 22.5 s (18 seeds). These are `HOST_SM` results. On air: NOT MEASURED.
 
 ## ADR-125 - Rescue DATA answers no table poll
@@ -827,8 +837,8 @@ A 600 s repeat alone left the worst phase at 6,322 s. A retry interval rising fr
 
 **Guard.** The rule stops in a crowded table: one that leaves known samples out and has fewer slots than 80 % of what the samples need. This is the test that already decides about turns. Without the guard, 128 Clients at 30 s had data 1.142 to 1.228 times as old, because a few Clients took slots from the others. With it the ratio was 0.987 to 1.012 (`MODEL`, development seeds). In a crowded table a full queue can therefore stay full.
 
-**Cost.** If the best table is crowded and a Client would drain, the Gateway searches a second time without the rule. With 128 Clients the median time on the host is 1.7 to 2.0 times as long and the longest 2.1 to 2.2 times. The budget is 400 ms, and a slower search costs the lists of the next 32 tables. The time on a board is NOT MEASURED. Tables without a list have no test for a crowded table, so the rule works there without its guard. With 64 and 128 Clients at 30 to 60 s the age ratio was 0.969 to 1.018 there.
+**Cost.** If the best table is crowded and a Client would drain, the Gateway searches a second time without the rule. With 128 Clients the median time on the host is 1.7 to 2.0 times as long and the longest 2.1 to 2.2 times. The budget is 400 ms, and a slower search costs the lists of the next 32 tables. The time on a board is NOT MEASURED. In some mixed networks near full load the Clients without older records pay: with 96 Clients at 60 and 300 s their data is 1.156 [1.088, 1.227] times as old, and 1.101 [1.059, 1.144] on fresh seeds (`MODEL`, [ERR-293](ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)). The guard compares slots over all Clients and does not see this. Tables without a list have no test for a crowded table, so the rule works there without its guard. With 64 and 128 Clients at 30 to 60 s the age ratio was 0.969 to 1.018 there.
 
 **Evidence.** In 80 of 80 runs of the complete firmware the queue emptied after an outage, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The joint cells changed by 0.994 [0.985, 1.001] in age, which holds 1 (`MODEL`). The claim is that the queue empties again, nothing about the age. [Record](../../logs/test/iteration-097-drain.md)
 
-**Refused.** The same rule as an improvement of the age: it missed two limits on development seeds. One more turn for a held sample in each four turns of the line, together with this rule: the wait of stored records was 1.609 times that of iteration 095, above the limit of 1.50. [Limits and results](../agents/STATE.md#scope-of-iteration-097)
+**Refused.** The same rule as an improvement of the age: it missed two limits on development seeds. One more turn for a held sample in each four turns of the line, together with this rule: the wait of stored records was 1.609 times that of iteration 095, above the limit of 1.50. A guard that drains only if no other Client gets its slot later: it removed the loss of the neighbours, but missed one limit by 0.0002 (1.0302, 16 Clients at 60 s), and 96 and 128 Clients in mixed networks would almost never drain. [Limits and results](../agents/STATE.md#scope-of-iteration-097)
