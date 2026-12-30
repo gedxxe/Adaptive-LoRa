@@ -141,10 +141,9 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的时隙越少。
 [容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
 
-<img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
+<img src="../research/figures/firmware-memory.svg" alt="空口 v11 默认镜像的静态 RAM 和闪存用量，以及 CI 限值和闪存分区" width="100%">
 
-迭代 094 的空口 v10 自适应模式镜像使用 70,816 B 静态 RAM 和 494,344 B 闪存（提交 `4d06e56`，[日志](../../logs/build/iteration-094-build.log)）。当前镜像状态见[验证情况（英文）](../en/ASSURANCE.md#status)。
-为失效跨度保存的客户端状态副本约占 5 KB，时隙表约占 2 KB。图中为迭代 090 的镜像：61,288 B 和 473,224 B。
+提交 `6a92bba` 的空口 v11 默认镜像使用 71,384 B 静态 RAM 和 496,484 B 闪存。静态 RAM 距 CI 限值还剩 296 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-095-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)

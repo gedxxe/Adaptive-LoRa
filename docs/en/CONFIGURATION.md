@@ -144,10 +144,9 @@ bound. A larger ceiling puts fewer slots in a frame. The
 [capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
 [Admission at start](RF_PROFILES.md#schedule-feasibility)
 
-<img src="../research/figures/firmware-memory.svg" alt="Internal SRAM, static data and flash of the default image, from the linker output" width="100%">
+<img src="../research/figures/firmware-memory.svg" alt="Static RAM and flash use of the default wire v11 image, with CI limits and flash partitions" width="100%">
 
-The wire v10 Adaptive image from iteration 094 uses 70,816 B of static RAM and 494,344 B of flash (commit `4d06e56`, [log](../../logs/build/iteration-094-build.log)). See [Assurance](ASSURANCE.md#status) for the state of the current image.
-The copy of the Client states for the dead spans takes about 5 KB, the table 2 KB. The figure shows the image of iteration 090 with 61,288 B and 473,224 B.
+The default wire v11 image uses 71,384 B of static RAM and 496,484 B of flash at `6a92bba`. That leaves 296 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-095-build.log) · [Assurance](ASSURANCE.md#status)
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
