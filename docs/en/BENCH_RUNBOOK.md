@@ -84,7 +84,7 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 ## Flash the firmware
 
 Gateway and Client run the same image, so also the same scheduling mode ([reason](CONFIGURATION.md#build-options)). The credentials select the role. Boards
-with an image of wire v9 or older do not understand this one, so flash both. If such a
+with an image of wire v10 or older do not understand this one, so flash both. If such a
 board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 

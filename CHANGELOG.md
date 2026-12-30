@@ -16,6 +16,14 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Wire v11
 
+- With eight consecutive queue write failures behind it, the built-in sampler holds a further failed sample in RAM and tries each subsequent sample once. Samples can still go out without being stored. `STORE_FAILED` stays visible. If flash stays unwritable, the 32,000-sample record-number gap ends new holds until restart (ERR-290).
+
+- The default flash queue gives stored records turns. The stock sampler keeps the newest refused sample in RAM. After a held sample, four DATA go to the line while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line. A record missing its ACK goes to the tail. Rescue slots use their own order (ADR-126, ERR-289). Turns can make data older under sustained load. [Queue results](logs/test/iteration-096-default-queue.md)
+
+- A restarted Adaptive Gateway also listens for the old rescue grid in the span of its first Beacon. The restart hold stays at 24.022 s for a 32 B ceiling (ADR-124, ERR-276).
+- Silent radios retry every 600 s. The Gateway waits up to 4,200 s without DATA before its silence-driven restart (ADR-127, ERR-287).
+- A duplicate uplink refreshes its own record window (ERR-286). The recovery indicator of a stalled transmitter waits for a successful transmission (ERR-283). Client status follows the new session frame and reports whether the session floor is saved (ERR-284, ERR-285).
+
 - The Beacon has three bits more. They tell whether the rescue slot at SF10 comes in each frame or in every 3rd, and with which chance a Client uses it (ADR-122).
 - A Client can estimate its clock drift from two Beacons at least 900 s apart on the same time reference. Its rescue limit can then reach 4 h, depending on the baseline. The limit without an estimate is 2,400 s (ADR-121).
 - `V11_BEACON_TX` reports `rescue_every` and `rescue_choices`. The log events `V10_*` are now `V11_*`.
@@ -25,7 +33,7 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 - Rescue DATA no longer answers a table poll. A missed announced sample can trigger radio recovery only after it is at least 480 s overdue (ADR-125, ERR-280).
 - In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). The revised comparison counts samples refused by a full queue and selects v10 samples at launch. Both faults affected the earlier eight-record comparison.
 - In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
-- Static RAM is 71,384 B and flash 496,484 B at commit `6a92bba`. The limit of CI is 71,680 B of RAM.
+- Static RAM is 69,328 B and flash 497,556 B at commit `20493a0`. The limit of CI is 71,680 B of RAM.
 
 ### Wire v10
 

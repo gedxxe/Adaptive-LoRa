@@ -41,6 +41,8 @@ public:
     SubmitResult submitPayload(const uint8_t* bytes, size_t length);
     // Call once for each sample that the application gives up after a refusal.
     void skipSample();
+    // The same for a sample that may still use a slot: PayloadQueue::holdSample(). False if it was only counted.
+    bool holdSample(const uint8_t* bytes, size_t length);
     void setNextSampleAt(uint64_t atUs) { payload_.setNextSampleAt(atUs); }
     PayloadResult payloadResult() const { return payload_.result(); }
     bool safeToRefreshDisplay(uint64_t now) const;
@@ -62,6 +64,7 @@ private:
     HealthInputs healthInputs(uint64_t now) const;
     void startRadio();
     void superviseRadio(uint64_t now);
+    bool retryFloor(uint64_t now, bool writeWindow);
     void reportHealth(uint64_t now, bool full);
     void command(ConsoleAction action);
     void printHelp();
@@ -105,7 +108,9 @@ private:
     // One sample of the built-in sampler that waits until it can be stored. sampledAt_ is when it was made.
     char sample_[kSyntheticSampleBytes]{};
     bool sampleWaits_ = false;
+    uint8_t storeFailures_ = 0;  // Failed writes of samples in a row, up to kMaxSkippedSectors.
     uint64_t sampledAt_ = 0, sampleRetryAt_ = 0;
+    uint64_t floorRetryAt_ = 0;  // Next try to save a session floor whose write failed, 0 if it is saved.
     uint32_t samplesLost_ = 0;
     uint32_t skippedSectors_ = 0;  // As last logged.
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.

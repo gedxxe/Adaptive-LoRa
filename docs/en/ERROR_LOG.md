@@ -48,6 +48,8 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-291 | A filled queue stays full at some report periods, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. No record is lost. | A round of its own for the planner, before plan 9 is frozen. Until then 31 s or 61 s |
+| ERR-292 | A Client that hears only the first Beacon of a restarted Gateway can send its rescue DATA outside the slot, if that Gateway then moves its grid. | A comparison that also counts such Clients, before the restart rule changes again |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -70,8 +72,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
 | B4 | ERR-061, ERR-064 | The stalls reported from two earlier field runs have no measured cause. In a walk with captures of both boards, the SF rises after two missed samples and delivery returns. |
 | B6 | ERR-101 | A record without a profile, or with a value above its limit, keeps the radio off. `CONFIG_INVALID` gives the reason. |
-| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then once an hour. It delivers again when the Gateway returns. |
-| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` once an hour, and `session` stays the same. |
+| B6 | ERR-262 | A Client without a Gateway logs `RADIO_RESTART` at the link-loss threshold and then every 600 s. It delivers again when the Gateway returns. |
+| B6 | ERR-261 | A Gateway whose Clients are all off logs `RADIO_RESTART` every 600 s, and `session` stays the same. |
 | B6 | ERR-270 | After three lost Beacons in a row a Client accepts the fourth one and logs no `RADIO_RESTART`. |
 | B6 | ERR-021, ERR-023 | A stopped loop resets the board. Role and credentials load after the default `nvs` was erased. |
 | B6 | ERR-098, ERR-132 | With a silent SX1262: `RADIO_INIT` with `result=failed`, `mode=RADIO_FAULT`, `RADIO FAULT` on the display, a console that answers, no watchdog reset. |
@@ -83,6 +85,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-141 | Duty measured from the edges of the RF envelope. |
 | B11 | ERR-104 | Hold from the third abnormal reset, bounded radio restarts. A power-on reset does not hold. |
 | B11 | ERR-267 | After two transmissions without TX_DONE the board logs `RADIO_RESTART` and sends again. A board needs a fault made on purpose for this. |
+| B11 | ERR-283 | With a transmitter that stays dead at a limit of 1 %, `HEALTH` shows `RADIO_DEGRADED` after three `RADIO_RESTART` and never `OK` in between. A board needs a fault made on purpose for this. |
 | B11 | ERR-269 | With BUSY held high from the end of the calibration, `RADIO_INIT` or `RADIO_RESTART` gives `result=failed` with code -705 after about 6 s, and the console answers. A board needs a fault made on purpose for this. |
 | B11 | ERR-147, ERR-154, ERR-156 | No record is lost or skipped after a power cut or a failed removal. A capacity below the backlog or a duplicate identity refuses to start. |
 | B12 | ERR-103 | A missed Beacon that is replayed 1 s and 6 s later in the same session is refused. The bound assumes 100 ppm drift: measure it in B10. |
@@ -102,8 +105,13 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-272 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-284 | After a Gateway RESET, `frame` in `V11_LINK_STATUS` of a Client starts again at the number of the first Beacon it hears. |
+| B12 | ERR-285 | `SECURE_PROFILE` of a Client shows `floor_saved=1` after its first ACK in a session, and the same `session_floor` after a RESET. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
+| B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
+| B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
+| B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
 | B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
@@ -1215,6 +1223,10 @@ Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
 
 Correction, 2026-12-29: the count is of repeat offers, not of records that were offered exactly twice. There were 14 repeat offers among 10,671 distinct records.
 
+2026-12-30. After a lost ACK, the turn rule puts an accepted record at the tail. Under heavy overload, newer records can displace its filter window before it comes around again. In the 3 s case on four seeds, repeat offers rose from 4 of 3,445 distinct records to 34 of 3,546 (`HOST_SM`). The application needs the network, Client ID and measurement ID as its key, even without a Gateway reset. [Full comparison](DECISIONS.md#adr-126---give-stored-records-turns)
+
+Host regression, 2026-12-30. `a_full_queue_repeats_few_records_to_the_application` in `test_virtual_bench` ran four one-hour seeds (890001 to 890004) with four Clients, a 1 s report period and 10 % loss each for Beacons and DATA (`HOST_SM`). It counted 104 repeat offers per 1,625 distinct records in Adaptive Mode (6.4 %, limit 7.5 %) and 17 per 388 in Rotation Mode (4.4 %, limit 7 %). Both passed. On air: NOT MEASURED.
+
 ## ERR-243 — A cut sector erase could keep a Client off
 
 Severity LOW. Flash queue of the Client. Status FIXED — UNVERIFIED. Iteration 092, found by reading and a host model. Fixed in iteration 093.
@@ -1644,6 +1656,10 @@ Blind Clients keep transmitting on the old grid. Adaptive Mode listens for them 
 
 The first repair waited 15.160 s and answered a damaged packet with one more frame of listening. With the rule of every 3rd frame the next old packet came 22.5 s later, after that frame, and about 39 % of all restart times had no old slot in the wait at all. Packets of many blind Clients can also collide each time, so waiting longer does not help. The end of a damaged packet shows the grid as well. A loop that stopped for more than about 7 s at the end of the wait gave a wrong shift, because the unsigned time difference went below zero. The 5 s watchdog restarts a board before that.
 
+Iteration 096: the Gateway stopped listening at its first Beacon and then waited for answers in a span in which no Client sends. It now listens for the old grid there too, and a move takes the next frame number (ADR-124). Checks: `the_span_of_the_first_beacon_still_finds_the_old_grid` and `the_silent_first_span_keeps_the_order_of_the_turns`.
+
+2026-12-30. Keep 24.022 s after a restart at a 32 B ceiling. The tested 15.160 s hold brings the first record 7 to 9 s earlier with no blind Clients, but increases overlap from 0.5 % to 3.3 % with 16 blind Clients using every third frame (`HOST_SM`). See ADR-124.
+
 Checks in `test_span_evidence`: an old packet in the hold, `a_damaged_old_packet_shows_the_old_grid`, `a_restarted_gateway_listens_for_a_whole_rescue_period`, `a_stalled_gateway_still_finds_the_old_grid`, and airtime deferral in both modes. B1 must check the wait and B4 the overlap on air.
 
 ## ERR-277 - A departed Client held the rescue slot open
@@ -1683,3 +1699,102 @@ The model skipped record numbers for samples refused by a full queue. Firmware c
 Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
 
 The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).
+
+## ERR-283 - A dead transmitter showed OK under a duty limit
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, radio driver and radio supervisor, wire v11, found by audit. Older than wire v11.
+
+After two failed transmissions the supervisor restarts the radio (ERR-267). The restart clears the count of failures, and 60 s without a new fault ended the recovery and cleared the attempts. At a limit of 1 % two transmissions are more than 60 s apart, so a transmitter that never works again looked healthy between them. In the virtual bench with 2 Clients, a limit of 1 % and a transmitter dead from 3,600 s on (`HOST_SM`, seed 1), the Gateway showed `OK` for 12,840 of 14,340 s and a Client for 12,592 s, and neither reached `RADIO_DEGRADED`. Without a limit both did.
+
+Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts of all boards is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
+
+Checks: `a_transmitter_that_stays_dead_shows_degraded` in `test_virtual_bench` for both roles, which fails without the fix, `an_unproven_transmitter_keeps_its_attempts` in `test_recovery`, and `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver`. No board has run it (B11).
+
+## ERR-284 - The Client showed a frame number of the old session
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client status, wire v11, found by audit. Older than wire v11.
+
+The status takes the larger of the frame of the last Beacon and the frame planned last. The second one stayed from the old session after a Gateway restart, until the Client planned a frame again. In a host run the Client heard one Beacon of session 2 and missed the next three: for 60 s it reported session 2 with frame 122, while the Gateway was at frame 1. This went into `frame` of `V11_LINK_STATUS` and the display.
+
+Fix: a Beacon without a continuous time reference sets the planned frame to its own number. Nothing is planned at that moment, so no slot and no packet changes: the 38 report lines of `test_virtual_bench`, 20 in Adaptive Mode and 18 in Rotation Mode, are the same with and without the fix. Some of these runs reset the Gateway.
+
+Check: `the_status_shows_no_frame_of_an_older_session` in `test_fault_injection`. It fails without the fix. No board has run it (B12).
+
+## ERR-285 - A session floor that was not saved was shown as saved
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client session floor, wire v11, found by audit. Older than wire v11.
+
+A Client writes its session floor to flash once for each newer session (ADR-071). If that write failed, it never tried again in that session, and `SECURE_PROFILE` showed the number from RAM without a sign. After a reset the floor was the older one, so the Client could accept Beacons of an older session again (TH3 of the [threat model](THREAT_MODEL.md)). In a host run with one failed write of session 6, 1,000 more confirmations wrote nothing, the status showed 6, and after the reset the floor was 5.
+
+Fix: `FirmwareRuntime::retryFloor` writes the floor again 600 s after it saw the failure and then at most every 600 s, in a window of 500 ms without a radio deadline, as for the restart history (ERR-260). A flash fault that stays costs at most 144 tries a day, and one that passes leaves the floor unsaved for about 600 s. A newer session still writes at once. Each new try logs `FLOOR_SAVE`. `SECURE_PROFILE` has the new field `floor_saved`. The number itself is still the one from RAM, because the recovery of a Gateway session needs the highest one.
+
+Check: `a_session_floor_that_was_not_saved_is_saved_later` in `test_virtual_bench`, with a fault that stays and one that ends after 1,500 s. It fails without the fix. A Client that resets before the next try still loses the number. No board has run it (B12).
+
+## ERR-286 - A repeat did not refresh the window of its record
+
+Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, Gateway delivery filter.
+
+A repeated record can still wait in the Client queue after the Gateway has recorded it. The receiver suppresses the repeat, but used to leave its window marked as unused. Refresh that window. When two windows cover a sequence number, choose the one that already contains it before choosing an overlapping window. The earlier patch chose the first covering window and could move it, increasing duplicate deliveries in eight of 18 queue-model cells. With at most 2 % restart probability per span, 400 seeds and 2,000 spans per cell, duplicate deliveries across 12 cells were 2,365 before the patch, 2,214 with the first patch and 1,636 with the corrected patch. Across six cells at 10 % restart probability the counts were 58,332, 49,713 and 49,811. The application still needs its durable duplicate key.
+
+Checks: `a_repeat_keeps_its_record_in_the_filter` and `a_repeat_is_not_written_into_a_second_window` in `test_delivery`. Both fail without the repair. The second also fails with the first patch.
+
+## ERR-287 - A silent radio recovered only on hourly retries
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, both roles. Follow-up to ERR-261 and ERR-262.
+
+The 3,600 s retry interval survived the move to radio-only restart. The Gateway also waited up to 7,200 s without DATA. Use 600 s retries and a 4,200 s Gateway silence limit. The earlier overdue-sample path stays at 480 s with all Clients marked unreachable. In the two-Client host fault runs, the worst slowest recovery fell from 6,322 to 3,322 s. ADR-127 records the tests, costs and refused intervals.
+
+Checks: `a_gateway_receiver_that_stops_before_the_first_data_comes_back`, `a_gateway_that_hears_nobody_restarts_its_radio_again_and_again`, `a_receiver_that_stops_during_an_outage_comes_back` and `hourly_reports_are_no_reason_for_a_radio_restart`. B11 checks the retry cadence and hourly traffic on a board. On air: NOT MEASURED.
+
+## ERR-288 - The full-registry test depended on the tests before it
+
+Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, `test_virtual_bench`.
+
+The entropy counter ran across tests. Six starts gave 13, 14, 17, 16, 13 and 15 Beacons with lists in a test that required a list in more than half of the Beacons. The Gateway can take about an hour to learn the full registry. Reset the entropy counter before every test and give `a_full_registry_shares_the_channel_by_lists` 4,800 s. Keep the old bounds and require each Beacon after 3,900 s to list all 128 Clients in turn order. This is a host test repair.
+
+## ERR-289 - Held samples took every turn from the store
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 096, default Client flash queue, wire v11.
+
+The first held-sample rule gave each new refusal priority over accepted records. With eight Clients at 10 s and a 1 % limit, the one-hour `HOST_SM` run on seed 890001 heard all 344 Client Beacon receptions in both arms. Stored deliveries fell from 1,095 to zero. Total distinct deliveries rose from 1,095 to 1,101 and mean age fell from 6.2644 to 3.6119 report periods. All 64 stored records still occupied the queues at the end of each run.
+
+ADR-126 gives stored records turns in `payload_queue.cpp`. The host regression `accepted_records_keep_a_share_of_the_slots` reports 917 stored deliveries with holding and 1,095 with skipping. `each_stored_record_goes_out_within_sixteen_data` checks first attempts and attempts after lost ACKs. `a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn` checks the separate rescue order. See the [queue record](../../logs/test/iteration-096-default-queue.md#limits). On air: NOT MEASURED.
+
+## ERR-290 - A failed queue flash silenced new samples
+
+Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, built-in Client sampler. Found by the second reader. The fault predates the turn rule.
+
+With a failed queue flash and a working radio, the sampler retried each new sample until it expired, then skipped it. It sent no new samples. In `b18ff80` the sampler still retries the first eight consecutive failed writes so it can step over bad sectors. Holding on the first failure could lose a sample that the next sector could store (ERR-251). If the next write fails too, the sampler holds that sample in RAM and tries each subsequent sample once when a write is possible. The sample can go out without being stored, and `STORE_FAILED` keeps incrementing `QUEUE.store_failed`. A successful write clears the failure streak.
+
+With the flash still failing, 32,000 samples without an acceptance exhaust the record-number gap and stop new holds until restart. That is about 22 days at 60 s or 3.7 days at 10 s. The runtime check `a_dead_flash_does_not_silence_the_sampler` covers the threshold, the record-number limit, a successful write and restart. `a_client_with_a_dead_flash_goes_on_sending` checks delivery on the virtual bench. Both passed on the host and fail without the fix. On air: NOT MEASURED.
+
+## ERR-291 - A filled queue stays full at some report periods
+
+Severity MEDIUM. Status OPEN, not repaired in iteration 096. Slot planner of the Gateway, wire v11. Found by audit. No record is lost and none arrives twice.
+
+With a limit of 1 % a Client keeps a rest between two DATA, in frames of 7.5 s: 3 at SF7, 4 at SF8, 7 at SF9 and 13 at SF10. If the report period is shorter than two rests, a queue that filled once can stay full, also on a clean link. The wait before the first Beacon after a start is enough to fill it. Each record then arrives late, about 4 min at 30 s.
+
+Input: one Client, 32 B, a limit of 1 %, no loss, 12 seeds of 4 h (`HOST_SM`). Records in the queue at the end of the run:
+
+| SF | Period | Records at the end |
+|---|---|---|
+| 7 | 30 s | 8 in four seeds, 6 in two, 3 in six |
+| 7 | 25 s, 27 s | 5 to 8 in six and seven seeds, 3 or 4 in the others |
+| 7 | 26, 29, 31, 33, 37, 38 and 45 s | 1 to 4 in all seeds |
+| 9 | 60 s | 8 in three seeds, 6 in nine |
+| 9 | 75 s | 5 to 7 in nine seeds, 1 in three |
+| 9 | 58, 61, 62, 65, 67, 80, 90, 91, 110 and 120 s | 0 to 2 in all seeds |
+
+Root, in `span_schedule.h`: `served()` puts the next table slot right after the next sample, so the Client gets one slot for each sample. `older()` gives a slot for waiting records only where a full rest is free on both sides. With a period below two rests there is no such frame. A period that slips against the frames opens one now and then. The study engine shares the code and shows the same.
+
+A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.
+
+## ERR-292 - A grid move leaves a Client that heard only the first Beacon
+
+Severity LOW. Status OPEN, not repaired in iteration 096. Gateway, Adaptive Mode, wire v11, since `f163c5c`. Found in the fault runs.
+
+Input: the complete firmware with nine Clients, a limit of 1 %, random faults and seed 22 (`HOST_SM`). In three of the 30 runs with wire v11, all with this seed and different clock changes, five rescue packets of one Client ended up to 254 ms after their frame. In iteration 095 no run had one. No packet overlapped another, no record was lost and the Client came back. The packets can also meet a Beacon or a table slot.
+
+Root: a restarted Gateway listens for the old rescue grid in the span of its first Beacon too, and an old packet there moves the grid (ADR-124). In seed 22 the move was 6.105 s. The Client heard the first Beacon and none after it for 1,073 s, until its own reset. It kept the grid before the move, where its slot starts 5.477 s into the frame. On the new grid that is 6.872 s, and the packet of 0.862 s ends after 7.5 s. The next Beacon that the Client hears ends this. Without the move this Client would have had the right grid.
+
+What stays: the comparison for the move counted only blind Clients of the old session. How often a Client hears the first Beacon and no later one was not measured. A comparison that counts both kinds has to come before the restart rule changes again. [Fault runs](../../logs/test/iteration-096-fault-runs.log)

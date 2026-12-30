@@ -6,10 +6,12 @@
     python -m tools.figures.draw --check   stops when a file differs from its drawing
 
 Times come from tools/model_span_frame.py and tools/lora_airtime.py. The memory sizes
-come from the linker output of the default build, named at MEMORY below.
+come from the recorded build of the default image.
 """
 import csv
+import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -22,18 +24,7 @@ from tools import v10_tables, v9_tables  # noqa: E402
 
 from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
 
-# Default image heltec_wifi_lora_32_V3_secure at commit a861e11, firmware 0.4.0-alpha.1.
-# Sections: xtensa-esp32s3-elf-size -A firmware.elf. Members of the runtime object:
-# xtensa-esp32s3-elf-gdb -batch -ex "ptype /o '(anonymous namespace)::runtime'" firmware.elf.
-# Flash use: build of f5d35a2, logs/build/iteration-090-build.log.
-MEMORY = {
-    "sram": 512 * 1024, "icache": 16 * 1024, "dcache": 32 * 1024,
-    "iram": 64000, "iram_sram0": 16384, "data": 14776, "bss": 46512,
-    "runtime": 39912,
-    "members": (("Radio link: slots, state of 128 Clients", 13552), ("Serial log queue, 16 lines", 10296),
-                ("Gateway record filter", 8240), ("Security records", 2428), ("Airtime accountant, radio driver", 2440),
-                ("Client queue and flash store", 792 + 604), ("Radio and display drivers", 552 + 400)),
-}
+MEMORY_LOG = "logs/build/iteration-096-build.log"
 
 
 def architecture():
@@ -60,7 +51,7 @@ def architecture():
     f.text(598, 150, "signed with ECDSA P-256, SF9", 14, SOFT, anchor="middle")
     f.arrow([(760, 240), (436, 240)], "DATA: record, time of the next one", at=(598, 210))
     f.text(598, 230, "AES-128-CCM, SF7 to SF10", 14, SOFT, anchor="middle")
-    f.text(598, 300, "One packet at a time, except in open slots.", 16, anchor="middle")
+    f.text(598, 300, "One reception at a time.", 16, anchor="middle")
     f.save()
 
 
@@ -275,9 +266,9 @@ def airtime():
 
 
 def results():
-    """Age ratio of the adaptive schedule to four designs over the limit, from the archived run."""
-    f = Figure("adaptive-results", 1200, 470, "Where the adaptive schedule has the younger data",
-               "Age with the adaptive schedule divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
+    """Age ratio of wire v9 to four designs over the limit, from the archived run."""
+    f = Figure("adaptive-results", 1200, 470, "Wire v9 against calendars and ALOHA",
+               "Age with wire v9 divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
                "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
                "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
     styles = {"calendar": ("circle", "Calendar", "#1f64b5", None), "even-calendar": ("circle", "Calendar, equal slots", "#1f64b5", "6 4"),
@@ -367,75 +358,47 @@ def results_v10():
 
 
 def memory():
-    m = MEMORY
-    heap = m["sram"] - m["icache"] - m["dcache"] - m["iram"] - m["data"] - m["bss"]
-    assert heap == 349848 and sum(size for _, size in m["members"]) < m["runtime"]
+    log = (ROOT / MEMORY_LOG).read_text(encoding="utf-8")
+    sizes = {name: int(size) for name, size in re.findall(
+        r"^(RAM|Flash):.*\(used (\d+) bytes from", log, re.M
+    )}
+    commit = re.search(r"^Commit ([0-9a-f]{7})", log)[1]
+    budget = json.loads((ROOT / "tools/ci/size_budget.json").read_text(encoding="utf-8"))
     with (ROOT / "partitions.csv").open(encoding="utf-8") as file:
         table = [[c.strip() for c in row] for row in csv.reader(line for line in file if not line.startswith("#"))]
     parts = {row[0]: (int(row[3], 16), int(row[4], 16)) for row in table}
     kib = lambda n: f"{n / 1024:.2f}".rstrip("0").rstrip(".") + " KiB"
+    byte_label = lambda size: f"{size:,} B".replace(",", "\u2009")
 
-    f = Figure("firmware-memory", 1200, 640, "Memory of the firmware image",
-               "Memory of the default image, firmware 0.4.0-alpha.1. (a) Internal SRAM, 512 KiB, to scale. (b) Static data, to scale. Parts 1 to 8 are "
-               "the runtime object of 39\u2009912 B, which holds every buffer of the application. (c) Flash, 8 MiB, not to scale. Sizes in (a) and (b) come from the linker. "
-               "How much of the heap region is used at run time is NOT MEASURED.")
-    f.text(20, 26, "(a) Internal SRAM", 18, bold=True)
-    x0, w = 20, 1160
-    blocks = (("Instruction", "cache", m["icache"], "grey", None), ("Code in IRAM", None, m["iram"], "sand", None),
-              ("Static data", None, m["data"] + m["bss"], "control", None),
-              ("Heap region", "task stacks, drivers, NVS and Mbed TLS while a signature is made or checked", heap, "free", "unk"),
-              ("Data", "cache", m["dcache"], "grey", None))
-    x = x0
-    spans = {}
-    for name, second, size, group, hatch in blocks:
-        wide = size * w / m["sram"]
-        fill, edge = GROUPS[group]
-        f.rect(x, 40, wide, 74, fill, edge, 1.1, hatch=hatch)
-        spans[name] = (x, x + wide)
-        lines = [name] + ([second] if second else [])
-        if name == "Instruction":
-            f.text(x, 136, "I-cache, 16 KiB", 15)
-        elif name == "Data":
-            f.text(x + wide, 136, "D-cache, 32 KiB", 15, anchor="end")
-        else:
-            for n, line in enumerate(lines):
-                f.text(x + wide / 2, (72 if len(lines) > 1 else 66) + n * 20 - (6 if len(lines) > 1 else 0), line, 16 if n == 0 else 15,
-                       INK if n == 0 else SOFT, bold=n == 0, anchor="middle", halo=bool(hatch))
-            f.text(x + wide / 2, 106, kib(size), 15, anchor="middle", halo=bool(hatch))
-        x += wide
-    # (b) opens the static data of (a).
-    a, b = spans["Static data"]
-    f.parts.append(f'<path d="M{a:.1f} 114 L20 214 M{b:.1f} 114 L1180 214" fill="none" stroke="{RULE}" stroke-width="0.9" stroke-dasharray="4 3"/>')
-    f.text(600, 176, f"(b) Static data, {kib(m['data'] + m['bss'])}", 18, bold=True, anchor="middle")
-    static = m["data"] + m["bss"]
-    rest = static - m["runtime"]
-    other = m["runtime"] - sum(size for _, size in m["members"])
-    rows = [(name, size, "control") for name, size in m["members"]] + [("Configuration, console, health", other, "control"), ("SDK and libraries", rest, "grey")]
-    x = x0
-    for n, (name, size, group) in enumerate(rows):
-        wide = size * w / static
-        fill, edge = GROUPS[group]
-        f.rect(x, 214, wide, 58, fill, edge, 1.1)
-        f.text(x + wide / 2, 249, f"{n + 1}", 17, anchor="middle")
-        x += wide
-    for n, (name, size, _) in enumerate(rows):
-        f.text(20 + (n % 3) * 400, 300 + (n // 3) * 24, f"{n + 1}  {name}: " + f"{size:,} B".replace(",", "\u2009"), 16)
-    # (c) flash
-    f.text(20, 402, "(c) Flash", 18, bold=True)
+    f = Figure("firmware-memory", 1200, 432, "Memory of the default wire v11 image",
+               f"Build at {commit}. Static RAM is {sizes['RAM']:,} bytes and flash usage is {sizes['Flash']:,} bytes. "
+               "The bars show each use against its CI budget. Flash partitions are not to scale. "
+               "Runtime heap and stack usage are NOT MEASURED.")
+    f.text(20, 29, f"(a) Size against CI budgets, default build at {commit}", 18, bold=True)
+    x0, wide = 20, 1160
+    for index, (label, key) in enumerate((("Static RAM", "RAM"), ("Flash", "Flash"))):
+        used, limit = sizes[key], budget[key.lower()]["max_bytes"]
+        y = 62 + index * 88
+        f.text(x0, y, f"{label}: {byte_label(used)} used, {byte_label(limit - used)} below the CI limit", 17)
+        f.rect(x0, y + 12, wide, 30, PAPER, RULE, 1.0)
+        f.rect(x0, y + 12, wide * used / limit, 30, *GROUPS["control"], 1.0)
+        f.text(x0 + wide, y + 61, byte_label(limit), 15, anchor="end")
+
+    f.text(20, 241, "(b) Flash partitions", 18, bold=True)
     names = (("Bootloader", "partition table", None, "grey", 128), ("nvs", "Arduino core", "nvs", "grey", 92), ("otadata", "", "otadata", "grey", 76),
-             ("app0", "firmware, 473 224 B used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
+             ("app0", f"firmware, {byte_label(sizes['Flash'])} used", "app0", "sand", 236), ("app1", "second slot, unused", "app1", "free", 180),
              ("alora_nvs", "role, keys, session", "alora_nvs", "green", 164), ("alora_fifo", "8 records, 64 sectors", "alora_fifo", "green", 188),
              ("coredump", "disabled", "coredump", "grey", 96))
     x = x0
     for name, second, key, group, wide in names:
         lines = [name] + ([second] if second else [])
-        f.box(x, 418, wide, 70, lines, group, 16, bold=True)
+        f.box(x, 257, wide, 70, lines, group, 16, bold=True)
         start, size = parts[key] if key else (0, parts["nvs"][0])
-        f.text(x + 2, 508, f"0x{start:06X}", 13, SOFT)
-        f.text(x + wide / 2, 530, kib(size), 15, anchor="middle")
+        f.text(x + 2, 347, f"0x{start:06X}", 13, SOFT)
+        f.text(x + wide / 2, 369, kib(size), 15, anchor="middle")
         x += wide
-    f.text(20, 566, "FIFO write: a new snapshot of all pending records goes to the next 4 KiB sector and becomes valid with its last word, the commit mark.", 16)
-    f.text(20, 590, "A power cut before that word leaves the older snapshot in force. The sectors are used in turn, which spreads the wear.", 16)
+    f.text(20, 399, "FIFO write: a new snapshot of all pending records goes to the next 4 KiB sector and becomes valid with its last word, the commit mark.", 16)
+    f.text(20, 423, "A power cut before that word leaves the older snapshot in force. The sectors are used in turn, which spreads the wear.", 16)
     f.save()
 
 

@@ -19,7 +19,13 @@ public:
     static constexpr uint16_t kMaxSkipped = 32000;
     uint16_t next() const { return next_; }
     void use() { ++next_; skipped_ = 0; }
-    void skip() { if (skipped_ < kMaxSkipped) { ++next_; ++skipped_; } }
+    // False at the limit: the number then stays free for the next sample.
+    bool skip() {
+        if (skipped_ >= kMaxSkipped) return false;
+        ++next_;
+        ++skipped_;
+        return true;
+    }
     void pass() { ++next_; }  // Steps over a number that is still queued.
 
 private:
@@ -61,7 +67,7 @@ public:
 
 // LATEST_VALUE replaces the newest unsent sample. With a full queue it
 // discards the oldest, even while that sample waits for an ACK. ORDERED and
-// STORE_AND_FORWARD offer the newest sample first, then the oldest available.
+// STORE_AND_FORWARD let the newest sample and the line of the others take turns, see candidate().
 enum class QueuePolicy : uint8_t { LATEST_VALUE, ORDERED, STORE_AND_FORWARD };
 // What a full ORDERED queue does with a new sample. STORE_AND_FORWARD
 // accepts only REJECT_NEW: the queue never drops a durable record to make room.
@@ -95,6 +101,9 @@ struct QueueCounters {
     uint32_t notAdmitted = 0;   // Larger than the Gateway's announced ceiling.
     uint32_t restored = 0;      // Loaded from the RecordStore at begin().
     uint32_t storeErrors = 0;   // A RecordStore call failed after an ACK or expiry.
+    // Samples of holdSample() are in no other count.
+    uint32_t held = 0;           // Kept in RAM after a refusal.
+    uint32_t heldDelivered = 0;  // The Gateway's ACK for one of them. The others were replaced or lost.
     uint8_t highWater = 0;
 };
 
@@ -106,6 +115,7 @@ public:
     // stream identifies this boot's records and must be nonzero and differ
     // from every restored record's stream. ceiling is the payload ceiling.
     // Returns false for invalid settings; the queue then refuses samples.
+    // Call begin before attaching the port and restart the board to apply new settings to an attached queue.
     bool begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                RecordStore* store = nullptr, uint64_t now = 0);
     // Copies the bytes; the caller may reuse its buffer at once. Only QUEUED
@@ -114,6 +124,11 @@ public:
     // Call once for each sample that is given up after a refusal. It leaves a
     // gap in the numbers, from which the Gateway learns the report rate.
     void skipSample() { if (active_) numbers_.skip(); }
+    // Call instead of skipSample() to give up a refused sample but let it use a slot that comes in time.
+    // The attached port keeps it in RAM. While records wait, it has one of five DATA. It is not accepted:
+    // the next sample that is held or queued replaces it, and a reset loses it. Returns false if it was
+    // only counted, as by skipSample(). Do not submit a held sample again.
+    bool holdSample(const uint8_t* bytes, size_t length);
     // Attach for direct slot-time reads, and remove every settled record from
     // the store in one write. submit() does the same with the write of its record.
     void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
@@ -122,6 +137,7 @@ public:
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }
+    static constexpr uint8_t kTurnsAfterHeld = 4;  // See candidate().
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
@@ -131,9 +147,17 @@ public:
 private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     friend class PayloadPort;
-    PayloadPort::Candidate candidate() const;
-    void startAttempt(uint32_t token);
-    void endAttempt(uint32_t token, PayloadResult result);
+    SubmitResult frame(const uint8_t* bytes, size_t length, StoredRecord& record);
+    // Who sends next. The newest sample, held or queued, goes first. After a held one the next four DATA, and after a
+    // queued one the next, take the first record of the line. A record without an ACK goes to the end of the line.
+    // So the line has at least every second DATA: while samples come without end, each of 8 records goes out within 16
+    // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.
+    // DATA in a rescue slot do not count: there the newest sample always goes first. So the records have no bound while
+    // a Client sends only there and has a new sample for each of these slots.
+    PayloadPort::Candidate candidate(bool held, bool rescue) const;
+    uint8_t first(unsigned& ready) const;
+    void startAttempt(uint32_t token, bool rescue);
+    void endAttempt(uint32_t token, PayloadResult result, bool rescue);
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
@@ -145,7 +169,10 @@ private:
     bool durable() const { return settings_.policy == QueuePolicy::STORE_AND_FORWARD; }
 
     QueueSettings settings_{};
+    uint8_t oldestTurns_ = 0;  // DATA that the line has before the newest sample.
+    bool rescueRefused_ = false;  // The newest record did not fit in the last rescue slot, so the next one is for the line.
     RecordStore* store_ = nullptr;
+    PayloadPort* port_ = nullptr;  // Attached by serviceSpan().
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};

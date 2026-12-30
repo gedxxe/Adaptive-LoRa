@@ -172,11 +172,16 @@ private:
 };
 
 struct Slot {
-    uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
-    uint8_t every = 0;   // Frames from one slot of this entry to the next. 0: only one slot.
-    bool group = false;  // In the compact list. Its slots come after the other ones of a frame.
-    bool spare = false;  // For waiting older records. An empty answer says nothing about the link.
+    uint8_t position, offset;
+    uint8_t every;       // Frames from one slot of this entry to the next. 0: only one slot.
+    uint8_t sf : 4;
+    uint8_t group : 1;   // In the compact list. Its slots come after the other ones of a frame.
+    uint8_t spare : 1;   // For waiting older records. An empty answer says nothing about the link.
+    constexpr Slot(uint8_t place = 0, uint8_t dataSf = multiclient::kBaseSf, uint8_t frame = 0, uint8_t repeat = 0,
+                   bool listed = false, bool older = false)
+        : position(place), offset(frame), every(repeat), sf(dataSf & 15), group(listed), spare(older) {}
 };
+static_assert(sizeof(Slot) == 4, "A table has 192 of them in RAM");
 struct Table {
     Slot entries[kEntries + multiclient::kPopulationLimit]{};
     uint8_t n = 0, repeats = 0, frames = 0, slots = 0;  // Entries, those with repeats, frames of the span, all slots.
@@ -186,7 +191,8 @@ struct Table {
     bool turns = false;
     uint16_t listBits = 0;
     using List = bf::v10::List;
-    struct Turn { uint8_t position, sf, offset; } walk[kGroupSlots]{};
+    struct Turn { uint16_t position : 7, sf : 4, offset : 5; } walk[kGroupSlots]{};
+    static_assert(sizeof(Turn) == 2 && multiclient::kPopulationLimit <= 128 && kMaxFrames <= 32);
     uint8_t walked = 0, nextStart = 0, nextRound = 0;
     List list;  // As the Beacon carries it, in the form of turns. The other form is in the entries of the group.
     void reset() { n = repeats = frames = slots = members = cycle = walked = 0; turns = complete = false; listBits = 0; }
@@ -203,8 +209,10 @@ void forEachSlot(const Table& table, Use use) {
         for (const bool group : {false, true})
             for (uint8_t i = 0; i < table.n; ++i)
                 if (table.entries[i].group == group && hasSlot(table.entries[i].offset, table.entries[i].every, f)) use(table.entries[i], f);
-        for (uint8_t i = 0; i < table.walked; ++i)
-            if (table.walk[i].offset == f) use(Slot{table.walk[i].position, table.walk[i].sf, f}, f);
+        for (uint8_t i = 0; i < table.walked; ++i) {
+            const auto& slot = table.walk[i];
+            if (slot.offset == f) use(Slot{uint8_t(slot.position), uint8_t(slot.sf), f}, f);
+        }
     }
 }
 // The turns of the members. Gateway and Client compute them from the same input: the entries and the list of the Beacon, its

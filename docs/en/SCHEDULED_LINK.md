@@ -42,9 +42,18 @@ Gateway echoes only while the confirmation bit in DATA is zero. A Beacon carries
 echoes, the longest wait first. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
-the DATA, so a record that became ready after the Beacon can go out. The newest record is sent first, then
-the oldest that is not on its way. The next-sample hint counts frames of 7.5 s from the start of the
-frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
+the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
+queued records take turns. After a [held sample](#integration) the next four DATA go to the head of the line
+while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line.
+A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
+attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
+
+Rescue slots usually prefer the newest sample. If the size check refuses a queued record, the next rescue choice
+from the store begins at the head of the line. A Client that sends only in rescue slots, with a new sample for
+each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins
+again with the newest one and can add one DATA.
+
+The next-sample hint counts frames of 7.5 s from the start of the frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 
@@ -227,7 +236,7 @@ counts all grid points. After a restart, the Gateway waits for the airtime spaci
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. If the Gateway hears no old packet, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. No Client sends before its second Beacon of a session, so a restarted Gateway also listens in the span of its first Beacon. A packet heard there moves the second Beacon later by less than one frame, unless it already lies clear of the next Beacon. That Beacon carries the next frame number, so to a Client it is early, and an unconfirmed Client takes it as its new time reference. If the Gateway hears no old packet by then, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
@@ -342,10 +351,11 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
    and a stable measurement ID. Submit it with
    `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
    passes its bytes to that loop through its own synchronized buffer. The
-   Client queue holds eight records, and one record goes out per slot, the newest first. Call
+   Client queue holds eight records, and one record goes out per slot. The newest one and the older ones take turns. Call
    `Esp32Firmware::setNextSampleAt` with the time of the next sample in
    microseconds of the board clock. 0 means that it is not known.
-   When you give up a refused sample, call `Esp32Firmware::skipSample` once.
+   When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
+   `Esp32Firmware::holdSample` with its bytes if it may still use the next slot.
    [Payload boundary](../../src/app/payload_port.h)
 3. Attach a `RecordSink` on the Gateway before `setup()`. Without
    it the Gateway
@@ -361,19 +371,38 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 |---|---|
 | `QUEUED` | The bytes were copied. With record delivery the flash commit is confirmed. |
 | `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
-| `QUEUE_FULL` | Keep the new sample or apply a loss policy. The FIFO keeps its older records. |
+| `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
 | `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
-Only `QUEUED` uses a record number, so a new try with the same sample is
-free. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. The built-in periodic
-sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling
-time, and retries while it is still current, waiting at least one frame after
-`STORE_FAILED`. It calls `skipSample` if the FIFO is full or if the
-next sample is due first (`SAMPLE_LOST`). A gap grows to at most 32,000
-numbers, and a number that is still in the FIFO is not used again.
+A refused call uses no record number, so a new try with the same sample is
+free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
+leaves a gap of one for a sample that is never sent. `holdSample` also
+keeps the bytes in one place in RAM, without a flash write. While records wait, a held sample gets one of
+five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
+younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
+periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
+queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
+lost, the data is 1.2 to 1.5 times as old as with the older rule and nothing held. Without disturbances, but with a
+0.5 % airtime limit of the Gateway, it is 1.2 to 1.3 times as old. The older rule was younger because it left old
+records in the store, some for hundreds of report periods. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
+means that it was only counted, as by `skipSample`. The built-in periodic
+sampler keeps a sample and its sampling time on `BUSY`. For the first eight
+consecutive `STORE_FAILED` results it waits at least one frame before retrying,
+so a later sector can take the sample. If the write still fails, it uses
+`holdSample` and tries each subsequent sample once when a write is possible.
+It also calls `holdSample` when the FIFO is full. If a sample expires while
+waiting to retry, the sampler calls `skipSample` (`SAMPLE_LOST`).
+
+After a failed write in this mode the held sample stays in RAM. It has not
+been accepted into the flash queue. `STORE_FAILED` still increments
+`QUEUE.store_failed`. A successful write clears the failure streak. The
+record-number gap is capped at 32,000 samples without an accepted one.
+With flash still failing, this stops newly held samples until a restart.
+The cap is reached in about 22 days at 60 s per sample or 3.7 days at 10 s.
+A number still in the FIFO is not used again. See ERR-290.
 
 `payloadResult()` returns the latest link outcome. It is not a receipt for
 one submitted record.
@@ -426,7 +455,7 @@ no order across Clients.
 | Policy of [`PayloadQueue`](../../src/app/payload_queue.h) | Use | When full |
 |---|---|---|
 | `LATEST_VALUE` | Only the newest value matters | The new value replaces the one that was not sent yet, and in a full queue the oldest one, also while that waits for its ACK (`superseded`). The default without the flash queue, with one place |
-| `ORDERED` | Newest record first, then the oldest available | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
+| `ORDERED` | Newest record and the line of the others by turns | `REJECT_NEW` returns `QUEUE_FULL`; `DROP_OLDEST` removes the oldest sample that is not on its way, or the oldest of all when each one is (`evicted`) |
 | `STORE_AND_FORWARD` | Samples that survive a Client reset | Returns `QUEUE_FULL` and keeps every record in a `RecordStore` |
 
 The default firmware runs `STORE_AND_FORWARD` on the `alora_fifo` partition
@@ -458,12 +487,13 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps four windows of 64 sequence numbers per Client in RAM, each for one stream. The Client
 can deliver newer records first. A new stream, a jump of 64 numbers or more as after an outage, or a number that would push an accepted one
-out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
+out of its window, takes the window that was used longest ago. A repeat that the filter refuses counts as a use. Old records never move the newest number of a window back.
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.
-On the virtual bench with 4 Clients, a sample every 3 s, 1 % and 10 % of the packets lost the application got 14 repeat offers among 10,671 distinct records in 24 h, and none among 7,256 with a sample every 15 s in 16 h (`HOST_SM`, [log](../../logs/test/iteration-092-record-filter-and-store.md)).
-So the application needs the key below also without a Gateway reset.
+With the earlier queue rule, the virtual bench gave 14 repeat offers among 10,671 distinct records in 24 h (four Clients, one sample every 3 s, 1 % and 10 % packet loss, `HOST_SM`). With a 15 s period it gave none among 7,256 records in 16 h. [Earlier host record](../../logs/test/iteration-092-record-filter-and-store.md)
+
+The turn rule sends a stored record to the tail after a lost ACK. Under heavy overload the filter can forget the record before its next attempt. With four Clients at 3 s, a 1 % limit and 10 % loss each for Beacons and DATA, repeats rose from 4 of 3,445 to 34 of 3,546 distinct records (`HOST_SM`, four 2 h runs in each arm, seeds 890001 to 890004). Use the application key below even without a Gateway reset. [Repeat results](DECISIONS.md#adr-126---give-stored-records-turns)
 The sequence has 16 bits, so a jump of more than half of its range looks like an older record.
 After roughly 65,536 submissions to the RAM queue without delivery, a sequence can wrap to a number
 that the Gateway still remembers. The Gateway acknowledges a sample with that number without

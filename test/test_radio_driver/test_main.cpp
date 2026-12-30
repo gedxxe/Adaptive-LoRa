@@ -342,8 +342,17 @@ void test_two_failed_transmissions_in_a_row_stall_the_transmitter() {
         TEST_ASSERT_FALSE(f.d.txStalled());
         fail();
         TEST_ASSERT_TRUE(f.d.txStalled());
+        TEST_ASSERT_FALSE(f.d.txUnproven());
         TEST_ASSERT_EQUAL_INT16(0, f.d.begin({}));
         TEST_ASSERT_FALSE(f.d.txStalled());
+        TEST_ASSERT_TRUE(f.d.txUnproven());  // Only a transmission that ends shows that the restart helped (ERR-283).
+        fail();
+        TEST_ASSERT_EQUAL_INT16(0, f.d.begin({}));
+        TEST_ASSERT_TRUE(f.d.txUnproven());
+        TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
+        f.h.signal(radio_irq::txDone);
+        eventIs(f.d.poll(++now), RadioEventType::TX_DONE, 0);
+        TEST_ASSERT_FALSE(f.d.txUnproven());
         f.h.resetTrace();
     }
 }

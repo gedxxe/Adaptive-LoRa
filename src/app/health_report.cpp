@@ -74,10 +74,12 @@ bool formatQueue(char* line, size_t size, const PayloadQueue& q, uint64_t now) {
         "event=QUEUE,active=%u,depth=%u,high_water=%u,in_flight=%u,head_attempts=%u,submitted=%" PRIu32
         ",rejected_full=%" PRIu32 ",store_failed=%" PRIu32 ",superseded=%" PRIu32 ",evicted=%" PRIu32
         ",delivered=%" PRIu32 ",retried=%" PRIu32 ",expired=%" PRIu32 ",not_admitted=%" PRIu32
-        ",restored=%" PRIu32 ",store_errors=%" PRIu32 ",oldest_age_ms=%" PRIu64,
+        ",restored=%" PRIu32 ",store_errors=%" PRIu32 ",oldest_age_ms=%" PRIu64
+        ",held=%" PRIu32 ",held_delivered=%" PRIu32,
         unsigned(q.active()), unsigned(q.depth()), unsigned(c.highWater), unsigned(q.inFlight()),
         unsigned(q.headAttempts()), c.submitted, c.rejectedFull, c.storeFailed, c.superseded, c.evicted,
-        c.delivered, c.retried, c.expired, c.notAdmitted, c.restored, c.storeErrors, q.oldestAgeUs(now) / 1000);
+        c.delivered, c.retried, c.expired, c.notAdmitted, c.restored, c.storeErrors, q.oldestAgeUs(now) / 1000,
+        c.held, c.heldDelivered);
     return written > 0 && size_t(written) < size;
 }
 }  // namespace adaptive_lora

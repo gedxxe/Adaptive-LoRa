@@ -56,13 +56,19 @@ disturbed profiles.
 
 | Result | Command | Expected output |
 |---|---|---|
+| Check the archived summary | `python -m tools.wire_v11_comparison summary --check-record` | The summary matches the saved record. It draws no new channel runs. |
 | Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](../../logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
+
+## Iteration 096 queue judgement
+
+Use the [record check](../../logs/test/iteration-096-default-queue.md#reproduction) to reproduce the two judgement tables. Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the baseline comparison alone. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
 
 ## Current capacity and figure checks
 
 | Result | Command | Expected output |
 |---|---|---|
-| Table 2, wire v11 capacity and airtime | `python tools/model_span_frame.py` | The numbers of the report. `--payload` gives other frames. |
+| Wire v11 capacity with the full 48 ms table clock guard | `python tools/model_span_frame.py` | With 32 B and a full Beacon, 11, 8, 5 and 3 table slots at SF7 to SF10. The CLI uses the last-frame guard even in this first-frame calculation. `--payload` changes the payload size. |
+| Table 2, capacity at each reported frame offset | `python tools/check_consistency.py` | The protocol tables in English and Chinese match the offset-specific model. The first frame has 12, 9, 5 and 3 table slots at SF7 to SF10. The second frame has 16, 12, 7 and 4. |
 | Frame diagrams and archived result figures | `python -m tools.figures.draw --check` | No output, exit code 0 |
 
 ## Wire v10

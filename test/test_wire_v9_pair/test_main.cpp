@@ -902,6 +902,7 @@ void firmware_follows_the_model_rule_and_the_bound_over_many_frames() {
         if (pair.now >= reset) {  // A short restart during traffic, with an empty queue and a new stream.
             const auto i = resets++ % 6 + 4;
             pair.restart(i + 1);
+            queues[i] = PayloadQueue{};  // A reset starts with a new queue.
             TEST_ASSERT_TRUE(queues[i].begin(settings, kDefaultPayloadCeiling, 1000 + resets));
             reset += 45000000;
         }

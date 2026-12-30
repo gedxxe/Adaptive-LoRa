@@ -9,7 +9,8 @@
 namespace adaptive_lora {
 class PayloadQueue;
 // The link's Client payload source and Gateway receive callback.
-// A Client can read an attached queue or hold one direct sample.
+// A Client can read an attached queue or hold one direct sample. With a queue the place of the direct
+// sample keeps the newest one that the full queue refused (PayloadQueue::holdSample).
 class PayloadPort {
 public:
     // Call on the runtime's cooperative loop. An application sampling task
@@ -31,16 +32,14 @@ public:
     PayloadPort(Sink sink, void* context) : sink_(sink), context_(context) {}
 
     // Copies the bytes. The caller may reuse its buffer when this returns.
+    // With a queue it is always BUSY, so only holdSample() uses this place then.
     SubmitResult submit(const uint8_t* bytes, size_t length) {
         if (length > sizeof(bytes_)) return SubmitResult::TOO_LARGE;
         if (!bytes || !length) return SubmitResult::INVALID_BYTES;  // The port has no empty DATA.
         // At a six-byte ceiling, the direct header-only record returns BUSY on a new submit until it settles.
         if (queue_ || pending_) return SubmitResult::BUSY;
-        size_ = static_cast<uint8_t>(length);
-        std::memcpy(bytes_, bytes, size_);
-        pending_ = true;
+        take(bytes, static_cast<uint8_t>(length));
         result_ = PayloadResult::NONE;
-        ++revision_;
         return SubmitResult::QUEUED;
     }
 
@@ -58,9 +57,20 @@ private:
         bool backlog = false;
         explicit operator bool() const { return bytes; }
     };
-    Candidate candidate() const;
-    void startAttempt(uint32_t token);
-    void endAttempt(uint32_t token, PayloadResult result);
+    static constexpr uint32_t kOwnToken = 0x80000000u;  // The queue counts its tokens from 1.
+    uint32_t ownToken() const { return kOwnToken | revision_; }
+    void take(const uint8_t* bytes, uint8_t size) {
+        size_ = size;
+        std::memcpy(bytes_, bytes, size);
+        pending_ = true;
+        committed_ = false;
+        ++revision_;
+    }
+    // In a rescue slot a held sample goes first and uses no turn: such a DATA rarely gets its ACK, so a record would
+    // stay stored and go out again.
+    Candidate candidate(bool rescue = false) const;
+    void startAttempt(uint32_t token, bool rescue = false);
+    void endAttempt(uint32_t token, PayloadResult result, bool rescue = false);
     uint8_t spanHint(uint64_t frameUs) const;
     friend class MulticlientLink;
     friend class PayloadQueue;

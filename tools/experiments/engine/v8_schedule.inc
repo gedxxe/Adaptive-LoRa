@@ -47,6 +47,7 @@ public:
     }
 
 private:
+    friend struct QueueAgreement;
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
     static constexpr unsigned kTableSlots = ss::kGroupSlots;  // Open slots follow in the feedback.
     using Bits = std::bitset<kTableSlots + kOpenLists>;
@@ -440,13 +441,14 @@ private:
         auto& client = clients_[p];
         node.advance(e_.s, e_.measure, packet.end);
         if (client.resetBoot != node.boot) {
+            client.span.clear();  // The reset lost the attempts.
             rotateBoot(client, node.boot);
             client.driftBase = 0;
             client.hold[0] = client.hold[1] = {};
         }
         auto& anchor = node.anchor;
         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= anchorLifeUs(client))
-            rotateBoot(client, node.boot);
+            endSpan(node, client), rotateBoot(client, node.boot);
         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
             !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
             e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_))) return false;
@@ -461,7 +463,7 @@ private:
         } else {
             client.confirmed = false;
             client.attempt = {};
-            if (e_.s.firmwareLaunch) client.span.clear();
+            if (e_.s.firmwareLaunch) endSpan(node, client);
         }
         anchor = {session, frame, packet.start, packet.end};
         client.anchored = true;
@@ -509,21 +511,50 @@ private:
     // Newest first, and the older records of the queue behind it. A record of this span that waits for
     // its ACK comes again only if there is no other.
     // Wire v9: the newest record, then the oldest. A record is sent once between two Beacons that the Client hears.
-    Sample choose(const Node& node, const Client& client) const {
-        const auto open = [&](const Sample& x) {
-            return std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
-        };
-        if (!e_.s.newestFirst) return !e_.s.wireV9 || open(node.pending) ? node.pending : Sample{};
-        if (!node.behind.empty() && open(node.behind.back())) return node.behind.back();
-        if (node.pending.serial && open(node.pending)) return node.pending;
-        for (const auto& x : node.behind) if (open(x)) return x;
-        return {};  // Everything waits for its ACK.
+    // With hold_newest the newest sample, held or queued, and the line of the records take turns, as in PayloadQueue::candidate().
+    static bool open(const Client& client, const Sample& x) {
+        return x.serial && std::none_of(client.span.begin(), client.span.end(), [&](const Attempt& a) { return a.serial == x.serial; });
+    }
+    Sample oldest(const Node& node, const Client& client) const {
+        Sample best = open(client, node.pending) ? node.pending : Sample{};
+        for (const auto& x : node.behind)
+            if (open(client, x) && (!best.serial || (e_.s.holdNewest && x.line < best.line))) best = x;
+        return best;  // None if everything waits for its ACK.
+    }
+    static void endSpan(Node& node, Client& client) {
+        for (const auto& attempt : client.span) node.requeue(attempt.serial);
+        client.span.clear();
+    }
+    // In a rescue slot the newest sample goes first and uses no turn.
+    Sample choose(const Node& node, const Client& client, bool rescue = false) const {
+        if (!e_.s.newestFirst) return !e_.s.wireV9 || open(client, node.pending) ? node.pending : Sample{};
+        const auto last = oldest(node, client);
+        if (node.oldestTurns && last.serial && !rescue) return last;
+        if (open(client, node.held)) return node.held;
+        if (!node.behind.empty() && open(client, node.behind.back())) return node.behind.back();
+        return last;
+    }
+
+    void rememberAttempt(Node& node, Client& client, const Sample& sample, bool rescue) {
+        if (e_.s.wireV9 && client.span.size() == bf::v10::kMaxClientAttempts) {
+            // A full feedback list expires the oldest attempt before marking this record sent.
+            node.requeue(client.span.front().serial);
+            client.span.erase(client.span.begin());
+        }
+        if (e_.s.holdNewest && !fixed_ && !rescue) {
+            if (sample.serial != oldest(node, client).serial)
+                node.oldestTurns = sample.serial == node.held.serial ? PayloadQueue::kTurnsAfterHeld : std::max<uint8_t>(node.oldestTurns, 1);
+            else if (node.oldestTurns) --node.oldestTurns;
+        }
+        if (e_.s.wireV9) client.span.push_back(client.attempt);
     }
 
     // Fixed TDMA: a repeat, or with newest_first an older record, uses only airtime that the next sample
     // does not need. The Client knows its period, but not the next event of random traffic.
     bool spareAirtime(const Node& node, const Client& client, const Sample& sample, uint32_t frame, double at, uint32_t air) const {
-        const bool older = e_.s.newestFirst && !node.behind.empty() && sample.serial != node.behind.back().serial;
+        // A held sample is newer than the queue, also when the next one replaced it since the choice.
+        const bool older = e_.s.newestFirst && !node.behind.empty() &&
+            (node.held.serial ? sample.serial <= node.behind.back().serial : sample.serial != node.behind.back().serial);
         if ((!sample.sends && !older) || !client.sentFrame) return true;
         const auto since = frame - client.sentFrame;
         const auto rest = paceFrames(paceOf(node.air, e_.s), air, periodUs_);
@@ -536,7 +567,7 @@ private:
         const auto& client = clients_[p];
         if (at >= e_.measure.end || (!client.confirmed && at < client.hold[1].until)) return {};
         node.advance(e_.s, e_.measure, at);
-        const auto sample = choose(node, client);
+        const auto sample = choose(node, client, sf == kRescueSf);
         if (client.resetBoot != node.boot || !sample.serial || node.link.absent(at) || node.link.booting(at) ||
             sample.bytes > e_.s.ceiling) return {};
         if (node.air.limited() && !regulatory::frameAdmissionFits(node.air.availableUs(micros(at)),
@@ -557,13 +588,13 @@ private:
         // Wire v10 and v11 read the queue in launchData(), before sealing the packet.
         // Earlier studies place sample selection before the modeled seal budget.
         if (!open) node.advance(e_.s, e_.measure, at - (e_.s.firmwareLaunch ? 0 : seconds(secure::cryptoTxBudgetUs)));
-        auto sample = open ? open->sample : fixed_ ? node.next(e_.s.newestFirst) : choose(node, client);
+        auto sample = open ? open->sample : fixed_ ? node.next(e_.s.newestFirst) : choose(node, client, rescuing_);
         // Wire v9: another record that does not wait for its ACK.
         const auto ready = [&](const Sample& s) {
             return s.serial && s.serial != sample.serial && std::none_of(client.span.begin(), client.span.end(),
                 [&](const Attempt& a) { return a.serial == s.serial; });
         };
-        const bool backlog = ready(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), ready);
+        const bool backlog = ready(node.pending) || ready(node.held) || std::any_of(node.behind.begin(), node.behind.end(), ready);
         node.advance(e_.s, e_.measure, at);
         if (client.resetBoot != node.boot || node.link.absent(at) || node.link.booting(at)) return;
         if (!sample.serial || sample.bytes > entry.ceiling) return;
@@ -581,7 +612,7 @@ private:
         const bool retry = sample.sends || (last.valid && last.serial == sample.serial);
         client.attempt = {++tag_, sample.serial, frame, slot, true, client.confirmed};
         client.sentFrame = frame;
-        if (e_.s.wireV9) client.span.push_back(client.attempt);
+        rememberAttempt(node, client, sample, rescuing_);
         // Without the new options this also drops a sample that arrived during the seal budget. Study 5 ran so.
         if (fixed_ && !e_.s.fixedRepeats && !e_.s.newestFirst) node.sent();
         else if (fixed_) node.countSend(sample.serial, e_.s.fixedRepeats + 1u);  // The fixed reference uses unacknowledged one-shot reports.
@@ -747,7 +778,7 @@ private:
             next.echoes = uint8_t(waiting);
             next.complete = table.complete;
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
-                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
+                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, bool(x.spare)});
             });
             next.air = ss::beaconAir(table.bits(), table.frames, back);
             if (table.turns) walkStart = table.nextStart, walkRound = table.nextRound;
@@ -791,7 +822,7 @@ private:
             if (openAccepted) client.openTries = 0;
             else if (opened && client.openTries < 3) ++client.openTries;
             client.openSerial = 0;
-            client.span.clear();
+            endSpan(node, client);
         }
         feedback_ = {};
         feedback_.frame = frame;
@@ -1005,7 +1036,7 @@ private:
             const auto planAt = at - seconds(secure::cryptoTxBudgetUs) -
                 (e_.s.firmwareLaunch ? rescueSlack_ / 2 + seconds(bf::kBeaconLaunchUs + kRetuneLeadUs) : 0);
             node.advance(e_.s, e_.measure, planAt);
-            const auto sample = choose(node, client);
+            const auto sample = choose(node, client, true);
             if (client.resetBoot != node.boot || !sample.serial || node.link.absent(rescueAt_) || node.link.booting(rescueAt_)) continue;
             if (client.sentFrame && frame - client.sentFrame < clientSpacing(bf::dataAir(e_.s.ceiling, kRescueSf))) continue;
             if (since * (since > kRescueUntilS ? kLatePpm : kClockDriftPpm) / kUsPerSecond > rescueSlack_ / 2) continue;

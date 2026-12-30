@@ -28,6 +28,8 @@ public:
     // reception ends the FAULT of a failed start, so healthy() alone does not show it (ERR-267).
     static constexpr uint8_t kTxStalledAfter = 2;
     bool txStalled() const { return txFailures_ >= kTxStalledAfter; }
+    // The radio started again after such a stall and has completed no transmission since, so nothing shows that it works.
+    bool txUnproven() const { return txUnproven_; }
     bool initialized() const { return initialized_; }
     bool irqPending() const { return (transmitting() || receiving()) && hardware_.irqSignalled(); }
     const char* stateName() const;
@@ -45,6 +47,7 @@ private:
     State state_ = State::OFF;
     bool initialized_ = false;
     uint8_t txFailures_ = 0;    // In a row. TX_DONE and begin() clear it.
+    bool txUnproven_ = false;
     uint8_t sf_ = phy::dataSf;  // begin() programs the base DATA SF.
     uint64_t txStartedAt_ = 0;
     uint32_t txAirUs_ = 0;      // Nominal airtime of the current TX.

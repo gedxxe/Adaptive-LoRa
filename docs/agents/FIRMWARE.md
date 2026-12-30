@@ -52,7 +52,7 @@ environment or mode.
   `tools/install_secure_nvs.py`.
 - The Gateway saves its next session number before its first Beacon and
   starts no session if it cannot. A Client saves its session floor once per
-  newer session. Reserve the high boot counter before the first Client TX.
+  newer session, and tries a failed save again at most every 600 s in quiet time. Reserve the high boot counter before the first Client TX.
   Keep the anchor-loss count in RAM. Never write NVS per frame or per packet.
 
 ## Modules

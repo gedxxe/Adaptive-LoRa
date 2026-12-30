@@ -141,10 +141,9 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的时隙越少。
 [容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
 
-<img src="../research/figures/firmware-memory.svg" alt="默认镜像的内部 SRAM、静态数据和闪存，来自链接器输出" width="100%">
+<img src="../research/figures/firmware-memory.svg" alt="空口 v11 默认镜像的静态 RAM 和闪存用量，以及 CI 限值和闪存分区" width="100%">
 
-迭代 094 的空口 v10 自适应模式镜像使用 70,816 B 静态 RAM 和 494,344 B 闪存（提交 `4d06e56`，[日志](../../logs/build/iteration-094-build.log)）。当前镜像状态见[验证情况（英文）](../en/ASSURANCE.md#status)。
-为失效跨度保存的客户端状态副本约占 5 KB，时隙表约占 2 KB。图中为迭代 090 的镜像：61,288 B 和 473,224 B。
+提交 `20493a0` 的空口 v11 默认镜像使用 69,328 B 静态 RAM 和 497,556 B 闪存。静态 RAM 距 CI 限值还剩 2,352 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-096-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
@@ -163,7 +162,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 ```
 
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=11` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=8`、凭据代次、会话和会话下界。
+`STATUS` 报告版本、`protocol=11` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=8`、凭据代次、会话、会话下界，以及该下界是否已写入闪存（`floor_saved`）。
 网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
 其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。

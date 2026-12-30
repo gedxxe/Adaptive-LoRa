@@ -13,12 +13,60 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 095 |
-| Last error entry | ERR-282 |
-| Last decision | ADR-125 |
-| Next numbers | Iteration 096, ERR-283, ADR-126 |
+| Last iteration | 096 |
+| Last error entry | ERR-292 |
+| Last decision | ADR-127 |
+| Next numbers | Iteration 097, ERR-293, ADR-128 |
 | Work on boards | Owner |
 <!-- state:end -->
+
+## Scope of iteration 096
+
+The owner asked on 30 December 2026 for a better balance of wire v11 and a new audit before the unseen study. This opens a third round of the rule, which the scope of
+iteration 095 had excluded. So plan 9 is written now but runs only after this round is merged and frozen, on scenarios that no part of it has seen.
+
+**Problem.** With the default queue of eight records wire v11 is older than wire v10 in 8 of 40 joint cells (up to 1.148) and delivers 0.985 of its records. Under a Gateway
+limit of 1 % the calendar has younger data (1.322). A few faults recover slowly, and 296 B of RAM are free.
+
+**Limits for a change of the rule or the queue**, fixed before the first run. Baseline is wire v10 as in ERR-282, with refused samples counted, 40 joint cells and 24 seeds 896001 to 896024 that no development run may use.
+At most two candidates are judged there, each once.
+
+| | Limit |
+|---|---|
+| Default queue, share delivered | mean at least 1.00, lower end of the interval at least 0.98 |
+| Default queue, data age | mean at most 0.936, and no cell with its whole interval above 1.03 |
+| Default queue, best half | upper end at most 1.02 |
+| Newest sample only, data age | mean at most 0.68 |
+| Stable cells of plan 7 | each within 1 % |
+
+**Limits 9 and 10**, added on 30 December 2026 after development results and before the next version of the turn rule had any. Reason: a form of the rule that met every limit above and three more on the stored records (deliveries from a full store, their wait, age with
+against without the held sample) was 1.24 to 1.36 times as old at ordinary loads, 4 Clients with a sample each 20 to 60 s and 20 % of the Beacons lost, and 6 % older in the stable cells of plan 7 with a queue of eight. No limit covered that.
+The baseline of both is merged wire v11 with nothing held, on development seeds.
+
+| | Limit |
+|---|---|
+| 9. 4 Clients, limit of 1 %, 20 % Beacon loss, periods of 5 to 60 s, data age | mean at most 1.03, no period above 1.10 |
+| 10. The 21 stable cells of plan 7 with a queue of eight, data age | mean at most 1.01, no cell above 1.05 |
+
+If no form meets 9 and 10, limits 1 to 8 still decide, and the cost is stated beside the result.
+If the final rule misses one of the limits 1 to 8 in the judged run, the order of sending returns to that of merged wire v11, the sampler does not hold a refused sample by default,
+and only the repairs of the independent reading stay (the count of replaced held samples, the pending state, the tests, the pages, the comparison tool and the number limit in the engine).
+Limits 1 to 5 are the table above. Limits 6 to 8 are the three on stored records: from a full store at least 0.45 of the deliveries without the held sample (8 Clients, 10 s, 1 %, every Beacon heard), mean wait of a stored record over the 40 cells at most 1.5 times,
+and age with against without the held sample at most 0.45.
+
+**Note of 30 December 2026 on the baseline, after the judged run of the second candidate. No limit is changed.** Two baselines were in use, and limit 3 depends on the choice.
+The text above names wire v10 as in ERR-282, which has no held sample. The instruction for the second candidate, written before that candidate existed, asked for these limits with the held sample in all arms. This page was not amended then.
+The first candidate met limit 3 under both. The best half is the half of the Clients with the youngest data. `MODEL`, 40 joint cells, 24 seeds:
+
+| Best half of the second candidate, v11 / v10 | Ratio of the data age | Limit 3, upper end at most 1.02 |
+|---|---|---|
+| v10 with the same queue rule | 0.966 [0.917, 1.011] | met |
+| v10 as in ERR-282 | 1.053 [0.959, 1.162] | missed |
+
+The rule is adopted by the instruction. A strict reader may count limit 3 as missed.
+
+A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
+Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
 
 ## Scope of iteration 095
 
@@ -33,7 +81,7 @@ The gates go in this order. Work for a later gate does not start before the supe
 |---|---|---|
 | G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
 | G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used. ADR-123 narrows who counts for ADR-122. In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). [Development runs](../research/README.md#wire-v11-development-results) |
-| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
+| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. 30 December 2026: the calendar search of plan 9 is wider than that of plan 8 (a third search, 190 settings with long holds). The headline verdict holds for its 20 scenarios. A sentence about joint disturbances in general takes the worse word of the two intervals, over seeds and over scenarios. |
 | G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Done on the host. At `6a92bba` all suites pass, 632/632 and 632/632, and 296 B of RAM are free. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Host restart test](../research/README.md#wire-v11-development-results) |
 | G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
 
@@ -60,45 +108,57 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Under a Gateway limit of 1 % the calendar stays ahead. Places of their own, leases, a shorter Beacon and a second mode were tried for it and refused (ADR-122).
+- Iteration 097 with a new wire is not opened (owner, 30 December 2026). The loss under 1 % stays a stated limit of wire v11. The first candidate gave a few stable Clients
+  persistent grants with a time reference of their own (`MODEL`, engine only, 40 joint cells, 8 development seeds) and missed its fixed limits. Age against v11 under 1 %: 1.147 [1.062, 1.245]
+  with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
+  differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 
 ## Last iteration
 
-Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
-In 40 new scenarios with several disturbances at once (plan 8, `MODEL`) the data of the schedule are older than those of the tuned calendar, 1.64 times in the prespecified comparison. Two audits of firmware and tools, one by reading and one with injected faults, gave the entries ERR-251 to ERR-272. The rule, the wire and the numbers of plan 7 are unchanged, and no board has run the repairs.
-[Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Scenarios, audit and repairs](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
+Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
+At `20493a0` all 31 native suites pass, 659/659 in each mode, and 446/446 Python
+tests. The default image uses 69,328 B static RAM and 497,556 B flash. In the fault
+runs no record was lost from flash. In three of 30, all with
+seed 22, five rescue packets left their slot (ERR-292, OPEN).
+[Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
-Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. In the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s) the data are 3 to 9 % younger with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar has less time with data older than two periods in 93 of 123 cells. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
+Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
+G1 traced the loss in the joint cells chiefly to missed Beacons that leave
+Clients without table slots. The independent repeat of G1 remains open.
+G2 finished both rule rounds. The Beacon advertises the rescue cadence and
+send chance. A clock estimate can extend rescue to 4 h. In the development
+model, age versus wire v10 is 0.665 [0.609, 0.730] with only the newest sample
+and 0.936 [0.907, 0.966] with eight records. Eight of 40 cells have older data
+with eight records, and the share delivered is 0.985 [0.972, 1.000] times v10.
+With only the newest sample and a Gateway limit below 1 %, age is 1.322
+[1.199, 1.461] times the tuned calendar's.
+
+G4 passed on the host at `6a92bba`: 632/632 native tests in each mode, 425/425
+Python tests, 71,384 B static RAM and 496,484 B flash in the default image.
+The Gateway can align to an old rescue grid when it hears a packet. It often
+hears none with one or two blind Clients, so overlap remains possible.
+G3 (an unseen confirming study) and G5 (independent paper review and board
+test kit) remain open. Radio timing and range are NOT MEASURED.
+[Record](../en/BUILD_MEMORY.md#iteration-095-wire-v11-a-rescue-slot-that-follows-the-silent-clients)
+
+Iteration 094 matched wire v10 firmware and model packets under named
+conditions. In Plan 8 the prespecified ratio to the tuned calendar was 1.637
+[1.380, 1.941] under joint disturbances.
+[Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Plan 8](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
+
+Iteration 093 introduced wire v10 and ran Plan 7. The tuned calendar had
+younger data in 40 of 123 cells, the adaptive schedule in 73, with 10 open.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
-Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
-A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
-that miss the SF9 Beacon most of the time. The gain over the calendar at 1 % ends with a higher load, interference, lost DATA or less link margin. Five variants of the rule were tried and not adopted (ADR-119).
-The schedule, the wire and the study results are unchanged.
-[Record](../en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells)
-
-Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and
-the results of wire v8 and v9 are unchanged.
-[Record](../en/BUILD_MEMORY.md#iteration-091-tools-and-logs-of-wire-v7-removed)
-
-Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9,
-ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
-table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
-than those of a tuned calendar with 64 or 128 Clients and a limit of 1 % or more, and younger than ALOHA at
-every limit. This holds for periodic samples, stable links, permanent power and a queue of one sample. With 64 Clients at 1 %, lost Beacons and blockage,
-weak links or a queue of eight, as in the default firmware, take away the gain over the calendar (ratio 1.00 to 1.01). The calendar is younger at 0.5 %, with
-random samples, and in the mean with drifting links. All 85 planned
-comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
-one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
-Everything on air is NOT MEASURED.
-[Results](../research/README.md#9-results) ·
-[Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
+Iterations 090 to 092 introduced a Beacon spanning several frames, removed
+obsolete wire-v7 tools, and audited the firmware, model and proofs.
+[Build memory](../en/BUILD_MEMORY.md)
 
 ## In flight
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/095-joint-robustness` | [Scope of iteration 095](#scope-of-iteration-095) | G1 and G2 wait for a second reader. Iterations 091 to 094 are merged with pull requests 63 to 66. |
+| `claude/096-balance` | [Scope of iteration 096](#scope-of-iteration-096) | Open. Iterations 091 to 095 are merged with pull requests 63 to 67. |
 
 ## Next
 
@@ -139,6 +199,11 @@ others are NOT MEASURED.
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
 H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
+
+### Next, before plan 9 is frozen
+
+- **ERR-291. A filled queue stays full at some report periods**, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. The repair changes the planner. It gets a round of its own with limits that are fixed before its first run and with new seeds.
+- **ERR-292. A grid move leaves a Client that heard only the first Beacon** on the grid before it. The gain of `f163c5c` was measured on blind Clients of the old session only. Before the restart rule changes again, a comparison must also count Clients that heard only the first Beacon.
 
 ### On boards
 
@@ -192,7 +257,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [acceptance table](../en/OPERATIONS.md#acceptance-criteria) with the real
   application store at the Gateway, and power cuts during flash erase, body
   and commit writes.
-  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client restarts its radio when it passes the link-loss threshold and then once an hour (ERR-262).
+  Compare the sensitivity of a Client after weeks of reception with the one after a reset: the firmware never calls `resetAGC()` of RadioLib, and a silent Client restarts its radio when it passes the link-loss threshold and then every 600 s (ADR-127, ERR-287).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.

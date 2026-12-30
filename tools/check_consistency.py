@@ -529,6 +529,12 @@ def check_stated_values(root, firmware, wire, schedule, period, group):
         for key, value in rows:
             if value.replace(",", "") != defaults.get(key, value):
                 errors.append(f"{name}: the default of {key} is {defaults[key]}, not {value}")
+    previous_wire = int(wire) - 1
+    for folder, phrase in (("en", rf"wire\s+v{previous_wire}\s+or\s+older"),
+                           ("zh-CN", rf"空口\s+v{previous_wire}\s+或更早")):
+        name = f"docs/{folder}/BENCH_RUNBOOK.md"
+        if not re.search(phrase, (root / name).read_text(encoding="utf-8")):
+            errors.append(f"{name}: last incompatible wire is v{previous_wire}")
     return errors
 
 

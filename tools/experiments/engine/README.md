@@ -94,6 +94,7 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `v8_threshold_error` | Signed dB added to the Gateway's assumed DATA SNR thresholds for OUTER_LOOP. The model's packet decoding and fixed SF assignments use their original thresholds. Wire v8, v9 and v10. | `0` |
 | `queue_depth`, `keep_sample` | Queue depth 0 to 64 and retain samples across Client resets (`0` or `1`). Depth 0 keeps only the latest sample. A positive depth uses a FIFO and rejects new samples when full. | `0`, `0` |
 | `newest_first` | `1` sends the newest record of the queue first and then the older ones. Repeats come after all records that were never sent, and a record that waits only for a repeat makes room when the queue is full. With `0`, `ALOHA` has no queue. `ALOHA`, `FIXED_TDMA` and both span formats, needs `queue_depth`. | `0` |
+| `hold_newest` | `1` keeps the newest sample that a full queue refused in one more place in RAM, as `PayloadQueue::holdSample()` does. The next sample replaces it, and a reset of the Client loses it. In the span formats the newest sample and the line of the records then take turns, as in `PayloadQueue::candidate()`. `FIXED_TDMA` and `ALOHA` keep the older rule and send it before every queued record, so there the records have no bound. Without this option the span formats send the newest record and then the oldest, the rule of the firmware before it. Needs `newest_first`. | `0` |
 | `power_detail` | `1` adds age and poll wait columns to the grouped Client outage results | `0` |
 | `trace` | `0`, `1` | `0` |
 

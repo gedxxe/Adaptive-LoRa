@@ -55,7 +55,7 @@ struct SpanAttempts {
     // When the list fills, the oldest attempt is at least kCapacity frames older than the one added.
     // A Beacon can still report a dropped attempt if the Client has sent nothing for more than kCapacity frames.
     void dropOldest() { if (count) std::copy(entries + 1, entries + count, entries), --count; }
-    static constexpr uint8_t kCapacity = 2 * beacon_frame::v10::kMaxFrames;
+    static constexpr uint8_t kCapacity = beacon_frame::v10::kMaxClientAttempts;
     SpanAttempt entries[kCapacity]{};
     uint32_t session = 0;
     uint32_t boot = 0;
@@ -79,6 +79,8 @@ public:
     const uint8_t* epoch() const { return epoch_; }
     void acceptEpoch(const uint8_t* epoch);
     void confirmSession(uint32_t session);
+    // Writes the floor to flash and reads it back. confirmSession does it once for each newer session.
+    bool saveFloor();
 
     bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
                      beacon_frame::v10::Beacon& body, const beacon_frame::v10::Rest& rest = {}) const;

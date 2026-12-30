@@ -7,13 +7,13 @@
 
 We describe an adaptive TDMA schedule for periodic monitoring over one LoRa channel, with one half-duplex Gateway and up to 128 Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes the span from its transmit-time limit and the announced sampling times.
 
-The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-rescue-slot), which has no confirming study yet. With joint disturbances (Plan 8), the schedule has older data than the tuned fixed calendar. The prespecified age ratio is 1.637 [1.380, 1.941] in ten profiles with packet-length-dependent reception and 64 or 128 Clients. Across all 40 scenarios the ratio is 1.664 [1.469, 1.884].
+The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-rescue-slot), which has no confirming study yet. With joint disturbances (Plan 8), the schedule has older data than the tuned fixed calendar. The prespecified age ratio is 1.637 [1.380, 1.941] in ten cells with packet-length-dependent reception and 64 or 128 Clients. Across all 40 scenarios the ratio is 1.664 [1.469, 1.884].
 
 In the earlier simulation of 123 cells (Plan 7) we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
 
-In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development model results. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Wire v11 development results](#wire-v11-development-results)
+In the 40 joint development cells, with only the newest sample, v11/v10 mean age is 0.665 [0.609, 0.730]. Against the tuned calendar it is 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit and 0.937 [0.868, 1.009] at 1 % or above. In the separate iteration 096 judgement (`MODEL`, 24 paired seeds), the baseline eight-record wire v11 queue has a mean age 3.090 [2.699, 3.537] times the calendar's in the same cells. The calendar can give up a record after sending it. The schedule keeps an accepted record until its ACK. [Queue and airtime results](#iteration-096-model-results)
 
-Plan 7 repeats its development cells on 40 new seeds. Plan 8 tests new combinations on 24 paired seeds per scenario. Performance on air is NOT MEASURED.
+Plan 7 repeats its development cells on 40 new seeds. Plan 8 tests new combinations on 24 paired seeds per scenario. Plan 9 has not run. Performance on air is NOT MEASURED.
 
 ## 1. Introduction
 
@@ -54,31 +54,17 @@ No result here has the last two classes.
 
 ### What is new
 
-The parts are known. Together they let a designer use one setting in every simulated cell, with no prior knowledge of links, reporting periods or
-sampling times. The Gateway still needs its registry of Clients and its transmit-time limit.
+A single-transceiver LoRa Gateway recomputes a multi-frame grant and group acknowledgment from its airtime credit and the next-sample announcements of individual Clients. The Gateway uses the same settings across the evaluated cells, starts with a Client registry, then learns their link and reporting state online. The tuned calendar gets initial links and periods offline.
 
-1. **One Beacon for the whole network, sized again each time.** We know of no published LoRa design in which one gateway packet grants uplink slots to a whole
-   network over several frames, acknowledges the previous grants, and is sized again before each transmission from the
-   gateway's transmit-time budget and the next sampling times that the nodes announce. A *span* is 2 to 32 frames of 7.5 s,
-   and the times come from one byte in each DATA packet ([rule](#5-adaptive-schedule)). The packet can name many Clients in a compact list, and the Gateway chooses the form of the table before each Beacon. A length computed by the rule replaces a setting. The evidence is a check of wire v9 after its run and was not repeated for wire v10: against the best constant length of each cell the ratio
-   of the ages is 1.000 [1.000, 1.001] ([Section 9](#rq3-parts)).
-2. **What the limit costs with this packet format.** We give the shortest span whose airtime is affordable, for entries with one slot, and a bound on the sent Beacons until a slot or an authenticated reception under the
-   conditions of Proposition 3. It bounds neither the time in seconds nor the delivery. Proposition 4 proves a lower bound on the age, and we show a numerical estimate of it without a certified error. In the six
-   cells compared at 1 % or more or without a limit the age with wire v10 is 5 to 8 % above this estimate, on other seeds. The estimate is itself close to the floor of 0.5 and ignores the cost of the Gateway's feedback, and most of the age above 0.5 is also above the estimate. The method is not new ([10], [71]).
-3. **Where the calendar wins and where feedback pays.** Joint disturbances reverse the advantage seen in stable periodic cells ([Plan 8](#joint-disturbances-plan-8)). We compare, in age of information and by simulation, a LoRa schedule whose gateway pays for grants and group acknowledgments
-   with a calendar with blind repeats tuned for each cell, over the limit, the number of nodes, the loss and the
-   traffic. In our targeted search we found no earlier comparison of this kind. Several of the closest works were read only as abstracts. The two do not have the same information, so the result is not the value of feedback alone. A second calendar knows the sampling times
-   beforehand, and it gives younger data than the schedule in all 14 cells of the plane with 64 or 128 Clients.
+1. **Online grants and feedback.** One scheduled Beacon gives the grants for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Beacon can encode Clients in a compact list. The Gateway selects the table form and span before each transmission. Global and Light [86] also broadcast multi-frame schedules with group feedback. They minimize bulk collection time under a different traffic model. TS-LoRa [9] derives recurring slots at registration. LWB [65] recomputes round timing and slot maps from stream requests and packet capacity on a flooding network.
+2. **Cost of this packet format.** We calculate the shortest affordable span for single-slot entries and bound the number of sent Beacons until a slot or authenticated reception under the completed-calendar premises of Proposition 3. Proposition 4 gives a lower bound for a relaxation that excludes Gateway feedback airtime. The numerical estimate has no certified error bound.
+3. **Comparison under stated assumptions.** We report age and delivery under stable load and under joint disturbances. The reversal from Plan 7 to Plan 8 shows where the offline-tuned calendar wins in the modeled grid. The queue policies, prior information and traffic assumptions are part of each comparison.
 
 The firmware and the model compile the same code for
 packet sizes, slot tables, SF and airtime account. [Section 11](#11-from-the-model-to-an-industrial-trial)
 gives the steps to a trial in a plant. None has been done yet, and performance on air is NOT MEASURED.
 
-Each input of the span rule has a precedent. The Low-Power Wireless Bus [65] sets the time to the next schedule from
-reported periods and the capacity of one schedule packet. LoRaMesher [66] and an adaptive LoRaWAN beacon [71] size a period from a transmit-time limit.
-For LoRa, [10] uses both the airtime of the gateway and the traffic period. It computes the period once, offline, for equal
-nodes with one reply each. We compute it before each Beacon, for all Clients, from their next sampling times.
-The search was targeted, with these [strings, sources and gaps](../references/README.md#literature-search).
+Haxhibeqiri et al. [10] allocate recurring slots per node from its traffic needs and account for the Gateway's duty cycle. LoRaMesher [66] and the adaptive LoRaWAN beacon [71] size a period from airtime limits. [Literature search](../references/README.md#literature-search)
 
 ### Design precedents
 
@@ -204,7 +190,7 @@ LoRaWAN, which needs a common clock but no slot table, and collisions remain.
 and sets the period of the rounds so that every round uses all slots that one schedule packet can hold, within 1 to 30 s in the prototype. The goal is
 a low radio duty cycle of battery nodes. In our case the transmit-time limit of the Gateway sets
 the shortest span, and the length of the Beacon grows with the table. LoRaMesher [66] sizes a mesh superframe from the transmit time of its manager, a duty-cycle target and a minimum sleep fraction. DynaMO [67] adapts the multisuperframe of DSME to the size of the network.
-In LoRaWAN Class B the beacon period has been adapted to the number of devices and the duty cycle, for downlinks only [71], and to the predicted clock error [72].
+Tessaro et al. [89] calibrate clock drift online for LoRa TDMA. In LoRaWAN Class B the beacon period has been adapted to the number of devices and the duty cycle, for downlinks only [71], and to the predicted clock error [72].
 
 In DSME, a mode of IEEE 802.15.4, a beacon interval holds several
 superframes with a contention period and guaranteed slots. Álamos et al. [39] ran it over
@@ -269,6 +255,8 @@ station. In [43] a request can travel in a data packet. Such a
 request reports a packet that already waits. Our byte gives the time of a sample that does
 not exist yet, so the Gateway can place the slot after it. This helps only if the Client
 knows that time.
+
+**Multi-frame grants and group feedback.** Global and Light [86] broadcast a multi-frame plan for bulk data collection and use TS-LoRa group ACKs. Light lets nodes compute their part from the schedule inputs. GEOT [87] sends changes to a periodic TDMA program across multiple Gateways and SF groups. A2S2-LoRaWAN [88] gives groups periodic slotted ALOHA windows with aggregated acknowledgments and retries. LoRaHART [8] combines hardware-aware TDMA with multicast feedback and contention retries for periodic traffic.
 
 **Other scheduled LoRa.** TS-LoRa [9] computes slots from addresses and acknowledges a
 frame with one packet. Its test used one-channel gateways. FREE [11] plans SFs and slots for bulk uploads and acknowledges them
@@ -347,7 +335,7 @@ The Beacon goes out at SF9. Its table has $`n\le64`$ entries. An entry costs 9 b
 one bit in a list that gives its first frame. It stands for one slot, or it *repeats*: then it gives a slot in every
 $`\kappa`$-th frame until the span ends, and 5 more bits hold $`\kappa`$. So a Client that reports every minute can have
 four slots of a span of 240 s for the price of one entry. For many Clients with short periods a [compact list](#compact-list) takes the place of entries. With it a table has at most 62 other entries.
-A span has up to 128 table slots, 216 with a list, subject to its airtime and timing budgets. The Beacon also acknowledges the span before: one bit for each of its
+For the specified packet and timing budgets, the structural table capacity of a span is up to 128 slots without a list or 216 with one. The Beacon also acknowledges the span before: one bit for each of its
 $`m`$ table slots and 8 bits for each of the $`o\le31`$ packets received in open slots. $`e`$ echoes
 of 9 B confirm Clients that have just started ([Section
 7](#7-delivery-and-security)). With $`R`$ repeating entries and a list of $`U`$ bits its size in bytes is
@@ -665,7 +653,9 @@ Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback take
 
 If each Beacon is lost independently with probability $`\varepsilon`$, the next one that a Client hears comes $`\varepsilon/(1-\varepsilon)`$ spans later in the mean. So of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
 
-### Bound on the wait
+<a name="bound-on-the-wait"></a>
+
+### Bound on the wait in sent Beacons with completed calendars
 
 The wait of a Client counts the sent Beacons since the last one that gave it a slot in a span that was not [taken back](#dead-spans), or since authenticated DATA from it. The rule first serves the Clients that have waited more than $`W=16`$ Beacons, the longest wait first. In this group each Client gets one entry with one slot before anything else enters the table.
 
@@ -713,7 +703,7 @@ $`J`$ is the age (4) and $`\mathcal T_i`$ the simulation time with power. $`B_i`
 
 The program estimates the priced optima by backward induction over frames. It distinguishes sending an older available sample at the start of a frame from waiting for a new sample. It uses a finite history and 10 Gauss–Hermite nodes for the fading integral. These values are numerical estimates of the relaxation. The quadrature has no certified error bound here. The ALOHA columns are descriptive references, since unrestricted random access can attempt more than one packet per frame.
 
-| Clients, limit | Every packet received | **Bound** | Greedy, no Gateway | Adaptive | Calendar | Better ALOHA |
+| Clients, limit | Every packet received | **Relaxation estimate** | Greedy, no Gateway | Adaptive | Calendar | Better ALOHA |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 16, 0.5 % | 0.501 | **0.508** | 0.539 | 0.577 (1.14) | 0.573 (1.13) | 0.613 (1.21) |
 | 16, 1 % | 0.501 | **0.501** | 0.502 | 0.531 (1.06) | 0.534 (1.07) | 0.536 (1.07) |
@@ -729,11 +719,11 @@ The program estimates the priced optima by backward induction over frames. It di
 | 64, 2 %, power on and off | 0.497 | **0.498** | 0.499 | 0.530 (1.07) | 0.548 (1.10) | 0.619 (1.24) |
 | 64, 2 %, weak links | 0.501 | **0.503** | 0.510 | 0.579 (1.15) | 0.598 (1.19) | 0.762 (1.52) |
 
-Geometric means over seeds 1 to 5, also used for tuning, in parentheses the ratio to the numerical estimate in the Bound column. "Better ALOHA" is the younger form. [Rows](../../logs/test/iteration-090-wire-v9-bound.csv) · [program](../../tools/experiments/bounds/README.md)
+Geometric means over seeds 1 to 5, also used for tuning, in parentheses the ratio to the numerical estimate in the Relaxation estimate column. "Better ALOHA" is the younger form. [Rows](../../logs/test/iteration-090-wire-v9-bound.csv) · [program](../../tools/experiments/bounds/README.md)
 
 In the periodic cells with permanent power and no blockage the estimates are close to the floor of 0.5. In the loss-and-blockage cell the estimate was 0.731. "Greedy" knows each result at once, has no collisions and no Gateway limit. Its age is within about 2 % of the estimate in the tested cells at 1 % or more and without a limit. At 0.5 % the limit of the Clients opens a gap of up to 10 % between the two. The adaptive age is 5 to 10 % above the numerical estimate in the periodic plane cells evaluated at 1 % or more or without a limit, 7 to 15 % in the three changed cells, and 44 % with 128 Clients at 0.5 %.
 
-*What the bound shows.* Proposition 4 gives a lower bound under A1 to A3. The numerical estimate of it has no certified error. It does not show that the adaptive schedule is near the best one. A periodic report has a mean age of at least 0.5 with any access, and in most cells the estimate is close to this floor, so the ratio of whole ages looks small in any case. With 128 Clients at 1 % the adaptive age of wire v9 is 0.554 and the estimate 0.503. The difference of 0.051 is 94 % of the adaptive age above 0.5. How much of it a real Gateway could remove is unknown. The adaptive column of the table is wire v9. In the [confirming run of wire v10](#cost-and-service), on seeds 9900 to 9939, the geometric mean age is 0.539 with 16 or 64 Clients at 1 %, 0.543 and 0.532 with 128 at 1 and 2 %, and 0.524 and 0.531 with 64 and 128 without a limit. That is 5 to 8 % above the estimates. With 128 Clients it is 0.572 at 0.7 % and 0.689 at 0.5 %, 13 and 34 % above. The seeds differ from those of the table, so this is no paired comparison.
+*What the bound shows.* Proposition 4 gives a lower bound under A1 to A3. The numerical estimate of it has no certified error. It does not show that the adaptive schedule is near the best one. A periodic report has a mean age of at least 0.5 with any access, and in most cells the estimate is close to this floor, so the ratio of whole ages looks small in any case. With 128 Clients at 1 % the adaptive age of wire v9 is 0.554 and the estimate 0.503. The absolute excess over 0.5 is 0.054 periods for the schedule and 0.003 for the relaxation estimate. Their difference is 0.051 periods, or 94 % of the schedule's excess. How much of it a real Gateway could remove is unknown. The adaptive column of the table is wire v9. In the [confirming run of wire v10](#cost-and-service), on seeds 9900 to 9939, the geometric mean age is 0.539 with 16 or 64 Clients at 1 %, 0.543 and 0.532 with 128 at 1 and 2 %, and 0.524 and 0.531 with 64 and 128 without a limit. That is 5 to 8 % above the estimates. With 128 Clients it is 0.572 at 0.7 % and 0.689 at 0.5 %, 13 and 34 % above. The seeds differ from those of the table, so this is no paired comparison.
 
 The estimate leaves out the transmit-time limit of the Gateway, the Beacons, the shared channel and the delay until a result is known. A price on the shared channel would hardly raise it: 128 Clients make 4.05 samples in a frame in the mean, and their SF7 packets take 0.58 s of 7.5 s. The cost that is left out is the feedback, and a bound with it needs a model of what a Beacon must carry. We do not have one.
 
@@ -810,13 +800,9 @@ Algorithm 2 shows the Adaptive Mode Client of wire v11. The wire v10 study uses 
 
 The Gateway can acknowledge a record that its application accepted, persisted, recognized as a repeat or chose to discard. If the Client misses the acknowledgment, it can retry a record still in its queue. The Gateway can recognize a repeat within its retained sequence windows. Refused samples leave gaps in those windows. The application can also check the measurement ID across retries. Delivery under loss on air is NOT MEASURED.
 
-The Client sends its newest record first and then the oldest one that is not on its way. Several records can wait for one
-Beacon, and each acknowledgment belongs to one attempt: a table slot, or the frame of an open one. The newest record
-keeps the data young and the others complete the history.
+The Client starts with its newest sample. The default queue then gives older records turns. A held sample gives the head of the line four DATA while records are eligible. A newest queued record that goes ahead of the line gives it one DATA. A record whose attempt ends without an ACK goes to the tail. Rescue slots use a separate order. Several records can wait for one Beacon, and each acknowledgment belongs to one attempt in a table or open slot. [Queue rule](../en/DECISIONS.md#adr-126---give-stored-records-turns)
 
-The stock firmware keeps eight records in flash. It removes a record only after its acknowledgment, all acknowledged ones
-in one write, and refuses a new sample while eight records wait. Without flash a Client keeps one record in RAM, and a
-new sample replaces it. After an outage the number of the newest record is far ahead of the older ones, so the
+The stock firmware keeps eight records in flash. It removes acknowledged records in one write. On overflow it refuses the new sample and the stock sampler holds that sample in RAM until its ACK, replacement or reset. The one-place `LATEST_VALUE` queue replaces the old value and spends no DATA turns on a store backlog. After an outage the number of the newest record is far ahead of the older ones, so the
 Gateway keeps four windows of record numbers for each Client to recognize their repeats.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
@@ -983,7 +969,7 @@ comparison in it passes.
 The tested cells were chosen after the exploring map. 39 of the 77 comparisons with the calendar have no test, among them all with weak links, a queue, or
 16 Clients in the plane. The number passed is not a success rate over the map.
 
-**Firmware and model.** Both compile the same code for packet sizes, slot tables, the SF rule and airtime accounting. The complete firmware also ran on virtual boards with their own clocks (`HOST_SM`), over a modeled channel. With 128 Clients at 60 s, a limit of 1 % and no loss, both programs got the same sampling times and the same random draws. After each named difference was matched, they sent the same packets: seeds 1 to 4 for 1 h, and seeds 1 and 2 for 3 h with about 19,430 events each. The differences were two faults of the firmware (ERR-248, ERR-249), one of the engine (ERR-250), two times at which a sample is fixed, and two properties of the test channel. The three faults are repaired. Other cases, with loss, clock error or restarts, were not compared in this way.
+**Firmware and model.** In the saved wire v10 comparison both compile the same code for packet sizes, slot tables, the SF rule and airtime accounting. The complete firmware also ran on virtual boards with their own clocks (`HOST_SM`), over a modeled channel. With 128 Clients at 60 s, a limit of 1 % and no loss, both programs got the same sampling times and the same random draws. After each named difference was matched, they sent the same packets: seeds 1 to 4 for 1 h, and seeds 1 and 2 for 3 h with about 19,430 events each. The differences were two faults of the firmware (ERR-248, ERR-249), one of the engine (ERR-250), two times at which a sample is fixed, and two properties of the test channel. The three faults are repaired. Other cases, with loss, clock error or restarts, were not compared in this way.
 With independent draws and before these repairs, the firmware age was 1.42 % above the model in the first hour of this case, interval -0.34 to 3.22 %, and 0.52 % in the next two hours, interval -0.15 to 1.19 %. All six intervals of that comparison include 1. For wire v9 the mean ages of 11 scenarios were within 2.7 %, the largest differences with Beacon loss.
 [Event agreement](../../logs/test/iteration-094-event-agreement.md) · [Ages in six rows](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Program](../../tools/compare_bench_model.py) · [Archived ages, wire v9](../../logs/test/iteration-090-bench-model.csv)
 
@@ -991,7 +977,7 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ### Wire v11 development results
 
-The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
+The iteration 095 comparison uses four paired development seeds per cell (`MODEL`). Powered age measures the age of the latest sample received by the Gateway over time. Age at delivery measures each delivered record when it arrives. The eight-record model queue uses `keep_sample=0` and `count_refused=1`. Delivered share is distinct records received divided by all generated samples, including refusals. Acceptance at the Client is a different count: its denominator is all submission attempts, including ones the full queue refuses. All 40 joint cells have zero power cycling. A simulated reset clears this model queue, while firmware `STORE_AND_FORWARD` persists its eight records in flash. A separate power-cycle experiment would need to track acceptance, delivery, delay at delivery and powered age from each power-on. Plan 9 has not run. On air: NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
 
 | Cells | Queue | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
 |---|---|---|---:|---:|
@@ -1001,13 +987,40 @@ The comparison uses four paired development seeds per cell. A confirming study i
 | 123 Plan 7 cells | Newest only | v10 | 13 / 100 / 10 | 0.985 [0.972, 0.996] |
 | 21 stable Plan 7 cells | Newest only | v10 | 0 / 21 / 0 | 1.000 [1.000, 1.001] |
 
-The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010.
+The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010. Delivery age and share are paired outcomes. With eight records, age at delivery is 1.004 [0.965, 1.041] times v10. With only the newest sample the age at delivery is 1.052 [1.007, 1.099] and the delivery share is 0.998 [0.980, 1.018].
 
 Against the tuned calendar with only the newest sample, the age ratio is 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit and 0.937 [0.868, 1.009] at 1 % or above. The second interval includes 1. This split is exploratory.
 
 In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. The host study uses 24 seeds and 192 restarts per case. In the earlier seed 23 fixture, the repair reduces Beacon hits from 99/158 and 150/240 to 0/159 and 0/240 in the first 2,400 s and from 2,400 to 6,000 s. [Restart decision](../en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
-The rest of this section reports the confirming studies of wire v10 and v9.
+### Iteration 096 model results
+
+**Eight-record queue.** In 40 joint cells on 24 paired judgement seeds (896001 to 896024), the mean powered age of baseline wire v11 is 3.090 [2.699, 3.537] times the tuned calendar's (`v11:0` / `calendar:0`). It is 3.533 [3.098, 4.047] below a 1 % Gateway limit and 2.624 [2.113, 3.245] at 1 % or above. The overall delivered-share ratio is 0.949 [0.837, 1.066]. Intervals resample the 20 profiles, or the profiles in each subset. These are `MODEL` results. The calendar may release a record after sending it when a new sample needs space. The schedule keeps the record until its ACK, so a full queue can refuse new samples while waiting. Both arms count refused samples. This comparison gives age and distinct delivery under two different retention policies.
+
+**Final rule and refusal.** With the turns in both scheduled arms, v11/v10 mean powered age is 0.640 [0.590, 0.701] and delivered share is 1.010 [0.996, 1.026]. Against original v10, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Age against original v11 is 0.415 [0.373, 0.465]. Giving the held sample priority in every slot produced lower age against original v11 (0.333 [0.298, 0.376]), but in a one-hour `HOST_SM` run with all Beacons heard, it reduced stored delivery from 1,095 to zero. The final rule delivered 917 from the store against 1,095 with `skipSample` in the host case. Across 40 development cells, mean wait for delivered stored records was 1.426 times the original v11 wait.
+
+**Cost.** In the judged run, the final v11/v10 best-half age ratio is 0.966 [0.917, 1.011] with the rule in both arms. Against original v10 it is 1.053 [0.959, 1.162] overall, 1.126 [1.010, 1.301] at Gateway limits of 1 % and above, and 1.757 [1.717, 1.798] in P11-L0. Thus limit 3 is met against v10 with the rule and missed against original v10. Against the tuned calendar with the same queue depth and hold option, mean age is 1.397 [1.210, 1.632]. Below 1 % it is 1.768 [1.498, 2.111]. At 1 % and above it is 1.048 [0.984, 1.121]. The refused candidate was closer to the calendar with a ratio of 1.120 [1.023, 1.227].
+
+The final rule misses limits 9 and 10 on development seeds. Against original v11, the four-Client runs at 1 % with 20 % Beacon loss give a geometric mean of 1.237 and a maximum of 1.448. The 21 stable eight-record cells give a mean of 1.064 and a maximum of 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Original v11 kept age down by leaving older records in the full store. A one-place `LATEST_VALUE` queue has no store turns to spend on older samples. The hold option is never triggered by a full queue in the built-in sampler with this policy. In 12 paired `HOST_SM` runs over four loads and three seeds its outputs were identical before and after the turn rule.
+
+These are queue comparisons on named scenarios. On air: NOT MEASURED. Plan 9 has not run. [Both candidates and all ten limits](../../logs/test/iteration-096-default-queue.md)
+
+**Below 1 % with only the newest sample.** In 22 joint development cells (four seeds, 11 profiles), v11/calendar mean age is 1.290 [1.167, 1.422]. The signed SF9 Beacon is sparse, with mean gaps of 403, 198 and 139 s at Gateway limits of 0.35 %, 0.6 % and 0.85 %. A missed Beacon removes the table slots it grants. The following idealizations were applied one at a time. Their effects overlap.
+
+| Idealization | Mean age against the tuned calendar |
+|---|---:|
+| No Gateway airtime limit, Client limits retained | 0.799 [0.690, 0.920] |
+| All Beacons heard | 0.882 [0.732, 1.051] |
+| No 64 B signature in the Beacon | 0.932 [0.779, 1.075] |
+| Table bits use no airtime | 0.947 [0.841, 1.062] |
+| Slots known for 2 h without a Beacon | 1.038 [0.892, 1.209] |
+| ACK bits use no airtime | 1.160 [1.078, 1.253] |
+
+At 0.35 %, a list naming all Clients takes 274 to 360 s between Beacons in the tested cells, while a span ends by 240 s. Some frames have no table even on a clean link. In the clean cases at 0.6 % and 0.85 %, v11 is within 4 % of the calendar. There, missed Beacons explain the larger gap under joint disturbances.
+
+None of the tested wire v11 planner variants removes the loss. Even choosing the youngest of eight variants in each cell on its own development seeds leaves 1.154 [1.007, 1.298]. This result covers the tested planners. A grant that survives a missed Beacon would require another wire design. In a separate sweep with all 40 cells at each transmit-time limit for both roles, three development seeds and lighter calendar tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit.
+
+In the iteration 096 host restart tests (`HOST_SM`, 24 seeds), listening through the first span reduces overlap from 15.6 to 10.4 % with one blind Client and from 12.5 to 5.7 % with two when the rescue slot comes every frame. With one blind Client and a slot every third frame it goes from 19.8 to 18.8 %, a difference of −1.0 [−2.6, 0.0] points. See ADR-124 for the restart delay and the shorter hold that was refused. On air: NOT MEASURED.
 
 ### Joint disturbances (Plan 8)
 
@@ -1348,10 +1361,9 @@ easier cases. [Exploratory record](../../logs/test/iteration-094-joint-ablation.
 
 **Choice of access.** For the stable periodic mix, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here. This holds under the assumptions of Section 8.
 
-**Feedback and age in earlier work.** Metin et al. [25] measured fresher data over LoRa when the gateway sent no feedback. Munari and
-Badia [47] found that feedback at the cost of a transmission can almost double the age of one source at a duty cycle of 1 %. Hegde et al. [53] found a fixed
-schedule better at light load. Our map agrees at its strict end and shows the other side: once one packet carries the feedback of a whole network and
-covers many frames, and the Clients announce their samples, the price for each record is small enough from about 0.7 to 1 % on.
+**Feedback and age.** Metin et al. [25] measured fresher data over LoRa without gateway feedback. Munari and Badia [47] quantify the age cost of feedback when it uses scarce transmission opportunities. DCCTA [22] compares airtime-limited acknowledgments with an ACK-free cooldown in slotted ALOHA with sampling on demand. The Plan 7 stable cells and the Plan 8 joint cells give different results for the scheduled LoRa comparison. With joint disturbances, a missed Beacon loses all grants in its span. Under a Gateway limit below 1 %, no tested v11 planner erased the gap to the tuned calendar. [Iteration 096 model results](#iteration-096-model-results)
+
+**Further comparisons.** A phase-aware semi-persistent calendar with sparse ACKs and learned periods could isolate the cost of sending new grants with feedback. It would use the same clock, queue, radio and airtime assumptions as v11. DCCTA adapted to exogenous arrivals could give a stronger contention baseline alongside pure ALOHA. Neither comparison has run.
 
 **What announcing the next sample means.** The Gateway does not have to guess demand from silence. One byte in a DATA packet adds at most one LoRa coded block with the tested PHY, and Clients that cannot announce are found through the open slots and the learned rate. A device that samples on a timer knows this byte.
 
@@ -1545,3 +1557,7 @@ work.
 83. A. Gorrela, S. V. Gudipudi, N. Choudhury, A. Hazarika, T. Ojha, and A. Jindal, "Frame-Aware Resilient ADR for Relay-Connected LoRaWAN IoT Networks," in *Proc. IEEE ICC Workshops*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/ICCWorkshops63917.2026.11586449). Abstract only.
 84. A. Gamage, J. C. Liando, C. Gu, R. Tan, and M. Li, "LMAC: Efficient Carrier-Sense Multiple Access for LoRa," in *Proc. ACM MobiCom*, 2020, pp. 1–13. [DOI](https://doi.org/10.1145/3372224.3419200). [Copy of an author](https://nws.sg/amalinda/publications/LoRa_LMAC_MobiCom.pdf). Searched for the points used.
 85. D. Croce, M. Gucciardo, S. Mangione, G. Santaromita, and I. Tinnirello, "Impact of LoRa Imperfect Orthogonality: Analysis of Link-Level Performance," *IEEE Commun. Lett.*, vol. 22, no. 4, pp. 796–799, Apr. 2018. [DOI](https://doi.org/10.1109/LCOMM.2018.2797057). [Accepted manuscript](https://zenodo.org/records/2571611). Read in full.
+86. D. Zorbas, C. Caillouet, K. Abdelfadeel Hassan, and D. Pesch, "Optimal Data Collection Time in LoRa Networks: A Time-Slotted Approach," *Sensors*, vol. 21, no. 4, art. 1193, 2021. [Publisher](https://www.mdpi.com/1424-8220/21/4/1193).
+87. G. A. Beletsioti et al., "Gateway Energy-Oriented TDMA for LoRa Networks," *Electronics*, vol. 14, no. 22, art. 4496, 2025. [Publisher](https://www.mdpi.com/2079-9292/14/22/4496).
+88. G. Yapar, T. Tugcu, and O. Ermis, "Time-Slotted ALOHA-based LoRaWAN Scheduling with Aggregated Acknowledgement Approach," in *Proc. FRUCT*, 2019. [DOI](https://doi.org/10.23919/FRUCT48121.2019.8981533). [Open copy](https://www.eurecom.fr/fr/publication/6039/download/sec-publi-6039.pdf).
+89. L. Tessaro, C. Raffaldi, M. Rossi, and D. Brunelli, "Lightweight Synchronization Algorithm with Self-Calibration for Industrial LoRa Sensor Networks," in *Proc. MetroInd4.0&IoT*, 2018. [DOI](https://doi.org/10.1109/METROI4.2018.8428309). [Open copy](https://arxiv.org/abs/1809.05604).

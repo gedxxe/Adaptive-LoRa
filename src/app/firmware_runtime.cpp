@@ -96,10 +96,10 @@ void FirmwareRuntime::status() {
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
-        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",floor_saved=%u,profile_binding=%s%s",
         unsigned(v10::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
-        security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
+        security_.sessionFloor(), unsigned(security_.floorPersisted()), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
         legacyCredentials ? ",warning=legacy_unbound_profile" : "");
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
@@ -272,7 +272,7 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
     }
     const bool running = bool(link_) && radio_.healthy() && !radio_.txStalled();
     const auto in = healthInputs(now);
-    if (supervisor_.review(now, running, receiverSuspect(in))) {
+    if (supervisor_.review(now, running, receiverSuspect(in), radio_.txUnproven())) {
         if (kLoopWatchdog) disableLoopWDT();
         const int16_t code = radio_.begin(loaded_.rf);
         if (kLoopWatchdog) enableLoopWDT();
@@ -288,8 +288,23 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
         }
         return;
     }
-    restart_.service(now, running,
-        link_ && link_->safeToRefreshDisplay(now, kHistoryWriteBudgetUs) && !radio_.irqPending());
+    const bool writeWindow = link_ && link_->safeToRefreshDisplay(now, kHistoryWriteBudgetUs) && !radio_.irqPending();
+    if (retryFloor(now, writeWindow)) return;  // One flash write in a window.
+    restart_.service(now, running, writeWindow);
+}
+// A Client whose flash refused the session floor would accept Beacons of older sessions after a reset (ERR-285). A fault that
+// stays costs 144 tries a day at most, and one that passes leaves the floor unsaved for about 600 s.
+bool FirmwareRuntime::retryFloor(uint64_t now, bool writeWindow) {
+    constexpr uint64_t kFloorRetryUs = 600000000;
+    if (security_.floorPersisted()) {
+        floorRetryAt_ = 0;
+        return false;
+    }
+    if (!floorRetryAt_) floorRetryAt_ = now + kFloorRetryUs;
+    if (now < floorRetryAt_ || !writeWindow) return false;
+    floorRetryAt_ = now + kFloorRetryUs;
+    log_.event("FLOOR_SAVE", security_.saveFloor() ? "saved" : "failed");
+    return true;
 }
 void FirmwareRuntime::reportHealth(uint64_t now, bool full) {
     char line[kLogLineBytes];
@@ -471,6 +486,12 @@ void FirmwareRuntime::skipSample() {
     else records_.skip();
 }
 
+bool FirmwareRuntime::holdSample(const uint8_t* bytes, size_t length) {
+    if (queue_ && !nextDeliveryMode_ && !rebootPending_) return queue_->holdSample(bytes, length);
+    skipSample();
+    return false;
+}
+
 SinkResult FirmwareRuntime::receivePayload(void* context, const PayloadDelivery& packet) {
     auto& runtime = *static_cast<FirmwareRuntime*>(context);
     if (!runtime.recordSink_) return SinkResult::REFUSED;
@@ -526,15 +547,22 @@ void FirmwareRuntime::queueSample(uint64_t now) {
 
 // No flash write is possible in some parts of a frame. The sample waits for a later loop, or it would be lost
 // each time when the interval is a whole number of frames (ERR-251).
+// Each try after a failed write takes the next sector. After as many failures in a row as the store steps over, the flash
+// counts as dead. Then each sample has one try and goes to the place in RAM, so the newest data still go out.
 void FirmwareRuntime::offerSample(uint64_t now) {
     const auto result = submitAt(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes(), sampledAt_);
     if (result == SubmitResult::BUSY) return;
-    if (result == SubmitResult::STORE_FAILED) {
+    const bool storeFailed = result == SubmitResult::STORE_FAILED;
+    if (storeFailed && storeFailures_ < kMaxSkippedSectors) {
+        ++storeFailures_;
         sampleRetryAt_ = now + v10::kFrameUs;
         return;
     }
     sampleWaits_ = false;
-    if (result != SubmitResult::QUEUED) skipSample();  // The queue counts a refusal because it is full.
+    if (result == SubmitResult::QUEUED) storeFailures_ = 0;
+    // The queue counts a refusal. The sample can still use a slot before the next one is due.
+    else if (storeFailed || result == SubmitResult::QUEUE_FULL) holdSample(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes());
+    else skipSample();
 }
 
 void FirmwareRuntime::loseSample() {
@@ -569,7 +597,7 @@ void FirmwareRuntime::loop() {
     if (!clientDisplayUntil_) superviseRadio(appNow);
     for (unsigned budget = 0; budget < kConsoleBytesPerLoop && Serial.available(); ++budget)
         command(console_.feed(static_cast<char>(Serial.read())));
-    if (nextDeliveryMode_ && !payload_.pending() && !delivery_->depth()) rebootPending_ = true;
+    if (nextDeliveryMode_ && !(queue_ ? queue_->depth() : payload_.pending()) && !delivery_->depth()) rebootPending_ = true;
     if (rebootPending_ && !rebootStopped_ && !radio_.transmitting()) {
         if (sampleWaits_) loseSample();
         const int16_t code = radio_.initialized() ? radio_.stop() : 0;

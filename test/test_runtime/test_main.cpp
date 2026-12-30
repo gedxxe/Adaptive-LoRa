@@ -231,6 +231,115 @@ void a_refused_sample_waits_and_a_lost_one_is_reported() {
     TEST_ASSERT_TRUE(device.logged("oldest_age_ms=8000"));  // From the sampling, not from the storing.
 }
 
+// The built-in sampler gives a sample that the full queue refused to the place in RAM.
+void the_sampler_holds_a_sample_that_the_full_queue_refused() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC);
+    config.helloIntervalMs = 60000;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    for (unsigned sample = 0; sample < kPayloadQueueDepth + 2u; ++sample) {
+        host_clock::set(sample * 60000000ull);
+        device.loops(80);
+    }
+    TEST_ASSERT_EQUAL_UINT(kPayloadQueueDepth, delivery.depth());
+    const auto erases = flash.erases;
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("rejected_full=2,"));
+    TEST_ASSERT_TRUE(device.logged("held=2,held_delivered=0"));
+    uint8_t byte = 1;
+    TEST_ASSERT_TRUE(device.runtime.holdSample(&byte, 1));
+    device.type("delivery off\n");
+    device.loops(80);
+    TEST_ASSERT_FALSE(device.runtime.holdSample(&byte, 1));  // The queue empties before the restart.
+    TEST_ASSERT_EQUAL_UINT(erases, flash.erases);
+}
+
+// A flash that is dead for good. After as many failures in a row as the store has sectors to step over, each new sample is tried
+// once and then held, so the newest data still go out. None of them is accepted. The queue goes on when the flash does.
+void a_dead_flash_does_not_silence_the_sampler() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC);
+    config.helloIntervalMs = 60000;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    flash.dead = ~uint64_t{0};
+    constexpr unsigned held = 5;
+    for (unsigned step = 0; step < (held + 1) * 60; ++step) {
+        host_clock::set(step * 1000000ull);
+        device.loops(20);
+        if (step < 60) TEST_ASSERT_LESS_OR_EQUAL_UINT(1 + step / 7, delivery.skippedSectors());
+        // Sample 1 was tried again once in a frame, each later one is tried only once.
+        else TEST_ASSERT_EQUAL_UINT(kMaxSkippedSectors + step / 60, delivery.skippedSectors());
+        if (step < 60 || step % 60 < 2) continue;
+        const auto next = PayloadPortTestAccess::candidate(FirmwareRuntimeTestAccess::port(device.runtime));
+        TEST_ASSERT_TRUE(bool(next));
+        TEST_ASSERT_EQUAL_UINT16(step / 60, get16(next.bytes + 4));  // Always the newest sample.
+    }
+    TEST_ASSERT_EQUAL_UINT(0, delivery.depth());
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("event=SAMPLE_LOST,sampled_ms=0,lost=1"));
+    TEST_ASSERT_FALSE(device.logged("lost=2"));
+    TEST_ASSERT_TRUE(device.logged("submitted=0,rejected_full=0,store_failed=13,"));
+    TEST_ASSERT_TRUE(device.logged("held=5,held_delivered=0"));
+
+    flash.dead = 0;
+    host_clock::set((held + 1) * 60000000ull);
+    device.loops(80);
+    StoredRecord record{};
+    TEST_ASSERT_EQUAL_UINT(1, delivery.load(&record, 1));
+    TEST_ASSERT_EQUAL_UINT16(held + 1, record.sequence);
+    const auto next = PayloadPortTestAccess::candidate(FirmwareRuntimeTestAccess::port(device.runtime));
+    TEST_ASSERT_EQUAL_UINT16(held + 1, get16(next.bytes + 4));  // It ended the held one.
+    // One failure later is again no reason to give up the store.
+    flash.dead = ~uint64_t{0};
+    host_clock::set((held + 2) * 60000000ull);
+    device.loops(80);
+    flash.dead = 0;
+    host_clock::set((held + 2) * 60000000ull + 8000000);
+    device.loops(80);
+    TEST_ASSERT_EQUAL_UINT(2, delivery.depth());
+
+    // A restart keeps the numbers of the stored records and takes another stream for the new ones.
+    FlashRecordStore again(flash);
+    host_clock::set(0);
+    Device rebooted(false, &again);
+    rebooted.nvs.provision(config);
+    rebooted.nvs.credentials->session = device.nvs.credentials->session;
+    rebooted.runtime.setup();
+    rebooted.loops(80);
+    StoredRecord records[3]{};
+    TEST_ASSERT_EQUAL_UINT(3, again.load(records, 3));
+    TEST_ASSERT_EQUAL_UINT16(held + 1, records[0].sequence);
+    TEST_ASSERT_EQUAL_UINT16(held + 2, records[1].sequence);
+    TEST_ASSERT_EQUAL_UINT16(0, records[2].sequence);
+    TEST_ASSERT_TRUE(records[1].stream == record.stream && records[2].stream != record.stream);
+}
+
+// Only accepted records hold up the change of the mode. A held sample in RAM may be lost.
+void a_held_sample_does_not_hold_up_the_end_of_delivery() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    device.nvs.provision(role(DeviceRole::CLIENT, 2, Workload::APPLICATION));
+    device.runtime.setup();
+    device.loops(80);
+    const uint8_t byte = 1;
+    TEST_ASSERT_TRUE(device.runtime.holdSample(&byte, 1));
+    device.type("delivery off\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.loggedResult("DELIVERY_CHANGE", "saved"));
+}
+
 // A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
 void a_damaged_queue_store_stops_only_a_client() {
     for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
@@ -1405,6 +1514,9 @@ int main() {
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
+    RUN_TEST(the_sampler_holds_a_sample_that_the_full_queue_refused);
+    RUN_TEST(a_dead_flash_does_not_silence_the_sampler);
+    RUN_TEST(a_held_sample_does_not_hold_up_the_end_of_delivery);
     RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);

@@ -225,9 +225,11 @@ void SecureLink::acceptEpoch(const uint8_t* epoch) {
 void SecureLink::confirmSession(uint32_t session) {
     if (session > floor_) {
         floor_ = session;
-        floorPersisted_ = writeSession(clientFloorKey, session);
+        saveFloor();
     }
 }
+
+bool SecureLink::saveFloor() { return floorPersisted_ = writeSession(clientFloorKey, floor_); }
 
 bool SecureLink::randomBelow(uint8_t bound, uint8_t& result) {
     if (!bound) return false;
