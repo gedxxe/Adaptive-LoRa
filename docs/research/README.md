@@ -800,13 +800,9 @@ Algorithm 2 shows the Adaptive Mode Client of wire v11. The wire v10 study uses 
 
 The Gateway can acknowledge a record that its application accepted, persisted, recognized as a repeat or chose to discard. If the Client misses the acknowledgment, it can retry a record still in its queue. The Gateway can recognize a repeat within its retained sequence windows. Refused samples leave gaps in those windows. The application can also check the measurement ID across retries. Delivery under loss on air is NOT MEASURED.
 
-The Client sends its newest record first and then the oldest one that is not on its way. Several records can wait for one
-Beacon, and each acknowledgment belongs to one attempt: a table slot, or the frame of an open one. The newest record
-keeps the data young and the others complete the history.
+The Client starts with its newest sample. The default queue then gives older records turns. A held sample gives the head of the line four DATA while records are eligible. A newest queued record that goes ahead of the line gives it one DATA. A record whose attempt ends without an ACK goes to the tail. Rescue slots use a separate order. Several records can wait for one Beacon, and each acknowledgment belongs to one attempt in a table or open slot. [Queue rule](../en/DECISIONS.md#adr-126---give-stored-records-turns)
 
-The stock firmware keeps eight records in flash. It removes a record only after its acknowledgment, all acknowledged ones
-in one write, and refuses a new sample while eight records wait. Without flash a Client keeps one record in RAM, and a
-new sample replaces it. After an outage the number of the newest record is far ahead of the older ones, so the
+The stock firmware keeps eight records in flash. It removes acknowledged records in one write. On overflow it refuses the new sample and the stock sampler holds that sample in RAM until its ACK, replacement or reset. The one-place `LATEST_VALUE` queue replaces the old value and spends no DATA turns on a store backlog. After an outage the number of the newest record is far ahead of the older ones, so the
 Gateway keeps four windows of record numbers for each Client to recognize their repeats.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
@@ -1000,6 +996,14 @@ In host state-machine tests after the restart repair, old rescue packets overlap
 ### Iteration 096 model results
 
 **Eight-record queue.** In 40 joint cells on 24 paired judgement seeds (896001 to 896024), the mean powered age of baseline wire v11 is 3.090 [2.699, 3.537] times the tuned calendar's (`v11:0` / `calendar:0`). It is 3.533 [3.098, 4.047] below a 1 % Gateway limit and 2.624 [2.113, 3.245] at 1 % or above. The overall delivered-share ratio is 0.949 [0.837, 1.066]. Intervals resample the 20 profiles, or the profiles in each subset. These are `MODEL` results. The calendar may release a record after sending it when a new sample needs space. The schedule keeps the record until its ACK, so a full queue can refuse new samples while waiting. Both arms count refused samples. This comparison gives age and distinct delivery under two different retention policies.
+
+**Final rule and refusal.** With the turns in both scheduled arms, v11/v10 mean powered age is 0.640 [0.590, 0.701] and delivered share is 1.010 [0.996, 1.026]. Against original v10, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Age against original v11 is 0.415 [0.373, 0.465]. Giving the held sample priority in every slot produced lower age against original v11 (0.333 [0.298, 0.376]), but in a one-hour `HOST_SM` run with all Beacons heard, it reduced stored delivery from 1,095 to zero. The final rule delivered 917 from the store against 1,095 with `skipSample` in the host case. Across 40 development cells, mean wait for delivered stored records was 1.426 times the original v11 wait.
+
+**Cost.** In the judged run, the final v11/v10 best-half age ratio is 0.966 [0.917, 1.011] with the rule in both arms. Against original v10 it is 1.053 [0.959, 1.162] overall, 1.126 [1.010, 1.301] at Gateway limits of 1 % and above, and 1.757 [1.717, 1.798] in P11-L0. Thus limit 3 is met against v10 with the rule and missed against original v10. Against the tuned calendar with the same queue depth and hold option, mean age is 1.397 [1.210, 1.632]. Below 1 % it is 1.768 [1.498, 2.111]. At 1 % and above it is 1.048 [0.984, 1.121]. The refused candidate was closer to the calendar with a ratio of 1.120 [1.023, 1.227].
+
+The final rule misses limits 9 and 10 on development seeds. Against original v11, the four-Client runs at 1 % with 20 % Beacon loss give a geometric mean of 1.237 and a maximum of 1.448. The 21 stable eight-record cells give a mean of 1.064 and a maximum of 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Original v11 kept age down by leaving older records in the full store. A one-place `LATEST_VALUE` queue has no store turns to spend on older samples. The hold option is never triggered by a full queue in the built-in sampler with this policy. In 12 paired `HOST_SM` runs over four loads and three seeds its outputs were identical before and after the turn rule.
+
+These are queue comparisons on named scenarios. On air: NOT MEASURED. Plan 9 has not run. [Both candidates and all ten limits](../../logs/test/iteration-096-default-queue.md)
 
 **Below 1 % with only the newest sample.** In 22 joint development cells (four seeds, 11 profiles), v11/calendar mean age is 1.290 [1.167, 1.422]. The signed SF9 Beacon is sparse, with mean gaps of 403, 198 and 139 s at Gateway limits of 0.35 %, 0.6 % and 0.85 %. A missed Beacon removes the table slots it grants. The following idealizations were applied one at a time. Their effects overlap.
 

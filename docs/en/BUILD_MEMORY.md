@@ -577,6 +577,8 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 **Model.** The 30-seed follow-up did not confirm the eight originally older cells against v10. The eight-record baseline is 3.090 [2.699, 3.537] times as old as the calendar with 24 judgement seeds and 40 joint cells. The two queue policies differ in when they may release a record. At depth zero below a 1 % Gateway limit, the tested planner variants leave the calendar ahead. [Model results](../research/README.md#iteration-096-model-results)
 
+**Default queue.** ADR-126 gives the store turns after a held or newest queued sample. ERR-289 records the store starvation of the refused first candidate. Against original v10, final judged age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Limits 9 and 10 are missed. Limit 3 depends on the v10 baseline. [Queue rows and verdicts](../../logs/test/iteration-096-default-queue.md#limits)
+
 **Checks.** CHECKS-096
 
 **Open.** Plan 9 has not run. Board recovery, timing, range and all other on-air results are NOT MEASURED. See [current work](../agents/STATE.md#open-work).

@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 096 |
-| Last error entry | ERR-288 |
+| Last error entry | ERR-289 |
 | Last decision | ADR-127 |
-| Next numbers | Iteration 097, ERR-289, ADR-128 |
+| Next numbers | Iteration 097, ERR-290, ADR-128 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -104,7 +104,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ## Last iteration
 
-Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. Judged model rows on the eight-record baseline give a v11/calendar mean age ratio of 3.090 [2.699, 3.537]. The calendar can give up a record after transmission. The schedule keeps it until ACK. Plan 9 has not run and the board kit and on-air checks remain open.
+Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
 [Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
 Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.

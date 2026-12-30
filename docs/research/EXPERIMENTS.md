@@ -61,7 +61,7 @@ disturbed profiles.
 
 ## Iteration 096 queue judgement
 
-Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` to recompute the baseline results from the saved judgement CSV. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
+Use the [record check](../../logs/test/iteration-096-default-queue.md#reproduction) to reproduce the two judgement tables. Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the baseline comparison alone. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
 
 ## Current capacity and figure checks
 

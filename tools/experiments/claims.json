@@ -43,6 +43,48 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "I096-queue-v10",
+      "text": "With the turn rule in both arms, wire v11 has younger data than wire v10 across the 40 joint judgement cells.",
+      "scope": "Eight-record queue, 24 paired judgement seeds per cell. Powered age is 0.640 [0.590, 0.701] with the same rule. Against original v10, it is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. The best-half ratio against original v10 is 1.053 [0.959, 1.162] and reaches 1.757 [1.717, 1.798] in P11-L0.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-096-default-queue.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "I096-queue-calendar",
+      "text": "With the held-sample option and eight records, wire v11 has older data than the tuned calendar overall and below a 1 % Gateway limit.",
+      "scope": "Same 40 cells and 24 paired seeds. Mean age ratio 1.397 [1.210, 1.632], 1.768 [1.498, 2.111] below 1 % and 1.048 [0.984, 1.121] at 1 % and above. The first candidate was nearer the calendar at 1.120 [1.023, 1.227]. The calendar may release a sent record on overflow. The scheduled arms retain accepted records until ACK.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-096-default-queue.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "I096-queue-cost",
+      "text": "The turn rule misses both ordinary-load age limits against original wire v11.",
+      "scope": "Eight paired development seeds. For four Clients at 1 % and 20 % Beacon loss, mean 1.237 and worst 1.448. For 21 stable cells with eight records, mean 1.064 and worst 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Plan 9 has not run.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-096-default-queue.md",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V10-capacity",
       "text": "Under the stated packet sizes, 32 B payload and firmware timing budgets, the structural table capacity is up to 128 slots without a Client list or 216 with a list in up to 32 frames of 7.5 s. The second frame fits 16, 12, 7 or 4 table slots at SF7 to SF10.",
       "scope": "From packet sizes, airtime and the time budgets of the firmware, 12, 9, 5 or 3 in the first frame and 14, 10, 7 or 4 in the last of 32. At a limit of 1 % a Beacon without a list announces up to 8.5 slots for each 15 s without repeats. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",
