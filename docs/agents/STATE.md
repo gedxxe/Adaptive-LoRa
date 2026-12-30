@@ -20,6 +20,35 @@ the records. Keep the row names.
 | Work on boards | Owner |
 <!-- state:end -->
 
+## Scope of iteration 097
+
+Written on 30 December 2026, before the first complete table of any candidate. Wire v11 stays, this is not the new wire that was refused. Plan 9 is frozen after this iteration, so that its only run tests the final rule.
+
+**Problem.** ERR-291: with a report period that is a whole number of frames and shorter than two rests of the Client, a queue that filled once never empties. The slot stands right behind each sample
+and no frame between two slots is free. Much of the age that iteration 096 added at ordinary loads comes from there (its limit 9).
+
+**Candidates, at most two, each judged once** on 40 joint cells and 24 seeds 897001 to 897024 that no development run may use.
+A: the Gateway plans the next slot of a Client with a backlog one rest after the last one, without more bits in the Beacon.
+B: A and one more turn for a waiting held sample in each block of four turns of the line, with the constants already fixed in iteration 096.
+
+**Limits.** "Present" is the rule at the end of iteration 096, "095" is wire v11 as merged with pull request 67. Queue of eight with the held sample unless named.
+
+| | Limit |
+|---|---|
+| 1. Joint cells, age against present | mean at most 0.98, no cell with its whole interval above 1.03 |
+| 2. Joint cells, best half against present | upper end at most 1.02 |
+| 3. Joint cells, share delivered against present | mean at least 0.995, lower end at least 0.98 |
+| 4. Newest sample only, joint and stable cells | mean at most 1.005, stable cells each within 1 % |
+| 5. 4 Clients, 1 %, 20 % Beacon loss, periods of 5 to 60 s, age against present | mean at most 0.95, no period above 1.02 |
+| 6. 21 stable cells with a queue of eight, age against present | mean at most 1.00, no cell above 1.02 |
+| 7. ERR-291, 30 s at SF7 and 60 s at SF9, after an outage of 10 min | at most two records wait after 30 min, 10 seeds |
+| 8. Stored records, mean wait over the joint cells | at most 1.50 times 095 and not above present, first try within the bound of ADR-126 |
+| 9. 16, 32, 64 and 128 Clients at 30, 45 and 60 s, age against present | no case above 1.03 |
+
+Limits 1 to 4 and 8 are judged on the judge seeds, the others on development seeds 893001 to 895999 that the author has not used. The table also shows limits 9 and 10 of iteration 096 against 095, met or not.
+B replaces A only if it meets all limits and is younger than A in 5 and in 6. If neither meets them, the rule of iteration 096 stays and ERR-291 stays open. The planner rule is given to the wire v10 arm too, so that the comparison of the two wires stays fair.
+A limit does not move after a result.
+
 ## Scope of iteration 096
 
 The owner asked on 30 December 2026 for a better balance of wire v11 and a new audit before the unseen study. This opens a third round of the rule, which the scope of
