@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v11 (ADR-122). The firmware image, the native tests and the Python tests in the table are of commit `20493a0`. The saved full-suite sanitizer result is for wire v9. At `2255544`, with the same firmware source, ASan and UBSan reported nothing in 18 fault-injection tests, 57 span-evidence tests, 23 virtual-bench tests and one nine-Client fault run, and in both modes in 79 delivery, 41 runtime, 22 recovery and 93 radio-driver tests (no saved log for these four). The Beacon codec suite did not link in the light build. [Fault runs](../../logs/test/iteration-096-fault-runs.log). CI runs the sanitizers for each change. In iteration 095 a second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v11 (ADR-122). The firmware image, the native tests and the Python tests in the table are of commit `10d29692`. The saved full-suite sanitizer result is for wire v9. At `c6830524`, with the same firmware source, ASan and UBSan reported nothing in 18 fault-injection tests, 58 span-evidence tests, 24 virtual-bench tests and one nine-Client fault run ([fault runs](../../logs/test/iteration-097-fault-runs.log)). At `2255544`, before the change of the planner, they reported nothing in both modes in 79 delivery, 41 runtime, 22 recovery and 93 radio-driver tests (no saved log for these four). The Beacon codec suite did not link in the light build. CI runs the sanitizers for each change. In iteration 095 a second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 **HARDWARE VALIDATION PENDING.** The current release has no saved
 measurement on boards or in the field.
@@ -16,10 +16,10 @@ measurement on boards or in the field.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `11` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `20493a0`: 69,328 B static RAM, 497,556 B flash, 2,352 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-096-build.log). `heltec_rotation`: size not reported. |
-| Native tests | Commit `20493a0`, macOS arm64, all 31 suites. Adaptive Mode 659/659, in four parts of 23/23, 57/57, 55/55 and 524/524. [Log](../../logs/test/iteration-096-native.log) Rotation Mode 659/659, in four parts of 23/23, 57/57, 55/55 and 524/524. [Log](../../logs/test/iteration-096-native-rotation.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `10d29692`: 69,328 B static RAM, 497,304 B flash, 2,352 B of RAM below the limit of 71,680 B. [Log](../../logs/build/iteration-097-build.log). `heltec_rotation`: size not reported. |
+| Native tests | Commit `10d29692`, macOS arm64, all 31 suites. Adaptive Mode 666/666, in four parts of 24/24, 58/58, 56/56 and 528/528. [Log](../../logs/test/iteration-097-native.log) Rotation Mode 666/666, in four parts of 24/24, 58/58, 56/56 and 528/528. [Log](../../logs/test/iteration-097-native-rotation.log) |
 | Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
-| Python tests | Commit `20493a0`, macOS arm64: 446/446, in three parts of 50/50, 77/77 and 319/319. [Log](../../logs/test/iteration-096-python.log) |
+| Python tests | Commit `10d29692`, macOS arm64: 453/453, in three parts of 52/52, 78/78 and 323/323. [Log](../../logs/test/iteration-097-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->

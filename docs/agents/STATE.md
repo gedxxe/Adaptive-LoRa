@@ -222,7 +222,8 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ## Last iteration
 
-Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients without older records get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware. The full run on the merged commit is pending.
+Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients without older records get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware.
+At `10d29692` all 31 native suites pass, 666/666 in each mode, and 453/453 Python tests. The default image uses 69,328 B static RAM and 497,304 B flash. In 30 fault runs no record was lost from flash and no packet left its slot.
 [Record](../en/BUILD_MEMORY.md#iteration-097-a-filled-queue-empties-again) · [Rows](../../logs/test/iteration-097-drain.md)
 
 Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
