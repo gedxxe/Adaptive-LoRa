@@ -64,7 +64,7 @@ Numbers of more than one byte are little endian. Every packet starts with a head
 | Offset | Size | Header field | Beacon | DATA |
 |---:|---:|---|---|---|
 | 0 | 2 | Magic `0x4D4C` | | |
-| 2 | 1 | Wire version | 10 | 10 |
+| 2 | 1 | Wire version | 11 | 11 |
 | 3 | 1 | Packet type | Beacon | DATA |
 | 4 | 1 | Reserved, 0 | | |
 | 5 | 1 | Header size, 28 | | |
@@ -289,16 +289,17 @@ The order in a table is:
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
 4. Clients whose backlog bit is set and that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
-5. Silent Clients whose probe is not due, longest silence of the Gateway first.
+5. Silent Clients whose probe is not due, longest silence of the Gateway first. Not in a table with a pause after it.
 
-Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
+A table with turns holds only entries of groups 1 and 2 beside its members. Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
 transmit-time limit does not allow the slot.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
 The learned rate $`\hat\lambda_i`$ uses the difference between two accepted record numbers from one stream
 and the elapsed frames between their next-sample announcements. Without both announcements it uses the
 frames between the receptions. The first estimate from two announcements sets the rate. Later estimates
-update it with weight 0.25. A backlog or random reports can temporarily make the estimate too high.
+update it with weight 0.25. For a Client that announces no next sample the mean interval is updated
+instead, with weight 0.125 for each new record and at most 0.5. A backlog or random reports can temporarily make the estimate too high.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
 $`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
@@ -450,7 +451,7 @@ Once sealed, that packet carries the same bytes through transmission. Without th
 normally keeps one record. A new sample can replace it while it waits for an ACK, and a Client reset
 loses it. The record can retry after `MISSING` or `UNKNOWN` until it reaches eight attempts.
 A `NOT_ADMITTED` result drops an oversized record from the RAM queue. The flash queue retains that record
-and can retry after a reset. A later submission of the same sample creates a new record. The link gives
+and tries it again in later slots, also after a reset. A later submission of the same sample creates a new record. The link gives
 no order across Clients.
 
 ### Bounded queue and duplicate filter

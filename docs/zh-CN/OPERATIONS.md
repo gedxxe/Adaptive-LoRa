@@ -16,11 +16,9 @@
 | 已接收 | 网关应用取走样本。 | `app_accepted` |
 | 已保存 | 网关应用已写入持久存储 | `app_persisted`，仅网关 |
 
-网关用 `app_discarded` 统计应用永久拒收的记录，并在 `V11_DATA_RX` 中记录 `result=application_discarded`。ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收。
+ACK 指示客户端移除记录，可对应应用接收、确认重复记录或永久拒收，网关用 `app_discarded` 统计后者。
 若要求 ACK 表示记录已持久保存，写入完成后才返回 `PERSISTED`，只对已经保存的记录返回 `DUPLICATE`，其他情况返回 `REFUSED`。
-客户端从 Beacon 得知结果。`REFUSED` 让样本保留在客户端队列中，等待后续重发。
-只有应用决定放弃该记录时才返回 `DISCARDED`。此时客户端仍得到链路结果 `ACCEPTED`，并释放该队列项。
-[协议细节](SCHEDULED_LINK.md#delivery-semantics)
+只有应用决定放弃该记录时才返回 `DISCARDED`。[各结果及其 ACK 位](SCHEDULED_LINK.md#delivery-semantics)
 
 <a name="connect-an-application"></a>
 
@@ -62,8 +60,8 @@ python tools/app_ingest.py capture.stream --out received-records
 |---|---|---|
 | 每个网关登记的客户端 | 128 | `kPopulationLimit` |
 | 帧和跨度 | 每帧 7.5 s，自适应模式每个跨度 2 至 32 帧，轮换模式最多 16 帧 | `kFrameUs`、`kMinFrames`、`kMaxFrames` |
-| 时隙 | 每个 Beacon 最多 64 个表项，每个跨度最多 128 个表内时隙，有名单时为 62 个表项和 216 个时隙。每帧最多 32 个，每个客户端在一帧内最多一个。空闲时间为 SF9 开放时隙，每第 3 帧有一个 SF10 救援时隙，Beacon 要求时每帧都有。[容量](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`、`kMaxSlots`、`kMaxFrameSlots` |
-| 每个样本的发送次数 | 客户端收到的相邻两个 Beacon 之间 1 次。丢失的样本在下一个 Beacon 之后重发。 | |
+| 时隙 | 每个 Beacon 最多 64 个表项，每个跨度最多 128 个表内时隙，有名单时为 62 个表项和 216 个时隙。每帧最多 32 个，每个客户端在一帧内最多一个。空闲时间为 SF9 开放时隙，每第 3 帧有一个 SF10 救援时隙，Beacon 要求时每帧都有。[容量](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`、`kPlainSlots`、`kMaxSlots`、`kMaxFrameSlots` |
+| 每个样本的发送次数 | 客户端收到的相邻两个 Beacon 之间 1 次，[未决尝试](SCHEDULED_LINK.md#open-slots)不超过 64 次时。丢失的样本在下一个 Beacon 之后重发。 | |
 | 启动后获得确认的客户端 | 每个 Beacon 最多 6 个 | `kMaxEchoes` |
 | 每个样本的载荷 | 由配置决定，最多 64 B，含 6 B 记录头 | 角色记录 |
 | 客户端队列中的样本 | 1–8 | `kPayloadQueueDepth` |
@@ -159,7 +157,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)
 
 网关复位后空口时间账户从空开始。1 % 时，满长 Beacon 及看门狗预留约需累积 347 s。诊断前先查网关的 `airtime_wait`。
-网关把所有客户端标为不可达时会重启射频：若客户端在最近一次 DATA 之后预告的样本已逾期 480 s，则重启，否则在 4,200 s 没有 DATA 之后重启。此后每 600 s 重复一次，直到再次收到客户端。会话、日历和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
+网关把所有客户端标为不可达时会重启射频：若客户端在最近一次 DATA 之后预告的样本已逾期 480 s，则重启，否则在 4,200 s 没有 DATA 之后重启。此后每 600 s 重复一次，直到再次收到客户端。会话、时隙安排和网关已知的客户端状态继续有效。客户端很少上报时，网关在两次上报之间可能显示 `LINK_LOST`。
 客户端达到阈值时重启射频一次，之后沉默每持续 600 s 再重启一次，因为接收机也可能在网关关闭期间停止工作。两种角色的这些重启都计入 `stall_restarts`。除非客户端拒绝了同一会话中签名有效、但不符合时间基准的更新 Beacon，否则会话和时间基准继续有效。客户端已接受过的 Beacon 不会触发这一变化。客户端错过的 Beacon 若被迟到重放，则会触发（ADR-117）。
 
 <a name="diagnose-a-fault"></a>
@@ -481,8 +479,6 @@ reboot
   假定（ASSUMED）寿命为 100,000 次，每 60 s 一个样本时为 6.1 至 12.2 年，每 7.5 s 一个样本时为 0.8 至 1.5 年（计算值）。磨损未经测量。
   队列会跳过写入失败的扇区，最多连续八个，并记录 `DELIVERY_SECTOR`。
 - 显示屏始终点亮且不会变暗。页面每 5 s 切换，但标题和故障画面位置不变，可能烧屏。未经测量。
-
-[内存限值](CONFIGURATION.md#schedulability-and-memory)
 
 <a name="acceptance-criteria"></a>
 

@@ -209,4 +209,4 @@ Beacon 改用 SF10 时约需 1.8 倍时间。这些门限未在本板卡上测�
 射频为半双工。TX_DONE 或出错之后，链路在下一次循环开始接收，启动失败时在 1 秒后重试。
 超过 2 秒超时的发射全额计入。DIO1 中断只保存时间戳。
 收发切换、SF 切换、中断延迟、BUSY 时间和漂移均未实测（NOT MEASURED）。
-[日历](SCHEDULED_LINK.md#schedule-timing) · [测量步骤（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+[时隙时序](SCHEDULED_LINK.md#schedule-timing) · [测量步骤（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

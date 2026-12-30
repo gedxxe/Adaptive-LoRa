@@ -17,17 +17,13 @@ flash time and stack use are NOT MEASURED until the
 | Accepted | The Gateway application took the sample. | `app_accepted` |
 | Stored | The Gateway application wrote it to durable storage | `app_persisted`, Gateway only |
 
-The Gateway also counts permanent application refusals in `app_discarded` and logs
-`V11_DATA_RX` with `result=application_discarded`.
 The ACK tells the Client to retire the record. It covers acceptance, an
-acknowledged duplicate or permanent refusal. If the ACK must mean "stored",
+acknowledged duplicate or permanent refusal, which the Gateway counts in
+`app_discarded`. If the ACK must mean "stored",
 return `PERSISTED` only after the write, `DUPLICATE` only for a sample that
 is already stored, and `REFUSED` otherwise.
-The Client learns the outcome from a Beacon. `REFUSED` keeps the sample in
-the Client queue for a later slot. An application uses `DISCARDED` only when
-it has decided to give up the record. The Client sees the usual
-`ACCEPTED` link result and frees the queue entry.
-[Protocol details](SCHEDULED_LINK.md#delivery-semantics)
+An application uses `DISCARDED` only when it has decided to give up the
+record. [All results and their ACK bit](SCHEDULED_LINK.md#delivery-semantics)
 
 ## Connect an application
 
@@ -86,8 +82,8 @@ NOT MEASURED.
 |---|---|---|
 | Registered Clients per Gateway | 128 | `kPopulationLimit` |
 | Frame and span | 7.5 s per frame. Adaptive Mode 2 to 32 frames per span, Rotation Mode at most 16 | `kFrameUs`, `kMinFrames`, `kMaxFrames` |
-| Slots | Up to 64 entries per Beacon and 128 table slots per span, or 62 entries and 216 slots with a list. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9, and each 3rd frame, or each frame if the Beacon says so, one rescue slot at SF10. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kMaxSlots`, `kMaxFrameSlots` |
-| Transmissions per sample | 1 between two Beacons that the Client hears. A lost sample is sent again after the next one. | |
+| Slots | Up to 64 entries per Beacon and 128 table slots per span, or 62 entries and 216 slots with a list. At most 32 table slots in a frame and one per Client in that frame. Free time holds open slots at SF9, and each 3rd frame, or each frame if the Beacon says so, one rescue slot at SF10. [Capacity](SCHEDULED_LINK.md#frame-capacity) | `kMaxEntries`, `kPlainSlots`, `kMaxSlots`, `kMaxFrameSlots` |
+| Transmissions per sample | 1 between two Beacons that the Client hears, while at most 64 [attempts](SCHEDULED_LINK.md#open-slots) are open. A lost sample is sent again after the next one. | |
 | Clients confirmed after a start | At most 6 in a Beacon | `kMaxEchoes` |
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
 | Samples in a Client queue | 1–8 | `kPayloadQueueDepth` |
@@ -635,8 +631,6 @@ Host analysis and compiler output, no board value.
   a row, and logs `DELIVERY_SECTOR`.
 - The display is always on and does not dim. The pages change every 5 s, but titles and
   fault screens stay in place and can burn in. This was not measured.
-
-[Memory limits](CONFIGURATION.md#schedulability-and-memory)
 
 ## Acceptance criteria
 
