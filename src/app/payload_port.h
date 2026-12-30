@@ -70,7 +70,7 @@ private:
     // stay stored and go out again.
     Candidate candidate(bool rescue = false) const;
     void startAttempt(uint32_t token, bool rescue = false);
-    void endAttempt(uint32_t token, PayloadResult result);
+    void endAttempt(uint32_t token, PayloadResult result, bool rescue = false);
     uint8_t spanHint(uint64_t frameUs) const;
     friend class MulticlientLink;
     friend class PayloadQueue;

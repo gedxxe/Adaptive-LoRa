@@ -381,7 +381,9 @@ five DATA outside the rescue slot. When samples come faster than slots all the t
 younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
 periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
 queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
-lost, the data is 1.2 to 1.4 times as old as with the older rule and nothing held. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+lost, the data is 1.2 to 1.5 times as old as with the older rule and nothing held. Without disturbances, but with a
+0.5 % airtime limit of the Gateway, it is 1.2 to 1.3 times as old. The older rule was younger because it left old
+records in the store, some for hundreds of report periods. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
 replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
 means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling

@@ -1125,7 +1125,7 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     if (!candidate.size || candidate.size > beacon_.ceiling) {
-        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED);
+        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED, rescue);
         telemetry_.result = PayloadResult::NOT_ADMITTED;
         return;
     }

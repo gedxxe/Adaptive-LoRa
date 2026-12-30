@@ -570,7 +570,8 @@ class ExperimentEngine(unittest.TestCase):
         self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
 
     # The calendar sends the held sample before every record. The adaptive schedule gives the records four of five DATA,
-    # so with samples faster than slots all the time its data gets no younger (0.8 was demanded before). It does with
+    # so with samples faster than slots all the time its data gets hardly younger: 1.075 with v10 and 0.893 with v11 (0.8
+    # was demanded before). It does with
     # half of the Beacons lost, where the queue would else hide the newest sample for long.
     def test_held_sample_makes_the_data_of_a_full_queue_younger(self):
         full = {"clients": 4, "hours": 4, "period_mix": "fixed:5", "rf": "homogeneous:20", "control_loss": 0.2,
@@ -582,7 +583,7 @@ class ExperimentEngine(unittest.TestCase):
             with self.subTest(access=access, extra=extra):
                 without, held = (self.run_model(full | extra | {"hold_newest": n}, **options)[0] for n in (0, 1))
                 latest, _, _ = self.run_model(full | extra | {"queue_depth": 0, "newest_first": 0, "count_refused": 0}, **options)
-                self.assertLess(float(held["aoi_mean_s"]), (1.15 if access == "ADAPTIVE" else 0.8) * float(without["aoi_mean_s"]))
+                self.assertLess(float(held["aoi_mean_s"]), (0.8 if access == "FIXED_TDMA" else 1.09 if extra["rescue"] == 1 else 0.91) * float(without["aoi_mean_s"]))
                 if access == "ADAPTIVE":
                     outage = full | extra | {"period_mix": "fixed:10", "control_loss": 0.5}
                     ages = [float(self.run_model(outage | {"hold_newest": n}, **options)[0]["aoi_mean_s"]) for n in (0, 1)]

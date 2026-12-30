@@ -887,7 +887,8 @@ void a_full_queue_does_not_hide_the_newest_sample() {
         TEST_ASSERT_TRUE(bench.longestWait <= PayloadQueue::kTurnsAfterHeld);
         TEST_ASSERT_TRUE(hold ? bench.heldData >= 0.1 * bench.data : !bench.heldData);
     }
-    TEST_ASSERT_TRUE(age[1] < 1.15 * age[0]);
+    // 1.045, and 1.126 in Rotation Mode, which has fewer slots.
+    TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 1.06 : 1.14) * age[0]);
     TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
 }
 

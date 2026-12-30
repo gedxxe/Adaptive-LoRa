@@ -156,7 +156,7 @@ private:
     PayloadPort::Candidate candidate(bool held, bool rescue) const;
     uint8_t first(unsigned& ready) const;
     void startAttempt(uint32_t token, bool rescue);
-    void endAttempt(uint32_t token, PayloadResult result);
+    void endAttempt(uint32_t token, PayloadResult result, bool rescue);
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
@@ -169,6 +169,7 @@ private:
 
     QueueSettings settings_{};
     uint8_t oldestTurns_ = 0;  // DATA that the line has before the newest sample.
+    bool rescueRefused_ = false;  // The newest record did not fit in the last rescue slot, so the next one is for the line.
     RecordStore* store_ = nullptr;
     PayloadPort* port_ = nullptr;  // Attached by serviceSpan().
     StoredRecord records_[kPayloadQueueDepth]{};

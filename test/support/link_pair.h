@@ -22,7 +22,7 @@ struct PayloadPortTestAccess {
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
     static auto candidate(PayloadPort& port, bool rescue = false) { return port.candidate(rescue); }
     static void start(PayloadPort& port, uint32_t token, bool rescue = false) { port.startAttempt(token, rescue); }
-    static void end(PayloadPort& port, uint32_t token, PayloadResult result) { port.endAttempt(token, result); }
+    static void end(PayloadPort& port, uint32_t token, PayloadResult result, bool rescue = false) { port.endAttempt(token, result, rescue); }
 };
 }  // namespace adaptive_lora
 
