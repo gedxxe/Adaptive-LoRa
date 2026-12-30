@@ -166,6 +166,8 @@ public:
         namespace ds = demand_schedule;
         TEST_ASSERT_LESS_THAN_UINT(population_, p);
         const bool open = beacon_frame::v10::openSlot(uint8_t(slot));
+        // The other packets with this slot number use the control SF. Rescue DATA answers no table slot (ADR-125).
+        const bool rescue = extraBits_ && slot == beacon_frame::v10::kRescueSlot && sf == beacon_frame::v10::kRescueSf;
         // A packet in the rescue slot can come after the span, before the next Beacon.
         TEST_ASSERT_TRUE(frame >= frame_ && (open || frame - frame_ < expected_.frames));
         for (; last_ < std::min(frame, frame_ + expected_.frames - 1); ++last_) dead_.endFrame(demand_, sent_);
@@ -192,14 +194,17 @@ public:
         const bool sameBoot = boots_[p] == r.boot;
         boots_[p] = r.boot;
         if (adaptiveSf_ && std::isfinite(r.snr))
-            ds::linkAnswer(links_[p], r.snr, sf, demand.duePolls, sameBoot,
+            ds::linkAnswer(links_[p], r.snr, sf, rescue ? uint8_t(0) : demand.duePolls, sameBoot,
                            ss::timeIsFree(expected_.complete, expected_.frames), ss::kLink);
         backlog_[p] = backlog;
         sent_[p] = frame;
         const bool sameStream = r.stream && r.stream == streams_[p];
         const bool backfill = demand.delivered() && ((sameStream && ds::olderRecord(demand, frame, r.record))
                                                     || (r.stream && r.stream < streams_[p]));
-        ss::slotAnswered(demand, frame, turn_, accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint, accepts);
+        const auto next = accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint;
+        if (!rescue) ss::slotAnswered(demand, frame, turn_, next, accepts);
+        else if (accepts) ss::rescueTaken(demand, frame, next);
+        if (rescue) dead_.rescued(p, frame);
         if (!open) dead_.answer();
         if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;

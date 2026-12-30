@@ -129,11 +129,15 @@ inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, boo
 
 // A Beacon that no Client heard leaves a span without an answer. Its empty slots say nothing about a Client or its link,
 // so the Gateway takes them back. After two such spans in a row the Clients are off, and the slots count again.
+// Only what an empty slot writes goes back. DATA in a rescue slot writes the other fields, and they stay (ERR-294).
 class DeadSpan {
 public:
     static constexpr uint8_t kEmpty = 3, kRuns = 2;  // Announced samples without an answer, dead spans in a row.
     void begin(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint32_t frame) {
-        std::copy_n(clients, count, clients_);
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto& c = clients[p];
+            polls_[p] = {c.lastPoll, c.missed, c.lastTurn, c.delivery, c.unanswered, c.duePolls};
+        }
         std::copy_n(sent, count, sent_);
         count_ = count;
         frame_ = frame;
@@ -142,6 +146,8 @@ public:
         dead_ = undone_ = answered_ = false;
     }
     void answer() { answered_ = true; }  // Only of a table slot: a Client without the Beacon uses an open one.
+    // DATA in a rescue slot is no answer, but the last send time stays.
+    void rescued(uint16_t p, uint32_t frame) { sent_[p] = frame; }
     // Before slotEmpty().
     void empty(const ds::Client& client, uint32_t frame) {
         if (client.due(frame) && !client.silent() && empty_ < kEmpty) ++empty_;
@@ -153,7 +159,14 @@ public:
         if (dead_) for (uint16_t p = 0; p < count_; ++p) {
             // Not for a Client that answered in an open slot of this span.
             if (clients[p].answered() && !ds::later(frame_, clients[p].lastAnswer)) continue;
-            clients[p] = clients_[p];
+            auto& c = clients[p];
+            const auto& old = polls_[p];
+            c.lastPoll = old.lastPoll;
+            c.missed = old.missed;
+            c.lastTurn = old.lastTurn;
+            c.delivery = old.delivery;
+            c.unanswered = old.unanswered;
+            c.duePolls = old.duePolls;
             sent[p] = sent_[p];
         }
         return dead_;
@@ -162,7 +175,13 @@ public:
     void reset() { dead_ = undone_ = answered_ = false; run_ = empty_ = 0; count_ = 0; }
 
 private:
-    ds::Client clients_[multiclient::kPopulationLimit]{};
+    // The fields of ds::Client that poll() changes without an answer.
+    struct Polls {
+        uint32_t lastPoll;
+        float missed;
+        uint16_t lastTurn;
+        uint8_t delivery, unanswered, duePolls;
+    } polls_[multiclient::kPopulationLimit]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     uint32_t frame_ = 0;
     uint16_t count_ = 0;
@@ -321,6 +340,8 @@ struct Rules {
     float open = 2.5f;    // Open slots kept free in a frame for each sample expected there from irregular Clients.
     float time = 0.6f;    // And at most this share of the time of a frame beside the open slots. 0: no limit.
     float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
+    bool drain = true;    // A Client with older records and a period below two rests gets its slots one rest apart (ERR-291),
+                          // unless the table is crowded.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -335,6 +356,17 @@ public:
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
+        drain_ = rules_.drain;
+        // In a crowded table more slots for the older records of some Clients would leave others without one.
+        if (!select(table, frame, turn, back) && drain_) {
+            drain_ = false;
+            select(table, frame, turn, back);
+        }
+    }
+
+private:
+    // False, without a table, if a Client drains although the best table leaves out much of the known demand.
+    bool select(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
         table.reset();
         frame_ = frame;
         turn_ = turn;
@@ -406,6 +438,8 @@ public:
             if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
         }
         const bool random = random_ = 2 * known < all;
+        // Members can take turns, and nobody drains, if the best table serves too small a share of the samples.
+        const auto crowded = [&] { return !best.complete && float(best.slots) < rules_.load * need * float(best.frames); };
         // Keep the ordinary table when it already serves all known demand.
         if (rules_.group && (random || !best.complete)) {
             const auto search = [&](bool same) {
@@ -423,8 +457,7 @@ public:
                 cycle_ = 0;
             }
             if (rules_.group & 2) {
-                const bool crowded = !best.complete && float(best.slots) < rules_.load * need * float(best.frames);
-                if (crowded || random) {
+                if (crowded() || random) {
                     const auto old = best;
                     const auto oldCycle = bestCycle;
                     if (random) best = {};
@@ -439,6 +472,8 @@ public:
         repeat_ = best.repeat;
         cycle_ = bestCycle;
         turns_ = bestTurns;
+        if (drain_ && rules_.group && crowded())
+            for (uint16_t p = 0; p < count_; ++p) if (drains(p)) return false;
         if (!ready) this->known(table, best.frames, back, best.pause);
         if (!turns_) {
             others(table);
@@ -448,9 +483,9 @@ public:
         // By frame, equal ones in their order. std::stable_sort would take memory from the heap on the board.
         for (uint8_t i = 1; i < table.n; ++i)
             for (uint8_t k = i; k && earlier(table.entries[k], table.entries[k - 1]); --k) std::swap(table.entries[k], table.entries[k - 1]);
+        return true;
     }
 
-private:
     // The bitmap has no order, so members of one frame come in the order of the registry.
     static bool earlier(const Slot& a, const Slot& b) {
         if (a.offset != b.offset) return a.offset < b.offset;
@@ -487,6 +522,7 @@ private:
             if (useHint_ && c.knownDue() && !c.silent()) announced_[p / 64] |= uint64_t{1} << (p % 64);
             if (servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax) steady_[p / 64] |= uint64_t{1} << (p % 64);
             step_[p] = uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
+            if (drains(p)) step_[p] = uint8_t(spacing_[dataSf_[p] - phy::dataSf]);
             const auto tier = priority(p, 0).tier;
             first_[p] = tier == 3 ? kOverdue : tier == 2 ? 0 : announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
@@ -742,6 +778,12 @@ private:
     uint8_t turnOf(uint16_t p) const { return uint8_t(std::clamp(std::lround(share_ * cycle(p)), 1l, 31l)); }
     bool announced(uint16_t p) const { return announced_[p / 64] >> (p % 64) & 1; }
 
+    // older() needs a full rest before and after a slot. With slots right after the samples, less than two rests apart, there is
+    // no such frame, and if the period is a whole number of frames that never changes: the queue would stay full.
+    bool drains(uint16_t p) const {
+        return drain_ && backlog_(uint8_t(p)) && std::ceil(cycle(p) - 0.1f) < float(2 * spacing_[dataSf_[p] - phy::dataSf]);
+    }
+
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
 
     // A Client sends its newest sample, so after a slot only a later sample needs one more. An overdue sample keeps its phase.
@@ -755,6 +797,7 @@ private:
         const long last = slot.every ? slot.offset + (frames - 1 - slot.offset) / slot.every * slot.every : slot.offset;
         const long due = std::clamp<int32_t>(int32_t(clients_[p].nextDue - frame_), -kNever, kNever);
         due_[p] = int16_t(std::min<long>(kNever, due > last ? due : due + cycle * (1 + (last - due) / cycle)));
+        if (drains(p)) due_[p] = int16_t(std::min<long>(due_[p], last + long(spacing_[dataSf_[p] - phy::dataSf])));
     }
 
     // The Clients without a known sample, each once, in the first frame with room.
@@ -816,6 +859,7 @@ private:
     uint32_t open_ = 0;  // Time kept free for open slots.
     bool forced_ = false;
     uint16_t most_ = 0;  // Bits for the entries.
+    bool drain_ = false;  // Rules::drain, but not in a crowded table.
     bool repeat_ = false, turns_ = false, random_ = false;
     uint8_t cycle_ = 0, rounds_ = 1;
     uint8_t cap_ = kSlots;  // Most table slots of the span.

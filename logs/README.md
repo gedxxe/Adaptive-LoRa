@@ -34,7 +34,10 @@ These files support retained results:
 | 095 | Checks at `6a92bba`: [image](build/iteration-095-build.log), native tests in [Adaptive](test/iteration-095-native.log) and [Rotation Mode](test/iteration-095-native-rotation.log), [Python tests](test/iteration-095-python.log), [fault runs of 13 h](test/iteration-095-fault-runs.log) |
 | 096 | [Judgement of the default queue](test/iteration-096-default-queue.md), rows of [candidate 1](test/iteration-096-default-queue-candidate1.csv.gz) and [candidate 2](test/iteration-096-default-queue-candidate2.csv.gz) |
 | 096 | Checks at `20493a0`: [image](build/iteration-096-build.log), native tests in [Adaptive](test/iteration-096-native.log) and [Rotation Mode](test/iteration-096-native-rotation.log), [Python tests](test/iteration-096-python.log), [fault runs of 13 h](test/iteration-096-fault-runs.log) |
-| 097 | [A filled queue empties again](test/iteration-097-drain.md), with the [judged rows](test/iteration-097-drain-judged.csv.gz), the [runs of the cure](test/iteration-097-drain-cure.csv) and the [development rows](test/iteration-097-drain-development.csv.gz) |
+| 097 | [A filled queue empties again](test/iteration-097-drain.md), with the [judged rows](test/iteration-097-drain-judged.csv.gz), the [runs of the cure](test/iteration-097-drain-cure.csv), the [development rows](test/iteration-097-drain-development.csv.gz), the [neighbours](test/iteration-097-drain-neighbours.csv.gz) and the [refused guard](test/iteration-097-drain-guard.csv.gz) |
+| 097 | [The move of the rescue grid after a restart](test/iteration-097-grid-move.md) (ERR-292), with its [restarts](test/iteration-097-grid-move-restarts.csv.gz) and [Clients](test/iteration-097-grid-move-clients.csv.gz) |
+| 097 | Checks at `10d29692`: [image](build/iteration-097-build.log), native tests in [Adaptive](test/iteration-097-native.log) and [Rotation Mode](test/iteration-097-native-rotation.log), [Python tests](test/iteration-097-python.log), [fault runs of 13 h](test/iteration-097-fault-runs.log) |
+| 098 | [The drain rule without the short step](test/iteration-098-step.md), refused, with the [outage runs](test/iteration-098-step-cure.csv) and the [ages](test/iteration-098-step-age.csv.gz) |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

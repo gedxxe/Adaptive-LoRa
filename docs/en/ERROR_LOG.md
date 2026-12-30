@@ -48,7 +48,8 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-292 | A Client that hears only the first Beacon of a restarted Gateway can send its rescue DATA outside the slot, if that Gateway then moves its grid. | A comparison that also counts such Clients, before the restart rule changes again |
+| ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
+| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A change of the planner after plan 9. The effect is small |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -111,6 +112,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
 | B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
 | B11 | ERR-291 | At a limit of 1 % and 30 s at SF7, switch the Gateway off for 10 min. From 30 min after its return the depth in `QUEUE` of the Client falls to one record or none in each 10 min. |
+| B12 | ERR-294 | A Client that lost its Beacons sends in the rescue slot while the Gateway reaches nobody. The next tables hold no slot for it before its next sample is due. |
 | B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
@@ -1789,14 +1791,72 @@ Root, in `span_schedule.h`: `served()` puts the next table slot right after the 
 
 A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.
 
-**Repaired on 30 December 2026 in iteration 097.** The slots of a Client with older records now come one rest apart if its period is below two rests, except in a crowded table (ADR-128). The virtual bench test `a_queue_that_an_outage_filled_empties` fails without the repair and passes with it. After an outage of 10 min the queue emptied in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The periods 31 s and 61 s are no longer needed. The runs of the cure did not cover SF8 and SF10. What stays: in a crowded table the old rule holds, and a Client whose period is shorter than one rest gets more samples than slots. No board has run it. [Record](../../logs/test/iteration-097-drain.md)
+**Repaired on 30 December 2026 in iteration 097.** The slots of a Client with older records now come one rest apart if its period is below two rests, except in a crowded table (ADR-128). The virtual bench test `a_queue_that_an_outage_filled_empties` fails without the repair and passes with it. After an outage of 10 min the queue fell to one record or none in each 10 min of an hour in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The periods 31 s and 61 s are no longer needed. In a network of 16 Clients after the same outage 0 of 128 Clients stayed above one record through a full window of 10 min at 30 s and SF7, and 2 of 128 at 60 s and SF9 (`HOST_SM`, seeds 899211 to 899218, [rows](../../logs/test/iteration-098-step.md)). The runs of the cure did not cover SF8 and SF10. What stays: in a crowded table the old rule holds, and a Client whose period is shorter than one rest gets more samples than slots. In some mixed networks the other Clients pay for it (ERR-293). No board has run it. [Record](../../logs/test/iteration-097-drain.md)
 
 ## ERR-292 - A grid move leaves a Client that heard only the first Beacon
 
-Severity LOW. Status OPEN, not repaired in iteration 096. Gateway, Adaptive Mode, wire v11, since `f163c5c`. Found in the fault runs.
+Severity LOW. Status WONTFIX, an accepted limit since iteration 097, not repaired. Gateway, Adaptive Mode, wire v11, since `f163c5c`. Found in the fault runs.
 
 Input: the complete firmware with nine Clients, a limit of 1 %, random faults and seed 22 (`HOST_SM`). In three of the 30 runs with wire v11, all with this seed and different clock changes, five rescue packets of one Client ended up to 254 ms after their frame. In iteration 095 no run had one. No packet overlapped another, no record was lost and the Client came back. The packets can also meet a Beacon or a table slot.
 
 Root: a restarted Gateway listens for the old rescue grid in the span of its first Beacon too, and an old packet there moves the grid (ADR-124). In seed 22 the move was 6.105 s. The Client heard the first Beacon and none after it for 1,073 s, until its own reset. It kept the grid before the move, where its slot starts 5.477 s into the frame. On the new grid that is 6.872 s, and the packet of 0.862 s ends after 7.5 s. The next Beacon that the Client hears ends this. Without the move this Client would have had the right grid.
 
-What stays: the comparison for the move counted only blind Clients of the old session. How often a Client hears the first Beacon and no later one was not measured. A comparison that counts both kinds has to come before the restart rule changes again. [Fault runs](../../logs/test/iteration-096-fault-runs.log)
+What stayed open in iteration 096: the comparison for the move counted only blind Clients of the old session. How often a Client hears the first Beacon and no later one was not measured. [Fault runs](../../logs/test/iteration-096-fault-runs.log)
+
+**Accepted as a limit on 30 December 2026.** A Client that hears the first Beacon after a restart, and none after a grid move, sends about six rescue packets outside its slot in 20 minutes and gets no record through until it hears a Beacon. In 747 simulated restarts with poor downlinks this happened 0 times (upper bound about 0.4 %). In 38 forced cases its next record came about 590 s later (`HOST_SM`). Two narrower moves and no move at all were compared over all Clients. None met the limits fixed before, and without a move all Clients wait longer (ADR-124). In the fault runs of iteration 097 no packet left its slot, also with seed 22. That is another course of events and no repair. On air: NOT MEASURED. [Record](../../logs/test/iteration-097-grid-move.md)
+
+## ERR-293 - Neighbours pay for the drain in mixed networks
+
+Severity MEDIUM. Status OPEN. Iteration 097, slot planner of the Gateway, wire v11, since ADR-128. Found by the second reader. No record is lost.
+
+Input: 96 Clients, half at 60 s and half at 300 s, SF7 to SF10 mixed, a limit of 1 %, 10 % of Beacons and DATA lost, a queue of eight, 48 h (`MODEL`). Expected: a Client that empties its queue costs the others nothing that counts. Observed: the Clients at 300 s get data 1.156 [1.088, 1.227] times as old as without the drain on seeds 895301 to 895308, and 1.101 [1.059, 1.144] on the fresh seeds 898101 to 898116. The mean over all Clients is 1.000 and 1.011, so the limits of the repair did not show it. The neighbours are the Clients with the longer report period. Whether a slow Client had older records itself was not counted in the ratio.
+
+| Clients, fast / slow period | Neighbours, first seeds | Fresh seeds |
+|---|---|---|
+| 96, 60 / 300 s | 1.156 [1.088, 1.227] | 1.101 [1.059, 1.144] |
+| 64, 30 / 300 s | 1.081 [1.033, 1.132] | 1.085 [1.053, 1.118] |
+| 64, 45 / 300 s | 1.050 [1.008, 1.094] | 1.029 [1.015, 1.043] |
+| 80, 30 / 300 s | 0.846 [0.740, 0.967] | 0.829 [0.739, 0.930] |
+
+Four other networks changed by at most 1.6 %: 48 and 128 Clients, 64 with a quarter at 30 s, and 96 with one SF.
+
+Root, in `span_schedule.h`: the compact list takes only Clients whose spacing is its common one. With a report period of 60 s that is 8 frames. A draining Client at SF9 gets 7 frames in `step_`, leaves the list, needs an entry of its own and takes frames ahead of others. In the 96-Client run the list falls from 31 to 21 members, and in 419 of 917 tables a table of turns wins instead, which leaves 20 samples without a slot and not 9. Without that line in `step_` the ratio is 1.019 [0.989, 1.049].
+
+A changed guard, which drains only if no other Client gets its slot later, removed the loss (worst 1.007 [0.992, 1.021]). It missed one of its limits, 1.0302 against 1.03 with 16 Clients at 60 s, and was refused. Its price: networks of 96 and 128 Clients with mixed SF almost never drain, so their queues would stay full as in ERR-291.
+
+Taking the shorter step out is no repair either (iteration 098). It removes the loss, worst 1.006 [0.995, 1.016], but networks need that step: with 16 Clients 30 of 128 stayed above one record through a full window at 30 s and SF7, against 0 with it, and 38 against 2 at 60 s and SF9 (`HOST_SM`). [Record](../../logs/test/iteration-098-step.md)
+
+Not tried: only one Client in each span leaves the common list and gets the shorter step, in turn, and only if every other slot stays in place.
+
+Until a repair: use `LATEST_VALUE` if only the newest value matters. Without a queue the ratio is 1.000. [Record](../../logs/test/iteration-097-drain.md#the-neighbours-pay-in-some-networks) · [Refused guard](../agents/STATE.md#scope-of-iteration-097)
+
+## ERR-294 - A dead span erases what rescue DATA told
+
+Severity LOW. Status FIXED — UNVERIFIED. Repaired in iteration 098. Gateway, Adaptive Mode, wire v11, since ADR-125. Found by an outside review. No record is lost.
+
+Expected: DATA in a rescue slot leaves the misses of the table alone, and the Gateway keeps the record, its time, the next sample and the last send time (ADR-125). Observed: if the span of that DATA was dead, the Gateway put all of this back at the end of the same frame, and again after each later frame of the span.
+
+Root: `DeadSpan` copied the whole state of each Client at the Beacon and restored it, except for a Client that answered in the span. ADR-125 made rescue DATA no answer, so this exception no longer covered it.
+
+What followed (`HOST_SM`, nine Clients at a limit of 1 %, one of them without a Beacon and with a sample each 10 min):
+
+| | Before | After |
+|---|---|---|
+| Table slots for that Client before its next sample is due | 7 | 0 |
+| The Client had restarted before the rescue DATA: its next record counts as | an old one | a new one |
+
+In the second case the stream was the new one and the record number still that of the old stream. The Gateway passed the records on, but took nothing from them for the rate of the Client, as long as the numbers looked older.
+
+Repair in `span_schedule.h`: only the six fields that an empty slot writes go back, and the last send time goes back to the rescue DATA if there was one. The copy is 2,560 B smaller (computed from the host size of the class). The tests `a_dead_span_keeps_what_rescue_data_told` and `rescue_data_in_a_dead_span_keeps_its_news` fail before the repair and pass after it. The study engine uses the same class. Two inputs differ there, both older than this repair: the firmware keeps the send time of a refused rescue DATA too, the engine only that of an acknowledged one, and the engine skips a record that jumps from 1 to 32769 in one stream, which the firmware takes. In the 40 joint cells 295 of 480 rows changed on development seeds 890201 to 890212, and the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`), so no change of the age is shown. Rotation Mode has neither dead spans nor rescue slots. No board has run it.
+
+A second reader compared 100,000 random spans with a copy that got only the DATA. All 500,000 ends of dead frames were equal byte for byte (host probe, rows not archived).
+
+## ERR-295 - Misses after DATA in a reserved slot each count as a loss
+
+Severity LOW. Status OPEN. Link estimate of the Gateway, Adaptive Mode, wire v11, older than ERR-294. Found by the second reader of ERR-294. No record is lost.
+
+Input: a Client misses the Beacon of a span and sends in one of the two reserved SF9 slots of that span, which it knows from an earlier Beacon. It cannot know its table slots of the span and misses all of them. Expected: at most one loss for each Client and Beacon ([link rule](SCHEDULED_LINK.md)). Observed in a host probe with four such misses: two loss steps. The next answer at −12 dB leaves a bias of 0.042 dB, against 0.021 dB for one loss. In another probe of the class three such misses moved the next slot from SF7 to SF8.
+
+Root, in `span_schedule.h`: `slotEmpty()` counts the misses of one Beacon once only if the Client did not answer since that Beacon. DATA in a reserved slot is taken as such an answer, although it shows that the Client did not hear the Beacon. Each later miss then counts, and a run of two or more counts as two losses. If the span is dead, `DeadSpan` leaves out this Client for the same reason, so its misses stay.
+
+Effect: a slightly too careful SF for that Client. How often it happens was not counted, and on air it is NOT MEASURED. Not repaired before the planner is frozen for plan 9, because the effect is small and a repair changes the planner. No bench test is planned.

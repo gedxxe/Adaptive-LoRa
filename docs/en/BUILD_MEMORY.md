@@ -587,14 +587,34 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 2026-12-30. Branch `claude/097-drain` from `main` at `189a7ea`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged.
 
-**Change.** The planner of the Gateway gives a Client with older records its slots one rest apart if its period is below two rests, except in a crowded table (ADR-128). This repairs ERR-291.
+**Change.** The planner of the Gateway gives a Client whose backlog bit is set its slots one rest apart if its period is below two rests, except in a crowded table (ADR-128). This repairs ERR-291.
 
-**Result.** The queue emptied after an outage in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`). All six limits of the repair are met. The age in the 40 joint cells is 0.994 [0.985, 1.001] times that of iteration 096, which holds 1 (`MODEL`). Two candidates were refused as improvements of the age before that. The first check of the cure and of the development cells used seeds that earlier trials had used, so both ran again on fresh ones. [Record and rows](../../logs/test/iteration-097-drain.md) · [Limits and seeds](../agents/STATE.md#scope-of-iteration-097)
+**Result.** After an outage the queue fell to one record or none in each 10 min of an hour in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`). All six limits of the repair are met. The age in the 40 joint cells is 0.994 [0.985, 1.001] times that of iteration 096, which holds 1 (`MODEL`). Two candidates were refused as improvements of the age before that. The first check of the cure and of the development cells used seeds that earlier trials had used, so both ran again on fresh ones. A second reader accepts the code and found a loss that the limits did not count: in some mixed networks the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times in the worst cell (`MODEL`, ERR-293, OPEN). A changed guard was judged once and missed one limit, so the judged form is merged as it is. [Record and rows](../../logs/test/iteration-097-drain.md) · [Limits and seeds](../agents/STATE.md#scope-of-iteration-097)
+
+**Grid move after a restart.** A comparison over all Clients found no rule that beats the present one. ERR-292 is now an accepted limit, without a change of the code (ADR-124). [Record](../../logs/test/iteration-097-grid-move.md)
 
 **Plan 9.** The tool gives the v11 and the v10 arm the planner of the frozen firmware. Without this it would have measured the planner of iteration 096. The plan has a dated note. Nothing of it has run.
 
 **Pages.** A record can go out twice between two Beacons if a Client has more than 64 open attempts. The pages said "once". They now also tell the payload of 32 B from the reading of 26 B in it.
 
-**Checks.** Pending: the full run on the merged commit in both modes, the image, the fault runs.
+**Memory.** The default image at `10d29692` uses 69,328 B static RAM and 497,304 B flash, against 69,328 B and 497,556 B at iteration 096. The margin is 2,352 B under the 71,680 B cap.
 
-**Open.** ERR-292, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+**Checks.** At `10d29692`, on macOS arm64: 31 native suites, 666/666 in Adaptive Mode ([log](../../logs/test/iteration-097-native.log)) and 666/666 in Rotation Mode ([log](../../logs/test/iteration-097-native-rotation.log)), each in four parts of 24, 58, 56 and 528. Python 453/453 in three parts of 52, 78 and 323 ([log](../../logs/test/iteration-097-python.log)). One build of the default image ([log](../../logs/build/iteration-097-build.log)). The commit after it changes documents, logs, the memory figure and the name of the build log in its script. The complete firmware ran 30 simulated runs of 13 h or more with random faults at 1 %, with 2, 9 and 32 Clients, at `c6830524`, a trial merge with the same `src` and `include`: no record was lost from flash, no Client stayed away and no packet left its slot. The slowest Client had a new record 4,170 s after the faults ended, as in iteration 096. Five and four records were given twice in one Gateway session in the two runs with 32 Clients, against five and none before, and one in each of five runs with nine Clients. In 14 further pairs with 32 Clients it was 45 against 46. ASan and UBSan reported nothing in 18 fault-injection, 58 span-evidence and 24 virtual-bench tests and one nine-Client run. [Fault runs](../../logs/test/iteration-097-fault-runs.log)
+
+**Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+
+## Iteration 098 the planner is frozen
+
+2026-12-30. Branch `claude/098-freeze` from `main` at `db58dbd6`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged.
+
+**Question.** Does the drain rule of ADR-128 without its shorter step still empty the queue, and does it take the loss from the neighbours (ERR-293)? One form, limits fixed before the first run.
+
+**Result.** Refused. The loss is gone (worst 1.006 [0.995, 1.016], `MODEL`), but in a network of 16 Clients the queues do not empty: 0.914 more records per Client than with the rule of 097 at 30 s and SF7, limit 0.5 (`HOST_SM`). The rule of 097 is frozen for plan 9. The same runs show for the first time that its cure also works in a network. [Record and rows](../../logs/test/iteration-098-step.md) · [Limits](../agents/STATE.md#scope-of-iteration-098)
+
+**Rescue DATA in a dead span (ERR-294).** An outside review found that a dead span erased what rescue DATA of the same span had told: the record, its time, the next sample and the last send time. The Gateway then gave the Client up to 7 table slots for a sample that had already come. Now only the misses of the table go back. In the 40 joint cells the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`, 12 development seeds), so no change of the age is shown. The judged comparisons of iterations 095 to 097 ran with the fault.
+
+**Test support.** The replay of a Gateway log took rescue DATA for an answer to a table slot, which the firmware does not since ADR-125. A log with rescue DATA gave other tables. `recorded_rescue_data_is_no_answer_to_a_slot` fails with the old replay.
+
+**Checks.** Pending: the full run.
+
+**Open.** ERR-293, ERR-295 (misses after DATA in a reserved slot, small), plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.

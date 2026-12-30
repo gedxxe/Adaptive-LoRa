@@ -753,7 +753,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     backlog_[position] = data.backlog;
     sent_[position] = dataFrame_;
     const bool rescue = rescueSlot();
-    if (rescue) rescued_[position] = dataFrame_;
+    if (rescue) {
+        rescued_[position] = dataFrame_;
+        deadSpan_.rescued(position, dataFrame_);
+    }
     if (adaptDataSf_ && event.metrics && std::isfinite(event.snr))
         ds::linkAnswer(peer.link, event.snr, data.sf, rescue ? uint8_t(0) : demand.duePolls, sameBoot, spare_, ss::kLink);
     const auto sinkAt = clockAtLeast(now);

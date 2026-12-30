@@ -26,6 +26,11 @@ class DrainRecordTest(unittest.TestCase):
             drain_record.harm_table(cells + [cells[0] | {"seed": "895209"}])
         with self.assertRaises(KeyError):
             drain_record.harm_table(cells[1:])
+        mixed = read_rows(drain_record.LOGS / "iteration-097-drain-neighbours.csv.gz")
+        with self.assertRaisesRegex(ValueError, "Unexpected set"):
+            drain_record.neighbour_table(mixed[1:])
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            drain_record.neighbour_table(mixed + mixed[:1])
 
 
 if __name__ == "__main__":

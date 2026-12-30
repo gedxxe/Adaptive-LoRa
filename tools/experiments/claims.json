@@ -86,8 +86,8 @@
     },
     {
       "id": "I097-queue-empties",
-      "text": "A default queue that an outage filled empties again at report periods where it stayed full before.",
-      "scope": "Complete firmware, one Client, a limit of 1 %, 30 s at SF7 and 60 s at SF9, 10 min of outage. One record or none in each 10 min of the hour that starts 30 min (SF7) or 60 min (SF9) after the outage: 80 of 80 runs, against 25 of 80 before the repair. Not in a crowded table. In the 40 joint cells the age ratio is 0.994 [0.985, 1.001] (MODEL), so no change of the age is claimed.",
+      "text": "A default queue that an outage filled falls to one record or none again at report periods where it stayed full before.",
+      "scope": "Complete firmware, one Client, a limit of 1 %, 30 s at SF7 and 60 s at SF9, 10 min of outage. One record or none in each 10 min of the hour that starts 30 min (SF7) or 60 min (SF9) after the outage: 80 of 80 runs, against 25 of 80 before the repair. Not in a crowded table. In the 40 joint cells the age ratio is 0.994 [0.985, 1.001] (MODEL), so no change of the age is claimed. In some mixed networks near full load the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times with 96 Clients at 60 and 300 s (MODEL, ERR-293).",
       "evidence": "HOST_SM",
       "physical": false,
       "artifacts": [

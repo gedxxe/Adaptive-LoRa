@@ -81,7 +81,7 @@ def model(engine, scenario, seed, start, end):
         "period_mix": f"fixed:{period}", "rf": "homogeneous:20", "traffic": "periodic", "control_loss": loss,
         "profile": "ID_920_923" if duty else "US_FCC_15_249", "frame_format": "v10", "rescue": 3, "paced_duty": 1,
         "tx_watchdog_reserve": 1, "queue_depth": 8 * durable, "newest_first": durable, "count_refused": durable,
-        "hold_newest": durable,
+        "hold_newest": durable, "drain": 1,
     }
     with tempfile.TemporaryDirectory(prefix="bench-model-") as temp:
         path = Path(temp, "scenario.txt")
