@@ -136,7 +136,8 @@ class ExperimentEngine(unittest.TestCase):
             ("interference_capture_db", "interference_capture_db=61"), ("interference_exponent", "interference_exponent=0.9"),
             ("even_phases", "even_phases=1\ntraffic=poisson"), ("fixed_sync_s", "fixed_sync_s=60"),
             ("data_loss", "data_loss=0.1\ndata_loss=0.1"), ("x_data_loss", "x_data_loss=0.1"),
-            ("margin", "frame_format=v9\nmargin=2"), ("rescue", "frame_format=v9\nrescue=7"), ("drain", "frame_format=v10\ndrain=2"), ("list", "frame_format=v8\nlist=1"),
+            ("margin", "frame_format=v9\nmargin=2"), ("rescue", "frame_format=v9\nrescue=7"), ("drain", "frame_format=v10\ndrain=2"),
+            ("list", "frame_format=v8\nlist=1"),
             ("clock_drift_ppm", "clock_drift_ppm=501"), ("timing_jitter_us", "timing_jitter_us=100001"),
             ("model_duty_ppm", "model_duty_ppm=5000"),
             ("model_duty_ppm", "profile=MODEL_DUTY\nmodel_duty_ppm=1000001"),
@@ -617,6 +618,16 @@ class ExperimentEngine(unittest.TestCase):
         self.assertLess(sum(age(30, 1, seed) for seed in seeds), 0.75 * sum(age(30, 0, seed) for seed in seeds))
         # At 300 s a spare slot fits between two samples, so the rule changes nothing.
         self.assertEqual(age(300, 1, 893421), age(300, 0, 893421))
+
+    # With 128 Clients at 30 s the table has a slot for one sample in three. Slots for older records left other Clients without one.
+    def test_drain_takes_no_slots_from_others_in_a_crowded_table(self):
+        base = {"frame_format": "v10", "rescue": 3, "clients": 128, "hours": 4, "rf": "homogeneous:20", "control_loss": 0.1, "data_loss": 0.1,
+                "queue_depth": 8, "period_mix": "fixed:30", "newest_first": 1, "count_refused": 1, "hold_newest": 1, "profile": "ID_920_923",
+                "paced_duty": 1, "tx_watchdog_reserve": 1}
+        def age(drain):
+            return sum(float(self.run_model(base | {"drain": drain}, seed=seed, access="ADAPTIVE", sf="OUTER_LOOP")[0]["aoi_norm_mean"])
+                       for seed in range(893422, 893430))
+        self.assertLess(age(1), 1.07 * age(0))
 
     def test_queue_of_the_engine_follows_the_numbers_and_the_line_of_the_firmware(self):
         probe = self.work / "probe.cpp"

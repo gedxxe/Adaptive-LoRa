@@ -321,7 +321,8 @@ struct Rules {
     float open = 2.5f;    // Open slots kept free in a frame for each sample expected there from irregular Clients.
     float time = 0.6f;    // And at most this share of the time of a frame beside the open slots. 0: no limit.
     float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
-    bool drain = true;    // A Client with older records and a period below two rests gets its slots one rest apart (ERR-291).
+    bool drain = true;    // A Client with older records and a period below two rests gets its slots one rest apart (ERR-291),
+                          // unless the table is crowded.
 };
 
 // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
@@ -336,6 +337,17 @@ public:
           backlog_(backlog), gap_(gap), rules_(rules) {}
 
     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
+        drain_ = rules_.drain;
+        // In a crowded table more slots for the older records of some Clients would leave others without one.
+        if (!select(table, frame, turn, back) && drain_) {
+            drain_ = false;
+            select(table, frame, turn, back);
+        }
+    }
+
+private:
+    // False, without a table, if a Client drains although the best table leaves out much of the known demand.
+    bool select(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
         table.reset();
         frame_ = frame;
         turn_ = turn;
@@ -407,6 +419,8 @@ public:
             if (announced(p)) ++known, need += 1 / std::max(cycle(p), float(spacing_[dataSf_[p] - phy::dataSf]));
         }
         const bool random = random_ = 2 * known < all;
+        // Members can take turns, and nobody drains, if the best table serves too small a share of the samples.
+        const auto crowded = [&] { return !best.complete && float(best.slots) < rules_.load * need * float(best.frames); };
         // Keep the ordinary table when it already serves all known demand.
         if (rules_.group && (random || !best.complete)) {
             const auto search = [&](bool same) {
@@ -424,8 +438,7 @@ public:
                 cycle_ = 0;
             }
             if (rules_.group & 2) {
-                const bool crowded = !best.complete && float(best.slots) < rules_.load * need * float(best.frames);
-                if (crowded || random) {
+                if (crowded() || random) {
                     const auto old = best;
                     const auto oldCycle = bestCycle;
                     if (random) best = {};
@@ -440,6 +453,8 @@ public:
         repeat_ = best.repeat;
         cycle_ = bestCycle;
         turns_ = bestTurns;
+        if (drain_ && rules_.group && crowded())
+            for (uint16_t p = 0; p < count_; ++p) if (drains(p)) return false;
         if (!ready) this->known(table, best.frames, back, best.pause);
         if (!turns_) {
             others(table);
@@ -449,9 +464,9 @@ public:
         // By frame, equal ones in their order. std::stable_sort would take memory from the heap on the board.
         for (uint8_t i = 1; i < table.n; ++i)
             for (uint8_t k = i; k && earlier(table.entries[k], table.entries[k - 1]); --k) std::swap(table.entries[k], table.entries[k - 1]);
+        return true;
     }
 
-private:
     // The bitmap has no order, so members of one frame come in the order of the registry.
     static bool earlier(const Slot& a, const Slot& b) {
         if (a.offset != b.offset) return a.offset < b.offset;
@@ -747,7 +762,7 @@ private:
     // older() needs a full rest before and after a slot. With slots right after the samples, less than two rests apart, there is
     // no such frame, and if the period is a whole number of frames that never changes: the queue would stay full.
     bool drains(uint16_t p) const {
-        return rules_.drain && backlog_(uint8_t(p)) && std::ceil(cycle(p) - 0.1f) < float(2 * spacing_[dataSf_[p] - phy::dataSf]);
+        return drain_ && backlog_(uint8_t(p)) && std::ceil(cycle(p) - 0.1f) < float(2 * spacing_[dataSf_[p] - phy::dataSf]);
     }
 
     float cycle(uint16_t p) const { return std::clamp(1 / std::max(clients_[p].rate, 1e-4f), 1.0f, float(kNever)); }
@@ -825,6 +840,7 @@ private:
     uint32_t open_ = 0;  // Time kept free for open slots.
     bool forced_ = false;
     uint16_t most_ = 0;  // Bits for the entries.
+    bool drain_ = false;  // Rules::drain, but not in a crowded table.
     bool repeat_ = false, turns_ = false, random_ = false;
     uint8_t cycle_ = 0, rounds_ = 1;
     uint8_t cap_ = kSlots;  // Most table slots of the span.
