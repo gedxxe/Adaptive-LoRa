@@ -1244,6 +1244,50 @@ void the_silent_first_span_keeps_the_order_of_the_turns() {
     TEST_ASSERT_EQUAL_UINT64(0, listed[0] & listed[1]);
 }
 
+// Two Clients announce a sample that is far away. The one whose DATA says that older records wait gets a slot in each frame,
+// wherever it stands in the registry. The other one gets only the entry of a Client that waited more than 16 Beacons.
+void only_the_client_with_older_records_gets_the_free_slots() {
+    for (const unsigned waiting : {0u, 1u}) {
+        LinkPair pair(2, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE);
+        pair.tickUs = 4000;
+        pair.snrDb = 5;
+        PayloadQueue queues[2];
+        const uint8_t sample[7]{1};
+        for (unsigned i = 0; i < 2; ++i) {
+            QueueSettings line;
+            line.capacity = i == waiting ? kPayloadQueueDepth : 1;
+            TEST_ASSERT_TRUE(queues[i].begin(line, 32, 7 + i));
+            pair.client(i).queue = &queues[i];
+            pair.client(i).port->setNextSampleAt(1700000000);
+            queues[i].submit(sample, sizeof(sample));
+        }
+        const auto drive = [&](uint64_t end) {
+            for (; pair.now < end; pair.tick()) while (queues[waiting].depth() < kPayloadQueueDepth) queues[waiting].submit(sample, sizeof(sample));
+        };
+        drive(300000000);
+        TEST_ASSERT_EQUAL_UINT(0, queues[!waiting].depth());
+        const auto from = pair.history.size();
+        drive(900000000);
+        unsigned slots[2]{}, frames = 0, beacons = 0;
+        for (auto i = from; i < pair.history.size(); ++i) {
+            const auto& packet = pair.history[i];
+            if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+            ++beacons;
+            frames += body.frames;
+            for (uint8_t f = 0; f < body.frames; ++f) {
+                const auto frame = v10::frameSlots(body, f);
+                for (unsigned k = 0; k < frame.count; ++k) ++slots[frame.slots[k].position];
+            }
+        }
+        std::printf("OLDER,waiting=%u,frames=%u,slots=%u/%u\n", waiting, frames, slots[0], slots[1]);
+        TEST_ASSERT_GREATER_THAN_UINT(20, frames);
+        TEST_ASSERT_EQUAL_UINT(frames, slots[waiting]);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(beacons / 16, slots[!waiting]);
+    }
+}
+
 // An airtime deferral leaves another gap in which the Adaptive Gateway can listen
 // for the old grid. Rotation Mode does not listen for old rescue packets.
 void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
@@ -1917,6 +1961,7 @@ int main() {
     RUN_TEST(a_stalled_gateway_still_finds_the_old_grid);
     RUN_TEST(the_span_of_the_first_beacon_still_finds_the_old_grid);
     RUN_TEST(the_silent_first_span_keeps_the_order_of_the_turns);
+    RUN_TEST(only_the_client_with_older_records_gets_the_free_slots);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
     RUN_TEST(the_rescue_rule_changes_at_its_documented_borders);
     RUN_TEST(the_rescue_rule_counts_a_client_for_1920_frames);
