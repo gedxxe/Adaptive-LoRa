@@ -85,36 +85,37 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ## Last iteration
 
-Iteration 094 compares the firmware with the study engine packet by packet. With 128 Clients at 60 s and 1 % both send the same packets once the draws are common and the named differences are matched. Two faults of the firmware (ERR-248, ERR-249) and one of the engine (ERR-250) are repaired. Plan 7 was not repeated.
-In 40 new scenarios with several disturbances at once (plan 8, `MODEL`) the data of the schedule are older than those of the tuned calendar, 1.64 times in the prespecified comparison. Two audits of firmware and tools, one by reading and one with injected faults, gave the entries ERR-251 to ERR-272. The rule, the wire and the numbers of plan 7 are unchanged, and no board has run the repairs.
-[Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Scenarios, audit and repairs](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
+Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
+G1 traced the loss in the joint cells chiefly to missed Beacons that leave
+Clients without table slots. The independent repeat of G1 remains open.
+G2 finished both rule rounds. The Beacon advertises the rescue cadence and
+send chance. A clock estimate can extend rescue to 4 h. In the development
+model, age versus wire v10 is 0.665 [0.609, 0.730] with only the newest sample
+and 0.936 [0.907, 0.966] with eight records. Eight of 40 cells have older data
+with eight records, and the share delivered is 0.985 [0.972, 1.000] times v10.
+With only the newest sample and a Gateway limit below 1 %, age is 1.322
+[1.199, 1.461] times the tuned calendar's.
 
-Iteration 093 adds five parts to the schedule for wire v10: a compact list, an SF rule that weighs losses, a repair when a whole span stays without an answer, steady slots for random samples and a rescue slot at SF10 (ADR-120).
-The rule was developed on seeds 1 to 20 and confirmed on 9900 to 9939 (`MODEL`): 33 of 33 tests supported. Against the tuned calendar it is younger in 73 of 123 cells, older in 40 and open in 10. In the stable periodic mix (a fifth of the Clients at 60 s, the others at 900 s) the data are 3 to 9 % younger with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar has less time with data older than two periods in 93 of 123 cells. The bound on the wait is proved again. The firmware runs in host tests, and no board has run it.
+G4 passed on the host at `6a92bba`: 632/632 native tests in each mode, 425/425
+Python tests, 71,384 B static RAM and 496,484 B flash in the default image.
+The Gateway can align to an old rescue grid when it hears a packet. It often
+hears none with one or two blind Clients, so overlap remains possible.
+G3 (an unseen confirming study) and G5 (independent paper review and board
+test kit) remain open. Radio timing and range are NOT MEASURED.
+[Record](../en/BUILD_MEMORY.md#iteration-095-wire-v11-a-rescue-slot-that-follows-the-silent-clients)
+
+Iteration 094 matched wire v10 firmware and model packets under named
+conditions. In Plan 8 the prespecified ratio to the tuned calendar was 1.637
+[1.380, 1.941] under joint disturbances.
+[Agreement](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Plan 8](../en/BUILD_MEMORY.md#joint-scenarios-audit-and-repairs-of-iteration-094)
+
+Iteration 093 introduced wire v10 and ran Plan 7. The tuned calendar had
+younger data in 40 of 123 cells, the adaptive schedule in 73, with 10 open.
 [Record](../en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells)
 
-Iteration 092 is a new audit of the firmware, the proofs, the numbers and the pages. A forged Beacon can no longer end a session at a radio restart (ERR-241).
-A second simulator, written from the text alone, gives the same direction in seven stable cells. The loss with drifting links comes from the 6.7 % of the Clients
-that miss the SF9 Beacon most of the time. The gain over the calendar at 1 % ends with a higher load, interference, lost DATA or less link margin. Five variants of the rule were tried and not adopted (ADR-119).
-The schedule, the wire and the study results are unchanged.
-[Record](../en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells)
-
-Iteration 091 removes the tools, study files and logs that only wire v7 used. They stay in Git at commit `c558ae8`. The firmware and
-the results of wire v8 and v9 are unchanged.
-[Record](../en/BUILD_MEMORY.md#iteration-091-tools-and-logs-of-wire-v7-removed)
-
-Iteration 090 lets one signed Beacon cover a span of 2 to 32 frames of 7.5 s (wire v9,
-ADR-114). The Gateway computes the span for each Beacon from its remaining airtime and the announced sample times, and
-table entries can repeat (ADR-118). In the third confirming MODEL run (77 cells, 40 seeds) the data of the adaptive schedule are 2 to 10 % younger
-than those of a tuned calendar with 64 or 128 Clients and a limit of 1 % or more, and younger than ALOHA at
-every limit. This holds for periodic samples, stable links, permanent power and a queue of one sample. With 64 Clients at 1 %, lost Beacons and blockage,
-weak links or a queue of eight, as in the default firmware, take away the gain over the calendar (ratio 1.00 to 1.01). The calendar is younger at 0.5 %, with
-random samples, and in the mean with drifting links. All 85 planned
-comparisons passed. Two earlier runs were replaced because of ERR-229 and ERR-232. The calendar does not know the sampling times. Against
-one that does, the adaptive data are 3 to 8 % older with 64 or 128 Clients at 1 % or more or without a limit (ERR-240).
-Everything on air is NOT MEASURED.
-[Results](../research/README.md#9-results) ·
-[Build record](../en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames)
+Iterations 090 to 092 introduced a Beacon spanning several frames, removed
+obsolete wire-v7 tools, and audited the firmware, model and proofs.
+[Build memory](../en/BUILD_MEMORY.md)
 
 ## In flight
 
