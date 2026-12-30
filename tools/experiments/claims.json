@@ -74,8 +74,8 @@
     },
     {
       "id": "V11-weak-cause",
-      "text": "The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions in open and rescue slots of Clients without a usable table slot are another.",
-      "scope": "Exploratory development runs on four used cells of Plan 9, seeds 902001 to 902012, eight records. Age against stock v11 with a Beacon at SF10 and its airtime: 0.540 [0.500, 0.584] in N15, 0.678 [0.661, 0.694] in N05, 0.883 [0.811, 0.961] in N18 and 0.867 [0.823, 0.913] in N11-W100. In N15, N05 and N18 the data stay 2.07 to 4.03 times as old as with the calendar. With one contender of each rescue slot received: 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15, no change shown in the other two. Collisions in open slots are counted, not removed. In ten cells with 0 to 25 % weak Clients the Beacon at SF10 gives 1.032 [0.975, 1.094], from 0.556 to 1.985.",
+      "text": "The SF9 Beacon and rescue-slot collisions contribute to the older data of weak Clients with wire v11.",
+      "scope": "Exploratory development runs on four used cells of Plan 9, seeds 902001 to 902012, eight records. Age against stock v11 with a Beacon at SF10 and its airtime: 0.540 [0.500, 0.584] in N15, 0.678 [0.661, 0.694] in N05, 0.883 [0.811, 0.961] in N18 and 0.867 [0.823, 0.913] in N11-W100. In N15, N05 and N18 the data stay 2.07 to 4.03 times as old as with the calendar. With one contender of each rescue slot received: 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15, no change shown in the other two. The runs counted open-slot collisions as another possible contributor. Their share is unknown. In ten cells with 0 to 25 % weak Clients the Beacon at SF10 gives 1.032 [0.975, 1.094], from 0.556 to 1.985.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

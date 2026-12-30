@@ -10,11 +10,11 @@
 
 | `study` | Runs |
 |---|---|
-| `idealization` | 22 cells with a Gateway limit of 0.35, 0.6 or 0.85 % (11 profiles, `L1` with the length correction), seeds 890001 to 890004, eight arms |
+| `idealization` | 22 cells with a Gateway limit of 0.35, 0.6 or 0.85 % (11 profiles, each with `L0` and `L1`, with the length correction), seeds 890001 to 890004, eight arms |
 | `planner` | The same cells and seeds with eight changed planner rules |
 | `limit` | All 40 cells at each of seven limits, the same for both roles, seeds 890001 to 890003. The calendar has the best of nine settings of Plan 8, chosen on seeds 890201 and 890202 |
 
-A ratio is the mean of the log ratios of the ages over seeds, then over the two cells of a profile, then over the profiles. The interval is `cluster_interval` of [`wire_v11_agreement_study.py`](../../tools/wire_v11_agreement_study.py), 4,000 bootstrap draws over the profiles. It does not cover the choice of the seeds.
+A ratio is the exponential of the mean log age ratio over seeds, then over the two cells of a profile, then over profiles. The interval is `cluster_interval` of [`wire_v11_agreement_study.py`](../../tools/wire_v11_agreement_study.py), 4,000 bootstrap draws over the profiles. It does not cover the choice of the seeds.
 
 ## Results
 
@@ -31,7 +31,7 @@ Age of wire v11 divided by the age of the calendar: 1.290 [1.167, 1.422] without
 
 The parts overlap and must not be added. The mean time from one Beacon to the next was 397, 195 and 139 s at 0.35, 0.6 and 0.85 % (3,600 s divided by the mean number in an hour).
 
-The youngest of nine planners in each cell, the stock one and the eight changed ones, chosen on the same seeds, leaves 1.154 [1.007, 1.298].
+Choosing the youngest of the eight planner variants in each cell on the same seeds gives 1.154 [1.007, 1.298]. Adding the stock planner to the choices gives the same result.
 
 | Limit of both roles | 0.35 % | 0.6 % | 0.85 % | 1 % | 1.3 % | 2 % | 3.5 % |
 |---|---:|---:|---:|---:|---:|---:|---:|

@@ -2,7 +2,9 @@
 
 30 December 2026. Evidence class `MODEL`, development runs only. On air: NOT MEASURED.
 
-**Answer.** The Beacon at SF9 is one cause of the old data of weak Clients with wire v11, and not the only one. Collisions in the open and rescue slots of Clients without a table slot that they can use are another. Neither of the two changes below brings N15, N05 or N18 near the calendar. The tuning for each network explains little of the calendar's lead: a [calendar with one setting for all 20 networks](#one-calendar-setting-for-all-networks) did nearly as well.
+**Answer.** The SF9 Beacon and rescue-slot collisions contribute to the older data of weak Clients with wire v11. The runs counted open-slot collisions as another possible contributor. Their share is unknown. Neither of the two changes below brings N15, N05 or N18 near the calendar. The tuning for each network explains little of the calendar's lead: a [calendar with one setting for all 20 networks](#one-calendar-setting-for-all-networks) did nearly as well.
+
+**Correction, 2026-12-31.** The summary in the [Plan 9 record](iteration-095-plan-9.md) groups open and rescue collisions together. The intervention here isolates rescue collisions only.
 
 **What this is not.** The cells are used cells of [plan 9](iteration-095-plan-9.md), chosen after its result, and the seeds 902001 to 902012 are development seeds, used in all parts of this page. So this explains a known loss and confirms nothing. The changes are switches of the model and no candidates for the firmware. The verdict of plan 9 does not depend on them. The runs were checked by their author. The writer of this page made the numbers again from the rows.
 

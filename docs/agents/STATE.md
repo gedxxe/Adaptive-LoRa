@@ -13,9 +13,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 098 |
-| Last error entry | ERR-296 |
+| Last error entry | ERR-297 |
 | Last decision | ADR-128 |
-| Next numbers | Iteration 099, ERR-297, ADR-129 |
+| Next numbers | Iteration 099, ERR-298, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -27,7 +27,7 @@ The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteratio
 
 | Gate | State |
 |---|---|
-| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9, and collisions in open and rescue slots of Clients without a usable table slot. They do not explain the whole loss. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
+| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9 and rescue-slot collisions contribute. Open-slot collisions were counted and may also contribute. Their share is unknown. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
 | G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
 | G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
 | G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
@@ -97,13 +97,13 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 | Work | State |
 |---|---|
-| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). |
+| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). The A4 scorer omitted the time for the last Beacon (ERR-297). |
 
 Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 to 71.
 
 ## Next
 
-**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. First [development runs](../../logs/test/iteration-095-weak-client-cause.md) on four used cells name the Beacon at SF9 as one cause and collisions in open and rescue slots of Clients without a usable table slot as another. Neither explains the whole loss. The tuning of the calendar for each network explains little of its lead: one common setting gave data 1.028 [1.009, 1.048] times as old. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
+**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. First [development runs](../../logs/test/iteration-095-weak-client-cause.md) on four used cells identify contributions from the SF9 Beacon and rescue-slot collisions. Open-slot collisions were counted and may also contribute. Their share is unknown. The tuning of the calendar for each network explains little of its lead: one common setting gave data 1.028 [1.009, 1.048] times as old. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
 
 Work on boards starts when the owner asks for it.
 
