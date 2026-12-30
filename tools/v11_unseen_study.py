@@ -400,6 +400,7 @@ class Study:
         self.out, self.db, self.workers = out, db, workers
         self.engine, self.observer = out / "build/engine", out / "build/observer"
         self.log = out / "failures.txt"
+        self.binaries = None  # Their digests, once this study has an identity.
         self.complete = False  # True: read the saved rows and start no engine.
         self.started = time.monotonic()
 
@@ -438,7 +439,15 @@ class Study:
         if changed:
             raise ValueError("Resume requires the original clean commit, manifest and binaries. "
                              f"Changed: {', '.join(changed)}")
+        self.binaries = now["engine_sha256"], now["observer_sha256"]
         return now
+
+    def binaries_changed(self):
+        """A row of another binary would stay in the database when the right one comes back, so check before each save."""
+        try:
+            return self.binaries is not None and (digest(self.engine), digest(self.observer)) != self.binaries
+        except OSError:
+            return True
 
     def note(self, key, reason):
         """Write a lost attempt to the text file, which must also work when the database does not."""
@@ -501,6 +510,10 @@ class Study:
                         problems.append(f"{job}: {reason}")
                         if lost := self.save("INSERT INTO failures VALUES (?, ?)", key, type(error).__name__):
                             problems.append(f"{job}: failure not saved in the database, {lost}")
+                        continue
+                    if self.binaries_changed():
+                        self.note(key, "run complete but not saved, a binary changed")
+                        problems.append(f"{job}: run complete but not saved, a binary changed")
                         continue
                     record = future.result()
                     if lost := self.save("INSERT INTO runs VALUES (?, ?)", key, json.dumps(record, allow_nan=False)):

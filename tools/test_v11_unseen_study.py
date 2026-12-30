@@ -478,6 +478,20 @@ class OneRunTests(unittest.TestCase):
         self.main()
         self.simulate.assert_not_called()
 
+    def test_row_of_another_binary_is_not_saved(self):
+        self.main("preflight")
+        before = self.count("runs")
+
+        def swap(*arguments):
+            (self.out / "build/engine").write_bytes(b"other")
+            return self.record(*arguments)
+        self.simulate.side_effect = swap
+        self.refused("not saved, a binary changed")
+        self.assertEqual(self.count("runs"), before)
+        self.write_binaries(self.out / "build")
+        self.simulate.side_effect = self.record
+        self.main()
+
     def test_output_folder_must_survive_a_build(self):
         for place in (".pio/build/x", ".pio/libdeps", ".PIO/Build"):
             self.out = study.ROOT / place
