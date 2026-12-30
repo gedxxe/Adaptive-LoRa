@@ -50,7 +50,18 @@ def default_queue_depth():
     return int(match[1])
 
 
+def default_hold_newest(source=None):
+    """1 if the sampler of the firmware holds the sample that its full queue refused, else 0."""
+    if source is None:
+        source = (ROOT / "src/app/firmware_runtime.cpp").read_text(encoding="utf8")
+    match = re.search(r"^void FirmwareRuntime::offerSample\(.*?^}", source, re.MULTILINE | re.DOTALL)
+    if not match or "QUEUE_FULL" not in match[0]:
+        raise ValueError("Cannot read what the firmware does with a refused sample")
+    return int("holdSample(" in re.sub(r"//.*", "", match[0]))
+
+
 DEPTHS = (0, default_queue_depth())
+HOLD_NEWEST = default_hold_newest()
 ARMS = ("v11", "v10", "dense")
 GUARDS = (32, 200)
 SHARES = (0, 25, 50, 75, 100)
@@ -61,6 +72,7 @@ HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
 BUDGET_S = 4 * 3600
 LOCK_WAIT_S = 600
 TIMEOUT_S = 120
+CALL_OVERHEAD_S = 0.05  # Files, lock and process start of one engine call, outside its own time.
 STOP_REQUESTED = threading.Event()
 
 
@@ -108,6 +120,8 @@ def options_for(cell, depth, arm, setting=None):
         "control_loss": row["drop"], "length_loss": row["length_loss"],
         "clock_drift_ppm": 16, "queue_depth": depth, "count_refused": 1, "newest_first": int(depth > 0),
     }
+    if depth and HOLD_NEWEST:  # The same for every arm. An engine without the option gets no unknown key.
+        options["hold_newest"] = 1
     if arm == "dense":
         repeats, step, period_weight, slot_weight, hold, sync, guard = setting
         return options | plan7.ARMS["dense"][2] | {
@@ -264,7 +278,7 @@ def manifest():
         "evidence": "MODEL", "engine_base": FROZEN_ENGINE_COMMIT or PREFLIGHT_ENGINE_COMMIT, "generator_seed": GENERATOR_SEED,
         "preflight_seeds": list(PREFLIGHT_SEEDS), "tuning_seeds": list(TUNING_SEEDS),
         "evaluation_seeds": list(EVALUATION_SEEDS), "cells": CELLS, "joint": JOINT, "sweeps": SWEEPS,
-        "depths": DEPTHS, "arms": ARMS, "primary": PRIMARY,
+        "depths": DEPTHS, "hold_newest": HOLD_NEWEST, "arms": ARMS, "primary": PRIMARY,
         "guards_us_per_s": GUARDS, "calendar_candidates": plan8.SETTINGS, "stages": STAGES,
         "metrics": METRICS, "preflight_jobs": list(preflight_jobs()),
     }
@@ -350,13 +364,15 @@ class Study:
 
     def preflight(self):
         runs = self.run(list(preflight_jobs()))
-        longest = {name: max(row[name] for row in runs.values()) for name in ("seconds", "stock_seconds")}
+        paired = {arm: max(row["seconds"] for job, row in runs.items() if job[2] == arm) for arm in ARMS}
+        stock = max(row["stock_seconds"] for job, row in runs.items() if job[2] == "dense")
         n_pre, n_tune, n_eval = run_counts()
-        need = 1.25 * (n_tune * longest["stock_seconds"] + n_eval * longest["seconds"]) / self.workers + 300
+        engine_s = n_tune * stock + n_eval / len(ARMS) * sum(paired.values())
+        need = 1.25 * (engine_s + (n_tune + 2 * n_eval) * CALL_OVERHEAD_S) / self.workers + 300
         print(f"Preflight: {n_pre} paired runs, {2 * n_pre} engine calls, {time.monotonic() - self.started:.2f} s wall",
               flush=True)
-        print(f"Longest: {longest['stock_seconds']:.3f} s stock, {longest['seconds']:.3f} s paired; "
-              f"projected budget: {need / 60:.1f} min at {self.workers} workers", flush=True)
+        print(f"Longest: {stock:.3f} s for a tuning run; paired "
+              f"{', '.join(f'{arm} {value:.3f} s' for arm, value in paired.items())}; projected budget: {need / 60:.1f} min at {self.workers} workers", flush=True)
         return need
 
     def tune(self):
@@ -387,6 +403,29 @@ def decision(high):
     if high < 1:
         return "better"
     return "level" if high <= 1.05 else "worse"
+
+
+def over_scenarios(rows, depth, baseline):
+    """The age ratio with the scenario as the unit: t interval, variance within the two Gateway strata pooled."""
+    means = {cell: statistics.fmean(math.log(rows[cell, depth, "v11", seed]["age"] / rows[cell, depth, baseline, seed]["age"])
+                                    for seed in EVALUATION_SEEDS) for cell in JOINT}
+    strata = [[means[c] for c in JOINT if (CELLS[c]["ppm"] < 10000) == below] for below in (True, False)]
+    df = len(JOINT) - len(strata)
+    variance = sum((len(part) - 1) * statistics.variance(part) for part in strata) / df
+    half = t_quantile(0.975, df) * math.sqrt(variance / len(JOINT))
+    center = statistics.fmean(means.values())
+    return {"depth": depth, "baseline": baseline, "estimate": math.exp(center),
+            "interval": [math.exp(center - half), math.exp(center + half)], "verdict": decision(math.exp(center + half))}
+
+
+def count_cells(estimates, depth, baseline):
+    """How many joint cells v11 wins, loses or leaves open, by their adjusted age intervals."""
+    found = {"depth": depth, "baseline": baseline, "v11_younger": [], "v11_older": [], "open": []}
+    for entry in estimates:
+        if (entry["depth"], entry["baseline"], entry["metric"]) == (depth, baseline, "age") and entry["subset"] in JOINT:
+            low, high = entry["interval"]
+            found["v11_younger" if high < 1 else "v11_older" if low > 1 else "open"].append(entry["subset"])
+    return found
 
 
 def summarize(records):
@@ -433,7 +472,13 @@ def summarize(records):
         interval = [transform(center - half), transform(center + half)]
         estimates.append(entry | {"estimate": transform(center), "interval": interval})
     headline = next(entry for entry in estimates if entry["family"] == "primary")
-    return {"verdict": decision(headline["interval"][1]), "secondary_family_size": len(comparisons) - 1,
+    pairs = list(itertools.product(DEPTHS, ARMS[1:]))
+    scenarios = [over_scenarios(rows, *pair) for pair in pairs]
+    return {"verdict": decision(headline["interval"][1]),
+            "verdict_over_scenarios": next(row["verdict"] for row in scenarios if (row["depth"], row["baseline"]) == PRIMARY[1:3]),
+            "effect": "v11 / baseline for ratios, v11 - baseline for differences",
+            "over_scenarios": scenarios, "joint_cells": [count_cells(estimates, *pair) for pair in pairs],
+            "secondary_family_size": len(comparisons) - 1,
             "comparisons": estimates}
 
 
