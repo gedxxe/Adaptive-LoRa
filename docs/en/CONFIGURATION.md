@@ -88,6 +88,7 @@ The console refuses a command without a change to the stored record:
 | Error | Meaning | What to do |
 |---|---|---|
 | `invalid_rf_profile`, `invalid_band_filter`, `invalid_number`, `invalid_field_or_range` | An unknown value or key, not a number, or outside the range | Send the command again with a value from [this table](#provisioned-settings) |
+| `invalid_command`, `too_many_tokens`, `line_too_long` | Not a command of `help`, more than 6 words, or a line of more than 127 characters or with a character outside printable ASCII | Send the command again |
 | `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
 
 ## Role record format
@@ -355,6 +356,8 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
 | `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
+| `ADAPTIVE_LORA_WEAK_RETURN` | Environment variable | `FIRST,LAST`: `test_virtual_bench` prints the return times of weak Clients for this range of seeds instead of its tests |
+| `ADAPTIVE_LORA_HOST_EXPERIMENTS`, `ADAPTIVE_LORA_SANITIZE` | Macro, environment variable | The long experiments and the sanitizer runs of the [nightly job](CI.md#what-each-check-does) |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
