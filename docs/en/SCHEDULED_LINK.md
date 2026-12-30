@@ -43,12 +43,12 @@ echoes, the longest wait first. While a Client has waited more than 16 Beacons f
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
-queued records take turns. After a [held sample](#integration) the next three DATA take the first
+queued records take turns. After a [held sample](#integration) the next four DATA take the first
 record of the line, after a queued one the next. A record without an ACK goes to the end of the line, and
 one that is on its way is passed over. So while new samples come without end, each of eight records goes out
 within 16 DATA, and again within 16 after a lost ACK. DATA in a rescue slot do not count: there the newest sample always
 goes first, because an ACK is rare and a record would go out again. A record leaves the queue only with
-its ACK. After a restart the oldest record goes first. The next-sample hint counts frames of 7.5 s from the start of the
+its ACK. A restart begins again with the newest one, so it adds one DATA. The next-sample hint counts frames of 7.5 s from the start of the
 frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
 least 255 frames. A second bit in the header says that older records wait.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
@@ -376,7 +376,7 @@ A refused call uses no record number, so a new try with the same sample is
 free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
 leaves a gap of one for a sample that is never sent. `holdSample` also
 keeps the bytes in one place in RAM, without a flash write. While records wait, a held sample gets one of
-four DATA outside the rescue slot. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
+five DATA outside the rescue slot. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
 replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
 means that it was only counted, as by `skipSample`. The built-in periodic
 sampler keeps a sample that gets `BUSY` or `STORE_FAILED`, with its sampling

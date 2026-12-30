@@ -108,7 +108,6 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
             ++counters_.restored;
         }
         counters_.highWater = count_;
-        oldestTurns_ = count_ != 0;  // Else a Client that restarts after each DATA would never send a stored record.
         store_ = store;
     }
     settings_ = settings;

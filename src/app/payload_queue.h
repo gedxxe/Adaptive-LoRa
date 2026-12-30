@@ -124,7 +124,7 @@ public:
     // gap in the numbers, from which the Gateway learns the report rate.
     void skipSample() { if (active_) numbers_.skip(); }
     // Call instead of skipSample() to give up a refused sample but let it use a slot that comes in time.
-    // The attached port keeps it in RAM. While records wait, it has one of four DATA. It is not accepted:
+    // The attached port keeps it in RAM. While records wait, it has one of five DATA. It is not accepted:
     // the next sample that is held or queued replaces it, and a reset loses it. Returns false if it was
     // only counted, as by skipSample(). Do not submit a held sample again.
     bool holdSample(const uint8_t* bytes, size_t length);
@@ -136,7 +136,7 @@ public:
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }
-    static constexpr uint8_t kTurnsAfterHeld = 3;  // See candidate().
+    static constexpr uint8_t kTurnsAfterHeld = 4;  // See candidate().
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
@@ -147,7 +147,7 @@ private:
     enum class Removal : uint8_t { NONE, DELIVERED, NOT_ADMITTED, SUPERSEDED, EXPIRED };
     friend class PayloadPort;
     SubmitResult frame(const uint8_t* bytes, size_t length, StoredRecord& record);
-    // Who sends next. The newest sample, held or queued, goes first. After a held one the next three DATA, and after a
+    // Who sends next. The newest sample, held or queued, goes first. After a held one the next four DATA, and after a
     // queued one the next, take the first record of the line. A record without an ACK goes to the end of the line.
     // So the line has at least every second DATA: while samples come without end, each of 8 records goes out within 16
     // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.

@@ -77,7 +77,7 @@ struct Node {
         if (!s.keepSample) pending = Sample{}, behind.clear();
         held = Sample{};
         numbers = skipped = 0;
-        oldestTurns = s.holdNewest && pending.serial;
+        oldestTurns = 0;
         lines = 0;  // The restart reads the store in its own order.
         pending.line = 0;
         for (auto& x : behind) x.line = ++lines;

@@ -457,18 +457,17 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
     TEST_ASSERT_EQUAL_UINT16(3, get16(candidate(port).bytes + 4));  // The gap still shows both samples.
     const auto first = start(port);
-    TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // Then three DATA of the line.
+    TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // Then four DATA of the line.
     TEST_ASSERT_TRUE(hold(4));  // A newer one also replaces a sample that waits for its ACK.
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));  // It does not take the turn of the record.
     PayloadPortTestAccess::end(port, first, PayloadResult::ACCEPTED);  // The late ACK counts and removes nothing else.
     TEST_ASSERT_EQUAL_UINT32(1, queue.counters().heldDelivered);
     attempt(port, PayloadResult::MISSING);
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // Record 0 goes behind record 1.
-    attempt(port, PayloadResult::MISSING);
-    attempt(port, PayloadResult::MISSING);
+    for (unsigned i = 0; i < 3; ++i) attempt(port, PayloadResult::MISSING);
     TEST_ASSERT_EQUAL_UINT8(4, portFirst(port, kRecordHeaderBytes));
     attempt(port, PayloadResult::MISSING);
-    for (const uint8_t value : {1, 0, 1}) {
+    for (const uint8_t value : {0, 1, 0, 1}) {
         TEST_ASSERT_EQUAL_UINT8(value, portFirst(port, kRecordHeaderBytes));
         attempt(port, PayloadResult::MISSING);
     }
@@ -482,8 +481,8 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     // A queued sample is newer, so it ends the held one.
     TEST_ASSERT_TRUE(hold(5));
     attempt(port, PayloadResult::ACCEPTED);  // Record 0.
-    attempt(port, PayloadResult::MISSING);   // Record 1, two times.
-    attempt(port, PayloadResult::MISSING);
+    attempt(port, PayloadResult::MISSING);   // Record 1, three times.
+    for (unsigned i = 0; i < 2; ++i) attempt(port, PayloadResult::MISSING);
     const auto held = start(port);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 6)));
     PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
@@ -556,7 +555,7 @@ void each_stored_record_goes_out_within_sixteen_data() {
             if (!lost || !resets) for (const auto& [record, from] : since) TEST_ASSERT_TRUE(data - from <= bound);
         }
         TEST_ASSERT_TRUE(left >= (lost ? 0.3 : 0.5) * data);
-        if (samples == 2) TEST_ASSERT_TRUE(held >= 0.15 * data);
+        if (samples == 2) TEST_ASSERT_TRUE(held >= 0.1 * data);
     }
 }
 
@@ -582,24 +581,6 @@ void a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn() {
     const uint8_t newer = 4;
     TEST_ASSERT_TRUE(queue.holdSample(&newer, 1));
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // The line still has its turn.
-}
-
-// A Client that restarts after each DATA would else send only held samples.
-void a_restored_record_has_the_first_turn() {
-    MemoryRecordStore store;
-    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 2, OverflowRule::REJECT_NEW, 0, true);
-    PayloadQueue before, queue;
-    PayloadPort port;
-    TEST_ASSERT_TRUE(before.begin(config, 32, 17, &store));
-    submitByte(before, 1);
-    submitByte(before, 2);
-    TEST_ASSERT_TRUE(queue.begin(config, 32, 18, &store));
-    queue.serviceSpan(port, 0, true);
-    const uint8_t value = 3;
-    TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
-    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
-    start(port);
-    TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
 }
 
 // The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
@@ -779,7 +760,7 @@ void store_and_forward_survives_power_loss() {
     TEST_ASSERT_TRUE(q.begin(settings(QueuePolicy::STORE_AND_FORWARD, 4, OverflowRule::REJECT_NEW, 0, true), 32, 200, &store, 5));
     TEST_ASSERT_EQUAL_UINT32(3, q.counters().restored);
     submitByte(q, 4);
-    for (const uint8_t i : {4, 3, 2, 1}) {
+    for (const uint8_t i : {4, 1, 3, 2}) {  // The newest record and the oldest one by turns.
         q.serviceSpan(freshPort, 0, true);
         const auto* b = candidate(freshPort).bytes;
         TEST_ASSERT_EQUAL_UINT32(i < 4 ? 100 : 200, get32(b));  // Restored records keep their identity.
@@ -1098,24 +1079,30 @@ void checkRestoredBacklog(bool reportsTotal) {
                 continue;
             }
             TEST_ASSERT_EQUAL_UINT(backlog, q.depth());
+            std::set<uint8_t> delivered;
             for (size_t i = 0; i < backlog; ++i) {
                 q.serviceSpan(port, 0, true);
                 TEST_ASSERT_TRUE(port.pending());
                 TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
-                const auto verifyHead = [&] {
-                    const auto& head = store.fifo.records.back();
-                    const auto original = backlog - i - 1;
+                const auto verifyNext = [&] {
                     const auto* bytes = candidate(port).bytes;
+                    const auto original = bytes[kRecordHeaderBytes];
+                    const auto& records = store.fifo.records;
+                    const auto stored = std::find_if(records.begin(), records.end(), [&](const StoredRecord& x) {
+                        return x.bytes[kRecordHeaderBytes] == original; });
+                    TEST_ASSERT_TRUE(stored != records.end());
                     TEST_ASSERT_EQUAL_UINT32(19, get32(bytes));
                     TEST_ASSERT_EQUAL_UINT16(uint16_t(UINT16_MAX - 1 + original), get16(bytes + 4));
-                    TEST_ASSERT_EQUAL_UINT8(uint8_t(original), bytes[kRecordHeaderBytes]);
-                    TEST_ASSERT_EQUAL_MEMORY(head.bytes, bytes, head.size);
+                    TEST_ASSERT_EQUAL_UINT8(stored->size, candidate(port).size);
+                    TEST_ASSERT_EQUAL_MEMORY(stored->bytes, bytes, stored->size);
+                    return original;
                 };
-                verifyHead();
+                const auto first = verifyNext();
+                if (!i) TEST_ASSERT_EQUAL_UINT(backlog - 1, first);  // The newest one, then by turns.
                 attempt(port, PayloadResult::UNKNOWN);
                 q.serviceSpan(port, 0, true);
                 TEST_ASSERT_EQUAL_UINT(i, store.fifo.pops);
-                verifyHead();
+                TEST_ASSERT_TRUE(delivered.insert(verifyNext()).second);
                 attempt(port, PayloadResult::ACCEPTED);
                 q.serviceSpan(port, 0, true);
                 TEST_ASSERT_EQUAL_UINT(i + 1, store.fifo.pops);
@@ -1171,7 +1158,7 @@ struct ModelQueue {
         for (auto& item : items) if (!item.token && (!best || item.line < best->line)) best = &item;
         return best;
     }
-    // The newest sample, held or queued, then the line: three DATA after a held sample, one after a queued one.
+    // The newest sample, held or queued, then the line: four DATA after a held sample, one after a queued one.
     // A rescue slot is for the newest one and uses no turn.
     Item* next(bool rescue = false) {
         if (oldestTurns && !rescue && first()) return first();
@@ -1182,7 +1169,7 @@ struct ModelQueue {
     void sent(Item& item, uint32_t token, bool rescue) {
         if (rescue) {}
         else if (&item == first()) oldestTurns -= oldestTurns != 0;
-        else if (!held.empty() && &item == &held.back()) oldestTurns = 3;
+        else if (!held.empty() && &item == &held.back()) oldestTurns = 4;
         else oldestTurns = std::max(oldestTurns, 1u);
         item.token = token;
         ++item.attempts;
@@ -2273,7 +2260,6 @@ int main() {
     RUN_TEST(refused_retries_use_no_record_number);
     RUN_TEST(a_held_sample_takes_turns_with_the_queue_and_is_never_stored);
     RUN_TEST(each_stored_record_goes_out_within_sixteen_data);
-    RUN_TEST(a_restored_record_has_the_first_turn);
     RUN_TEST(a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);

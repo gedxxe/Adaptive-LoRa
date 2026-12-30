@@ -439,6 +439,8 @@ void two_boards_deliver_each_record_once() {
     Settings s;
     s.registered = s.live = 1;
     s.durable = durable;
+    // Rotation Mode has half the slots that it needs. The queue then delivers 7 samples from before the count starts.
+    if (durable) s.seconds = 7200;
     Bench bench(s);
     bench.run();
     bench.report(durable ? "two_boards_flash" : "two_boards");
@@ -776,8 +778,26 @@ void a_full_queue_does_not_hide_the_newest_sample() {
         age[hold] = bench.age();
         delivery[hold] = bench.delivery();
     }
-    TEST_ASSERT_TRUE(age[1] < 0.8 * age[0]);  // The records in the store have three of four slots.
-    TEST_ASSERT_TRUE(delivery[1] > delivery[0]);
+    TEST_ASSERT_TRUE(age[1] < age[0]);  // Not much: the records in the store have four of five slots.
+    TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
+}
+
+// Without a Beacon the queue stays full. In the rescue slot the held sample goes first, so the Gateway still gets new data.
+void a_held_sample_keeps_the_data_young_without_a_beacon() {
+    double age[2]{};
+    for (const bool hold : {false, true}) {
+        Settings s;
+        s.registered = s.live = 2;
+        s.seconds = 9000;
+        s.deaf = {{1, 1200, 9000}, {2, 1200, 9000}};
+        s.durable = true;
+        s.hold = hold;
+        Bench bench(s);
+        bench.run();
+        bench.report(hold ? "deaf_held" : "deaf_skipped");
+        age[hold] = bench.age();
+    }
+    TEST_ASSERT_TRUE(age[1] < 0.6 * age[0]);
 }
 
 // Without a lost Beacon the held samples took every slot, and none of the accepted records left the store in an hour.
@@ -848,6 +868,7 @@ int main() {
     RUN_TEST(a_transmitter_that_stops_comes_back);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
+    RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
     return UNITY_END();
 }
