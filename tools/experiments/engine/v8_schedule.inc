@@ -768,7 +768,7 @@ private:
             next.echoes = uint8_t(waiting);
             next.complete = table.complete;
             ss::forEachSlot(table, [&](const ss::Slot& x, uint8_t f) {
-                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare});
+                next.slots.push_back({{x.position, x.sf, e_.s.ceiling}, f, x.spare != 0});
             });
             next.air = ss::beaconAir(table.bits(), table.frames, back);
             if (table.turns) walkStart = table.nextStart, walkRound = table.nextRound;

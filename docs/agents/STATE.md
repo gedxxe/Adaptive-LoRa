@@ -54,6 +54,17 @@ and only the repairs of the independent reading stay (the count of replaced held
 Limits 1 to 5 are the table above. Limits 6 to 8 are the three on stored records: from a full store at least 0.45 of the deliveries without the held sample (8 Clients, 10 s, 1 %, every Beacon heard), mean wait of a stored record over the 40 cells at most 1.5 times,
 and age with against without the held sample at most 0.45.
 
+**Note of 30 December 2026 on the baseline, after the judged run of the second candidate. No limit is changed.** Two baselines were in use, and limit 3 depends on the choice.
+The text above names wire v10 as in ERR-282, which has no held sample. The instruction for the second candidate, written before that candidate existed, asked for these limits with the held sample in all arms. This page was not amended then.
+The first candidate met limit 3 under both. The best half is the half of the Clients with the youngest data. `MODEL`, 40 joint cells, 24 seeds:
+
+| Best half of the second candidate, v11 / v10 | Ratio of the data age | Limit 3, upper end at most 1.02 |
+|---|---|---|
+| v10 with the same queue rule | 0.966 [0.917, 1.011] | met |
+| v10 as in ERR-282 | 1.053 [0.959, 1.162] | missed |
+
+The rule is adopted by the instruction. A strict reader may count limit 3 as missed.
+
 A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
 Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
 

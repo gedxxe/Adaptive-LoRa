@@ -209,8 +209,10 @@ void forEachSlot(const Table& table, Use use) {
         for (const bool group : {false, true})
             for (uint8_t i = 0; i < table.n; ++i)
                 if (table.entries[i].group == group && hasSlot(table.entries[i].offset, table.entries[i].every, f)) use(table.entries[i], f);
-        for (uint8_t i = 0; i < table.walked; ++i)
-            if (table.walk[i].offset == f) use(Slot{table.walk[i].position, table.walk[i].sf, f}, f);
+        for (uint8_t i = 0; i < table.walked; ++i) {
+            const auto& slot = table.walk[i];
+            if (slot.offset == f) use(Slot{uint8_t(slot.position), uint8_t(slot.sf), f}, f);
+        }
     }
 }
 // The turns of the members. Gateway and Client compute them from the same input: the entries and the list of the Beacon, its
