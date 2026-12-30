@@ -39,7 +39,7 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 [Both results and where each design wins](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
-> NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
+> NOT MEASURED. One Gateway serves one channel, and the study uses DATA payloads of 32 B, which hold a reading of 26 B.
 
 **Start.** [Test with two boards](docs/en/BENCH_RUNBOOK.md) · [Repeat the tables without a board](#how-to-start) ·
 [Research report](docs/research/README.md) · [Protocol](docs/en/SCHEDULED_LINK.md)
@@ -99,7 +99,7 @@ Mean age of the data in wire v11, relative to the baseline. Below 1 means younge
 - With eight records the age ratio for the best half of Clients is 1.003 [0.983, 1.019]. The share delivered is 0.985 [0.972, 1.000] times that of v10. Age increases most in P17-L1 (1.148) and P02-L1 (1.117). With only the newest sample queued, records are 1.052 [1.007, 1.099] times as old at delivery.
 - With only the newest sample, against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
 
-In iteration 096 the default flash queue gives each accepted record an attempt within 16 eligible non-rescue DATA. A Client that sends only in rescue slots has no such bound. In 40 joint cells with 24 paired judgement seeds (`MODEL`), mean age is 0.415 [0.373, 0.465] times original v11 and 0.640 [0.590, 0.701] times v10 with the same rule. Against original v10, mean age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. With a full queue, the half of Clients with the youngest data gets older data than in original v10 where the Gateway may send 1 % of the time or more, because old records are sent too. The ratio is 1.126 [1.010, 1.301] there and 1.757 in P11-L0.
+In iteration 096 the default flash queue gives each accepted record an attempt within 16 eligible non-rescue DATA. A Client that sends only in rescue slots has no such bound. In 40 joint cells with 24 paired judgement seeds (`MODEL`), mean age is 0.415 [0.373, 0.465] times original v11 and 0.640 [0.590, 0.701] times v10 with the same rule. Against original v10, mean age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Where the Gateway may send 1 % of the time or more, the age ratio of the half of the Clients with the youngest data is 1.126 [1.010, 1.301] against original v10, both with eight queue places, and 1.757 in P11-L0. Each arm ranks its own Clients, so the two halves can be different Clients.
 
 The rule misses limits 9 and 10 in development models against original v11. In ordinary-load runs, the geometric mean age ratio is 1.237 and the worst is 1.448. In the 21 stable cells with eight records, the mean is 1.064 and the worst is 1.252 in 128-05. At Gateway limits of 2 % and above and with no limit, the stable-cell ratios are 1.00 to 1.02. In 128-05 original v11 kept data younger by leaving old records in the full queue for longer.
 
@@ -107,7 +107,9 @@ Against the tuned calendar with the same eight-record depth and held-sample opti
 
 When an application needs only the latest value, one-place [`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) replaces the old value and spends no turns on a backlog.
 
-Known fault: under a limit of 1 % a queue that filled once can stay full at some report periods, for example 30 s at SF7 and 60 s at SF9. No record is lost, but each arrives minutes late. Use 31 s and 61 s, or `LATEST_VALUE` ([ERR-291](docs/en/ERROR_LOG.md#err-291---a-filled-queue-stays-full-at-some-report-periods)).
+After an outage of 10 min at a limit of 1 %, all 80 host runs with one Client fell to at most one stored record in each of six consecutive windows of 10 min (`HOST_SM`, [decision](docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty)). The windows start 30 min after the outage at SF7 with a report every 30 s, and 60 min after it at SF9 with a report every 60 s. The planner before met this in 25 of 80 runs. In a crowded table a queue can still stay full. The default Client keeps accepted records in flash until their ACK. A newer sample can replace a refused sample held in RAM, and a reset loses it.
+
+Other Clients can pay for this. With 96 Clients, half at 60 s and half at 300 s, the data of the Clients with the longer report period gets 1.156 [1.088, 1.227] times as old (`MODEL`, [open](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)).
 
 The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
@@ -115,9 +117,9 @@ The Adaptive Gateway now listens for old rescue packets in the span of its first
 
 ![Spans and frames of wire v11 to scale](docs/research/figures/adaptive-frame.svg)
 
-A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
+A Client attempts each reading at most once between two verified Beacons, as long as at most 64 attempts are open. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
-With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
+With 32 B payloads a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result

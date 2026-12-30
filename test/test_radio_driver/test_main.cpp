@@ -349,6 +349,14 @@ void test_two_failed_transmissions_in_a_row_stall_the_transmitter() {
         fail();
         TEST_ASSERT_EQUAL_INT16(0, f.d.begin({}));
         TEST_ASSERT_TRUE(f.d.txUnproven());
+        // Neither does one that the chip ends with an error.
+        TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
+        f.h.finishTxCode = starts ? 0 : injected;
+        f.h.signal(starts ? radio_irq::timeout : radio_irq::txDone);
+        eventIs(f.d.poll(++now), RadioEventType::ERROR, starts ? radio_status::txTimeout : injected);
+        TEST_ASSERT_TRUE(f.d.txUnproven());
+        f.h.finishTxCode = 0;
+        f.h.signal(0, false);
         TEST_ASSERT_EQUAL_INT16(0, f.d.transmit(f.packet, kHeaderSize, now));
         f.h.signal(radio_irq::txDone);
         eventIs(f.d.poll(++now), RadioEventType::TX_DONE, 0);

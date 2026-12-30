@@ -375,7 +375,7 @@ belong to nobody. A Client with a sample and without a slot of its own later in 
 does not know the table and uses only these two. In frames whose number is a multiple of 3, or in each frame if the Beacon sets `often`, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
-until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears.
+until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears, as long as it has at most [64 open attempts](../en/SCHEDULED_LINK.md#open-slots).
 
 ### Capacity
 
@@ -486,7 +486,7 @@ For $`F=32`$ the Gateway also tries a longer Beacon with a pause after the span,
 ### Who gets a slot
 
 A Client with a predicted sampling time writes into each DATA packet how many frames remain until that sample: 1 means before
-the next frame, 255 at least 255 frames, 0 unknown. Two announcements and the number of records between them give the period. One more bit says that older records wait.
+the next frame, 255 at least 255 frames, 0 unknown. Two announcements and the number of records between them give the period. One more bit says that another record is ready.
 
 The Gateway fills the span in this order. A Client that does not fit is skipped and the next one is tried.
 
@@ -494,7 +494,7 @@ The Gateway fills the span in this order. A Client that does not fit is skipped 
 2. Frame by frame, probes of silent Clients that are due, announced samples that are ready before the frame, and [Clients with random samples](#clients-with-random-samples). A Client is silent after two unanswered polls and 2
    expected samples without DATA, or 4 if its samples are random. It gets a probe when the time since its last poll reaches 15 % of its silence.
 3. Other Clients without an announcement, by the index (8), each once. They do not make the span longer.
-4. Clients with older records that are not silent, in turn, in each frame with room.
+4. Clients that announced another ready record and are not silent, in turn, in each frame with room. If the period of such a Client is below two of its rests, its slots come one rest apart, unless the table is crowded ([ADR-128](../en/DECISIONS.md#adr-128---let-a-filled-queue-empty), after the studies of this report).
 5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
 
 A list with turns has no groups 3 to 5. Within a group the order is given by the index
@@ -541,7 +541,7 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
-random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
+random. A record goes out at most once between two Beacons that the Client hears, as long as at most 64 attempts are open. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 
@@ -1004,6 +1004,8 @@ In host state-machine tests after the restart repair, old rescue packets overlap
 The final rule misses limits 9 and 10 on development seeds. Against original v11, the four-Client runs at 1 % with 20 % Beacon loss give a geometric mean of 1.237 and a maximum of 1.448. The 21 stable eight-record cells give a mean of 1.064 and a maximum of 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Original v11 kept age down by leaving older records in the full store. A one-place `LATEST_VALUE` queue has no store turns to spend on older samples. The hold option is never triggered by a full queue in the built-in sampler with this policy. In 12 paired `HOST_SM` runs over four loads and three seeds its outputs were identical before and after the turn rule.
 
 These are queue comparisons on named scenarios. On air: NOT MEASURED. Plan 9 has not run. [Both candidates and all ten limits](../../logs/test/iteration-096-default-queue.md)
+
+**Iteration 097, a filled queue.** The planner of these runs could leave a queue full for hours at a period below two rests of the Client (ERR-291). With the repair of ADR-128 the queue fell to one record or none in each 10 min of an hour after an outage in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, one Client, 30 s at SF7 and 60 s at SF9). In the 40 joint cells the age ratio to the rule before is 0.994 [0.985, 1.001] (`MODEL`, 24 new paired seeds), so no change of the mean age is shown. The mean hides a loss: in some mixed networks near full load the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times with 96 Clients at 60 and 300 s (ERR-293, open). The numbers above are those of the planner without the repair. [Record](../../logs/test/iteration-097-drain.md)
 
 **Below 1 % with only the newest sample.** In 22 joint development cells (four seeds, 11 profiles), v11/calendar mean age is 1.290 [1.167, 1.422]. The signed SF9 Beacon is sparse, with mean gaps of 403, 198 and 139 s at Gateway limits of 0.35 %, 0.6 % and 0.85 %. A missed Beacon removes the table slots it grants. The following idealizations were applied one at a time. Their effects overlap.
 

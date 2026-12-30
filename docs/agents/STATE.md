@@ -13,12 +13,119 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 096 |
-| Last error entry | ERR-292 |
-| Last decision | ADR-127 |
-| Next numbers | Iteration 097, ERR-293, ADR-128 |
+| Last iteration | 097 |
+| Last error entry | ERR-293 |
+| Last decision | ADR-128 |
+| Next numbers | Iteration 098, ERR-294, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
+
+## Scope of iteration 097
+
+Written on 30 December 2026, before the first complete table of any candidate. Wire v11 stays, this is not the new wire that was refused. Plan 9 is frozen after this iteration, so that its only run tests the final rule.
+
+**Problem.** ERR-291: with a report period that is a whole number of frames and shorter than two rests of the Client, a queue that filled once never empties. The slot stands right behind each sample
+and no frame between two slots is free. Much of the age that iteration 096 added at ordinary loads comes from there (its limit 9).
+
+**Candidates, at most two, each judged once** on 40 joint cells and 24 seeds 897001 to 897024 that no development run may use.
+A: the Gateway plans the next slot of a Client with a backlog one rest after the last one, without more bits in the Beacon.
+B: A and one more turn for a waiting held sample in each block of four turns of the line, with the constants already fixed in iteration 096.
+
+**Limits.** "Present" is the rule at the end of iteration 096, "095" is wire v11 as merged with pull request 67. Queue of eight with the held sample unless named.
+
+| | Limit |
+|---|---|
+| 1. Joint cells, age against present | mean at most 0.98, no cell with its whole interval above 1.03 |
+| 2. Joint cells, best half against present | upper end at most 1.02 |
+| 3. Joint cells, share delivered against present | mean at least 0.995, lower end at least 0.98 |
+| 4. Newest sample only, joint and stable cells | mean at most 1.005, stable cells each within 1 % |
+| 5. 4 Clients, 1 %, 20 % Beacon loss, periods of 5 to 60 s, age against present | mean at most 0.95, no period above 1.02 |
+| 6. 21 stable cells with a queue of eight, age against present | mean at most 1.00, no cell above 1.02 |
+| 7. ERR-291, 30 s at SF7 and 60 s at SF9, after an outage of 10 min | at most two records wait after 30 min at SF7 and after 60 min at SF9, 10 seeds (corrected, see below) |
+| 8. Stored records, mean wait over the joint cells | at most 1.50 times 095 and not above present, first try within the bound of ADR-126 |
+| 9. 16, 32, 64 and 128 Clients at 30, 45 and 60 s, age against present | no case above 1.03 |
+
+Limits 1 to 4 and 8 are judged on the judge seeds, the others on development seeds 893001 to 895999 that the author has not used. The table also shows limits 9 and 10 of iteration 096 against 095, met or not.
+B replaces A only if it meets all limits and is younger than A in 5 and in 6. If neither meets them, the rule of iteration 096 stays and ERR-291 stays open. The planner rule is given to the wire v10 arm too, so that the comparison of the two wires stays fair.
+A limit does not move after a result.
+
+One correction, 30 December 2026, after first runs of limit 7 and before any complete table: limit 7 said 30 min for both cases. At 60 s and SF9 no rule can meet that. A DATA with 32 B takes 472 ms and the account refills 33.14 s an hour, which is 35.1 DATA in 30 min
+for 30 new samples. The saved credit adds 0.8 at most, and from eight records to two it takes six. In 60 min there is room for ten. The author had already seen A leave 4 or 5 records after 30 min and at most 2 after 60 min, so this case is reported with both times.
+
+**Result on development seeds, and a second, narrower question. 30 December 2026, 12:44, before any run on the judge seeds.**
+
+Neither candidate meets all limits on development seeds, so neither was judged. A misses 1 (0.998, needs 0.98) and 5 (0.970, needs 0.95). B misses 8 (stored wait 1.609 times 095, needs 1.50). Both miss 7 by one record in one of 20 runs at SF7.
+B is refused. A is refused as an improvement of the age. The text above said that ERR-291 then stays open. That rule mixed two questions. Limits 1 and 5 ask for a gain, but A cures a fault, and on development seeds it harmed no case.
+So A is examined once more as a repair, under the rule for repairs (a test that fails without it, a reader who did not write it) and with limits that only ask for the cure and for no harm. This is a decision after development results and is named as such. The judge seeds have not been used.
+
+| Repair of ERR-291 by A | Limit |
+|---|---|
+| Cure, 30 s at SF7 and 60 s at SF9, development seeds 895101 to 895110, both forms of the outage | from 30 min (SF7) and 60 min (SF9) after the outage on, the queue falls to one record or none in each full 10 min of the next hour. The present rule fails this |
+| Joint cells, queue of eight, judge seeds, age against present | upper end at most 1.01, no cell with its whole interval above 1.03 |
+| Joint cells, best half | upper end at most 1.02 |
+| Joint cells, share delivered | lower end at least 0.98 |
+| Joint cells, newest sample only | mean within 1 % |
+| Stable cells, 4 Clients at 5 to 60 s, 16 to 128 Clients at 30 to 60 s, development seeds 895201 to 895208 | no case above 1.03, stable mean at most 1.00 |
+
+If one is missed, ERR-291 stays open and there is no third form before plan 9. If all are met, the claim is "the queue empties again", and no page says that the data in the joint cells get younger.
+
+**Result of A as a repair, 30 December 2026.** `HOST_SM` for the cure, `MODEL` for the rest. All six limits are met. A second reader has since read the change and accepts the code, see below.
+
+The development seeds named above were not fresh: earlier forms of the cure had run on 895101 to 895110 and 895201 to 895208 during the audit. So both checks ran again on seeds that nobody had used, 895401 to 895410 and 895501 to 895508. The second column is the clean evidence.
+
+| Check | Seeds named above | Fresh seeds |
+|---|---|---|
+| Cure, 30 s at SF7, runs that meet the limit | 20 of 20, present rule 18 of 20 | 20 of 20, present rule 7 of 20 |
+| Cure, 60 s at SF9 | 20 of 20, present rule 0 of 20 | 20 of 20, present rule 0 of 20 |
+| 21 stable cells, age against present, mean and worst | 0.989, 1.000 | 0.987, 1.004 |
+| 4 Clients at 5 to 60 s | 0.972, 1.022 | 0.965, 1.019 |
+| 16 to 128 Clients at 30 to 60 s | 0.936, 1.004 | 0.944, 1.011 |
+
+| Judge seeds 897001 to 897024, 40 joint cells | A against present |
+|---|---|
+| Age, queue of eight | 0.994 [0.985, 1.001], no cell wholly above 1.03 |
+| Best half | 1.001 [0.999, 1.003] |
+| Share delivered | 1.007 [1.001, 1.015] |
+| Newest sample only | identical |
+
+At 30 s and SF7 the present rule fails only for some phases of the sample. At 60 s and SF9 it fails in each run.
+The cost is a second search when a table is crowded and a Client has older records. With 128 Clients it takes 1.7 to 2.2 times as long on the host. On a board it is NOT MEASURED, the budget there is 400 ms.
+
+**What the second reader found, 30 December 2026, 14:40.** No fault in the code. But the limits above are means over all Clients, and they hide a loss of some. With 96 Clients, half at 60 s and half at 300 s, mixed SF and 10 % loss, the Clients at 300 s get data 1.156 [1.088, 1.227] times as old, while the mean over all is 1.000. With 64 Clients at 30 and 300 s it is 1.081 [1.033, 1.133], with 80 Clients 0.846 [0.740, 0.967]. The cause is not known (`MODEL`, development seeds 895301 to 895308).
+
+**One bounded round for this, fixed before its first run.** The author looks for the cause until 15:45 and may change the guard once, for a cause that was shown. The changed form is taken only if all of these hold on seeds that nobody has used:
+
+| | Limit |
+|---|---|
+| Neighbours: the Clients with the longer report period in the eight mixed cells of the reader (48, 64 with 30 and with 45 s, 64 with a quarter at 30 s, 80, 96, 128, and 96 with one SF), 16 seeds 898101 to 898116, age against present | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
+| Cure as above, seeds 898201 to 898210 | as above |
+| Stable cells, 4 Clients, 16 to 128 Clients as above, seeds 898301 to 898308 | as above |
+| Joint cells, once, judge seeds 898001 to 898024 | the four limits above |
+
+If one is missed or no cause is found in time, the form that was judged is merged as it is, because it met every limit that was fixed for it, and the loss of the neighbours stays as an open entry in the error log and in the text of ADR-128.
+
+**Result of the bounded round, 30 December 2026, 14:53.** The cause was found and shown. All fast Clients share one spacing, 8 frames at 60 s, and the compact list takes only Clients with its spacing. A draining Client at SF9 gets 7 frames, leaves the list and takes frames ahead of others. With 96 Clients the list falls from 31 to 21 members. Without that one line the neighbours are at 1.019 [0.989, 1.049] instead of 1.156.
+
+The changed guard makes both tables and takes the one with the drain only if no other Client gets its slot later.
+
+| Changed guard, once, on the fresh seeds | Limit | Result |
+|---|---|---|
+| Neighbours, eight mixed cells, 898101 to 898116 | no cell wholly above 1.03, mean at most 1.00 | Met. Worst 1.007 [0.992, 1.021] at 96 Clients, mean 0.996. The judged form has 1.101 [1.059, 1.144] there |
+| Cure, 898201 to 898210 | all runs | Met. 20 of 20 at SF7 and at SF9, the rule of 096 15 and 0 of 20 |
+| 21 stable cells, 898301 to 898308 | none above 1.03, mean at most 1.00 | Met. Worst 1.000, mean 0.991 |
+| 4 Clients at 5 to 60 s, same seeds | none above 1.03 | Met. Worst 1.011 |
+| 16 to 128 Clients at 30 to 60 s, same seeds | none above 1.03 | **Missed. 16 Clients at 60 s: 1.0302.** The others up to 1.008 |
+| Joint cells, judge seeds 898001 to 898024 | the four limits above | Not run. These seeds were not used |
+
+One limit is missed, so by the rule fixed before the round the judged form is merged as it is. The limit was not changed after the result.
+About the miss, from runs made after it: the judged form gives 1.0295 on the same seeds. On 64 development seeds (894701 to 894764) the changed guard gives 1.003 [0.979, 1.028] and the judged form 1.001 [0.977, 1.025]. One seed scatters by 0.096, so a mean of eight moves by 0.068 by chance. Eight seeds cannot resolve 3 % in that cell.
+The changed guard also has a price: networks of 96 and 128 Clients with mixed SF almost never drain, so there ERR-291 would stay.
+
+Correction of the sentence above that A "harmed no case" on development seeds: that holds for means over all Clients only. The neighbours lose in some mixed networks. This is open as [ERR-293](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks).
+Correction of words, after an outside review of `10d29692`: this section called the neighbours "Clients without older records". The measured group in the reader's runs, in this round and in the limit above is the Clients with the longer report period. Whether they had older records was not counted. The runs, the numbers and the limit are the same. "The queue empties" means that it fell to one record or none.
+The rows of the neighbours and of the development cells are in the [record](../../logs/test/iteration-097-drain.md). The rows of the last cure and of the 64 seeds are not saved.
+
+**ERR-292 is decided, 30 December 2026.** The present grid move stays, without new code. A comparison that counts all Clients found no better rule ([record](../../logs/test/iteration-097-grid-move.md)). ERR-292 is a written limit.
 
 ## Scope of iteration 096
 
@@ -112,14 +219,19 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
   persistent grants with a time reference of their own (`MODEL`, engine only, 40 joint cells, 8 development seeds) and missed its fixed limits. Age against v11 under 1 %: 1.147 [1.062, 1.245]
   with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
   differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
+- With turns the first slot of a Client can come sooner than one rest after its last DATA of the span before, because `takeTurns()` does not know when that was sent. This is older than iteration 097 (6,589 tables without the drain and 6,136 with it, in the random sets of the second reader). Its effect was not examined.
 
 ## Last iteration
+
+Iteration 097 repairs ERR-291: a queue that an outage filled falls to one record or none again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware.
+At `10d29692` all 31 native suites pass, 666/666 in each mode, and 453/453 Python tests. The default image uses 69,328 B static RAM and 497,304 B flash. In 30 fault runs no record was lost from flash and no packet left its slot.
+[Record](../en/BUILD_MEMORY.md#iteration-097-a-filled-queue-empties-again) · [Rows](../../logs/test/iteration-097-drain.md)
 
 Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
 At `20493a0` all 31 native suites pass, 659/659 in each mode, and 446/446 Python
 tests. The default image uses 69,328 B static RAM and 497,556 B flash. In the fault
 runs no record was lost from flash. In three of 30, all with
-seed 22, five rescue packets left their slot (ERR-292, OPEN).
+seed 22, five rescue packets left their slot (ERR-292).
 [Record](../en/BUILD_MEMORY.md#iteration-096-wire-v11-balance-and-recovery)
 
 Iteration 095 merged wire v11 and schedule revision 8 in pull request 67.
@@ -158,7 +270,7 @@ obsolete wire-v7 tools, and audited the firmware, model and proofs.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/096-balance` | [Scope of iteration 096](#scope-of-iteration-096) | Open. Iterations 091 to 095 are merged with pull requests 63 to 67. |
+| `claude/097-drain` | [Scope of iteration 097](#scope-of-iteration-097) | Open. Iterations 091 to 096 are merged with pull requests 63 to 68. |
 
 ## Next
 
@@ -202,8 +314,7 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 
 ### Next, before plan 9 is frozen
 
-- **ERR-291. A filled queue stays full at some report periods**, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. The repair changes the planner. It gets a round of its own with limits that are fixed before its first run and with new seeds.
-- **ERR-292. A grid move leaves a Client that heard only the first Beacon** on the grid before it. The gain of `f163c5c` was measured on blind Clients of the old session only. Before the restart rule changes again, a comparison must also count Clients that heard only the first Beacon.
+- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Decide before the freeze if plan 9 runs with this limit. A new form needs its own limits, more seeds in the cell of 16 Clients at 60 s, and a separate count of the neighbours. The refused guard is described in the [scope of iteration 097](#scope-of-iteration-097).
 
 ### On boards
 
@@ -273,7 +384,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
+  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`. Since ADR-128 a crowded table with a backlog is searched twice, which takes about twice as long.
 
 ### On the host
 

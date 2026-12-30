@@ -150,15 +150,16 @@ class ConsistencyTests(unittest.TestCase):
         self.expect("VERIFY.md: unknown build environment heltec_missing")
 
     def test_a_workflow_builds_an_existing_environment(self):
-        self.mutate(".github/workflows/ci.yml", "pio test -e native -i", "pio test -e native_missing -i")
+        self.mutate(".github/workflows/ci.yml", "pio test -e native $SELECT", "pio test -e native_missing $SELECT")
         self.expect(".github/workflows/ci.yml: unknown build environment native_missing")
 
     def test_a_workflow_names_existing_builds_and_suites(self):
         self.mutate(".github/workflows/nightly.yml", "FIRMWARE_ENV: heltec_wifi_lora_32_V3_secure", "FIRMWARE_ENV: heltec_old")
         self.mutate(".github/workflows/ci.yml", "preset: heltec_rotation", "preset: heltec_gone")
         self.mutate(".github/workflows/ci.yml", "args: -f test_secure_link", "args: -f test_gone")
+        self.mutate(".github/workflows/ci.yml", "select: -f test_span_evidence", "select: -f test_lost")
         self.expect("nightly.yml: unknown build environment heltec_old", "ci.yml: unknown build environment heltec_gone",
-                    "ci.yml: unknown test suite test_gone")
+                    "ci.yml: unknown test suite test_gone", "ci.yml: unknown test suite test_lost")
 
     def test_an_erase_command_has_the_range_of_the_partition_that_its_text_names(self):
         pages = ("docs/en/BENCH_RUNBOOK.md", "docs/zh-CN/BENCH_RUNBOOK.md", "docs/en/OPERATIONS.md",

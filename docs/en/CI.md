@@ -180,7 +180,7 @@ These repository settings are not enabled by an agent. Their state is item H23
 in [STATE](../agents/STATE.md#open-work).
 
 - Required checks for `main`: `Python tools and documents`, the four
-  `Native tests` jobs, `Native tests with ASan and UBSan`,
+  `Native tests` jobs, the three `Native tests with ASan and UBSan` jobs,
   `Coverage-guided fuzzing (60 s per target)`, the five `Firmware` jobs,
   `Static analysis and workflow lint`, `Secret scan of the history` and
   `Known vulnerabilities in locked packages`.

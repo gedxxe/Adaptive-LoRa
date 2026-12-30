@@ -620,6 +620,46 @@ void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
 }
 
+// The same rules in the link. A Client without a Beacon has only rescue slots. The held sample goes first there also when the line
+// has its turns, its DATA takes no turn, and after a refused size the next rescue slot is for the line.
+void the_link_keeps_rescue_slots_out_of_the_turns() {
+    App app;
+    LinkPair net(1, App::sink, &app, 0, nullptr, ScheduleMode::ADAPTIVE);
+    net.tickUs = 4000;
+    net.runUntil(120000000);
+    net.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+    net.runUntil(700000000);
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+    config.retainNotAdmitted = true;
+    TEST_ASSERT_TRUE(queue.begin(config, 64, 17, &store));
+    auto& client = net.client();
+    client.queue = &queue;
+    net.tick();
+    const auto hold = [&](uint8_t value) { TEST_ASSERT_TRUE(queue.holdSample(&value, 1)); };
+    const auto next = [&] {  // The value of the next DATA that arrives.
+        const auto count = app.payloads.size();
+        for (const auto end = net.now + 900000000; app.payloads.size() == count && net.now < end;) net.tick();
+        TEST_ASSERT_EQUAL_UINT(count + 1, app.payloads.size());
+        TEST_ASSERT_EQUAL_UINT8(beacon_frame::v10::kRescueSlot, net.history.back().bytes[20]);
+        return app.payloads.back()[kRecordHeaderBytes];
+    };
+    submitByte(queue, 1);
+    submitByte(queue, 2);
+    hold(3);
+    TEST_ASSERT_EQUAL_UINT8(3, next());
+    hold(4);
+    TEST_ASSERT_EQUAL_UINT8(4, portFirst(*client.port, kRecordHeaderBytes));
+    start(*client.port);  // As in a table slot: the line has the next four DATA.
+    hold(5);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(*client.port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT8(5, next());
+    const uint8_t large[40]{6};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(queue.submit(large, sizeof(large))));
+    TEST_ASSERT_EQUAL_UINT8(1, next());
+}
+
 // The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
 void a_refused_size_does_not_block_the_held_sample() {
     MemoryRecordStore store;
@@ -975,6 +1015,27 @@ void durable_ack_hands_off_inside_read_only_window() {
     q.serviceSpan(port, 4 + frame, true);
     TEST_ASSERT_TRUE(store.records.empty());
     assertAccounting(q);
+}
+
+// The store forgets an acknowledged record only when a flash write is allowed. Until then it takes no slot from the others.
+void an_acknowledged_record_is_not_sent_again_before_its_removal() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true), 32, 17, &store));
+    queue.serviceSpan(port, 0, false);
+    for (const uint8_t value : {1, 2, 3}) submitByte(queue, value);
+    const auto newest = start(port);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_FALSE(candidate(port).backlog);
+    attempt(port, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, newest, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 1, false);
+    TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port)));
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port, true)));
 }
 
 void durable_handoff_preserves_gateway_backfill_identity() {
@@ -2136,6 +2197,39 @@ void flash_reuse_and_mode_preserve_identity() {
     TEST_ASSERT_TRUE(off.popFront());
 }
 
+// The store holds as many records as the queue. It refuses one more and a change of a record that it does not have, and
+// a refusal changes nothing, also after a restart.
+void a_full_flash_store_survives_a_restart_and_refuses_more() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    const auto holds = [](FlashRecordStore& from, std::initializer_list<uint16_t> sequences) {
+        StoredRecord records[kPayloadQueueDepth + 1]{};
+        TEST_ASSERT_EQUAL_UINT(sequences.size(), from.load(records, kPayloadQueueDepth + 1));
+        unsigned i = 0;
+        for (const auto sequence : sequences) TEST_ASSERT_EQUAL_UINT16(sequence, records[i++].sequence);
+    };
+    StoredRecord record;
+    record.stream = 99;
+    record.size = multiclient::kMaxData;
+    for (record.sequence = 0; record.sequence < kPayloadQueueDepth; ++record.sequence) {
+        TEST_ASSERT_FALSE(store.update(uint8_t(1u << record.sequence), &record));  // No such record yet.
+        TEST_ASSERT_TRUE(store.append(record));
+    }
+    TEST_ASSERT_FALSE(store.append(record));
+    holds(store, {0, 1, 2, 3, 4, 5, 6, 7});
+    FlashRecordStore full(flash);
+    TEST_ASSERT_TRUE(full.begin(1, 2, 1, 123));
+    holds(full, {0, 1, 2, 3, 4, 5, 6, 7});
+    TEST_ASSERT_FALSE(full.append(record));
+    TEST_ASSERT_TRUE(full.update(0x24, &record));  // Two acknowledged records leave in the write of a new one.
+    holds(full, {0, 1, 3, 4, 6, 7, 8});
+    TEST_ASSERT_FALSE(full.update(0x80, nullptr));
+    FlashRecordStore later(flash);
+    TEST_ASSERT_TRUE(later.begin(1, 2, 1, 123));
+    holds(later, {0, 1, 3, 4, 6, 7, 8});
+}
+
 void flash_unreadable_commit_blocks_further_mutation() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -2362,6 +2456,7 @@ int main() {
     RUN_TEST(each_stored_record_goes_out_within_sixteen_data);
     RUN_TEST(a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn);
     RUN_TEST(a_refused_size_in_a_rescue_slot_uses_no_turn);
+    RUN_TEST(the_link_keeps_rescue_slots_out_of_the_turns);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
@@ -2379,6 +2474,7 @@ int main() {
     RUN_TEST(store_failures_are_reported_never_hidden);
     RUN_TEST(durable_removal_retries_at_the_frame_boundary);
     RUN_TEST(durable_ack_hands_off_inside_read_only_window);
+    RUN_TEST(an_acknowledged_record_is_not_sent_again_before_its_removal);
     RUN_TEST(durable_handoff_preserves_gateway_backfill_identity);
     RUN_TEST(durable_append_replaces_only_the_record_acknowledged);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
@@ -2415,6 +2511,7 @@ int main() {
     RUN_TEST(a_passing_fault_of_the_flash_loses_nothing);
     RUN_TEST(a_damaged_old_sector_never_stops_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
+    RUN_TEST(a_full_flash_store_survives_a_restart_and_refuses_more);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
     RUN_TEST(a_bad_read_at_the_start_is_tried_again);

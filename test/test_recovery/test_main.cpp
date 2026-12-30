@@ -260,6 +260,24 @@ void an_unproven_transmitter_keeps_its_attempts() {
     TEST_ASSERT_EQUAL_UINT8(0, s.attempts());
 }
 
+// A recovery ends with one healthy minute in a row. Healthy times with a fault between them do not add up.
+void a_fault_begins_the_healthy_minute_again() {
+    RadioSupervisor s;
+    uint64_t t = 0;
+    TEST_ASSERT_FALSE(s.review(t, false, false));
+    TEST_ASSERT_TRUE(s.review(t += kRadioFaultUs, false, false));
+    s.restarted(t, true);
+    TEST_ASSERT_FALSE(s.review(t += 1000000, true, false));
+    TEST_ASSERT_FALSE(s.review(t += kRadioStableUs - 1, true, false));
+    TEST_ASSERT_FALSE(s.review(t += 1000000, false, false));  // Shorter than a fault that needs a restart.
+    TEST_ASSERT_FALSE(s.review(t += 1000000, true, false));
+    TEST_ASSERT_FALSE(s.review(t += kRadioStableUs - 1, true, false));
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::RECOVERING), int(s.health()));
+    TEST_ASSERT_EQUAL_UINT8(1, s.attempts());
+    TEST_ASSERT_FALSE(s.review(t += 1, true, false));
+    TEST_ASSERT_EQUAL_INT(int(RadioHealth::OK), int(s.health()));
+}
+
 void radio_attempts_per_day_stay_bounded() {
     RadioSupervisor s;
     unsigned restarts = 0;
@@ -602,6 +620,7 @@ int main() {
     RUN_TEST(restart_history_matches_its_model_under_random_faults);
     RUN_TEST(radio_restarts_are_bounded_then_degraded);
     RUN_TEST(an_unproven_transmitter_keeps_its_attempts);
+    RUN_TEST(a_fault_begins_the_healthy_minute_again);
     RUN_TEST(radio_attempts_per_day_stay_bounded);
     RUN_TEST(silent_link_earns_a_restart_per_episode_and_hour);
     RUN_TEST(the_restart_repeats_in_a_long_silence);
