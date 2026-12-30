@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
-"""Recompute paired MODEL ratios from iteration 096 queue judgement rows."""
+"""Recompute paired MODEL ratios from the queue judgement rows of iterations 096 and 097."""
 
 import argparse
 import itertools
@@ -19,7 +19,7 @@ START = "<!-- queue-judgement-start -->\n"
 END = "\n<!-- queue-judgement-end -->"
 
 
-def index_rows(rows, arms):
+def index_rows(rows, arms, seeds=SEEDS):
     indexed = {}
     limits = {}
     for row in rows:
@@ -37,7 +37,7 @@ def index_rows(rows, arms):
         if any(not math.isfinite(value) or value <= 0 for value in metrics.values()):
             raise ValueError(f"Expected positive finite metrics: {key}")
         indexed[key] = metrics
-    if indexed.keys() != set(itertools.product(CELLS, SEEDS, arms)):
+    if indexed.keys() != set(itertools.product(CELLS, seeds, arms)):
         raise ValueError("Each selected arm needs exactly the 40 joint cells and 24 judgement seeds")
     return indexed, limits
 
@@ -58,8 +58,8 @@ def cell_interval(logs):
     return math.exp(mean), math.exp(mean - margin), math.exp(mean + margin)
 
 
-def summary(rows, comparisons):
-    indexed, limits = index_rows(rows, {arm for pair in comparisons for arm in pair})
+def summary(rows, comparisons, seeds=SEEDS):
+    indexed, limits = index_rows(rows, {arm for pair in comparisons for arm in pair}, seeds)
     below = [cell for cell in CELLS if limits[cell] is not None and limits[cell] < 10000]
     above = [cell for cell in CELLS if cell not in below]
     lines = [
@@ -73,7 +73,7 @@ def summary(rows, comparisons):
             cell_means = {}
             for cell in CELLS:
                 logs = [math.log(indexed[cell, seed, arm][metric] /
-                                 indexed[cell, seed, baseline][metric]) for seed in SEEDS]
+                                 indexed[cell, seed, baseline][metric]) for seed in seeds]
                 cell_means[cell] = statistics.fmean(logs)
                 intervals[cell] = cell_interval(logs)
             extreme = (min if metric == "share" else max)(CELLS, key=cell_means.__getitem__)

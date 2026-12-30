@@ -275,6 +275,8 @@ Members are the announced Clients with a spacing of at most 32 frames and those 
 If no table with turns has won so far, one of 32 frames with a pause after it is tried.
 If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. If one of these also takes longer, the next 32 tables are those of Rotation Mode, which need no search. The time on the board is NOT MEASURED: read `selection_us_max`.
 
+**Older records (ADR-128).** A Client that says that older records wait, with a period below two of its rests, gets its slots one rest apart until the backlog is gone. Otherwise its slots stand right behind its samples, no frame between them has a full rest on both sides, and a full queue would stay full. The rule stops if the best table leaves known samples out and has fewer slots than 80 % of what they need. The Gateway then searches again without it, within the same 400 ms.
+
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
 128 slots. Such an entry is placed only where 2.5 open slots for each sample expected from the slower ones stay free, at most 8 in a frame and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries do not keep this room.
 

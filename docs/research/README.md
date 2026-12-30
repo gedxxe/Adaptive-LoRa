@@ -494,7 +494,7 @@ The Gateway fills the span in this order. A Client that does not fit is skipped 
 2. Frame by frame, probes of silent Clients that are due, announced samples that are ready before the frame, and [Clients with random samples](#clients-with-random-samples). A Client is silent after two unanswered polls and 2
    expected samples without DATA, or 4 if its samples are random. It gets a probe when the time since its last poll reaches 15 % of its silence.
 3. Other Clients without an announcement, by the index (8), each once. They do not make the span longer.
-4. Clients with older records that are not silent, in turn, in each frame with room.
+4. Clients with older records that are not silent, in turn, in each frame with room. If the period of such a Client is below two of its rests, its slots come one rest apart, unless the table is crowded ([ADR-128](../en/DECISIONS.md#adr-128---let-a-filled-queue-empty), after the studies of this report).
 5. Silent Clients whose probe is not due, in places that would stay empty, but not before a pause.
 
 A list with turns has no groups 3 to 5. Within a group the order is given by the index
@@ -1004,6 +1004,8 @@ In host state-machine tests after the restart repair, old rescue packets overlap
 The final rule misses limits 9 and 10 on development seeds. Against original v11, the four-Client runs at 1 % with 20 % Beacon loss give a geometric mean of 1.237 and a maximum of 1.448. The 21 stable eight-record cells give a mean of 1.064 and a maximum of 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Original v11 kept age down by leaving older records in the full store. A one-place `LATEST_VALUE` queue has no store turns to spend on older samples. The hold option is never triggered by a full queue in the built-in sampler with this policy. In 12 paired `HOST_SM` runs over four loads and three seeds its outputs were identical before and after the turn rule.
 
 These are queue comparisons on named scenarios. On air: NOT MEASURED. Plan 9 has not run. [Both candidates and all ten limits](../../logs/test/iteration-096-default-queue.md)
+
+**Iteration 097, the queue empties again.** The planner of these runs could leave a queue full for hours at a period below two rests of the Client (ERR-291). With the repair of ADR-128 the queue emptied after an outage in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, one Client, 30 s at SF7 and 60 s at SF9). In the 40 joint cells the age ratio to the rule before is 0.994 [0.985, 1.001] (`MODEL`, 24 new paired seeds), so no change of the age is shown. The numbers above are those of the planner without the repair. [Record](../../logs/test/iteration-097-drain.md)
 
 **Below 1 % with only the newest sample.** In 22 joint development cells (four seeds, 11 profiles), v11/calendar mean age is 1.290 [1.167, 1.422]. The signed SF9 Beacon is sparse, with mean gaps of 403, 198 and 139 s at Gateway limits of 0.35 %, 0.6 % and 0.85 %. A missed Beacon removes the table slots it grants. The following idealizations were applied one at a time. Their effects overlap.
 

@@ -13,10 +13,10 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 096 |
+| Last iteration | 097 |
 | Last error entry | ERR-292 |
-| Last decision | ADR-127 |
-| Next numbers | Iteration 097, ERR-293, ADR-128 |
+| Last decision | ADR-128 |
+| Next numbers | Iteration 098, ERR-293, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -186,6 +186,9 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ## Last iteration
 
+Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. Plan 9 gives the v11 and the v10 arm the planner of the firmware. The full run on the merged commit is pending.
+[Record](../en/BUILD_MEMORY.md#iteration-097-a-filled-queue-empties-again) · [Rows](../../logs/test/iteration-097-drain.md)
+
 Iteration 096 repairs silent-radio recovery, Gateway listening after restart, the record filter and three status or recovery faults. The shorter hold and the tested changes to `often` were refused. ADR-126 gives stored records turns. Against original v10 in the judged model, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Against the calendar with the hold option, age is 1.397 [1.210, 1.632]. The raw rows and the costs under limits 3, 9 and 10 are in the [queue record](../../logs/test/iteration-096-default-queue.md#limits). Plan 9 has not run. The board kit and on-air checks remain open.
 At `20493a0` all 31 native suites pass, 659/659 in each mode, and 446/446 Python
 tests. The default image uses 69,328 B static RAM and 497,556 B flash. In the fault
@@ -229,7 +232,7 @@ obsolete wire-v7 tools, and audited the firmware, model and proofs.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/096-balance` | [Scope of iteration 096](#scope-of-iteration-096) | Open. Iterations 091 to 095 are merged with pull requests 63 to 67. |
+| `claude/097-drain` | [Scope of iteration 097](#scope-of-iteration-097) | Open. Iterations 091 to 096 are merged with pull requests 63 to 68. |
 
 ## Next
 
@@ -273,7 +276,6 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 
 ### Next, before plan 9 is frozen
 
-- **ERR-291. A filled queue stays full at some report periods**, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. The repair changes the planner. It gets a round of its own with limits that are fixed before its first run and with new seeds.
 - **ERR-292. A grid move leaves a Client that heard only the first Beacon** on the grid before it. The gain of `f163c5c` was measured on blind Clients of the old session only. Before the restart rule changes again, a comparison must also count Clients that heard only the first Beacon.
 
 ### On boards
@@ -344,7 +346,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   pio test -e native -f test_schedule_replay`.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
-  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`.
+  Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`. Since ADR-128 a crowded table with a backlog is searched twice, which takes about twice as long.
 
 ### On the host
 

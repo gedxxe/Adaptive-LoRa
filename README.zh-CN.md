@@ -72,7 +72,7 @@
 
 应用只需要最新值时，使用容量为一条的 [`LATEST_VALUE`](docs/zh-CN/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)。新值替换旧值，轮次不用来清理积压。
 
-已知缺陷：限制为 1 % 时，曾经排满的队列在某些上报周期下可能一直排满，例如 SF7 的 30 s 和 SF9 的 60 s。没有记录丢失，但每条记录会晚几分钟到达。请改用 31 s 和 61 s，或使用 `LATEST_VALUE`（[ERR-291（英文）](docs/en/ERROR_LOG.md#err-291---a-filled-queue-stays-full-at-some-report-periods)）。
+限制为 1 % 时，中断期间排满的队列现在会重新排空，SF7 的 30 s 和 SF9 的 60 s 也是如此，此前在这些周期下可能一直排满（[决策（英文）](docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty)）。主机运行中分别在 40 min 和 70 min 内降至最多一条记录。时隙表拥挤时，队列仍可能一直排满。没有记录丢失。
 
 自适应网关现在也在首个 Beacon 公布的跨度内监听旧救援报文。主机试验中，若只有一个客户端收不到 Beacon，网关仍在 44.8 至 76.0 % 的重启中未听到旧报文，具体比例取决于救援时隙的间隔。持续沉默时，射频每 600 s 重启一次。计划 9 尚未运行。空口性能未测量（NOT MEASURED）。[重启决策（英文）](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 

@@ -85,6 +85,20 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "I097-queue-empties",
+      "text": "A default queue that an outage filled empties again at report periods where it stayed full before.",
+      "scope": "Complete firmware, one Client, a limit of 1 %, 30 s at SF7 and 60 s at SF9, 10 min of outage. One record or none in each 10 min of the hour that starts 30 min (SF7) or 60 min (SF9) after the outage: 80 of 80 runs, against 25 of 80 before the repair. Not in a crowded table. In the 40 joint cells the age ratio is 0.994 [0.985, 1.001] (MODEL), so no change of the age is claimed.",
+      "evidence": "HOST_SM",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-097-drain.md",
+          "evidence": "HOST_SM"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V10-capacity",
       "text": "Under the stated packet sizes, 32 B payload and firmware timing budgets, the structural table capacity is up to 128 slots without a Client list or 216 with a list in up to 32 frames of 7.5 s. The second frame fits 16, 12, 7 or 4 table slots at SF7 to SF10.",
       "scope": "From packet sizes, airtime and the time budgets of the firmware, 12, 9, 5 or 3 in the first frame and 14, 10, 7 or 4 in the last of 32. At a limit of 1 % a Beacon without a list announces up to 8.5 slots for each 15 s without repeats. The budgets for signature, encryption and radio changes are NOT MEASURED on a board.",

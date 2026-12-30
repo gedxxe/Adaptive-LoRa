@@ -48,7 +48,6 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-291 | A filled queue stays full at some report periods, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. No record is lost. | A round of its own for the planner, before plan 9 is frozen. Until then 31 s or 61 s |
 | ERR-292 | A Client that hears only the first Beacon of a restarted Gateway can send its rescue DATA outside the slot, if that Gateway then moves its grid. | A comparison that also counts such Clients, before the restart rule changes again |
 
 ## Fixed on the host, not yet checked on a board
@@ -111,6 +110,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
 | B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
+| B11 | ERR-291 | At a limit of 1 % and 30 s at SF7, switch the Gateway off for 10 min. From 30 min after its return the depth in `QUEUE` of the Client falls to one record or none in each 10 min. |
 | B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
@@ -1770,7 +1770,7 @@ With the flash still failing, 32,000 samples without an acceptance exhaust the r
 
 ## ERR-291 - A filled queue stays full at some report periods
 
-Severity MEDIUM. Status OPEN, not repaired in iteration 096. Slot planner of the Gateway, wire v11. Found by audit. No record is lost and none arrives twice.
+Severity MEDIUM. Status FIXED — UNVERIFIED. Repaired in iteration 097, not in 096. Slot planner of the Gateway, wire v11. Found by audit. No record is lost and none arrives twice.
 
 With a limit of 1 % a Client keeps a rest between two DATA, in frames of 7.5 s: 3 at SF7, 4 at SF8, 7 at SF9 and 13 at SF10. If the report period is shorter than two rests, a queue that filled once can stay full, also on a clean link. The wait before the first Beacon after a start is enough to fill it. Each record then arrives late, about 4 min at 30 s.
 
@@ -1788,6 +1788,8 @@ Input: one Client, 32 B, a limit of 1 %, no loss, 12 seeds of 4 h (`HOST_SM`). R
 Root, in `span_schedule.h`: `served()` puts the next table slot right after the next sample, so the Client gets one slot for each sample. `older()` gives a slot for waiting records only where a full rest is free on both sides. With a period below two rests there is no such frame. A period that slips against the frames opens one now and then. The study engine shares the code and shows the same.
 
 A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.
+
+**Repaired on 30 December 2026 in iteration 097.** The slots of a Client with older records now come one rest apart if its period is below two rests, except in a crowded table (ADR-128). The virtual bench test `a_queue_that_an_outage_filled_empties` fails without the repair and passes with it. After an outage of 10 min the queue emptied in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The periods 31 s and 61 s are no longer needed. The runs of the cure did not cover SF8 and SF10. What stays: in a crowded table the old rule holds, and a Client whose period is shorter than one rest gets more samples than slots. No board has run it. [Record](../../logs/test/iteration-097-drain.md)
 
 ## ERR-292 - A grid move leaves a Client that heard only the first Beacon
 
