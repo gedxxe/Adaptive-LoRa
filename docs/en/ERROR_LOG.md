@@ -1993,3 +1993,15 @@ keeps existing retry order and lets stored records drain after exhaustion.
 The direct payload revision stops at its final number as well. Restarting the
 Client restores allocation. The three ERR-302 cases in `test_delivery` exercise
 both former boundaries and the remaining retry and drain path.
+
+## ERR-303 - The nightly restart experiment reused the queue of a Client
+
+Severity LOW. Status CLOSED — VERIFIED on the host. Test code only, `test/test_experiments`. Found on 2026-12-31 by the nightly job on pull requests 72 and 73.
+
+Expected: a Client that restarts gets a new queue and a new stream number, as in `FirmwareRuntime`. Observed: the experiment called `begin()` on the queue that was still attached. Since `62fb98e0` (iteration 096) an attached queue refuses this, so `restart_recovery` failed.
+
+Behind it stood an older fault. Each start used the same stream number, so the Gateway took the new samples of a restarted Client for repeats. The runs of 30 December still passed, with a delivered share of 0.73 to 0.74, up to 43 repeats and a recovery of up to 1,193 s or none. With a new number for each start the share is 0.98 to 1.00 in the four seeds repeated here (1000, 1001, 1004, 1007), with no repeats and a recovery of at most 233 s.
+
+No study used these rows, and no document quotes them. The experiment engine already took the boot number as the stream. The firmware needed no change.
+
+Why nobody saw it earlier: these experiments run in the nightly job, and a pull request runs that job only if it changes a file that the job names. `client_restart_invariants` now runs in the ordinary native suite. It restarts two Clients in both modes and fails with the old code. It also asks that each of them delivers a new sample after the restart.

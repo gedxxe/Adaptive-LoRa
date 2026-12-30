@@ -134,6 +134,8 @@ public:
             TEST_ASSERT_EQUAL_UINT_MESSAGE(0, duplicates_, "An application sample was delivered twice");
             for (uint16_t i = 0; i < clients_; ++i)
                 TEST_ASSERT_FALSE_MESSAGE(sources_[i].accepted.empty(), "A Client never delivered");
+            for (uint16_t i = 0; i < clients_; ++i)
+                TEST_ASSERT_TRUE_MESSAGE(!sources_[i].resetUs || sources_[i].recoveredUs, "A Client did not return after a restart");
         } else {
             report();
         }
@@ -147,7 +149,9 @@ private:
         QueueSettings settings;
         settings.policy = QueuePolicy::LATEST_VALUE;
         settings.capacity = 1;
-        TEST_ASSERT_TRUE(sources_[i].queue.begin(settings, kDefaultPayloadCeiling, 100 + i));
+        sources_[i].queue = PayloadQueue{};  // A board starts with a new queue. One in use refuses begin().
+        // Each start names a new stream, as FirmwareRuntime does. With the old one new samples would count as repeats.
+        TEST_ASSERT_TRUE(sources_[i].queue.begin(settings, kDefaultPayloadCeiling, ++stream_));
         net_.client(i).queue = &sources_[i].queue;
     }
 
@@ -356,6 +360,7 @@ private:
     uint32_t beaconBoot_ = 0, turnBoot_ = 0, turn_ = 0;
     size_t packets_ = 0;
     RecordFilter filter_;
+    uint32_t stream_ = 100;
     unsigned generated_ = 0, delivered_ = 0, duplicates_ = 0, measuredDuplicates_ = 0, repeats_ = 0, dataTx_ = 0, retries_ = 0;
 };
 
@@ -368,6 +373,11 @@ void mixed_reporting_invariants() {
 
 void data_loss_invariants() {
     for (auto rule : kRules) Experiment({"data_loss_30", Fault::DATA_LOSS, 300}, rule, 2000, 2 * kSmokeFrames).run(true);
+}
+
+// Two boards restart at half time, and each delivers a new sample after it (ERR-303).
+void client_restart_invariants() {
+    for (auto rule : kRules) Experiment({"client_restarts", Fault::CLIENT_RESET}, rule, 2000, 2 * kSmokeFrames).run(true);
 }
 
 void bounded_airtime_invariants() {
@@ -425,6 +435,7 @@ int main() {
 #else
     RUN_TEST(mixed_reporting_invariants);
     RUN_TEST(data_loss_invariants);
+    RUN_TEST(client_restart_invariants);
     RUN_TEST(bounded_airtime_invariants);
 #endif
     return UNITY_END();

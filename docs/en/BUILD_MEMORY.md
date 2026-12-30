@@ -670,7 +670,7 @@ Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one 
 
 **Result.** No. Queue turns 1:1 together with a Beacon SF for each network gave 0.752 [0.736, 0.769] of the age of stock v11 in the 20 joint cells (`MODEL`). After a Gateway restart the first new record came 1.313 [1.266, 1.362] times as late (`HOST_SM`, limit 1.15), so the candidate was refused before the judgement. The rule is frozen. Repaired without a change of the rule: ERR-298, ERR-301, ERR-302. [Record](../../logs/test/iteration-099-candidate.md)
 
-**Checks of the repairs.** At `82b5852a` on macOS arm64 `test_delivery` 92/92, `test_span_evidence` 68/68, `test_virtual_bench` 25/25 and the wire span suite 16/16 in both modes, and the secure Heltec image built. No board test.
+**Checks of the repairs.** At `82b5852a` on macOS arm64 `test_delivery` 92/92, `test_span_evidence` 68/68, `test_virtual_bench` 25/25 and the wire span suite 16/16 in both modes, and the secure Heltec image built. No board test. The nightly job then found a fault in its own restart experiment (ERR-303), repaired with a short test in the ordinary suite.
 
 **Report.** The report uses the wire v11 Beacon header in Propositions 2 and 3 (ERR-296). It describes the current planner, queue, launch and link rules in Algorithms 1 to 4. The model interventions isolate contributions from the SF9 Beacon and rescue-slot collisions. The open-slot collision count gives no estimate of its contribution. The A4 scorer includes the time for the last Beacon in the outage limit and the upper bound for observing `LINK_LOST` (ERR-297). The operator pages give the timing in English and Chinese.
 
