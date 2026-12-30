@@ -506,6 +506,7 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
 // within 16, and again within 16 after a lost ACK. A reset loses the order of the line, but not the share.
 void each_stored_record_goes_out_within_sixteen_data() {
     constexpr unsigned bound = 2 * kPayloadQueueDepth;
+    unsigned most[2]{};  // First DATA, and again after a lost ACK.
     // With one sample for each DATA the place of a delivered record goes to the next sample, and nothing is held.
     for (const unsigned samples : {1u, 2u}) for (const unsigned perSpan : {1u, 3u})
         for (const unsigned lost : {0u, 3u}) for (const bool resets : {false, true}) {
@@ -516,6 +517,7 @@ void each_stored_record_goes_out_within_sixteen_data() {
         uint32_t stream = 17;
         TEST_ASSERT_TRUE(queue.begin(config, 32, stream, &store));
         queue.serviceSpan(port, 0, true);
+        std::set<uint32_t> again;  // Records that lost an ACK.
         std::map<uint32_t, unsigned> since;  // Stream and number of each stored record: DATA before it joined the line.
         const auto id = [](uint32_t s, uint16_t n) { return s << 16 | n; };
         unsigned data = 0, left = 0, held = 0;
@@ -535,14 +537,18 @@ void each_stored_record_goes_out_within_sixteen_data() {
                 ++data;
                 const auto record = since.find(sent.back().second);
                 if (record == since.end()) ++held;
-                else if (!lost || !resets) TEST_ASSERT_TRUE(data - record->second <= bound);
+                else if (!resets) {
+                    auto& longest = most[again.count(record->first)];
+                    longest = std::max(longest, data - record->second);
+                    TEST_ASSERT_TRUE(longest <= bound);
+                }
             }
             for (const auto& [token, record] : sent) {
                 const bool ok = (span * 7 + token) % 10 >= lost;
                 PayloadPortTestAccess::end(port, token, ok ? PayloadResult::ACCEPTED : PayloadResult::MISSING);
                 if (!since.count(record)) continue;
                 if (ok) since.erase(record), ++left;
-                else since[record] = data;
+                else since[record] = data, again.insert(record);
             }
             if (resets && span % 2) {
                 queue.serviceSpan(port, 0, true);
@@ -557,6 +563,7 @@ void each_stored_record_goes_out_within_sixteen_data() {
         TEST_ASSERT_TRUE(left >= (lost ? 0.3 : 0.5) * data);
         if (samples == 2) TEST_ASSERT_TRUE(held >= 0.1 * data);
     }
+    for (const auto longest : most) TEST_ASSERT_EQUAL_UINT(bound - 1, longest);  // The most that these runs reach.
 }
 
 // The ACK of a DATA in a rescue slot is rare, so a record would stay stored and go out again.
@@ -581,6 +588,33 @@ void a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn() {
     const uint8_t newer = 4;
     TEST_ASSERT_TRUE(queue.holdSample(&newer, 1));
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // The line still has its turn.
+}
+
+// The newest record is larger than the Gateway admits. A rescue slot that refuses it leaves the turns of the line, and the
+// next rescue slot is for the line.
+void a_refused_size_in_a_rescue_slot_uses_no_turn() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+    config.retainNotAdmitted = true;
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    for (const uint8_t value : {0, 1, 2}) submitByte(queue, value);
+    const auto rescue = [&] { return PayloadPortTestAccess::candidate(port, true); };
+    const uint8_t value = 3;
+    TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+    const auto held = start(port);  // The line has the next four DATA.
+    TEST_ASSERT_EQUAL_UINT8(2, rescue().bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::end(port, rescue().token, PayloadResult::NOT_ADMITTED, true);
+    PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
+    TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));
+    const uint8_t newer = 4;
+    TEST_ASSERT_TRUE(queue.holdSample(&newer, 1));
+    PayloadPortTestAccess::start(port, rescue().token, true);  // The held sample.
+    TEST_ASSERT_EQUAL_UINT8(0, rescue().bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, rescue().token, true);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
 }
 
 // The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
@@ -2261,6 +2295,7 @@ int main() {
     RUN_TEST(a_held_sample_takes_turns_with_the_queue_and_is_never_stored);
     RUN_TEST(each_stored_record_goes_out_within_sixteen_data);
     RUN_TEST(a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn);
+    RUN_TEST(a_refused_size_in_a_rescue_slot_uses_no_turn);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_held_sample_never_shares_a_record_number);

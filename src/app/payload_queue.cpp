@@ -28,7 +28,7 @@ void PayloadPort::startAttempt(uint32_t token, bool rescue) {
     } else if (queue_) queue_->startAttempt(token, rescue);
 }
 
-void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
+void PayloadPort::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
     const bool own = pending_ && token == ownToken();
     if (own) {
         committed_ = false;
@@ -37,7 +37,7 @@ void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
     if (own || queue_) result_ = result;
     if (!queue_) return;
     // The ACK of a held sample counts also after a newer one replaced it.
-    if (!(token & kOwnToken)) queue_->endAttempt(token, result);
+    if (!(token & kOwnToken)) queue_->endAttempt(token, result, rescue);
     else if (result == PayloadResult::ACCEPTED) ++queue_->counters_.heldDelivered;
 }
 
@@ -61,6 +61,7 @@ void PayloadQueue::reset() {
     nextToken_ = spanInFlight_ = 0;
     count_ = 0;
     oldestTurns_ = 0;
+    rescueRefused_ = false;
     ceiling_ = 0;
     active_ = false;
     retryRemovalAt_ = 0;
@@ -240,7 +241,7 @@ PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue) const {
     auto index = first(ready);
     if (!ready) return {};
     const uint8_t newest = count_ - 1;
-    if ((!oldestTurns_ || rescue) && !held && !sentInSpan_[newest] && settled_[newest] == Removal::NONE) index = newest;
+    if (!(rescue ? rescueRefused_ : oldestTurns_ != 0) && !held && !sentInSpan_[newest] && settled_[newest] == Removal::NONE) index = newest;
     const auto& record = records_[index];
     return {record.bytes, token_[index], record.size, ready > 1};
 }
@@ -249,8 +250,9 @@ void PayloadQueue::startAttempt(uint32_t token, bool rescue) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
         unsigned ready;
-        if (!rescue && first(ready) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
-        else if (!rescue && oldestTurns_) --oldestTurns_;
+        if (rescue) rescueRefused_ = false;
+        else if (first(ready) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
+        else if (oldestTurns_) --oldestTurns_;
         sentInSpan_[i] = true;
         ++spanInFlight_;
         if (attempts_[i] < UINT8_MAX) ++attempts_[i];
@@ -258,7 +260,7 @@ void PayloadQueue::startAttempt(uint32_t token, bool rescue) {
     }
 }
 
-void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
+void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || settled_[i] != Removal::NONE) continue;
         if (sentInSpan_[i]) {
@@ -269,7 +271,9 @@ void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
         if (result == PayloadResult::ACCEPTED) terminal = Removal::DELIVERED;
         else if (result == PayloadResult::NOT_ADMITTED) {
             if (!settings_.retainNotAdmitted) terminal = Removal::NOT_ADMITTED;
-            else oldestTurns_ = !oldestTurns_;  // It was not sent, so another one gets the next slot.
+            // It was not sent, so another one gets the next slot of this kind.
+            else if (rescue) rescueRefused_ = !rescueRefused_;
+            else oldestTurns_ = !oldestTurns_;
         } else {
             ++counters_.retried;
             if (settings_.policy == QueuePolicy::LATEST_VALUE && i + 1 < count_) terminal = Removal::SUPERSEDED;
