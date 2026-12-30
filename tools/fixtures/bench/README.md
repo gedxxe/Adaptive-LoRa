@@ -32,6 +32,8 @@ from pathlib import Path
 
 for old in Path("tools/fixtures/bench").glob("host-*/capture.json"):
     run = Path(sys.argv[1]) / old.parent.name
+    if not run.is_dir():
+        continue
     capture = json.loads(old.read_text(encoding="utf-8"))
     for stream in capture["streams"].values():
         log = (run / stream["raw_file"]).read_bytes()

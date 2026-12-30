@@ -12,6 +12,29 @@ The first run needs samples that the application accepted and the Client saw ack
 With `ID_920_923`, after a reset the airtime account must earn the packet airtime and
 watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-cycle-limited-test-looks-like)
 
+<a name="the-first-tests-in-order"></a>
+
+## The first tests in order
+
+One person, two new boards, one computer, `ID_920_923` at 1 %. Do one row after the other. The times are planning
+values, and the times after a reset come from host runs of the complete firmware (`HOST_SM`). Copy the
+[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into the private folder and fill it during the work. The numbers
+name the open work in [STATE](../agents/STATE.md#on-boards).
+
+| Test | Do | It is good when | Stop when | Save | Time |
+|---|---|---|---|---|---|
+| B7 Boards | Read the labels. Label the boards Gateway and Client. With a USB meter, if you have one, read the voltage and, during B1, the current at rest and while sending. | V3.4, 902–928 MHz, antenna fixed | Another variant, a loose antenna, below 4.75 V | Run record | 10 min |
+| B8 Site | [Before powering a board](#before-powering-a-board) | Profile, power, antenna gain and permission are written down | No permission for the band at this place | Run record | 10 min |
+| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0`, `generation` differs | Commit, image hash, folder `gen1` | 1 to 2 h, most of it the first build |
+| B1 First delivery | [Confirm delivery](#confirm-delivery) | About 290 s after the RESET of the Gateway its first `V11_BEACON_TX` with `result=sent`, about 75 s later the first `V11_DATA_RX`, and 75 s after that the first `V11_ACK` with `result=accepted` | No Beacon 10 min after the reset, or no `V11_ACK` after 20 min: [checks](#if-the-pair-does-not-deliver) | Folder `run1` | 25 min |
+| B4 Outdoors | [Run the field test](#run-the-field-test) with 32 B. For 64 B change `payload_bytes` in the way of [Change the power](#change-the-power) and repeat the route. | At each position the counts of table slots with and without DATA, RSSI, SNR and SF | A [stop condition](#stop-conditions) | Folder `distance1`, one line for each position | 15 to 30 min for each position, 30 min for each change of power or payload |
+| B2 and B3 Timing | Run `steady` of [Score a hardware acceptance run](#score-a-hardware-acceptance-run), then [Read the timing lines](#read-the-timing-lines) | `serial_schedule` and `application_delivery` are PASS, and the values are below the limits | `late_tx` above 0, `not_heard` more than once, a BOOT line | Folder `run2` | 2 h 45 min, without a person |
+| Restarts | The three `reset` runs of the same section | PASS as before, and the list for a reset run holds | A board does not deliver again until the end | One folder for each run | 2 h 50 min each |
+| B14 Schedule | [Two-board conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test) | `capture_join.py --slots 2` prints a result, and the replay finds 0 differences | A run is invalid twice | One folder for each run | 5 h for each of eight runs |
+
+B2 and B3 need no change on the boards, so they can also run in the night before B4. Without instruments the
+start, the end and the turnaround of a packet, the current and the power stay NOT MEASURED.
+
 ## Before powering a board
 
 1. Attach the antenna or a 50 Ω load before power, every time, also on a
@@ -31,6 +54,10 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
    500 mA at 5 V. Do not connect a battery or a second supply.
 
 ## Prepare the computer
+
+These steps run in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7. CI repeats them on Windows up
+to the serial port ([job](../../.github/workflows/windows.yml)). With a clone from before start at
+[Continue on another computer](../agents/README.md#continue-on-another-computer).
 
 1. Install Git and 64-bit Python 3.11. Then get the source and the tools.
    The pinned packages need 3.11. Tools that use only the standard library
@@ -89,16 +116,25 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
    mkdir "$HOME/alora-private"
    ```
 
+   In Windows this is `C:\Users\NAME\alora-private`. Keep it out of OneDrive.
+
 3. Connect one board and run `pio device list`. Unplug it and run the
    command again: the port that disappears is the port of this board. Label
    the boards Gateway and Client and note both ports. Replace `COMx` in the
-   commands with the port of the board you mean.
+   commands with the port of the board you mean, for example `COM5` for the Gateway and `COM6` for the
+   Client. Windows keeps the number for the same board, but it can change with another USB socket.
 
    | System | Port | If no port appears |
    |---|---|---|
-   | Windows | `COM5` or similar | Look for the CP2102 in Device Manager. Listed without a port: install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers). Not listed: try another cable. |
+   | Windows | `COM5` or similar. `pio device list` shows `VID:PID=10C4:EA60`, the CP2102 of the board. | Look in Device Manager. "CP2102 USB to UART Bridge Controller" with a yellow sign: install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers), "CP210x Universal Windows Driver", with a right click on `silabser.inf`, Install. Not listed: try another cable, many carry power only. |
    | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
    | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
+
+4. <a name="if-a-port-is-busy"></a>**If a port is busy.** Only one program can hold a port. Windows then says
+   `could not open port 'COM5': PermissionError(13, 'Access is denied.')`, macOS and Linux say `Resource busy` or
+   `Could not exclusively lock port`. Close the monitor, the capture, and the serial monitor of an editor or of the
+   Arduino IDE. If none is open, unplug the board and plug it in again. `FileNotFoundError` in the message
+   means that no board has this port: run `pio device list`.
 
 ## Flash the firmware
 
@@ -108,7 +144,7 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 
 1. Build once, without option flags. The first build downloads the
-   toolchain.
+   toolchain, about 1 GB, and can take half an hour. It ends with `SUCCESS`.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
@@ -169,9 +205,20 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
 
-Record the commit and the SHA-256 of
-`.pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin`: `shasum -a 256` on
-macOS, `sha256sum` on Linux, `Get-FileHash` in PowerShell.
+Record the commit and the SHA-256 of the image. On Linux use `sha256sum` in place of `shasum -a 256`. In
+PowerShell:
+
+```powershell
+git rev-parse HEAD
+Get-FileHash .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin | Format-List
+```
+
+On macOS:
+
+```sh
+git rev-parse HEAD
+shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
+```
 
 The upload writes the bootloader, the partition table and the application.
 With this partition table it keeps `alora_nvs`, which holds role and
@@ -181,9 +228,15 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
 
 ## Provision a new network
 
-1. Save this text as UTF-8 without a byte order mark in `alora-private/pair.json` in your home
-   folder. It describes one Gateway (ID 1) and one Client (ID 2) at the
-   lowest power.
+1. Copy the settings of the first pair into the private folder.
+
+   ```sh
+   cp tools/profiles/first-pair.json "$HOME/alora-private/pair.json"
+   ```
+
+   They describe one Gateway (ID 1) and one Client (ID 2) at the lowest power. To change the copy in Windows,
+   open it with `notepad "$HOME\alora-private\pair.json"`. Do not write it with `>` in PowerShell 5.1: that
+   makes a UTF-16 file, and the tool refuses it.
 
    ```json
    {
@@ -298,6 +351,9 @@ other tool uses the port. Repeat for the other board.
 pio device monitor --port COMx --baud 115200
 ```
 
+To see both boards at once, open a second terminal with the [block for a new window](#prepare-the-computer) and run
+the command there with the other port. If the port is refused, see [If a port is busy](#if-a-port-is-busy).
+
 | Serial line | Expect on both boards |
 |---|---|
 | `STATUS` | `fw=0.4.0-alpha.1`, `protocol=11`, `profile=secure`, `radio=ready`, `loop_watchdog=1` |
@@ -330,16 +386,25 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
 - Reset both boards within a minute. The Client has its own hourly limit and
   cannot send DATA before its own 233 s at SF7 to 311 s at SF10 have passed (32 B, ANALYTICAL).
   Until then it logs `V11_DATA_TX` with `result=airtime_wait` for its slots.
-- Keep the computer awake: `caffeinate -i COMMAND` on macOS,
-  `systemd-inhibit COMMAND` on Linux, or switch off sleep in Windows.
+- Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
+  `systemd-inhibit COMMAND` on Linux. In Windows switch off sleep before a run. The number is minutes, and 0 means never.
+  Afterwards write your old value, for example 30. Also pause Windows Update in the settings for a run over night.
+
+  ```powershell
+  powercfg /change standby-timeout-ac 0
+  ```
 
 ## Confirm delivery
 
 1. Place the boards 2–5 m apart in view of each other and connect both to
-   the computer. Save this text as `alora-private/steady.json`:
+   the computer. Copy the descriptions of the runs into the private folder. `steady.json` holds:
 
    ```json
-   {"evidence":"PHYSICAL","case":"steady","client_ids":[2],"scheduler":"adaptive","rf_profile":"ID_920_923"}
+   {"evidence": "PHYSICAL", "case": "steady", "client_ids": [2], "scheduler": "adaptive", "rf_profile": "ID_920_923"}
+   ```
+
+   ```sh
+   cp tools/profiles/runs/*.json "$HOME/alora-private"
    ```
 
 2. Close all monitors and start a capture of 20 min. Within the first minute press RESET on the Client
@@ -351,6 +416,8 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    ```
 
    A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
+   With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6` the first command begins with
+   `python tools/capture_bench.py --gateway COM5 --client COM6`. It prints nothing until it ends with `Capture COMPLETE`.
 
 3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V11_DATA_RX` lines in a row in `gateway.log` have the same
@@ -669,13 +736,10 @@ already run, so that their first BOOT is not in it. The four runs take
 | Client restart | Same on the Client | `reset-client` | 10000 |
 | Both restart | Same on both at once | `reset-both` | 10000 |
 
-Give each run its own metadata file. For a restart that includes the Client:
-
-```json
-{"evidence":"PHYSICAL","case":"reset-client","reset_client_id":2,"client_ids":[2],"scheduler":"adaptive","rf_profile":"ID_920_923"}
-```
-
-For the Rotation Mode image write `"scheduler":"rotation"`. 10,000 s is a planning value. If delivery has not returned at the end,
+The commands are those of [Save the results](#save-the-results), with a new folder, the duration of the table and the
+file of the case after `--metadata`: `steady.json`, `reset-gateway.json`, `reset-client.json` or `reset-both.json`, which
+you copied in [Confirm delivery](#confirm-delivery). `reset_client_id` names the Client whose button you press.
+For the Rotation Mode image write `"scheduler": "rotation"` in the copy. 10,000 s is a planning value. If delivery has not returned at the end,
 report the run as unfinished. For four or eight Clients extend the capture
 until every Client had two slots in one Gateway session after the wait. A
 profile without a duty-cycle limit can start with a 120 s capture. Extend it if the required deliveries or reset evidence are missing.
@@ -717,6 +781,39 @@ MEASURED. Scheduled reset recovery is also NOT MEASURED by this scorer. A BOOT l
 capture means that opening the port reset the board. The reset check then fails: repeat the run with a
 connection that does not reset the board, or report the failure and its
 cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
+
+On virtual captures of all four cases, made by the complete firmware on a PC with a simulated channel, the scorer
+returned 0 (`HOST_SM`). After a reset the first span of the Gateway has no slot lines, because the
+Gateway listens for the old frame grid.
+
+<a name="read-the-timing-lines"></a>
+
+### Read the timing lines
+
+B2 and the part of B3 without instruments read the two status lines that the capture requested. On macOS and Linux:
+
+```sh
+grep -E 'SECURITY_TIMING|SECURITY_MEMORY' "$HOME/alora-private/run2/gateway.log" "$HOME/alora-private/run2/client.log"
+```
+
+Windows PowerShell:
+
+```powershell
+Select-String -Pattern 'SECURITY_TIMING|SECURITY_MEMORY' -Path "$HOME/alora-private/run2/gateway.log", "$HOME/alora-private/run2/client.log" | ForEach-Object { $_.Filename + ' ' + $_.Line }
+```
+
+Take the last line of each log.
+
+| Field | Gateway | Client |
+|---|---|---|
+| `tx_us_max` | Signing a Beacon, below 200000 | Encrypting DATA, below 40000 |
+| `rx_us_max` | Decrypting DATA, below 40000 | Checking a Beacon, below 300000 |
+| `selection_us_max` | Choosing the slots, below 400000 | 0 |
+| `late_tx` | 0 | 0 |
+| `worst_phy_ready_us` | Not usable: it contains the wait for the Beacon | Change of the SF, below 20000 |
+| `heap_min_bytes`, `loop_stack_min_free_bytes` | Record | Record |
+
+[All limits](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 
 <a name="validate-the-radio-on-the-bench"></a>
 

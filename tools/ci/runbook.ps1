@@ -18,7 +18,8 @@ function Get-Block([string]$Text, [hashtable]$Replace = @{}, [string]$Page = 'do
     if ($found.Count -ne 1) { throw "$Page has $($found.Count) command blocks with: $Text" }
     # Without the indent of the list, as a reader copies the block from the rendered page.
     $block = $found[0].Groups[2].Value -replace ('(?m)^' + $found[0].Groups[1].Value), ''
-    foreach ($key in $Replace.Keys) {
+    # The longest text first, because a short one can be a part of it.
+    foreach ($key in ($Replace.Keys | Sort-Object Length -Descending)) {
         if (-not $block.Contains($key)) { throw "The block with '$Text' has no $key" }
         $block = $block.Replace($key, $Replace[$key])
     }
