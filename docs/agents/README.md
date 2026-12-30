@@ -162,10 +162,10 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 One Gateway polls up to 128 registered Clients over one LoRa channel. All
 boards run the same image. A credential record selects the role.
 
-Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the ACKs for the span before. Each Client with a record sends
+Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the ACKs for DATA received since the Beacon before. Each Client with a record sends
 encrypted DATA at the SF listed for its slot, the newest record first, with regular turns for the stored ones (ADR-126). The free time of each frame holds open
-slots at SF9 for Clients without a slot, and in rescue frames one at SF10 for Clients that no longer hear the Beacon. Up to 8 frames the Gateway chooses the shortest span that
-the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the squared length. The Client accepts an ACK only for the matching
+slots at SF9 for Clients without a slot, and in Adaptive Mode, in rescue frames, one at SF10 for Clients that no longer hear the Beacon. In Adaptive Mode, up to 8 frames, the Gateway chooses the shortest span that
+the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the square of the gap to the next Beacon. The Client accepts an ACK only for the matching
 attempt and requires an echo while its boot is unconfirmed.
 
 ### The two modes
@@ -198,7 +198,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Sweep | One pass of Rotation Mode over the whole registry |
 | Session, floor | One Gateway start to the next, with an increasing saved number; the highest number that a Client has confirmed |
 | Tag echo | Previous DATA slot and part of its tag in the Beacon, needed for an ACK of an unconfirmed boot. |
-| Accepted | The Gateway application took the sample. An ACK means this. |
+| Accepted | The Gateway application took the sample. An ACK covers this, a known duplicate and a permanent refusal, never a temporary one. It does not mean stored. |
 | Stored | The application wrote the sample to durable storage |
 | Schedule revision | Header field for the calendar rules. Boards with another value refuse each other. |
 | Long-run test | A seeded host test over many frames, `soak` in code |

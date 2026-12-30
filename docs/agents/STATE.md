@@ -33,13 +33,13 @@ The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteratio
 | G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
 | G5 Paper and boards | Open. Every number of the report needs a line in the claims, a reader who wrote none of it must find no open major point, and the kit for B1 to B4 and B14 needs image, commands, expected lines, run record and a scorer that passed on a virtual capture. |
 
-Plan 9 ends in one of three ways, by the interval of the ratio of the data age, v11 to calendar, over its 20 joint cells: *better* if the upper end is below 1, *level* if it is at most 1.05, *worse* otherwise. In the last case the paper says where the calendar wins.
+Plan 9 ends in one of three ways, by the 95 % interval over the seeds of the ratio of the data age, v11 to calendar, with the default queue: *better* if the upper end is below 1, *level* if it is at most 1.05, *worse* otherwise. This verdict holds for its 20 joint scenarios. A sentence about joint disturbances in general takes the worse word of this interval and the one over the scenarios. "Worse" means that better and level were not shown, and the text says "older" only if the lower end is above 1. Whatever the verdict, the report lists the cells where the calendar is younger. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
 
 ## What is frozen
 
 - **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it.
 - **Plan 9 itself**: scenarios, seeds, calendar settings and the limits of the verdict. It was amended four times, each time before any seed of it had run a tuning or an evaluation.
-- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss under a Gateway limit of 1 % stays a stated limit.
+- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss at Gateway limits below 1 % stays a stated limit.
 
 ## Present numbers
 
@@ -81,7 +81,7 @@ The rows with eight records were measured before the drain rule, which changed t
 Numbers and reasons are in the [history](HISTORY.md#parked).
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
-- The loss against the calendar under a Gateway limit of 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
+- The loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
 - ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. The effect is small. A repair changes the planner, so it waits until after plan 9.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
