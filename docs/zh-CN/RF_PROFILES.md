@@ -140,7 +140,7 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 
 ## Beacon 节拍
 
-空口时间为 $`T_B`$ 的 Beacon 每 $`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ 个 7.5 s 的帧可发一次，且不少于每 2 帧一次。
+空口时间为 $`T_B`$ 的 Beacon 每 $`\lceil T_B H/((D-b)T_{\mathrm{f}})\rceil`$ 个 7.5 s 的帧可发一次，且最多每 2 帧一次。其中 $`H`$ 含 100 ppm 余量。使用滚动账户时，$`H`$ 为窗口本身，$`b`$ 为 2 s 预留，两个限额中取较严者。
 网关在满足该条件的跨度中选择。[跨度的选择](SCHEDULED_LINK.md#slot-selection)
 
 **ANALYTICAL。** 1 小时内 1 %，确认的时隙数与表内时隙数相同，无开放接收、无回显（[`model_span_frame.py`](../../tools/model_span_frame.py)）：

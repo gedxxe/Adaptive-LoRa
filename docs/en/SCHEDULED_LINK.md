@@ -164,7 +164,7 @@ The first slot of the span starts 340 ms after the end of the Beacon, the first 
 340 ms after the start of the frame. The slot length is
 $`\tau_i=T_{\mathrm{D}}(s_i,L)+140\ \mathrm{ms}+1.5\,(f+1)\ \mathrm{ms}`$ in frame $`f=0,1,\dots`$ of the span, with the announced ceiling $`L`$. The 140 ms are the
 60 ms launch window, 40 ms for CCM, 20 ms for the sink and 20 ms for retuning. The rest is for the clocks, 100 ppm in both directions since the Beacon. It grows to 48 ms in the last of 32 frames,
-where the guard is 188 ms. Open slots always keep 188 ms. The next slot starts
+where the two together are 188 ms. An open slot is always $`T_{\mathrm{D}}(9,L)+188\ \mathrm{ms}`$ long, a reserved one $`T_{\mathrm{D}}(9,L)+356\ \mathrm{ms}`$. The next slot starts
 at the end of the reserved slot, even if DATA is shorter or absent.
 
 ```math
@@ -182,7 +182,7 @@ budgets. [Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 The time from the end of the table part to the tail holds as many open slots at SF9 as fit, at
 most 32, aligned to the end. Except in a rescue frame, the last two of each frame are *reserved*: the table never takes their place,
 and each is 168 ms longer than the others. A Client that did not hear the present Beacon does not know the table. It
-may use only these two after the last known span. This requires a confirmed session and a last span longer
+may use only these two, after the last known span and outside rescue frames. This requires a confirmed session and a last span longer
 than 2 frames. The launch window must end within 480 s of the start of the last verified Beacon.
 The 168 ms cover the older time reference (48 ms) and the launch windows of two Beacons (60 ms each).
 
@@ -242,8 +242,7 @@ Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA
 
 ### Frame capacity
 
-**ANALYTICAL.** Calculated with
-[`model_span_frame.py`](../../tools/model_span_frame.py). PHY: 125 kHz, CR 4/5, 8-symbol preamble,
+**ANALYTICAL.** Calculated with the formulas above and the clock guard of each frame. [`model_span_frame.py`](../../tools/model_span_frame.py) takes the guard of the 32nd frame for every frame, so it prints 11, 8, 5 and 3 slots for the first frame and 14, 10, 7 and 4 for each later one. PHY: 125 kHz, CR 4/5, 8-symbol preamble,
 explicit header and CRC. 32 B payload, a first frame with a Beacon of 237 B, and two reserved
 slots in each frame.
 
@@ -266,7 +265,7 @@ computes the largest table that its transmit-time limit pays for and places the 
 sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
 and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
-$`S`$ counts the slots for overdue polls, due probes, known samples and steady entries before any other slots are added.
+$`S`$ counts the slots for overdue polls, due probes, known samples and steady entries before any other slots are added. Each slot of a turn adds the expected share of a new sample, at most 1.
 $`G`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
 it.
 
@@ -282,14 +281,16 @@ If a selection takes longer than 400 ms, the time that is free before the signat
 
 The order in a table is:
 
-1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span. If many wait, a poll can come later than after 16 Beacons.
+1. Clients that waited more than 16 sent Beacons, longest wait first, one slot each, in all frames of the span. If many wait, a poll can come later than after 16 Beacons.
 2. In each frame the probes of silent Clients that are due at the first frame of the span, then the Clients whose announced sample is ready
    before the frame and the due repeating entries of Clients with random samples, by the index. Silence requires at least two unanswered
    polls and two expected samples, or four for a Client with random samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
 4. Clients whose backlog bit is set and that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
-5. Silent Clients whose probe is not due, longest silence of the Gateway first. Not in a table with a pause after it.
+5. Silent Clients whose probe is not due, the longest time since the last poll first. Not in a table with a pause after it.
+
+The wait counts from the last sent Beacon that gave the Client a table slot or brought its DATA in an open slot. An empty slot of group 4 does not count. With an equal index the longer wait goes first, then the lower registry position.
 
 A table with turns holds only entries of groups 1 and 2 beside its members. Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
 transmit-time limit does not allow the slot.
@@ -302,8 +303,9 @@ update it with weight 0.25. In Adaptive Mode two cases average the interval and 
 announcements has the weight 0.25, and one of a Client with random samples 0.125 for each new record, at most 0.5. A backlog or random reports can temporarily make the estimate too high.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
-$`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
+$`p_i`$ the last poll, $`d_i`$ the delivery estimate (an average of answers and due misses with weight 1/8), $`A_i`$ the number of frames since
 the Gateway received the last accepted sample and $`z_i`$ the estimated age of the waiting sample.
+For a Client that already has a slot in the table, the index of its next sample is $`\sqrt{\hat\lambda_i}\,d_i`$.
 The period of a Client is learned from the distance of two announcements and the number of records between them.
 
 Rotation Mode takes consecutive entries in registry order and resumes at
@@ -332,8 +334,8 @@ for the next Beacon, which costs more than the airtime of the next SF. An empty 
 At most two spans in a row are taken back. The next Beacon comes at the end of the span as usual.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
-A silent or never-heard Client uses its last SF, with SF10 at every third
-probe. Authenticated DATA counts as an answer even if the application refuses
+A silent or never-heard Client uses its last SF, with SF10 for every third
+poll of a run without an answer. Authenticated DATA counts as an answer even if the application refuses
 the record. A refusal leaves the ACK bit clear and makes a confirmed Client due in the next frame. That slot comes with the next Beacon.
 An unconfirmed Client waits longer after each try without an ACK, up to 16 frames, separately for table
 slots and open slots. After
