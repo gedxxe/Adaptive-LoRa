@@ -130,15 +130,15 @@ and two USB-C data cables. In outline, with every step in the [setup guide](docs
 3. Provision one board as the Gateway and one as a Client from the same credential generation, reset both, and check that the first DATA packets arrive and are acknowledged.
 
 The results can be repeated without a board. The last command below prints the tables of the
-wire v10 study from the recorded runs. It needs Python 3.10 or newer and no packages.
+unseen study from its recorded runs, with the headline 1.8126 [1.7420, 1.8859] at the top. It takes a few seconds and needs Python 3.10 or newer and no packages.
 
 ```sh
 git clone https://github.com/gedxxe/Adaptive-LoRa.git
 cd Adaptive-LoRa
-python -m tools.v10_tables
+python -m tools.plan9_record --check
 ```
 
-The commands for the other results, including those of wire v11, are on the [reproduction page](docs/research/EXPERIMENTS.md).
+The commands for the other results are on the [reproduction page](docs/research/EXPERIMENTS.md).
 
 <a name="mode-comparison"></a>
 
@@ -156,6 +156,7 @@ The firmware has two modes with the same packet format and security. Adaptive Mo
 | [Protocol](docs/en/SCHEDULED_LINK.md) | Packets, slot times, slot selection, delivery |
 | [Configuration](docs/en/CONFIGURATION.md) and [radio profiles](docs/en/RF_PROFILES.md) | Settings, build options, regional limits |
 | [Operation](docs/en/OPERATIONS.md) | Status lines, faults, [replacing a board](docs/en/OPERATIONS.md#replace-a-defective-client-board), connecting an application |
+| [Current state](docs/agents/STATE.md) | What works, what is open and what comes next |
 | [Test status](docs/en/ASSURANCE.md) | What has been tested, and what has not |
 | [AGENTS.md](AGENTS.md) | Rules for contributors and AI agents |
 

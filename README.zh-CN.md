@@ -117,15 +117,15 @@ Adaptive-LoRa 是一套研究用固件：在一个 LoRa 网络中，由一台网
 2. 安装 PlatformIO 和主机工具，构建 `heltec_wifi_lora_32_V3_secure` 并上传到两块板。
 3. 使用同一代凭据，把一块板配置为网关，另一块配置为客户端。复位两块板，检查首批 DATA 报文是否送达并得到确认。
 
-重复研究结果不需要板卡。下面最后一条命令由运行记录输出空口 v10 研究的表格，需要 Python 3.10 或更新版本，不需要其他软件包：
+重复研究结果不需要板卡。下面最后一条命令由运行记录输出未见网络研究的表格，开头是主要结果 1.8126 [1.7420, 1.8859]。命令只需几秒，需要 Python 3.10 或更新版本，不需要其他软件包：
 
 ```sh
 git clone https://github.com/gedxxe/Adaptive-LoRa.git
 cd Adaptive-LoRa
-python -m tools.v10_tables
+python -m tools.plan9_record --check
 ```
 
-其他结果（包括空口 v11）的命令见[重复实验的说明（英文）](docs/research/EXPERIMENTS.md)。
+其他结果的命令见[重复实验的说明（英文）](docs/research/EXPERIMENTS.md)。
 
 <a name="mode-comparison"></a>
 
@@ -143,6 +143,7 @@ python -m tools.v10_tables
 | [协议](docs/zh-CN/SCHEDULED_LINK.md) | 报文、时隙时间、时隙选择、交付 |
 | [配置](docs/zh-CN/CONFIGURATION.md)和[射频配置](docs/zh-CN/RF_PROFILES.md) | 设置、构建选项、地区限值 |
 | [运行](docs/zh-CN/OPERATIONS.md) | 状态行、故障、[更换板卡](docs/zh-CN/OPERATIONS.md#replace-a-defective-client-board)、连接应用 |
+| [当前状态（英文）](docs/agents/STATE.md) | 哪些已经可用，哪些尚未解决，下一步做什么 |
 | [测试状态（英文）](docs/en/ASSURANCE.md) | 哪些已经测试，哪些没有 |
 | [AGENTS.md（英文）](AGENTS.md) | 贡献者和 AI 代理的规则 |
 
