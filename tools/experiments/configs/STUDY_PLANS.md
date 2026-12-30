@@ -752,7 +752,7 @@ across all searches on all 20 seeds.
 A third search has the same stages and 190 settings with long holds and few syncs, at 32 µs per second only: repeats (4, 8, 15) x SF step (0, 1, 2, 3) x weight of
 the period (0.25, 0.5) x weight of the slot length (0.5, 1) x hold (3600, 7200) s x distance of the syncs (30, 120) s, without the two that Plan 8 has. Reason: the grid of
 Plan 8 ends at 960 s, and 28 of its 40 winners came from its 24 extra settings, with holds of 3,600 or 7,200 s. On development
-seeds this search made the calendar younger in one of the first four Plan 8 cells tried (0.830 in P10-L0, others 0.999 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
+seeds the wider search gave a calendar 0.976 times as old in the mean of eight Plan 8 cells (0.830 in P10-L0, the others 0.981 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
 calendar found in the prescribed search.
 
 ### Seeds, analysis and reporting
