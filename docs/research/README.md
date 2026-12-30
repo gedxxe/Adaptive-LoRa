@@ -7,7 +7,7 @@
 
 We describe an adaptive TDMA schedule for periodic monitoring over one LoRa channel, with one half-duplex Gateway and up to 128 Clients. One signed Beacon assigns slots and spreading factors for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes the span from its transmit-time limit and the announced sampling times.
 
-The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-rescue-slot), which has no confirming study yet. With joint disturbances (Plan 8), the schedule has older data than the tuned fixed calendar. The prespecified age ratio is 1.637 [1.380, 1.941] in ten profiles with packet-length-dependent reception and 64 or 128 Clients. Across all 40 scenarios the ratio is 1.664 [1.469, 1.884].
+The study ran wire v10, and the firmware now has [wire v11](#open-slots-and-the-rescue-slot), which has no confirming study yet. With joint disturbances (Plan 8), the schedule has older data than the tuned fixed calendar. The prespecified age ratio is 1.637 [1.380, 1.941] in ten cells with packet-length-dependent reception and 64 or 128 Clients. Across all 40 scenarios the ratio is 1.664 [1.469, 1.884].
 
 In the earlier simulation of 123 cells (Plan 7) we compare it with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (a fifth at 60 s, the others at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
 
@@ -983,7 +983,7 @@ comparison in it passes.
 The tested cells were chosen after the exploring map. 39 of the 77 comparisons with the calendar have no test, among them all with weak links, a queue, or
 16 Clients in the plane. The number passed is not a success rate over the map.
 
-**Firmware and model.** Both compile the same code for packet sizes, slot tables, the SF rule and airtime accounting. The complete firmware also ran on virtual boards with their own clocks (`HOST_SM`), over a modeled channel. With 128 Clients at 60 s, a limit of 1 % and no loss, both programs got the same sampling times and the same random draws. After each named difference was matched, they sent the same packets: seeds 1 to 4 for 1 h, and seeds 1 and 2 for 3 h with about 19,430 events each. The differences were two faults of the firmware (ERR-248, ERR-249), one of the engine (ERR-250), two times at which a sample is fixed, and two properties of the test channel. The three faults are repaired. Other cases, with loss, clock error or restarts, were not compared in this way.
+**Firmware and model.** In the saved wire v10 comparison both compile the same code for packet sizes, slot tables, the SF rule and airtime accounting. The complete firmware also ran on virtual boards with their own clocks (`HOST_SM`), over a modeled channel. With 128 Clients at 60 s, a limit of 1 % and no loss, both programs got the same sampling times and the same random draws. After each named difference was matched, they sent the same packets: seeds 1 to 4 for 1 h, and seeds 1 and 2 for 3 h with about 19,430 events each. The differences were two faults of the firmware (ERR-248, ERR-249), one of the engine (ERR-250), two times at which a sample is fixed, and two properties of the test channel. The three faults are repaired. Other cases, with loss, clock error or restarts, were not compared in this way.
 With independent draws and before these repairs, the firmware age was 1.42 % above the model in the first hour of this case, interval -0.34 to 3.22 %, and 0.52 % in the next two hours, interval -0.15 to 1.19 %. All six intervals of that comparison include 1. For wire v9 the mean ages of 11 scenarios were within 2.7 %, the largest differences with Beacon loss.
 [Event agreement](../../logs/test/iteration-094-event-agreement.md) · [Ages in six rows](../en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) · [Program](../../tools/compare_bench_model.py) · [Archived ages, wire v9](../../logs/test/iteration-090-bench-model.csv)
 
@@ -991,7 +991,7 @@ With independent draws and before these repairs, the firmware age was 1.42 % abo
 
 ### Wire v11 development results
 
-The comparison uses four paired development seeds per cell. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
+The comparison uses four paired development seeds per cell. The powered age ratio summarizes the age of the latest accepted sample over time. Age at delivery measures the age of each delivered record when it arrives. A confirming study is pending. On-air performance is NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
 
 | Cells | Queue | Baseline | v11 younger / within 1 % / older | Mean age ratio, 95 % interval |
 |---|---|---|---:|---:|
@@ -1001,7 +1001,7 @@ The comparison uses four paired development seeds per cell. A confirming study i
 | 123 Plan 7 cells | Newest only | v10 | 13 / 100 / 10 | 0.985 [0.972, 0.996] |
 | 21 stable Plan 7 cells | Newest only | v10 | 0 / 21 / 0 | 1.000 [1.000, 1.001] |
 
-The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010.
+The mean age falls by about 33 % against v10 with only the newest sample. The ratios for the worst 10 %, 25 % and 50 % by age in each arm are 0.586, 0.608 and 0.638. With eight records, the best half has a ratio of 1.003 [0.983, 1.019], and the ratio of delivered shares is 0.985 [0.972, 1.000]. Eight cells exceed 1.01 in mean age with the default queue: P02-L0 (1.016), P02-L1 (1.117), P03-L0 (1.023), P03-L1 (1.025), P10-L0 (1.033), P12-L0 (1.055), P15-L0 (1.069), and P17-L1 (1.148). With only the newest sample, P18-L0 and P18-L1 are older and both round to 1.010. Records that arrive are 1.052 [1.007, 1.099] times as old as v10 at delivery.
 
 Against the tuned calendar with only the newest sample, the age ratio is 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit and 0.937 [0.868, 1.009] at 1 % or above. The second interval includes 1. This split is exploratory.
 

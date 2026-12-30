@@ -33,8 +33,8 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 
 **Results in short (`MODEL`).** We compared this schedule with a *fixed calendar*: each Client has its own slots, nobody acknowledges, and the Clients repeat blindly. The calendar is tuned for each case and knows the links and the reporting periods beforehand. The schedule has one setting and learns them.
 
-- **Under joint disturbances (Plan 8) the calendar has the younger data.** The readings of the schedule are 1.66 times as old in the mean. It wins in 2 of 40 cases.
-- **In a stable network (Plan 7) the schedule has the younger data** by 3 to 9 % in the mean. This holds with 64 or 128 Clients when radios may send at least 1 % of the time, or 0.7 % with 128.
+- **Under joint disturbances (Plan 8) the calendar has younger data than wire v10.** The readings of the schedule are 1.66 times as old in the mean. It wins in 2 of 40 cases.
+- **In a stable network (Plan 7) wire v10 has younger data than the calendar** by 3 to 9 % in the mean. This holds with 64 or 128 Clients when radios may send at least 1 % of the time, or 0.7 % with 128.
 
 [Both results and where each design wins](#main-result)
 
@@ -56,7 +56,7 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
    73 without a limit, or 21 and 35 if the Gateway takes no span back ([conditions of Proposition 3](docs/research/README.md#bound-on-the-wait)).
 3. **What the limit costs.** The report calculates how many slots a Beacon can pay for, proves the bound on the
    wait, and gives a lower bound on the age of the data for schedules that send at most one packet of a Client in a frame under the channel model.
-   The bound leaves out the Gateway limit. At 1 % or more, with periodic readings and continuous power, the age is 5 to 8 % above a numerical estimate of it
+   The bound leaves out the Gateway limit. At 1 % or more, with periodic readings and continuous power, the age with wire v10 is 5 to 8 % above a numerical estimate of it
    (`MODEL`, [other seeds](docs/research/README.md#cost-and-service)). With wire v9 it was 7 to 15 % in three scenarios with lost Beacons, weak links or power cuts.
 4. **Where the schedule wins.** A map over limit and number of Clients shows where this schedule, with acknowledgments and announced
    samples, has younger data than a calendar or ALOHA without them, and where it does not.
@@ -93,10 +93,10 @@ Mean age of the data in wire v11, relative to the baseline. Below 1 means younge
 |---|---|---:|---:|
 | 40 with joint disturbances, newest sample only | Wire v10 | 0.665 [0.609, 0.730] | 38 / 0 / 2 |
 | The same 40, default queue of eight records | Wire v10 | 0.936 [0.907, 0.966] | 30 / 2 / 8 |
-| 123 of Plan 7 | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
+| 123 of Plan 7, newest sample only | Wire v10 | 0.985 [0.972, 0.996] | 13 / 100 / 10 |
 | 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
 
-- With the default queue the best half of the Clients stays as in v10 (1.003 [0.983, 1.019]), and the share of records delivered is 0.985 [0.972, 1.000] times that of v10. The data get oldest in P17-L1 (1.148) and P02-L1 (1.117).
+- With eight records the age ratio for the best half of Clients is 1.003 [0.983, 1.019]. The share delivered is 0.985 [0.972, 1.000] times that of v10. Age increases most in P17-L1 (1.148) and P02-L1 (1.117). With only the newest sample queued, records are 1.052 [1.007, 1.099] times as old at delivery.
 - Against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
 
 In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
@@ -111,6 +111,8 @@ With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calc
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
+
+Plans 7 and 8 both use wire v10.
 
 Age is the time since the newest received reading was taken, divided by the reporting period of the Client. In steady operation 0.5 is the lowest possible mean for periodic readings.
 The tables give the age with the schedule divided by the age with the other design. Below 1 the schedule has the younger data. Bold values show where the other design is better.
@@ -211,7 +213,7 @@ open slots, next-sample hints and the correction for missed polls.
 [Symbols and derivation](docs/research/README.md#5-adaptive-schedule) ·
 [LaTeX source](docs/research/figures/adaptive-algorithm.tex)
 
-<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, send the Beacon and learn from each slot." width="560">
+<img src="docs/research/figures/adaptive-algorithm-gateway.png" alt="Algorithm 1, wire v10 Gateway. Choose the span and its table under the transmit-time limit, send the Beacon and learn from each slot." width="560">
 
 <img src="docs/research/figures/adaptive-algorithm-client.png" alt="Algorithm 2. Check the Beacon, read the acknowledgments, use the own slots or an open one, and send the newest record first." width="560">
 

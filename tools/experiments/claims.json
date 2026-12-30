@@ -3,12 +3,12 @@
     {
       "id": "V11-joint-age",
       "text": "With only the newest sample queued, wire v11 lowers mean age by 33 % against wire v10 in the 40 joint development cells.",
-      "scope": "Four paired development seeds per cell. Newest only 0.665 [0.609, 0.730], with 38 younger and 2 older. At depth eight the mean is 0.936 [0.907, 0.966], best half 1.003 [0.983, 1.019], and share delivered 0.985 [0.972, 1.000]. A confirming study is pending.",
+      "scope": "Four paired development seeds per cell. Newest only 0.665 [0.609, 0.730], with 38 younger and 2 older. Newest-only records are 1.052 [1.007, 1.099] times as old at delivery. At depth eight the mean is 0.936 [0.907, 0.966], with 30 younger, 2 within 1 % and 8 older. The best half has an age ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. A confirming study is pending.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/README.md",
+          "path": "logs/test/iteration-095-wire-v11-comparison.md",
           "evidence": "MODEL"
         }
       ],
@@ -22,7 +22,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/README.md",
+          "path": "logs/test/iteration-095-wire-v11-comparison.md",
           "evidence": "MODEL"
         }
       ],
@@ -36,7 +36,7 @@
       "physical": false,
       "artifacts": [
         {
-          "path": "docs/research/README.md",
+          "path": "logs/test/iteration-095-wire-v11-comparison.md",
           "evidence": "MODEL"
         }
       ],

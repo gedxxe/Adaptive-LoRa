@@ -56,6 +56,7 @@ disturbed profiles.
 
 | Result | Command | Expected output |
 |---|---|---|
+| Check the archived summary | `python -m tools.wire_v11_comparison summary --check-record` | The summary matches the saved record. It draws no new channel runs. |
 | Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](../../logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
 
 ## Current capacity and figure checks
