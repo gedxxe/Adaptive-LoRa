@@ -97,9 +97,11 @@ Mean age of the data in wire v11, relative to the baseline. Below 1 means younge
 | 40 with joint disturbances, newest sample only | Tuned calendar | 1.132 [1.028, 1.249] | 16 / 1 / 23 |
 
 - With eight records the age ratio for the best half of Clients is 1.003 [0.983, 1.019]. The share delivered is 0.985 [0.972, 1.000] times that of v10. Age increases most in P17-L1 (1.148) and P02-L1 (1.117). With only the newest sample queued, records are 1.052 [1.007, 1.099] times as old at delivery.
-- Against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
+- With only the newest sample, against the calendar the ratio is 1.322 [1.199, 1.461] below a Gateway airtime limit of 1 %, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1.
 
-In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. A confirming study is pending. [Wire v11 results](docs/research/README.md#wire-v11-development-results)
+In iteration 096, the baseline eight-record model queue gives mean age 3.090 [2.699, 3.537] times the tuned calendar's (40 joint cells, 24 paired judgement seeds, `MODEL`). The calendar can give up a record after sending it. The schedule keeps accepted records until ACK. With only the newest sample below 1 %, no tested wire v11 planner removes the loss against the calendar. [Iteration 096 results](docs/research/README.md#iteration-096-model-results)
+
+The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
 ## Frame
 
