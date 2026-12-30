@@ -365,6 +365,7 @@ void FirmwareRuntime::command(ConsoleAction action) {
             log_.event("SECURE_PROBE", result == SubmitResult::QUEUED ? "queued" :
                 result == SubmitResult::BUSY ? "busy" : result == SubmitResult::TOO_LARGE ? "too_large" :
                 result == SubmitResult::STORE_FAILED ? "store_failed" :
+                result == SubmitResult::TOKEN_EXHAUSTED ? "token_exhausted" :
                 result == SubmitResult::QUEUE_FULL ? "queue_full" : "inactive");
             break;
         }

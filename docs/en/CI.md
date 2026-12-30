@@ -57,7 +57,7 @@ Nightly repeats the advisory query and adds:
 | Two clean builds compared byte for byte | `sh tools/ci/reproducible_build.sh heltec_wifi_lora_32_V3_secure ci-logs` |
 
 The `HOST_SM` job runs the link code of the Gateway and ten Clients in both modes for 160 frames and ten seeds. The native
-suite checks mixed reporting, 30 % DATA loss and a small airtime budget with one seed. The nightly job adds 10 and 30 % Beacon loss,
+suite checks mixed reporting, 30 % DATA loss, a restart of two Clients and a small airtime budget with one seed. The nightly job adds 10 and 30 % Beacon loss,
 10 % DATA loss, restarts of the Gateway and of two Clients, stalls of 8, 24, 40 and 120 ms and a blockage of 10 frames. In each run it checks
 the radio contract, the frame reservation and airtime of every packet, the bound on the wait and that a delivered sample is one
 that the Client generated. No tool reads the `HOSTEXP` rows that it prints.
@@ -67,7 +67,10 @@ A crash file from a fuzz job replays without libFuzzer:
 
 ## Set up the tools
 
-Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
+The pinned tools and the complete Python tests need Python 3.11, which CI uses. Tools that use only the
+standard library, such as the table printers of the studies, run from Python 3.10 on.
+
+Install Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
 `PATH`. On Windows use the MSYS2 UCRT64 package
 `mingw-w64-ucrt-x86_64-gcc` and add its `ucrt64/bin` to `PATH`.
 

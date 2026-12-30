@@ -12,8 +12,8 @@ import shutil
 import tempfile
 import unittest
 
-from bench_acceptance import (TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
-                              instruments, known_repeats, main, peak_airtime, physical_airtime_evidence, reliability_checks,
+from bench_acceptance import (LINK_LOST_BEACONS, TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
+                              instruments, known_repeats, last_beacon_us, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               privacy, probe_checks, revisit_check, slot_checks, span_delivery_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
@@ -523,23 +523,36 @@ class AcceptanceTests(unittest.TestCase):
             results = {result.name: result.status for result in reliability_checks(path)}
             self.assertEqual(expected, results["operations_A4"], (spacing, outage, lost))
 
+    def test_a4_waits_as_long_as_the_firmware(self):
+        # The static assertions in test/test_runtime give the same values for MulticlientLink::lastBeaconUs (ERR-297).
+        self.assertEqual(3, LINK_LOST_BEACONS)
+        for limit, expected in ((60_000_000, 1_434_384), (405_000_000, 1_468_884), (720_000_000, 1_500_384)):
+            self.assertEqual(expected, last_beacon_us(limit, LINK_LOST_BEACONS))
+
     def test_a4_span_limit_uses_profile_pace_and_last_span(self):
         path = Path(self.temp.name) / "reliability.csv"
         for profile, spacing, frames, outage, lost, invalid, expected in (
                 ("US_FCC_15_249", 15_000, 2, 70_000, 60_000, 0, "PASS"),
-                ("ID_920_923", 75_000, 10, 232_500, 225_000, 0, "PASS"),
-                ("ID_920_923", 300_000, 16, 412_500, 405_000, 0, "PASS"),
-                ("ID_920_923", 0, 16, 412_500, 405_000, 0, "PASS"),
-                ("ID_920_923", 75_000, 32, 727_500, 720_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 10, 234_000, 225_000, 0, "PASS"),
+                ("ID_920_923", 300_000, 16, 414_000, 405_000, 0, "PASS"),
+                ("ID_920_923", 0, 16, 414_000, 405_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 729_001, 720_000, 0, "PASS"),
                 ("ID_920_923", 75_000, 32, 600_000, 405_000, 0, "FAIL"),
-                ("ID_920_923", 75_000, 32, 727_500, 727_501, 0, "FAIL"),
-                ("ID_920_923", 75_000, 32, 727_500, 720_000, 1, "FAIL")):
+                ("ID_920_923", 75_000, 32, 729_001, 719_999, 0, "FAIL"),
+                # The state changes 1,500.384 ms after 720 s, and the next health line can come 7.5 s later (ERR-297).
+                ("ID_920_923", 75_000, 32, 729_001, 729_000, 0, "PASS"),
+                ("ID_920_923", 75_000, 32, 729_001, 729_001, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 729_000, 729_000, 0, "FAIL"),  # The outage ends before the last moment.
+                # The same edge after the shortest threshold, 60 s and 1,434.384 ms.
+                ("US_FCC_15_249", 15_000, 2, 70_000, 68_934, 0, "PASS"),
+                ("US_FCC_15_249", 15_000, 2, 70_000, 68_935, 0, "FAIL"),
+                ("ID_920_923", 75_000, 32, 729_001, 720_000, 1, "FAIL")):
             with self.subTest(profile=profile, spacing=spacing, frames=frames, lost=lost, invalid=invalid):
                 path.write_text(f"case,metric,value\nA4,outage_ms,{outage}\nA4,latest_client_link_lost_ms,{lost}\n"
                                 f"A4,beacon_spacing_ms,{spacing}\nA4,last_span_frames,{frames}\n"
                                 "A4,clients_without_link_lost,0\nA4,clients_without_recovery,0\n"
                                 f"A4,invalid_reserved_attempts,{invalid}\n", encoding="utf-8")
-                results = {result.name: result.status for result in reliability_checks(path, wire=9, profile=profile)}
+                results = {result.name: result.status for result in reliability_checks(path, wire=11, profile=profile)}
                 self.assertEqual(expected, results["operations_A4"])
 
     def test_b13_age_includes_warmup_and_rejects_duplicate_samples(self):

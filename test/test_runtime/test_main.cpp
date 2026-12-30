@@ -125,6 +125,28 @@ struct Device {
     }
 };
 
+// The scorer of A4 computes the same times: test_a4_waits_as_long_as_the_firmware in tools/test_bench_acceptance.py (ERR-297).
+static_assert(kLinkLostBeacons == 3 && kLinkLostPeriods * beacon_frame::v10::kFrameUs == 60000000, "Shortest threshold of LINK_LOST");
+static_assert(MulticlientLink::lastBeaconUs(60000000, 3) == 1434384 && MulticlientLink::lastBeaconUs(405000000, 3) == 1468884 &&
+              MulticlientLink::lastBeaconUs(720000000, 3) == 1500384, "Time for the last Beacon");
+
+// Without a flash queue the Client keeps the newest sample. A replaced one counts as superseded, not as evicted (ERR-235).
+void the_default_ram_queue_keeps_the_latest_value() {
+    host_clock::set(0);
+    Device device;
+    device.nvs.provision(role(DeviceRole::CLIENT, 2));
+    device.runtime.setup();
+    for (uint8_t sample = 1; sample <= 3; ++sample)
+        TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(device.runtime.submitPayload(&sample, 1)));
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("event=QUEUE,active=1,depth=1,"));
+    TEST_ASSERT_TRUE(device.logged("superseded=2,evicted=0,"));
+    const auto next = PayloadPortTestAccess::candidate(FirmwareRuntimeTestAccess::port(device.runtime));
+    TEST_ASSERT_TRUE(bool(next));
+    TEST_ASSERT_EQUAL_UINT8(3, next.bytes[kRecordHeaderBytes]);
+}
+
 void client_submission_uses_attached_durable_queue() {
     host_clock::set(0);
     Device device;
@@ -1515,6 +1537,7 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(the_default_ram_queue_keeps_the_latest_value);
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);

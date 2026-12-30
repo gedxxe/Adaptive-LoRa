@@ -137,10 +137,9 @@ void MulticlientLink::radioRestarted() {
     nextRetune_ = nextRx_ = 0;
     rxReady_ = false;
     if (config_.role == DeviceRole::CLIENT) {
-        // The clock ran on, so the time reference stays valid. It goes only if Beacons came that did not fit it.
+        // The clock ran on, so the time reference stays valid, and with it the plan of this frame: a Client that hears few Beacons
+        // restarts its radio often. Both go only if Beacons came that did not fit the reference.
         if (refusedBeacon_) loseAnchor();
-        phase_ = Phase::WAIT;
-        clientOpenAt_ = 0;
     }
     // At the Gateway the clock ran on too. Session, calendar and what it knows of its Clients stay valid. A Beacon that was
     // on air counts as not sent, and slots that passed meanwhile say nothing about a Client (gateway(), gatewaySlot()).
@@ -1039,7 +1038,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
         hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset)) return;
     const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_));
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
-    const auto candidate = payload_.candidate(rescue);
+    const auto candidate = payload_.candidate(rescue, beacon_.ceiling);
     if (!candidate) return;
     // The random wait begins after the backoff of an unconfirmed Client. Inside it the wait would be over at its end, and
     // Clients with the same history would send together again.
@@ -1115,7 +1114,7 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
 void MulticlientLink::launchData(uint64_t now) {
     phase_ = Phase::WAIT;
     const bool rescue = rescueSlot();
-    const auto candidate = payload_.candidate(rescue);
+    const auto candidate = payload_.candidate(rescue, beacon_.ceiling);
     if (!candidate) return;
     const auto sf = slotSf();
     if (!launchWindow(now, slotStart_) || radioSf_ != sf || !boot_ || rotateBoot_) {
@@ -1128,7 +1127,7 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     if (!candidate.size || candidate.size > beacon_.ceiling) {
-        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED, rescue);
+        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED, beacon_.ceiling);
         telemetry_.result = PayloadResult::NOT_ADMITTED;
         return;
     }
@@ -1169,7 +1168,8 @@ void MulticlientLink::launchData(uint64_t now) {
         payload_.endAttempt(attempts_.entries[0].record, PayloadResult::UNKNOWN);
         attempts_.dropOldest();
     }
-    if (attempts_.append(data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, tag)) payload_.startAttempt(candidate.token, rescue);
+    if (attempts_.append(data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, tag))
+        payload_.startAttempt(candidate.token, rescue, beacon_.ceiling);
     telemetry_.lastDataSf = sf;
     telemetry_.clientIssue = ClientScheduleIssue::NONE;
     ++telemetry_.data;

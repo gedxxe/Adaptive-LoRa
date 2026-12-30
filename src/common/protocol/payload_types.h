@@ -11,7 +11,8 @@ namespace adaptive_lora {
 // QUEUE_FULL and STORE_FAILED come only from PayloadQueue: the bounded queue
 // refused the sample, or the persistence store did not confirm it. New values
 // are appended so existing numeric values stay stable.
-enum class SubmitResult { QUEUED, BUSY, TOO_LARGE, INVALID_BYTES, INACTIVE, QUEUE_FULL, STORE_FAILED };
+// TOKEN_EXHAUSTED needs a Client restart before this port can assign more tokens.
+enum class SubmitResult { QUEUED, BUSY, TOO_LARGE, INVALID_BYTES, INACTIVE, QUEUE_FULL, STORE_FAILED, TOKEN_EXHAUSTED };
 
 // Client outcome of one submitted sample (docs/en/SCHEDULED_LINK.md#integration).
 // ACCEPTED means the ACK marked the DATA and the Client can retire it.

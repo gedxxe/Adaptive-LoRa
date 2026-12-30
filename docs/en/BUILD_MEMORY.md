@@ -661,3 +661,21 @@ Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one 
 **Checks.** The tables come from the saved rows with `python -m tools.plan9_record --check`. All 868 comparisons made from these rows equal the results file of the run. A second script, written by another agent, gave the same numbers from the database. Python 477/477 at `8fa80391` in three parts of 53, 95 and 329 on macOS arm64 ([log](../../logs/test/iteration-095-plan-9-python.log)). The commit after it changes documents and this log only. No native test and no firmware build ran, because no engine, firmware or plan changed.
 
 **Open.** Why weak Clients lose so much. Plan 9 shows the size of the loss and does not isolate a cause.
+
+## Iteration 099 the last change of the rule is refused
+
+2026-12-31. Branches `gedxxe/099-report` and `gedxxe/099-repairs` from `main` at `0ab870b934a8f4373965d3368c25c51d1a48d1da`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
+
+**Question.** Can one more change of the rule lower the loss of weak Clients that Plan 9 found?
+
+**Result.** No. Queue turns 1:1 together with a Beacon SF for each network gave 0.752 [0.736, 0.769] of the age of stock v11 in the 20 joint cells (`MODEL`). After a Gateway restart the first new record came 1.313 [1.266, 1.362] times as late (`HOST_SM`, limit 1.15), so the candidate was refused before the judgement. The rule is frozen. Repaired without a change of the rule: ERR-298, ERR-301, ERR-302. [Record](../../logs/test/iteration-099-candidate.md)
+
+**Checks of the repairs.** At `82b5852a` on macOS arm64 `test_delivery` 92/92, `test_span_evidence` 68/68, `test_virtual_bench` 25/25 and the wire span suite 16/16 in both modes, and the secure Heltec image built. No board test. The nightly job then found a fault in its own restart experiment (ERR-303), repaired with a short test in the ordinary suite.
+
+**Report.** The report uses the wire v11 Beacon header in Propositions 2 and 3 (ERR-296). It describes the current planner, queue, launch and link rules in Algorithms 1 to 4. The model interventions isolate contributions from the SF9 Beacon and rescue-slot collisions. The open-slot collision count gives no estimate of its contribution. The A4 scorer includes the time for the last Beacon in the outage limit and the upper bound for observing `LINK_LOST` (ERR-297). The operator pages give the timing in English and Chinese.
+
+The worker ran the checks on macOS arm64. Python 3.11.18 passed 484/484 after restoring three archived Plan 7 rows omitted from Table 8. Apple Clang 21.0.0 passed `test_runtime` 42/42, `test_span_evidence` 66/66 and `test_delivery` 85/85 in both Adaptive and Rotation Mode. Zero tests skipped. [Python log](../../logs/test/iteration-099-report-python.log) · [Native log](../../logs/test/iteration-099-report-native.log)
+
+Consistency, inventory, claims, figures and four record checks passed. The worker rendered and inspected four algorithm PNGs and the eight updated SVGs. A separate reviewer checked the earlier report and figures and found the issues corrected here. The final corrections were checked by their author only.
+
+The firmware image and remaining native suites were not run. Board recovery, timing, range and other on-air behavior are NOT MEASURED. G5 stays open for review and board evidence.

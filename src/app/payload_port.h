@@ -38,7 +38,7 @@ public:
         if (!bytes || !length) return SubmitResult::INVALID_BYTES;  // The port has no empty DATA.
         // At a six-byte ceiling, the direct header-only record returns BUSY on a new submit until it settles.
         if (queue_ || pending_) return SubmitResult::BUSY;
-        take(bytes, static_cast<uint8_t>(length));
+        if (!take(bytes, static_cast<uint8_t>(length))) return SubmitResult::TOKEN_EXHAUSTED;
         result_ = PayloadResult::NONE;
         return SubmitResult::QUEUED;
     }
@@ -58,19 +58,22 @@ private:
         explicit operator bool() const { return bytes; }
     };
     static constexpr uint32_t kOwnToken = 0x80000000u;  // The queue counts its tokens from 1.
+    static constexpr uint32_t kMaxTokenNumber = kOwnToken - 1;
     uint32_t ownToken() const { return kOwnToken | revision_; }
-    void take(const uint8_t* bytes, uint8_t size) {
+    bool take(const uint8_t* bytes, uint8_t size) {
+        if (revision_ >= kMaxTokenNumber) return false;
         size_ = size;
         std::memcpy(bytes_, bytes, size);
         pending_ = true;
         committed_ = false;
         ++revision_;
+        return true;
     }
     // In a rescue slot a held sample goes first and uses no turn: such a DATA rarely gets its ACK, so a record would
     // stay stored and go out again.
-    Candidate candidate(bool rescue = false) const;
-    void startAttempt(uint32_t token, bool rescue = false);
-    void endAttempt(uint32_t token, PayloadResult result, bool rescue = false);
+    Candidate candidate(bool rescue = false, uint8_t ceiling = multiclient::kMaxData) const;
+    void startAttempt(uint32_t token, bool rescue = false, uint8_t ceiling = multiclient::kMaxData);
+    void endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling = 0);
     uint8_t spanHint(uint64_t frameUs) const;
     friend class MulticlientLink;
     friend class PayloadQueue;

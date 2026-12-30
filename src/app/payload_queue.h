@@ -107,6 +107,11 @@ struct QueueCounters {
     uint8_t highWater = 0;
 };
 
+// Turns of the line after a held sample. The study of iteration 099 builds with 1, option held_turns of the engine.
+#ifndef ADAPTIVE_LORA_HELD_TURNS
+#define ADAPTIVE_LORA_HELD_TURNS 4
+#endif
+
 // Bounded Client-side queue in front of PayloadPort. All storage is fixed;
 // restore checks pairs of identities once at startup. Loop operations are
 // O(capacity) and allocation-free.
@@ -137,7 +142,8 @@ public:
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }
-    static constexpr uint8_t kTurnsAfterHeld = 4;  // See candidate().
+    static constexpr uint8_t kTurnsAfterHeld = ADAPTIVE_LORA_HELD_TURNS;  // See candidate().
+    static_assert(kTurnsAfterHeld > 0, "The line needs a turn after each held sample");
     bool hasRecordHeader() const { return active_ && settings_.recordHeader; }
     const QueueCounters& counters() const { return counters_; }
     // Age of the oldest sample, 0 when empty. Restored records count from begin().
@@ -154,13 +160,15 @@ private:
     // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.
     // DATA in a rescue slot do not count: there the newest sample always goes first. So the records have no bound while
     // a Client sends only there and has a new sample for each of these slots.
-    PayloadPort::Candidate candidate(bool held, bool rescue) const;
-    uint8_t first(unsigned& ready) const;
-    void startAttempt(uint32_t token, bool rescue);
-    void endAttempt(uint32_t token, PayloadResult result, bool rescue);
+    PayloadPort::Candidate candidate(bool held, bool rescue, uint8_t ceiling) const;
+    bool fits(uint8_t index, uint8_t ceiling) const;
+    uint8_t first(unsigned& ready, uint8_t ceiling) const;
+    void startAttempt(uint32_t token, bool rescue, uint8_t ceiling);
+    void endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling);
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
+    void moveToBack(uint8_t index);
     void removeAt(uint8_t index);
     uint8_t settledRecords() const;
     void forget(uint8_t settled);
@@ -170,13 +178,18 @@ private:
 
     QueueSettings settings_{};
     uint8_t oldestTurns_ = 0;  // DATA that the line has before the newest sample.
-    bool rescueRefused_ = false;  // The newest record did not fit in the last rescue slot, so the next one is for the line.
+    uint8_t refusedCeiling_ = 0;  // Skip ineligible stored records after a refusal at this ceiling.
     RecordStore* store_ = nullptr;
     PayloadPort* port_ = nullptr;  // Attached by serviceSpan().
     StoredRecord records_[kPayloadQueueDepth]{};
     uint64_t queuedAt_[kPayloadQueueDepth]{};
     uint8_t attempts_[kPayloadQueueDepth]{};
-    bool sentInSpan_[kPayloadQueueDepth]{};
+    struct Position {
+        uint8_t rank : 3;  // Retry order, independent of the attempt token.
+        uint8_t sent : 1;
+    };
+    static_assert(sizeof(Position) == 1);
+    Position position_[kPayloadQueueDepth]{};
     Removal settled_[kPayloadQueueDepth]{};
     uint32_t token_[kPayloadQueueDepth]{};
     uint32_t nextToken_ = 0;

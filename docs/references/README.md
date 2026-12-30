@@ -193,6 +193,7 @@ a paper, and none shows an RF measurement.
 | `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_span_frame.py](../../tools/model_span_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
 | `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Ratios of the mean ages (`MODEL`) from the [confirming run](../../logs/test/iteration-090-wire-v9-runs.csv.gz) |
 | `adaptive-results-v10.svg`, `adaptive-results-load.svg` | [draw.py](../../tools/figures/draw.py) | The same for wire v10, over the limit and over the load, from its [confirming run](../../logs/test/iteration-093-wire-v10-runs.csv.gz) |
+| `adaptive-results-v11.svg` | [draw.py](../../tools/figures/draw.py) | The ratios of wire v11 in each cell of Plan 9, from its [rows](../../logs/test/iteration-095-plan-9-rows.csv.gz) |
 | `firmware-memory.svg` | [draw.py](../../tools/figures/draw.py) | Sizes from the linker output named in the script |
 | `adaptive-algorithm-gateway.png`, `-client.png`, `-adr.png`, `-turns.png` | [adaptive-algorithm.tex](../research/figures/adaptive-algorithm.tex) | Algorithms 1 to 4 |
 
