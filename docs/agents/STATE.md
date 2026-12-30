@@ -264,7 +264,8 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 Iteration 098 tried the drain rule without its shorter step and refused it: the neighbours lose nothing, but in a network the queues stay full. The rule of 097 is frozen for plan 9, and ERR-293 stays open. In a network of 16 Clients the rule of 097 also empties the queues (`HOST_SM`).
 A dead span no longer erases what rescue DATA told (ERR-294). Its repair shows no change of the mean age (`MODEL`).
-Plan 9 was held on 30 December 2026 before its freeze. No seed of it had run a tuning or an evaluation. An outside critic found that its calendar was weaker than its plan and that its tool could lose or mix rows. The tool is repaired and merged. The calendar gets the window it pays for, the right end of its hold, its sample at the launch, and a choice that knows the airtime limit. Plan 9 is frozen only after that merge and the full run.
+Plan 9 was held on 30 December 2026 before its freeze. No seed of it had run a tuning or an evaluation. An outside critic found that its calendar was weaker than its plan and that its tool could lose or mix rows. The tool is repaired and merged. The calendar gets the window it pays for, the right end of its hold, its sample at the launch, and a choice that knows the airtime limit. The full run has passed. Plan 9 is frozen next.
+At `b8f1ab84` all 31 native suites pass, 678/678 in each mode, and at `6218f6c1`, with the same source, 473/473 Python tests. The default image uses 66,768 B static RAM and 497,392 B flash.
 [Record](../en/BUILD_MEMORY.md#iteration-098-the-planner-is-frozen) · [Rows](../../logs/test/iteration-098-step.md)
 
 
