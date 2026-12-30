@@ -116,6 +116,25 @@ void ack_means_application_acceptance_not_durability() {
     TEST_ASSERT_NOT_NULL(std::strstr(line, "app_accepted=1,app_persisted=0"));
 }
 
+// No Beacon can tell any more what became of a DATA when the time reference is lost. The sample may go out again.
+void a_lost_time_reference_frees_the_sample_on_its_way() {
+    App app;
+    LinkPair net(1, App::sink, &app);
+    net.tickUs = 4000;
+    net.runFrames(6);
+    submitSample(net.client(), 1);
+    while (!net.clientDataTx && net.now < 300000000) net.tick();
+    TEST_ASSERT_EQUAL_UINT(1, net.clientDataTx);
+    net.drop = [](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON; };
+    auto& port = *net.client().port;
+    const auto waits = [&] { return bool(PayloadPortTestAccess::candidate(port)); };
+    TEST_ASSERT_FALSE(waits());
+    while (!waits() && net.now < 15000000000) net.tick();
+    TEST_ASSERT_TRUE(waits());
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::UNKNOWN), int(port.result()));
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port));
+}
+
 void durable_stage_is_reported_only_by_the_sink() {
     App app;
     app.answer = SinkResult::PERSISTED;
@@ -2437,6 +2456,7 @@ void tearDown() {}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(ack_means_application_acceptance_not_durability);
+    RUN_TEST(a_lost_time_reference_frees_the_sample_on_its_way);
     RUN_TEST(durable_stage_is_reported_only_by_the_sink);
     RUN_TEST(refusing_sink_never_produces_an_ack);
     RUN_TEST(unknown_sink_results_never_acknowledge_data);
