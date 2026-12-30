@@ -129,11 +129,15 @@ inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, boo
 
 // A Beacon that no Client heard leaves a span without an answer. Its empty slots say nothing about a Client or its link,
 // so the Gateway takes them back. After two such spans in a row the Clients are off, and the slots count again.
+// Only what an empty slot writes goes back. DATA in a rescue slot writes the other fields, and they stay (ERR-294).
 class DeadSpan {
 public:
     static constexpr uint8_t kEmpty = 3, kRuns = 2;  // Announced samples without an answer, dead spans in a row.
     void begin(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint32_t frame) {
-        std::copy_n(clients, count, clients_);
+        for (uint16_t p = 0; p < count; ++p) {
+            const auto& c = clients[p];
+            polls_[p] = {c.lastPoll, c.missed, c.lastTurn, c.delivery, c.unanswered, c.duePolls};
+        }
         std::copy_n(sent, count, sent_);
         count_ = count;
         frame_ = frame;
@@ -142,6 +146,8 @@ public:
         dead_ = undone_ = answered_ = false;
     }
     void answer() { answered_ = true; }  // Only of a table slot: a Client without the Beacon uses an open one.
+    // DATA in a rescue slot is no answer, but the last send time stays.
+    void rescued(uint16_t p, uint32_t frame) { sent_[p] = frame; }
     // Before slotEmpty().
     void empty(const ds::Client& client, uint32_t frame) {
         if (client.due(frame) && !client.silent() && empty_ < kEmpty) ++empty_;
@@ -153,7 +159,14 @@ public:
         if (dead_) for (uint16_t p = 0; p < count_; ++p) {
             // Not for a Client that answered in an open slot of this span.
             if (clients[p].answered() && !ds::later(frame_, clients[p].lastAnswer)) continue;
-            clients[p] = clients_[p];
+            auto& c = clients[p];
+            const auto& old = polls_[p];
+            c.lastPoll = old.lastPoll;
+            c.missed = old.missed;
+            c.lastTurn = old.lastTurn;
+            c.delivery = old.delivery;
+            c.unanswered = old.unanswered;
+            c.duePolls = old.duePolls;
             sent[p] = sent_[p];
         }
         return dead_;
@@ -162,7 +175,13 @@ public:
     void reset() { dead_ = undone_ = answered_ = false; run_ = empty_ = 0; count_ = 0; }
 
 private:
-    ds::Client clients_[multiclient::kPopulationLimit]{};
+    // The fields of ds::Client that poll() changes without an answer.
+    struct Polls {
+        uint32_t lastPoll;
+        float missed;
+        uint16_t lastTurn;
+        uint8_t delivery, unanswered, duePolls;
+    } polls_[multiclient::kPopulationLimit]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     uint32_t frame_ = 0;
     uint16_t count_ = 0;
