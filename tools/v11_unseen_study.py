@@ -67,6 +67,10 @@ ARMS = ("v11", "v10", "dense")
 GUARDS = (32, 200)
 SHARES = (0, 25, 50, 75, 100)
 STAGES = ((3, 12), (8, 4), (20, 1))
+# Long holds with few syncs. Plan 8 has them only among its 24 extra settings, and 28 of its 40 winners came from there.
+LONG_HOLDS = tuple(setting for setting in itertools.product((4, 8, 15), (0, 1, 2, 3), (0.25, 0.5), (0.5, 1), (3600, 7200), (30, 120))
+                   if setting not in plan8.SETTINGS)
+SEARCHES = ((plan8.SETTINGS, 32), (plan8.SETTINGS, 200), (LONG_HOLDS, 32))  # Each search is independent up to its winner.
 METRICS = ("age", "worst10", "worst50", "best50", "delivery_share", "delivery_age_s", "over_two_periods")
 PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
@@ -144,6 +148,9 @@ def check_design():
         raise ValueError("Duplicate or previously used scenario")
     if len(plan8.SETTINGS) != 184 or len(set(plan8.SETTINGS)) != 184:
         raise ValueError("Calendar candidate set differs from Plan 8")
+    if len(LONG_HOLDS) != 190 or not all(value in ladder for setting in LONG_HOLDS for value, ladder in
+                                         zip(plan8.plan7_setting(setting), plan7.LADDERS["dense"], strict=True)):
+        raise ValueError("Unexpected settings with long holds")
 
 
 def preflight_jobs():
@@ -156,7 +163,7 @@ def preflight_jobs():
 
 
 def run_counts():
-    tuning = len(CELLS) * len(DEPTHS) * len(GUARDS) * (184 * 3 + 12 * 5 + 4 * 12)
+    tuning = len(CELLS) * len(DEPTHS) * sum(len(settings) * 3 + 12 * 5 + 4 * 12 for settings, _ in SEARCHES)
     evaluation = len(CELLS) * len(DEPTHS) * len(ARMS) * len(EVALUATION_SEEDS)
     return len(list(preflight_jobs())), tuning, evaluation
 
@@ -280,7 +287,7 @@ def manifest():
         "preflight_seeds": list(PREFLIGHT_SEEDS), "tuning_seeds": list(TUNING_SEEDS),
         "evaluation_seeds": list(EVALUATION_SEEDS), "cells": CELLS, "joint": JOINT, "sweeps": SWEEPS,
         "depths": DEPTHS, "hold_newest": HOLD_NEWEST, "arms": ARMS, "primary": PRIMARY,
-        "guards_us_per_s": GUARDS, "calendar_candidates": plan8.SETTINGS, "stages": STAGES,
+        "guards_us_per_s": GUARDS, "calendar_searches": SEARCHES, "stages": STAGES,
         "metrics": METRICS, "preflight_jobs": list(preflight_jobs()),
     }
 
@@ -380,8 +387,8 @@ class Study:
         winners, scores = {}, []
         for cell, depth in itertools.product(CELLS, DEPTHS):
             finalists = []
-            for guard in GUARDS:
-                settings = [(*setting, guard) for setting in plan8.SETTINGS]
+            for candidates, guard in SEARCHES:
+                settings = [(*setting, guard) for setting in candidates]
                 for n, keep in STAGES:
                     seeds = TUNING_SEEDS[:n]
                     runs = self.run((cell, depth, "dense", seed, setting)

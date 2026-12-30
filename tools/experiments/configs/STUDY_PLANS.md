@@ -704,7 +704,7 @@ The program refuses evaluation while this constant is unset. It checks the curre
 a clean commit. The iteration 095 engine serves for the timing preflight before the freeze only.
 
 **Amended on 2026-12-30, before any tuning or evaluation run**, after a reader who wrote neither the rule nor the plan checked it. No scenario,
-seed or limit of the verdict changed. Added: the held sample of the firmware in every arm, the interval over scenarios with the rule for
+seed or limit of the verdict changed. Added: a third search for the calendar, the held sample of the firmware in every arm, the interval over scenarios with the rule for
 the claim, the count of cells, the direction of each effect, the time of each arm in the projection, and a new folder after a refused projection.
 
 ### Scenarios and arms
@@ -747,7 +747,12 @@ Plan 8 search at each guard, 32 and 200 µs per second of hold. The 32 µs optio
 200 µs option keeps the full Plan 8 candidate set. Keep the two guard searches independent until the final choice, so each guard
 gets all 184 settings on the first 3 seeds, the best 12 on the first 8 and the best 4 on all 20. Reuse completed rows for
 shared seeds. Minimize the mean log normalized age, break ties by the smaller setting tuple, then choose the better finalist
-across both guards on all 20 seeds. Save all stage scores and the selected settings before evaluation. This selects the best
+across all searches on all 20 seeds.
+
+A third search has the same stages and 190 settings with long holds and few syncs, at 32 µs per second only: repeats (4, 8, 15) x SF step (0, 1, 2, 3) x weight of
+the period (0.25, 0.5) x weight of the slot length (0.5, 1) x hold (3600, 7200) s x distance of the syncs (30, 120) s, without the two that Plan 8 has. Reason: the grid of
+Plan 8 ends at 960 s, and 28 of its 40 winners came from its 24 extra settings, with holds of 3,600 or 7,200 s. On development
+seeds this search made the calendar younger in one of the first four Plan 8 cells tried (0.830 in P10-L0, others 0.999 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
 calendar found in the prescribed search.
 
 ### Seeds, analysis and reporting
@@ -811,8 +816,8 @@ all evaluation rows, failed attempts and complete results. Publish every planned
 
 `dry-run` prints the plan identity and counts without starting the engine. The preflight uses N06, N08, N16 and N19, one
 preflight seed for each, both depths and all arms with both guards for the calendar. The preflight checks stock and observer
-agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 73,920 single-engine
-tuning runs and 4,032 paired evaluation runs, or 82,048 engine calls in all. In a study folder, budget the longest stock
+agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 111,888 single-engine
+tuning runs and 4,032 paired evaluation runs, or 120,016 engine calls in all. In a study folder, budget the longest stock
 preflight time of the calendar per tuning run, since only the calendar is tuned, and the longest paired time of each arm per evaluation run. Add 0.05 s per
 engine call for files, lock and process start, divide by the worker count, add 25% and
 allow 5 min for outputs. Start tuning only if this projection fits four hours. The preflight rows stay in the folder, so a refused projection
@@ -849,5 +854,5 @@ Longest: 0.400 s stock, 0.820 s paired; projected budget: 176.2 min at 4 workers
 The wall time on the preflight line is for the last session. The earlier sessions saved 30 and then 31 pairs before
 interruption. The final session completed the last pair using the same commit, binaries and folder. The timing check
 uses the iteration 095 engine. There is no tuning or evaluation result.
-The hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest`, and its hash changes again
+The counts, the hash and the projection above are those of the plan before its amendment. The manifest now also holds `hold_newest`, and its hash changes again
 with the frozen commit.

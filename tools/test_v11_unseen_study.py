@@ -20,7 +20,7 @@ class DesignTests(unittest.TestCase):
         self.assertEqual(study.CELLS, study.generate())
         self.assertEqual(hashlib.sha256(json.dumps(study.CELLS, sort_keys=True).encode()).hexdigest(),
                          "bcc6692bf06fdf94dc8acba991e0a8439f01d4fb091c27c956d5330646f74ebe")
-        self.assertEqual(study.run_counts(), (32, 73920, 4032))
+        self.assertEqual(study.run_counts(), (32, 111888, 4032))
         self.assertEqual(sum(study.CELLS[cell]["ppm"] < 10000 for cell in study.JOINT), 10)
         self.assertEqual(study.CELLS["N11"]["ppm"], 10000)
         for anchor, cells in study.SWEEPS.items():
@@ -75,7 +75,7 @@ class DesignTests(unittest.TestCase):
               contextlib.redirect_stdout(io.StringIO()) as stdout):
             study.main()
         simulate.assert_not_called()
-        self.assertIn("82048 engine calls", stdout.getvalue())
+        self.assertIn("120016 engine calls", stdout.getvalue())
         if study.FROZEN_ENGINE_COMMIT is None:
             with (mock.patch("sys.argv", ["study", "evaluation", "--out", "unused"]),
                   contextlib.redirect_stderr(io.StringIO()) as stderr,
@@ -157,8 +157,24 @@ class ReportingTests(unittest.TestCase):
             with (mock.patch.object(study, "simulate", simulate), contextlib.redirect_stdout(io.StringIO())):
                 need = run.preflight()
         # Tuning runs only the calendar. A slow first run of v11 must not refuse the study.
-        self.assertAlmostEqual(need, 1.25 * (73920 * .25 + 1344 * (1.2 + 1.2 + .4) + 2 * 4032 * .05) / 4 + 300)
+        self.assertAlmostEqual(need, 1.25 * (111888 * .25 + 1344 * (1.2 + 1.2 + .4) + 2 * 4032 * .05) / 4 + 300)
         self.assertLess(need, study.BUDGET_S)
+
+    def test_each_calendar_search_can_give_the_winner(self):
+        self.assertEqual(study.SEARCHES[:2], tuple((study.plan8.SETTINGS, guard) for guard in study.GUARDS))  # Plan 8 stays whole.
+        for best in ((*study.plan8.SETTINGS[7], 32), (*study.plan8.SETTINGS[170], 200), (*study.LONG_HOLDS[100], 32)):
+            jobs = set()
+
+            def run(found):
+                rows = {job: {"values": {"age": 1 if job[4] == best else 2}} for job in found}
+                jobs.update(rows)
+                return rows
+            with mock.patch.object(study, "CELLS", {"N01": study.CELLS["N01"]}):
+                tuned = study.Study(Path("unused"), None, 1)
+                with mock.patch.object(tuned, "run", run):
+                    winners, _ = tuned.tune()
+                self.assertEqual(len(jobs), study.run_counts()[1])
+            self.assertEqual(winners, {("N01", depth): best for depth in study.DEPTHS})
 
     def test_manifest_rejects_changed_design_without_overwriting(self):
         with tempfile.TemporaryDirectory() as folder:
