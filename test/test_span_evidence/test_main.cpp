@@ -47,6 +47,7 @@ struct MulticlientLinkTestAccess {
         return link.clientOpenAt_ != 0;
     }
     static uint32_t rescuedAt(const MulticlientLink& link, uint16_t p) { return link.rescued_[p]; }
+    static uint32_t sentAt(const MulticlientLink& link, uint16_t p) { return link.sent_[p]; }
     static uint32_t session(const MulticlientLink& link) { return link.boot_; }
     static const SpanAttempts& attempts(const MulticlientLink& link) { return link.attempts_; }
     static uint32_t driftFrames(const MulticlientLink& link) { return link.driftFrames_; }
@@ -182,6 +183,45 @@ void a_span_that_nobody_answers_is_taken_back() {
     s.miss(1, 203);
     TEST_ASSERT_FALSE(s.dead.endFrame(s.clients, s.sent));
     TEST_ASSERT_EQUAL_UINT8(1, s.clients[1].unanswered);
+}
+
+// DATA in a rescue slot of a dead span, before the misses, after them, or twice (ERR-294). Only the table writes the misses, and only the
+// DATA writes the record, its times and the last send time. So each of them goes back or stays by itself.
+void a_dead_span_keeps_what_rescue_data_told() {
+    struct Case { uint32_t rescues[2]; bool again; };
+    for (const auto& c : {Case{{200, 0}, false}, Case{{203, 0}, false}, Case{{200, 203}, false}, Case{{203, 0}, true}}) {
+        Span s;
+        for (auto& client : s.clients) ss::recordTaken(client, 190, 500, true);
+        s.sent[3] = 190;
+        ds::Client expected = s.clients[3];
+        uint32_t last = 0;
+        uint16_t record = c.again ? 0 : 500;  // A restarted Client counts from 1.
+        s.begin();
+        for (uint32_t frame = 200; frame < 205; ++frame) {
+            if (frame < 203) s.miss(uint16_t(frame - 200), frame);
+            s.miss(3, frame);  // The table had a slot for this Client in each frame.
+            if (std::find(c.rescues, c.rescues + 2, frame) != c.rescues + 2) {
+                const bool same = !c.again;
+                ++record;
+                for (auto* client : {&s.clients[3], &expected}) {
+                    ss::rescueTaken(*client, frame, 40);
+                    ss::recordTaken(*client, frame, record, same);
+                }
+                s.dead.rescued(3, frame);
+                s.sent[3] = last = frame;
+            }
+            s.dead.endFrame(s.clients, s.sent);
+        }
+        TEST_ASSERT_TRUE(s.dead.dead());
+        const auto& client = s.clients[3];
+        TEST_ASSERT_EQUAL_MEMORY(&expected, &client, sizeof(client));
+        TEST_ASSERT_EQUAL_UINT32(last + 40, client.nextDue);
+        TEST_ASSERT_EQUAL_UINT16(record, client.record);
+        TEST_ASSERT_EQUAL_UINT32(last, s.sent[3]);
+        TEST_ASSERT_EQUAL_UINT8(0, client.unanswered);
+        TEST_ASSERT_TRUE(ds::olderRecord(client, 206, uint16_t(record - 1)));
+        TEST_ASSERT_FALSE(ds::olderRecord(client, 206, uint16_t(record + 1)));
+    }
 }
 
 void the_third_dead_span_in_a_row_counts() {
@@ -1863,6 +1903,101 @@ void rescue_data_changes_only_the_next_sample() {
     }
 }
 
+// All Beacons to one Client with a sample each 10 min are lost, so its record comes in a rescue slot. The span of that record is dead,
+// because its Beacon reached no other Client either and their open slots are lost. What the record told stays (ERR-294): the next tables have no slot for the sample
+// that came, and one for the next sample. In the second run the Client restarts before, hears one Beacon, and counts its records from 1.
+// The Gateway must not compare them with the last number of the old count, or it takes the new records for old ones.
+void rescue_data_in_a_dead_span_keeps_its_news() {
+    static uint16_t source, delivered;
+    unsigned early[2]{}, onTime[2]{};
+    bool kept[2]{}, newest[2]{};
+    for (const bool restart : {false, true}) {
+        constexpr uint16_t kClients = 9, kDeaf = 8;
+        LinkPair pair(kClients, [](void*, const PayloadDelivery& x) {
+            if (x.source == source) delivered = get16(x.bytes + 4);
+            return SinkResult::ACCEPTED;
+        }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
+        source = pair.client(kDeaf).id;
+        pair.tickUs = 4000;
+        pair.snrDb = 5;
+        pair.allowOverlaps = true;
+        PayloadQueue first, second;  // The queue numbers the records of the deaf Client. The other Clients send without numbers.
+        QueueSettings settings;
+        settings.policy = QueuePolicy::LATEST_VALUE;
+        TEST_ASSERT_TRUE(first.begin(settings, 32, 4) && second.begin(settings, 32, 5));
+        for (unsigned i = 0; i < 500; ++i) first.skipSample();
+        pair.client(kDeaf).queue = &first;
+        const auto& link = *pair.gateway().link;
+        const auto position = uint8_t(registryPosition(pair.client(kDeaf).id, pair.gateway().id));
+        using Access = MulticlientLinkTestAccess;
+        bool deaf = false, lose = false;
+        pair.drop = [&](MessageType type, size_t from, size_t to, uint64_t) {
+            return type == MessageType::BEACON ? lose || (deaf && to == kDeaf + 1u) : lose && from != kDeaf + 1u;
+        };
+        uint64_t next[kClients];
+        uint32_t beacon = 0;
+        uint64_t begin = 0;
+        for (uint16_t i = 0; i < kClients; ++i) next[i] = i == kDeaf ? 30000000 : 20000000ull + 500000ull * i;
+        v10::Beacon body;
+        const auto step = [&] {
+            for (uint16_t i = 0; i < kClients; ++i) {
+                if (pair.now < next[i]) continue;
+                const uint8_t bytes[4]{1};
+                next[i] += i == kDeaf ? 600000000 : 30000000;
+                if (i == kDeaf) pair.client(i).queue->submit(bytes, sizeof(bytes));
+                else pair.client(i).port->submit(bytes, sizeof(bytes));
+                pair.client(i).port->setNextSampleAt(next[i]);
+            }
+            pair.tick();
+            const auto& packet = pair.gateway().radio.lastTx;
+            const bool fresh = packet.length > kHeaderSize && get32(packet.bytes + 16) != beacon && v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body);
+            if (fresh) beacon = get32(packet.bytes + 16), begin = pair.now;
+            return fresh;
+        };
+        const auto run = [&](uint64_t end) { while (pair.now < end) step(); };
+        run(next[kDeaf] + 600000000 + 60000000);
+        TEST_ASSERT_GREATER_THAN_UINT16(500, Access::demand(link, position).record);
+        if (restart) {
+            pair.restart(kDeaf + 1);
+            pair.client(kDeaf).queue = &second;
+            while (!step()) {}
+            while (pair.gateway().radio.transmitting()) step();
+        }
+        deaf = true;
+        run(next[kDeaf] - 100000000);
+        // Until rescue DATA comes in a dead span. Only a Beacon in the 90 s after a sample of this Client is lost: a third dead span counts.
+        while (!Access::dead(link) || Access::rescuedAt(link, position) < beacon) {
+            if (step()) lose = next[kDeaf] - pair.now > 510000000;
+            TEST_ASSERT_TRUE(pair.now < 3000000000);
+        }
+        const auto& client = Access::demand(link, position);
+        const auto rescued = Access::rescuedAt(link, position);
+        kept[restart] = client.record == delivered && client.lastSample == rescued && Access::sentAt(link, position) == rescued;
+        // From now on the Client hears the Beacons again.
+        deaf = lose = false;
+        const auto due = beacon + uint32_t((next[kDeaf] - begin) / v10::kFrameUs);  // The frame of the next sample.
+        const auto record = delivered;
+        for (const auto end = next[kDeaf] + 100000000; pair.now < end;) {
+            if (!step()) continue;
+            for (uint8_t f = 0; f < body.frames; ++f) {
+                const auto frame = v10::frameSlots(body, f);
+                for (unsigned i = 0; i < frame.count; ++i)
+                    if (frame.slots[i].position == position) ++(ds::later(due, beacon + f) ? early : onTime)[restart];
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT16(record + 1, delivered);
+        newest[restart] = client.record == delivered;
+        std::printf("RESCUE_DEAD_SPAN,restart=%d,rescued=%u,due=%u,kept=%d,newest=%d,early=%u,on_time=%u\n", restart, unsigned(rescued),
+                    unsigned(due), kept[restart], newest[restart], early[restart], onTime[restart]);
+    }
+    for (const bool restart : {false, true}) {
+        TEST_ASSERT_TRUE(kept[restart]);
+        TEST_ASSERT_EQUAL_UINT(0, early[restart]);
+        TEST_ASSERT_GREATER_THAN_UINT(0, onTime[restart]);
+        TEST_ASSERT_TRUE(newest[restart]);
+    }
+}
+
 // All Beacons are lost. The Gateway counts its only Client as unreachable, but its receiver works: no radio restart while rescue DATA comes.
 // A refused record changes nothing, and lost polls do not raise the SF thresholds. Then the receiver stops, and unheard() tells it.
 void rescue_data_and_the_receiver_watch() {
@@ -1939,6 +2074,7 @@ int main() {
     RUN_TEST(rate_of_random_samples_follows_the_mean_interval);
     RUN_TEST(announced_misses_count_once_for_each_beacon);
     RUN_TEST(a_span_that_nobody_answers_is_taken_back);
+    RUN_TEST(a_dead_span_keeps_what_rescue_data_told);
     RUN_TEST(the_third_dead_span_in_a_row_counts);
     RUN_TEST(a_dead_span_with_a_later_answer_counts_in_the_row);
     RUN_TEST(missing_random_samples_are_no_dead_span);
@@ -1990,6 +2126,7 @@ int main() {
     RUN_TEST(the_time_stamp_error_does_not_end_the_measurement);
     RUN_TEST(rescue_data_makes_a_client_count_that_never_answered);
     RUN_TEST(rescue_data_changes_only_the_next_sample);
+    RUN_TEST(rescue_data_in_a_dead_span_keeps_its_news);
     RUN_TEST(rescue_data_and_the_receiver_watch);
     RUN_TEST(rotation_has_no_rescue_slot);
     return UNITY_END();
