@@ -93,6 +93,7 @@ struct Fleet {
         }
     }
     void bootQueue(size_t i) {
+        queues[i] = PayloadQueue{};  // A reset starts with a new queue. begin() refuses one that is in use.
         TEST_ASSERT_TRUE(queues[i].begin(durableSettings(), kDefaultPayloadCeiling, ++nextStream, &stores[i]));
         net.client(i).queue = &queues[i];
     }
