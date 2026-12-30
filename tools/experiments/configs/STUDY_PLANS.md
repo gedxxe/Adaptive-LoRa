@@ -838,12 +838,18 @@ time depends on load, queue and calendar settings. Use at most four engine proce
 lock, and rebuild from the frozen inputs for final preflight. On interruption, use the same command and folder. Completed
 jobs are committed individually to SQLite. Only interrupted or failed jobs without a completed row are run again.
 
+The runner records the commit, the Python version, both binaries and a digest of each file that the run uses, and compares them at the
+start, at each resume and before it writes the results. After a failed run it starts no other, lets the running ones end and saves each outcome.
+It writes a failure also to `failures.txt` next to the database. It needs 1 GiB of free space to start and stops in order below 256 MiB. A slot that stays
+busy for 600 s is asked for again and is no failed run. A complete folder is checked by making the results again from its rows, which must
+have the winning settings of their cells. Use an output folder outside the repository, since a build or the removal of a worktree can delete one inside.
+
 ```sh
 export PYTHONDONTWRITEBYTECODE=1
 python -m tools.v11_unseen_study dry-run
-python -m tools.v11_unseen_study preflight --out .pio/plan9-preflight --workers 4
+python -m tools.v11_unseen_study preflight --out "$HOME/plan9-preflight" --workers 4
 # After iteration 097 is merged and the engine constant is set:
-python -m tools.v11_unseen_study evaluation --out .pio/plan9 --workers 4
+python -m tools.v11_unseen_study evaluation --out "$HOME/plan9" --workers 4
 ```
 
 This MODEL uses one Gateway, idealized radios, a synthetic burst and link model, and one clock-error input. The packet-length

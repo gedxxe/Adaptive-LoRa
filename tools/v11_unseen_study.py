@@ -13,10 +13,12 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import signal
 import sqlite3
 import statistics
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -90,10 +92,16 @@ METRICS = ("age", "worst10", "worst50", "best50", "delivery_share", "delivery_ag
 PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
 BUDGET_S = 4 * 3600
-LOCK_WAIT_S = 600
+LOCK_WAIT_S = 600  # Then ask again. A machine that sleeps or another job can hold a slot for longer.
+LOCK_LOST = 75  # EX_TEMPFAIL of lockf: it did not start the command.
 TIMEOUT_S = 120
+START_FREE_BYTES = 1 << 30
+STOP_FREE_BYTES = 1 << 28  # Enough to save what still runs.
 CALL_OVERHEAD_S = 0.05  # Files, lock and process start of one engine call, outside its own time.
 STOP_REQUESTED = threading.Event()
+PLAN = "tools/experiments/configs/STUDY_PLANS.md"
+MODULES = tuple(sorted({Path(module.__file__).resolve() for module in tuple(sys.modules.values())
+                        if getattr(module, "__file__", None) and Path(module.__file__).resolve().is_relative_to(ROOT)}))
 
 
 def generate():
@@ -180,7 +188,13 @@ def preflight_jobs():
 
 
 def run_counts():
-    tuning = len(CELLS) * len(DEPTHS) * sum(len(settings) * 3 + 12 * 5 + 4 * 12 for settings, _ in SEARCHES)
+    # Each stage runs only the seeds that the stage before it did not have.
+    tuning = 0
+    for settings, _ in SEARCHES:
+        kept, seen = len(settings), 0
+        for n, keep in STAGES:
+            tuning += len(CELLS) * len(DEPTHS) * kept * (n - seen)
+            kept, seen = keep, n
     evaluation = len(CELLS) * len(DEPTHS) * len(ARMS) * len(EVALUATION_SEEDS)
     return len(list(preflight_jobs())), tuning, evaluation
 
@@ -210,20 +224,41 @@ def collect(process):
                 raise
 
 
+def locked(slot, command, **options):
+    """Run a command in a slot and return its exit code and output. A lost lock is no attempt: nothing has started."""
+    while True:
+        with subprocess.Popen([*heavy(slot), *command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              start_new_session=True, **options) as process:
+            stdout, stderr = collect(process)
+        if process.returncode != LOCK_LOST:
+            return process.returncode, stdout, stderr
+        print(f"Slot {slot} is busy for {LOCK_WAIT_S} s. Waiting again.", flush=True)
+
+
+def scenario_text(options):
+    return "".join(f"{key}={value}\n" for key, value in options.items())
+
+
+def scenario_hash(options):
+    """The FNV-1a hash that the engine reports for the scenario file it read. See Scenario in scenario.h."""
+    value = 14695981039346656037
+    for byte in scenario_text(options).encode("ascii"):
+        value = (value ^ byte) * 1099511628211 % 2**64
+    return f"{value:016x}"
+
+
 def invoke(engine, options, arm, seed, slot):
     access, sf = plan7.ARMS["v10" if arm == "v11" else arm][:2]
     with tempfile.TemporaryDirectory(prefix="plan9-") as folder:
         folder = Path(folder)
         scenario = folder / "scenario.txt"
-        scenario.write_text("".join(f"{key}={value}\n" for key, value in options.items()), encoding="ascii")
+        scenario.write_text(scenario_text(options), encoding="ascii")
         # Time the engine inside the shared lock so other jobs do not inflate the projection.
-        command = [*heavy(slot), "/usr/bin/time", "-p", engine, "--scenario", scenario, "--sf-policy", sf,
-                   "--access", access, "--seed", str(seed), "--out", folder]
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                              start_new_session=True, env=os.environ | {"LC_ALL": "C"}) as process:
-            stdout, timing = collect(process)
-            if process.returncode:
-                raise ValueError(f"Engine exited with code {process.returncode}")
+        code, stdout, timing = locked(slot, ["/usr/bin/time", "-p", engine, "--scenario", scenario, "--sf-policy", sf,
+                                             "--access", access, "--seed", str(seed), "--out", folder],
+                                      env=os.environ | {"LC_ALL": "C"})
+        if code:
+            raise ValueError(f"Engine exited with code {code}")
         match = re.fullmatch(r"\s*real ([0-9.]+)\s+user [0-9.]+\s+sys [0-9.]+\s*", timing)
         if not match:
             raise ValueError("Invalid engine timing line")
@@ -322,8 +357,10 @@ def build(out):
         (scratch / "report.h").write_text(
             header.replace(marker, marker + '\n                std::printf("%.17g\\n", at - taken);'), encoding="ascii")
         for name, unit in (("engine", source), ("observer", scratch / source.name)):
-            subprocess.run([*heavy(1), "g++", "-std=c++17", "-O2", "-Iinclude", "-Isrc", f"-I{ENGINE_DIR}",
-                            "-o", scratch / name, unit, *ENGINE_LINK], cwd=ROOT, check=True)
+            code, _, errors = locked(1, ["g++", "-std=c++17", "-O2", "-Iinclude", "-Isrc", f"-I{ENGINE_DIR}",
+                                         "-o", scratch / name, unit, *ENGINE_LINK], cwd=ROOT)
+            if code:
+                raise ValueError(f"The build of the {name} failed\n{errors}")
         for name in ("engine", "observer"):
             (scratch / name).replace(out / name)
 
@@ -332,33 +369,99 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def tree():
+    """HEAD, Python and the digest of each file that the run uses. Every such file must be in Git."""
+    # A header that Git ignores can still hide another one. Take what is on the disk, not what Git lists.
+    paths = {ROOT / PLAN, *MODULES, *(path for name in ENGINE_INPUTS for path in (ROOT / name).rglob("*")
+                                     if path.is_symlink() or not path.is_dir())}
+    files = {path.relative_to(ROOT).as_posix(): path for path in paths}
+    if strange := sorted(files.keys() - set(v9_study.git("ls-files").splitlines())):
+        raise ValueError(f"Files that are not in Git would take part: {', '.join(strange)}")
+    return {"commit": v9_study.git("rev-parse", "HEAD"), "python": sys.version,
+            "files": {name: digest(files[name]) for name in sorted(files)}}
+
+
+def check_place(out):
+    """A build may delete its own folders at any time, in this worktree or in another one."""
+    parts = [part.lower() for part in out.parts]
+    if any(pair in ((".pio", "build"), (".pio", "libdeps")) for pair in itertools.pairwise(parts)):
+        raise ValueError("A firmware build can delete this output folder. Choose one outside .pio/build and .pio/libdeps")
+
+
+def low_space(out, limit):
+    """The first place with less free space than the limit, or None. The engine writes its reports to the temporary folder."""
+    return next((f"Less than {limit >> 20} MiB free in {name}" for name, path in
+                 (("the output folder", out), ("the temporary folder", tempfile.gettempdir()))
+                 if shutil.disk_usage(path).free < limit), None)
+
+
 class Study:
     def __init__(self, out, db, workers):
         self.out, self.db, self.workers = out, db, workers
         self.engine, self.observer = out / "build/engine", out / "build/observer"
+        self.log = out / "failures.txt"
+        self.complete = False  # True: read the saved rows and start no engine.
         self.started = time.monotonic()
+
+    def read_identity(self):
+        if not self.engine.is_file() or not self.observer.is_file():
+            raise ValueError("Resume requires both original binaries")
+        return tree() | {
+            "engine_sha256": digest(self.engine), "observer_sha256": digest(self.observer),
+            "manifest_sha256": digest(self.out / "manifest.json"),
+        }
 
     def identify(self):
         self.db.execute("CREATE TABLE IF NOT EXISTS identity (id INTEGER PRIMARY KEY, value TEXT)")
         if not self.db.execute("SELECT 1 FROM identity WHERE id = 1").fetchone():
+            for name in ("results.json", "settings.json", self.log.name):
+                if (self.out / name).exists():
+                    raise ValueError(f"{name} has no rows in this folder. Restore runs.sqlite or use a new folder")
+            before = tree()
             build(self.engine.parent)
-        elif not self.engine.is_file() or not self.observer.is_file():
-            raise ValueError("Resume requires both original binaries")
-        identity = {
-            "commit": v9_study.git("rev-parse", "HEAD"), "engine_sha256": digest(self.engine),
-            "observer_sha256": digest(self.observer), "manifest_sha256": digest(self.out / "manifest.json"),
-        }
-        self.db.execute("CREATE TABLE IF NOT EXISTS runs (job TEXT PRIMARY KEY, data TEXT NOT NULL)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS failures (job TEXT, error TEXT)")
-        encoded = json.dumps(identity, sort_keys=True)
-        self.db.execute("INSERT OR IGNORE INTO identity VALUES (1, ?)", (encoded,))
-        self.db.commit()
-        if self.db.execute("SELECT value FROM identity").fetchone()[0] != encoded:
-            raise ValueError("Resume requires the original clean commit, manifest and binaries")
-        return identity
+            identity = self.read_identity()
+            if not before.items() <= identity.items():
+                raise ValueError("The tree changed during the build")
+            self.db.execute("CREATE TABLE IF NOT EXISTS runs (job TEXT PRIMARY KEY, data TEXT NOT NULL)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS failures (job TEXT, error TEXT)")
+            self.db.execute("INSERT INTO identity VALUES (1, ?)", (json.dumps(identity, sort_keys=True),))
+            self.db.commit()
+        return self.check_identity()
+
+    def check_identity(self):
+        """Compare the tree and the binaries with those of the first start."""
+        saved = json.loads(self.db.execute("SELECT value FROM identity WHERE id = 1").fetchone()[0])
+        now = self.read_identity()
+        changed = [key for key in sorted(saved.keys() | now.keys()) if key != "files" and saved.get(key) != now.get(key)]
+        old, new = saved.get("files", {}), now["files"]
+        changed += [name for name in sorted(old.keys() | new.keys()) if old.get(name) != new.get(name)]
+        if changed:
+            raise ValueError("Resume requires the original clean commit, manifest and binaries. "
+                             f"Changed: {', '.join(changed)}")
+        return now
+
+    def note(self, key, reason):
+        """Write a lost attempt to the text file, which must also work when the database does not."""
+        line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {key} {' '.join(reason.split())}\n"
+        try:
+            with self.log.open("a", encoding="utf8") as log:
+                log.write(line)
+                log.flush()
+                os.fsync(log.fileno())
+        except OSError as error:
+            print(f"{self.log.name} not written ({type(error).__name__}): {line}", end="", file=sys.stderr, flush=True)
+
+    def save(self, statement, key, value):
+        """Commit one row. Return the class of the error if the database takes none."""
+        try:
+            with self.db:
+                self.db.execute(statement, (key, value))
+        except sqlite3.Error as error:
+            return type(error).__name__
+        return None
 
     def run(self, jobs):
-        """Persist each completed job and stop submitting on the first failure."""
+        """Save the outcome of each started job. After the first failure start no other and let the running ones end."""
         found = {}
         pending = []
         for job in jobs:
@@ -368,28 +471,86 @@ class Study:
                 found[job] = json.loads(cached[0])
             else:
                 pending.append(job)
+        if self.complete and pending:
+            raise ValueError(f"The database lacks {len(pending)} runs, first {pending[0]}")
         todo = iter(pending)
+        problems = []
+        space = None
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            tasks = {pool.submit(simulate, self.engine, self.observer, job, slot): (job, slot)
-                     for slot, job in enumerate(itertools.islice(todo, self.workers), 1)}
+            tasks = {}
+
+            def submit(slot):
+                nonlocal space
+                space = space or low_space(self.out, STOP_FREE_BYTES)
+                if not problems and not space and (job := next(todo, None)) is not None:
+                    tasks[pool.submit(simulate, self.engine, self.observer, job, slot)] = (job, slot)
+
+            for slot in range(1, self.workers + 1):
+                submit(slot)
             while tasks:
                 finished, _ = wait(tasks, return_when=FIRST_COMPLETED)
+                free = []
                 for future in finished:
                     job, slot = tasks.pop(future)
+                    free.append(slot)
                     key = json.dumps(job)
-                    try:
-                        record = future.result()
-                    except (ValueError, RuntimeError, OSError, KeyError, ArithmeticError, subprocess.SubprocessError) as error:
-                        # Error class and job identify the failed run without logging engine output.
-                        self.db.execute("INSERT INTO failures VALUES (?, ?)", (key, type(error).__name__))
-                        self.db.commit()
-                        raise ValueError(f"{job}: {type(error).__name__}; study incomplete") from None
+                    if error := future.exception():
+                        # Our own messages say more than their class. Others can hold a path of this computer.
+                        reason = f"{type(error).__name__}: {error}" if type(error) is ValueError else type(error).__name__
+                        self.note(key, reason)
+                        problems.append(f"{job}: {reason}")
+                        if lost := self.save("INSERT INTO failures VALUES (?, ?)", key, type(error).__name__):
+                            problems.append(f"{job}: failure not saved in the database, {lost}")
+                        continue
+                    record = future.result()
+                    if lost := self.save("INSERT INTO runs VALUES (?, ?)", key, json.dumps(record, allow_nan=False)):
+                        self.note(key, f"run complete but not saved, {lost}")
+                        problems.append(f"{job}: run complete but not saved, {lost}")
+                        continue
                     found[job] = record
-                    self.db.execute("INSERT INTO runs VALUES (?, ?)", (key, json.dumps(record, allow_nan=False)))
-                    self.db.commit()
-                    if (next_job := next(todo, None)) is not None:
-                        tasks[pool.submit(simulate, self.engine, self.observer, next_job, slot)] = (next_job, slot)
+                for slot in free:
+                    submit(slot)
+        if problems:
+            raise ValueError("\n".join([*problems, *([space] if space else []), "study incomplete, the same command runs what is missing"]))
+        if space and any(job not in found for job in pending):
+            raise ValueError(f"{space}. Every finished run is saved. Free some space and repeat the same command")
         return found
+
+    def failed_attempts(self):
+        """Either record can miss a line if its write failed. Take the longer one."""
+        lines = len(self.log.read_text(encoding="utf8").splitlines()) if self.log.exists() else 0
+        return max(lines, self.db.execute("SELECT COUNT(*) FROM failures").fetchone()[0])
+
+    def results(self, identity):
+        """Make the results from the saved settings and rows alone, after a check of both."""
+        self.complete = True
+        if self.db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise ValueError("The database is damaged")
+        winners, scores = self.tune()
+        saved = self.out / "settings.json"
+        if not saved.exists():
+            raise ValueError("settings.json is missing")
+        publish(saved, settings_data(winners, scores), frozen=True)
+        n_pre, n_tune, n_eval = run_counts()
+        # Read back what was run, not what should have been run.
+        records = {}
+        for key, data in self.db.execute("SELECT job, data FROM runs"):
+            cell, depth, arm, seed, setting = json.loads(key)
+            if seed in EVALUATION_SEEDS:
+                records[cell, depth, arm, seed, setting and tuple(setting)] = json.loads(data)
+        check_evaluation(records, {(cell, depth): tuple(setting) for cell, depth, setting in
+                                   json.loads(saved.read_text(encoding="ascii"))["winners"]})
+        self.run(preflight_jobs())
+        total = self.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
+        if len(records) != n_eval or total != n_pre + n_tune + n_eval:
+            raise ValueError(f"The database has {total} runs and {len(records)} evaluation runs, "
+                             f"not {n_pre + n_tune + n_eval} and {n_eval}")
+        records = {job: records[job] for job in evaluation_jobs(winners)}  # The order of the plan, for equal sums.
+        return {
+            "evidence": "MODEL", "on_air": "NOT MEASURED", "identity": identity,
+            "settings_sha256": digest(saved), "evaluation_runs": len(records),
+            "failed_attempts": self.failed_attempts(), **summarize(records),
+        }
 
     def preflight(self):
         runs = self.run(list(preflight_jobs()))
@@ -426,6 +587,20 @@ class Study:
 def evaluation_jobs(winners):
     for cell, depth, arm, seed in itertools.product(CELLS, DEPTHS, ARMS, EVALUATION_SEEDS):
         yield cell, depth, arm, seed, winners[cell, depth] if arm == "dense" else None
+
+
+def settings_data(winners, scores):
+    return {"winners": [[*key, setting] for key, setting in winners.items()], "scores": scores}
+
+
+def check_evaluation(records, winners):
+    """Each row must have the winning setting of its cell, in its key and in the scenario that the engine says it read."""
+    if winners.keys() != set(itertools.product(CELLS, DEPTHS)) or records.keys() != set(evaluation_jobs(winners)):
+        raise ValueError("The evaluation rows are not those of the winning settings")
+    for job in evaluation_jobs(winners):
+        cell, depth, arm, _, setting = job
+        if records[job].get("scenario_hash") != scenario_hash(options_for(cell, depth, arm, setting)):
+            raise ValueError(f"{job}: the engine read another scenario")
 
 
 def decision(high):
@@ -511,6 +686,25 @@ def summarize(records):
             "comparisons": estimates}
 
 
+def describe(results):
+    """The summary as text. It names each joint cell with a ratio above 1, also when its interval leaves the cell open."""
+    (headline,) = [entry for entry in results["comparisons"] if entry["family"] == "primary"]
+    low, high = headline["interval"]
+    lines = [f"MODEL, not measured on air. Primary, v11 / {PRIMARY[2]} at depth {PRIMARY[1]}: age ratio {headline['estimate']:.4f}, "
+             f"95% interval {low:.4f} to {high:.4f}, {results['verdict']}. Over scenarios: {results['verdict_over_scenarios']}."]
+    ratios = {(entry["subset"], entry["depth"], entry["baseline"]): entry["estimate"]
+              for entry in results["comparisons"] if entry["metric"] == "age"}
+    for row in results["joint_cells"]:
+        depth, baseline = row["depth"], row["baseline"]
+        above = [f"{cell} {ratios[cell, depth, baseline]:.4f}" for cell in row["open"] if ratios[cell, depth, baseline] > 1]
+        lines.append(f"Depth {depth}, v11 / {baseline}, joint cells:")
+        lines += [f"  {name}: {', '.join(cells) or 'none'}" for name, cells in (
+            ("v11 younger", row["v11_younger"]), ("v11 older", row["v11_older"]), ("open", row["open"]),
+            ("open with a ratio above 1", above))]
+    lines.append(f"Failed attempts: {results['failed_attempts']}")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("dry-run", "preflight", "evaluation"))
@@ -539,41 +733,47 @@ def main():
     import fcntl
 
     out = args.out.resolve()
-    out.mkdir(parents=True, exist_ok=True)
+    results = out / "results.json"
     STOP_REQUESTED.clear()
     signal.signal(signal.SIGINT, stop_on_signal)
     signal.signal(signal.SIGTERM, stop_on_signal)
     try:
+        check_place(out)
+        if results.exists() and not (out / "runs.sqlite").exists():
+            raise ValueError("results.json has no database. Restore runs.sqlite or use a new folder")
+        out.mkdir(parents=True, exist_ok=True)
         with (out / "study.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("Another run uses this folder") from None
             with closing(sqlite3.connect(out / "runs.sqlite")) as db:
                 study = Study(out, db, args.workers)
+                done = results.exists()
+                if not done and (space := low_space(out, START_FREE_BYTES)):
+                    raise ValueError(f"{space}. Nothing was started")
                 publish(out / "manifest.json", manifest(), frozen=True)
                 identity = study.identify()
-                if (out / "results.json").exists():
-                    print("Study already complete.")
-                    return
-                need = study.preflight()
-                if args.stage == "preflight":
-                    return
-                if need > BUDGET_S:
-                    raise ValueError("Projection exceeds four hours. Study incomplete")
-                winners, scores = study.tune()
-                frozen = {"winners": [[*key, setting] for key, setting in winners.items()], "scores": scores}
-                saved = out / "settings.json"
-                publish(saved, frozen, frozen=True)
-                records = study.run(evaluation_jobs(winners))
-                publish(out / "results.json", {
-                    "evidence": "MODEL", "on_air": "NOT MEASURED", "identity": identity,
-                    "settings_sha256": digest(saved), "evaluation_runs": len(records),
-                    "failed_attempts": db.execute("SELECT COUNT(*) FROM failures").fetchone()[0],
-                    **summarize(records),
-                })
+                if not done:
+                    need = study.preflight()
+                    study.check_identity()
+                    if args.stage == "preflight":
+                        return
+                    if need > BUDGET_S:
+                        raise ValueError("Projection exceeds four hours. Study incomplete")
+                    winners, scores = study.tune()
+                    study.check_identity()
+                    publish(out / "settings.json", settings_data(winners, scores), frozen=True)
+                    study.run(evaluation_jobs(winners))
+                data = study.results(identity)
+                study.check_identity()
+                publish(results, data, frozen=True)
     except KeyboardInterrupt:
         raise SystemExit("Stopped. Resume with the same command and folder.") from None
-    except (BlockingIOError, ValueError) as error:
+    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from None
-    print(f"Complete: {len(records)} evaluation runs.")
+    print(describe(data))
+    print(f"{'Already complete and checked again' if done else 'Complete'}: {data['evaluation_runs']} evaluation runs.")
 
 
 if __name__ == "__main__":
