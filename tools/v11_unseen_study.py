@@ -147,7 +147,7 @@ def options_for(cell, depth, arm, setting=None):
         return options | plan7.ARMS["dense"][2] | {
             "fixed_repeats": repeats, "fixed_link_step": step, "fixed_weight": period_weight,
             "fixed_slot_weight": slot_weight, "fixed_hold_s": hold, "fixed_sync_s": sync,
-            "fixed_guard_us": guard * hold,
+            "fixed_guard_us": guard * hold, "fixed_launch": 1,
         }
     # Both arms have the planner of the firmware, at each depth. The calendar has none.
     planner = {"drain": 1} if DRAIN else {}

@@ -37,6 +37,8 @@ class DesignTests(unittest.TestCase):
                 dense = study.options_for(cell, depth, "dense", (*study.plan8.PREFLIGHT_SETTING, guard))
                 self.assertEqual(dense["fixed_guard_us"], dense["fixed_hold_s"] * guard)
                 self.assertNotIn("drain", dense)
+                self.assertEqual(dense["fixed_launch"], 1)
+                self.assertNotIn("fixed_launch", v10 | v11)
                 for options in (v10, v11, dense):
                     self.assertEqual((options["queue_depth"], options["count_refused"], options["newest_first"]),
                                      (depth, 1, int(depth > 0)))

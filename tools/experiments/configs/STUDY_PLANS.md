@@ -711,6 +711,17 @@ the claim, the count of cells, the direction of each effect, the time of each ar
 behind it. The engine has the repaired rule as the option `drain`, which is 0 unless a scenario asks for it. Without this amendment the study would have measured a planner that the
 firmware no longer has. No scenario, seed, calendar setting or limit of the verdict changed. The seed check now also covers the block 897001–897024 of iteration 097.
 
+**Amended a third time on 2026-12-30, before the freeze. No seed of this plan has run a tuning or an evaluation.** An outside reader found two places where the engine made the calendar
+weaker than this plan says, and a test of the engine confirmed both. The rule of the study is that the calendar is never made weaker.
+
+- Each slot of the calendar pays for a guard over its whole hold, up to 7,200 s. The engine still refused a launch that was 60 ms late, which a clock error of 16 ppm reaches 3,750 s
+  after the last sync, and closed the receive window 80 ms after the slot.
+- The calendar took its sample 40 ms before the launch, v11 and v10 at the launch.
+
+The calendar arm now sets `fixed_launch=1`. A packet may start and end later by half of the guard, beside these 60 and 80 ms. The other half is for a next Client that is early. It takes
+its sample at the launch, as both schedules do. The option is 0 unless a scenario asks for it, so the studies before this plan keep their results. No scenario, seed, calendar setting
+or limit of the verdict changed. The timing preflight of iteration 095 ran without the option and is repeated at the freeze in any case.
+
 ### Scenarios and arms
 
 There are 20 joint cells, 10 with Gateway limit below 1% and 10 at or above it, including exactly 1%. The model uses the same nominal

@@ -48,6 +48,7 @@ public:
 
 private:
     friend struct QueueAgreement;
+    friend struct CalendarLaunch;
     static constexpr unsigned kOpenLists = ss::kOpenAcks + 1;  // The last one stands for DATA without an ACK.
     static constexpr unsigned kTableSlots = ss::kGroupSlots;  // Open slots follow in the feedback.
     using Bits = std::bitset<kTableSlots + kOpenLists>;
@@ -582,12 +583,12 @@ private:
         auto& client = clients_[p];
         if (!hears) return;
         const auto at = open ? open->at : rescuing_ ? rescueStart(lattice, frame, p)
-                                  : e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs, start - node.anchor.acceptedAt, fs);
+                                  : e_.launch(lattice, p, DATA_JITTER, start + clockOffset, kLaunchUs + lateUs_, start - node.anchor.acceptedAt, fs);
         if (at >= e_.measure.end || (!fixed_ && !client.confirmed && at < client.hold[slot >= kTableSlots].until)) return;
         if (freeRunning_ && micros(at - node.anchor.acceptedAt) >= anchorLifeUs_) return;
         // Wire v10 and v11 read the queue in launchData(), before sealing the packet.
-        // Earlier studies place sample selection before the modeled seal budget.
-        if (!open) node.advance(e_.s, e_.measure, at - (e_.s.firmwareLaunch ? 0 : seconds(secure::cryptoTxBudgetUs)));
+        // Earlier studies place sample selection before the modeled seal budget, and so does a calendar without fixed_launch.
+        if (!open) node.advance(e_.s, e_.measure, at - (e_.s.firmwareLaunch || e_.s.fixedLaunch ? 0 : seconds(secure::cryptoTxBudgetUs)));
         auto sample = open ? open->sample : fixed_ ? node.next(e_.s.newestFirst) : choose(node, client, rescuing_);
         // Wire v9: another record that does not wait for its ACK.
         const auto ready = [&](const Sample& s) {
@@ -643,7 +644,7 @@ private:
             micros(start) < micros(radioFree) ||
             !(rescuing_ ? std::abs(packet.start - rescueAt_) <= rescueSlack_ / 2 + seconds(bf::kBeaconLaunchUs)
                         : receiveWindow(micros(packet.end), micros(start), air,
-                            open ? kLaunchUs + openGuard : kSlotGuardUs / 2)) ||
+                            open ? kLaunchUs + openGuard : kSlotGuardUs / 2 + lateUs_)) ||
             !heard(e_.s, e_.seed, lattice, p, DATA_RX, entry.sf, snr, (49.0 + sample.bytes) / 81) ||
             e_.jammed(packet.start, packet.end, Environment::kAtGateway, snr)) return;
         radioFree = packet.end + seconds(bf::kRxWorkUs + kRetuneLeadUs);
@@ -1159,6 +1160,10 @@ private:
     const uint32_t periodUs_ = e_.s.wireV9 || e_.s.fixedDense ? ss::kFrameUs : kAdaptivePeriodUs, fadeFrames_ = kAdaptivePeriodUs / periodUs_;
     const double frameS_ = seconds(periodUs_);
     uint64_t anchorLifeUs(const Client& client) const { return e_.s.toldRescue ? std::max(bf::v10::rescueUntilUs(micros(client.driftBase)), kBeaconAnchorLifetimeUs) : anchorLifeUs_; }
+    // fixed_launch: a packet of the dense calendar may be late by half of the guard that its slot has, beside the launch window.
+    // The other half is for a next Client that is early. The slot has room for the launch window and the work after the packet.
+    static_assert(bf::kDataSlotGuardUs >= kLaunchUs + bf::kRxWorkUs + kRetuneLeadUs);
+    const uint32_t lateUs_ = e_.s.fixedLaunch ? e_.s.fixedGuardUs / 2 : 0;
     const uint64_t anchorLifeUs_ = std::max<uint64_t>(kBeaconAnchorLifetimeUs, micros(e_.s.lateRescue ? kLateUntilS : e_.s.fixedHoldS));  // Longer for a calendar and with rescue=2.
     std::array<Client, kPopulationLimit> clients_{};
     std::array<Peer, kPopulationLimit> peers_{};
