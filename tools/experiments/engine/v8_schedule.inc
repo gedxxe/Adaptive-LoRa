@@ -1066,6 +1066,7 @@ private:
                 if (answered) ++feedback_.open;
                 else feedback_.bits[index] = feedback_.needsEcho[index] = false;
                 sent_[p] = frame;
+                deadSpan_.rescued(p, frame);
                 e_.nodes[p].stats.lastPoll = rescueAt_;
             }
         }
