@@ -785,7 +785,7 @@ Plan 8 ends at 960 s, and 28 of its 40 winners came from its 24 extra settings, 
 seeds the wider search gave a calendar 0.976 times as old in the mean of eight Plan 8 cells (0.830 in P10-L0, the others 0.981 to 1.017). It can only add settings, and the two searches of Plan 8 stay whole. Save all stage scores and the selected settings before evaluation. This selects the best
 calendar found in the prescribed search.
 
-Each of these three searches runs twice, with `fixed_airtime` 0 and 1, so there are six. All six have the same stages and rule and are independent until the final choice. A tie goes to the smaller setting tuple, in which `fixed_airtime` stands last. So 0 wins only if all other values are the same.
+Each of these three searches runs twice, with `fixed_airtime` 0 and 1, so there are six. All six have the same stages and rule and are independent until the final choice. A tie goes to the smaller setting tuple, in which `fixed_airtime` stands last. If all other values are the same, 0 wins.
 
 ### Seeds, analysis and reporting
 
