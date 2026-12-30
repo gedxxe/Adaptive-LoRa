@@ -1893,3 +1893,17 @@ Root, in `span_schedule.h`: `slotEmpty()` counts the misses of one Beacon once o
 Effect: a slightly too careful SF for that Client. How often it happens was not counted, and on air it is NOT MEASURED. Not repaired before the planner is frozen for plan 9, because the effect is small and a repair changes the planner. No bench test is planned.
 
 Note, 2026-12-30: plan 9 has run with this limit. One place for a repair is `slotEmpty()`, another `DeadSpan::endFrame`. It changes the frozen planner, so it waits for the [decision of the owner](../agents/STATE.md).
+
+## ERR-296 - Two bounds of the report counted the Beacon header of wire v10
+
+Severity LOW. Status CLOSED — VERIFIED (`ANALYTICAL`, `MODEL`). Research report, Propositions 2 and 3. Older than plan 9: the header grew from 43 to 46 bits with wire v11 (ADR-122). Found by a reader of the algorithms in iteration 099. No firmware changes.
+
+Proposition 2 gave 603.4 and 625.7 ms as the lowest and highest constant of the Beacon airtime. For wire v11 they are 605.184 and 627.371 ms, over all 2,015 pairs of entries and frames that fit in 237 B. A counterexample to the old upper value: 16 frames with 49 entries and 49 acknowledged slots have 184 B and 943.104 ms, and the old bound allowed 942.4 ms.
+
+Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
+
+Root: `tools/experiments/bounds/wait_bound.py` had its own number 43, and the constants of Proposition 2 stood only in the text. The hostile search also left out the three bits and used an approximate pacing.
+
+Repair: the tool takes the header from `tools/model_span_frame.py`, and the search passes the feedback of the firmware and uses its pacer. 108,000 wire v11 tables without and 108,000 with spans taken back have longest waits of 18, 18, 18, 20 and 30 sent Beacons, and 21, 21, 21, 30 and 57 with spans taken back. None exceeds its bound.
+
+Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
