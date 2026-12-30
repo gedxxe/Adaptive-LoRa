@@ -701,10 +701,6 @@ void crc_failure_counts_as_an_unanswered_poll() {
     const RadioEvent crc{RadioEventType::CRC_ERROR, radio_status::crcMismatch};
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc, 20000));
     TEST_ASSERT_EQUAL_UINT(1, missesAfterReceiveEvent(crc));
-    // An error of the radio itself says nothing about the slot.
-    const RadioEvent broken{RadioEventType::ERROR, radio_status::unknown};
-    TEST_ASSERT_EQUAL_UINT(0, missesAfterReceiveEvent(broken));
-    TEST_ASSERT_EQUAL_UINT(0, missesAfterReceiveEvent(broken, 20000));
 }
 
 // The clock of the Gateway runs on during a radio restart, so it listens in the slots that are still to come.

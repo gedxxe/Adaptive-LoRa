@@ -757,6 +757,29 @@ void the_random_wait_begins_after_the_backoff() {
     TEST_ASSERT_GREATER_THAN_UINT(2, frames.size());
 }
 
+// One Client alone on the channel: the Gateway hears each DATA, in the first open slot of a frame as in the others.
+void the_gateway_hears_each_open_slot() {
+    struct Accept { static SinkResult sink(void* n, const PayloadDelivery&) { ++*static_cast<unsigned*>(n); return SinkResult::ACCEPTED; } };
+    unsigned stored = 0;
+    LinkPair pair(1, Accept::sink, &stored, 128, nullptr, ScheduleMode::ADAPTIVE);
+    pair.tickUs = 4000;
+    PayloadQueue queue;
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 7));
+    pair.client().queue = &queue;
+    pair.client().port->setNextSampleAt(1700000000);  // The samples come unannounced, so few of them find a table slot.
+    const uint8_t sample[7]{1};
+    for (uint64_t next = 0; pair.now < 1500000000; pair.tick()) if (pair.now >= next) queue.submit(sample, sizeof(sample)), next += 31000000;
+    pair.runUntil(pair.now + 60000000);
+    unsigned first = 0, others = 0;
+    for (const auto& packet : pair.history) if (packet.bytes[3] == uint8_t(MessageType::DATA) && v10::openSlot(packet.bytes[20]))
+        ++(packet.bytes[20] == v10::kOpenBase ? first : others);
+    std::printf("OPEN_HEARD,first=%u,others=%u,data=%u,stored=%u\n", first, others, pair.clientDataTx, stored);
+    TEST_ASSERT_TRUE(first > 3 && others > 3);
+    TEST_ASSERT_EQUAL_UINT(pair.clientDataTx, stored);
+}
+
 // The random wait grows only with spans whose open DATA got no answer, and at most to 8 frames.
 void only_unanswered_open_data_raise_the_random_wait() {
     LinkPair pair(1, nullptr, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE);
@@ -2042,6 +2065,7 @@ int main() {
     RUN_TEST(a_restart_inside_a_long_span_with_turns);
     RUN_TEST(the_random_wait_begins_after_the_backoff);
     RUN_TEST(the_random_wait_begins_in_a_frame_with_an_open_slot);
+    RUN_TEST(the_gateway_hears_each_open_slot);
     RUN_TEST(only_unanswered_open_data_raise_the_random_wait);
     RUN_TEST(the_gateway_hears_the_rescue_slot_in_a_pause);
     RUN_TEST(a_dead_client_counts_for_4_hours_in_the_rescue_rule);
