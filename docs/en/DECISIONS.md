@@ -777,6 +777,38 @@ The development comparison used 40 joint cells and 24 paired seeds per cell. The
 
 The Client that hears a Beacon again returns later if the table is full. With 40 Clients at 15 s and no transmit limit its first record came 16.5 frames after that Beacon in the mean of 10 seeds, 30.1 at most, instead of 1.0. The scheduler polls it after 16 Beacons at the latest. With room in the table, or at a limit of 1 %, the difference was below one frame. [Comparison and ERR-280 decision runs](../../logs/test/iteration-095-wire-v11-comparison.md)
 
+## ADR-126 - Give stored records turns
+
+2026-12-30. A full flash queue refuses new samples while eight accepted records wait for ACKs. The built-in sampler keeps the newest refused sample in RAM through `holdSample`. A newer held or queued sample replaces it, and a reset loses it. It uses a record number but is still a refused sample. The first candidate sent it ahead of the store in every slot. It met the five original limits but was refused after a `HOST_SM` check with eight Clients at 10 s, a 1 % limit and every Beacon heard. Deliveries from the store fell from 1,095 to zero in one hour even though combined delivery rose from 1,095 to 1,101 (ERR-289).
+
+In table and open slots, start with the newest eligible sample, whether held or queued. After a held sample, give four DATA to the head of the line while stored records are eligible. When a newest queued record goes ahead of the line, give the line the next DATA. Skip records in flight. When a record's attempt ends without an ACK, put it at the tail. Keep rescue turns apart. In a rescue slot prefer the newest sample. If a queued record is refused for its size, the next rescue selection from the store starts with the line. Rescue attempts do not take a turn from the table and open slots.
+
+The line gets at least every second eligible non-rescue DATA while a stored record can be sent. With eight records, each gets an attempt within 16 such DATA when it joins the line, and again within 16 after a lost ACK is resolved. The host regression reached 15 for both. A restart starts with the newest and can add one DATA. The count is not an elapsed-time or delivery guarantee. It does not cover repeated resets that interrupt the turns, Clients using only rescue slots with a new sample each time, or the calendar and ALOHA arms. The calendar may make room for a new record by releasing one already sent. The scheduled queue keeps accepted records until ACK.
+
+Development comparisons (`MODEL`) refused the following forms:
+
+| Form | Limit missed |
+|---|---|
+| 1, 2 or 3 turns of the line after a held sample | Limit 7. Stored wait ratios 1.726, 1.602 and 1.511 with the separate rescue rule, above 1.50 |
+| 4 turns, but give the next held sample an earlier turn when it replaces the previous one | Limit 7. Stored wait ratio 1.662 |
+| 5 turns after a held sample | Limit 2. Mean age in P12-L0 was 1.097 [1.054, 1.142] against v10 with the same rule |
+| Give the newest queued record a turn after N=3 or N=7 at most | Limits 3, 9 and 10 for both. The best-half upper ends were 1.039 and 1.049. N=3 also missed limit 5 at 1.018 in 16-05 |
+| Cap the wait of a newly accepted record at C=1 or C=2 turns with K=4, or at C=1 with K=5 | Limit 7. Stored wait ratios 1.545, 1.514 and 1.519 |
+
+With four turns and one after a queued record, limit 3 is met against v10 with the same queue rule, as instructed before the second candidate existed. Its best-half age ratio in the judged run is 0.966 [0.917, 1.011]. The text of STATE kept its original reference to v10 as in ERR-282. Against that original v10 the ratio is 1.053 [0.959, 1.162], so under that reading limit 3 is missed. It is 1.126 [1.010, 1.301] at Gateway limits of 1 % and above and 1.757 [1.717, 1.798] in P11-L0. The first candidate met limit 3 against both references. Adopt the four-turn rule under the second-candidate instruction and disclose the harm against original v10.
+
+Limits 9 and 10 are missed. Against original v11, the ordinary-load age ratio has a geometric mean of 1.237 and reaches 1.448. The 21 stable cells with eight records average 1.064 and reach 1.252 in 128-05. Most of the increase in those cells is below a 1 % Gateway airtime limit. Original v11 stayed young when full by leaving old records in the store. In one sustained-overload test (`HOST_SM`, seed 1, eight Clients at 10 s, 10 % of Beacons lost), mean age was 6.17 report periods in original v11, 6.97 with turns and no held samples, and 7.28 with both.
+
+Under heavy overload the turn rule can increase repeat offers at the application. An ACK is lost, the record goes to the tail, and newer records can displace its filter window before the retry. These host tests (`HOST_SM`, seeds 890001 to 890004 in each arm) compared pre-turn firmware `4cd018d` with `c4a76ef`. The Gateway limit was 1 % and each of Beacon and DATA loss was 10 %. Use the network, Client ID and measurement ID as the application key.
+
+| Clients, report period, duration per seed | Repeat offers / distinct records before turns | Repeat offers / distinct records with turns |
+|---|---:|---:|
+| 4, 3 s, 2 h | 4 / 3,445 (0.12 %) | 34 / 3,546 (0.96 %) |
+| 4, 1 s, 1.5 h | 44 / 2,605 (1.7 %) | 155 / 2,619 (5.9 %) |
+| 16, 5 s, 1.5 h | 0 / 9,871 | 20 / 9,964 (0.2 %) |
+
+In the judged `MODEL` run the final v11 mean age is 0.640 [0.590, 0.701] times v10 with the same rule and 0.397 [0.359, 0.444] times original v10. Delivered share against original v10 is 1.053 [1.031, 1.078]. With the same hold option in the calendar, the mean age ratio is 1.397 [1.210, 1.632], against 1.120 [1.023, 1.227] for the refused candidate. [Rows, intervals and all limits](../../logs/test/iteration-096-default-queue.md). On air: NOT MEASURED. Plan 9 has not run.
+
 ## ADR-127 - Restart silent radios every 600 s
 
 2026-12-30. Since iteration 094 a silence-driven radio restart keeps the Gateway session and calendar. The previous 3,600 s repeat interval stayed after that change. The Client restarts when it first meets its silence threshold and then every 600 s while silent. When all Clients are marked unreachable, the Gateway restarts after 4,200 s without DATA or when a sample announced since the last DATA is 480 s overdue. It then repeats every 600 s until it hears a Client. The 4,200 s threshold covers the longest 3,600 s report interval plus 600 s. The restart requires no flash write. See ERR-287.

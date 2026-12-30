@@ -94,12 +94,17 @@ def check_record(record, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rows", type=Path, nargs="+", help="CSV or gzip CSV files")
+    parser.add_argument("--second-candidate", type=Path, metavar="ROWS",
+                        help="CSV or gzip CSV for a second candidate with the same arm labels")
     parser.add_argument("--compare", nargs=2, metavar=("ARM", "REFERENCE"),
                         action="append", required=True)
     parser.add_argument("--check", type=Path, metavar="RECORD")
     args = parser.parse_args()
     try:
         result = summary((row for path in args.rows for row in read_rows(path)), args.compare)
+        if args.second_candidate:
+            second = summary(read_rows(args.second_candidate), args.compare)
+            result = f"### Candidate 1\n\n{result}\n\n### Candidate 2\n\n{second}"
         if args.check:
             check_record(args.check.read_text(encoding="utf-8"), result)
     except (OSError, ValueError, KeyError) as error:

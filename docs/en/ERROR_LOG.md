@@ -108,6 +108,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
+| B11 | ERR-289 | With the default flash queue full and Beacons heard, confirm that accepted records go out between held samples. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
 | B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
@@ -1219,6 +1220,8 @@ Check: `record_filter_forgets_a_record_sooner_when_numbers_have_gaps`.
 
 Correction, 2026-12-29: the count is of repeat offers, not of records that were offered exactly twice. There were 14 repeat offers among 10,671 distinct records.
 
+2026-12-30. After a lost ACK, the turn rule puts an accepted record at the tail. Under heavy overload, newer records can displace its filter window before it comes around again. In the 3 s case on four seeds, repeat offers rose from 4 of 3,445 distinct records to 34 of 3,546 (`HOST_SM`). The application needs the network, Client ID and measurement ID as its key, even without a Gateway reset. [Full comparison](DECISIONS.md#adr-126---give-stored-records-turns)
+
 ## ERR-243 — A cut sector erase could keep a Client off
 
 Severity LOW. Flash queue of the Client. Status FIXED — UNVERIFIED. Iteration 092, found by reading and a host model. Fixed in iteration 093.
@@ -1743,3 +1746,11 @@ Checks: `a_gateway_receiver_that_stops_before_the_first_data_comes_back`, `a_gat
 Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, `test_virtual_bench`.
 
 The entropy counter ran across tests. Six starts gave 13, 14, 17, 16, 13 and 15 Beacons with lists in a test that required a list in more than half of the Beacons. The Gateway can take about an hour to learn the full registry. Reset the entropy counter before every test and give `a_full_registry_shares_the_channel_by_lists` 4,800 s. Keep the old bounds and require each Beacon after 3,900 s to list all 128 Clients in turn order. This is a host test repair.
+
+## ERR-289 - Held samples took every turn from the store
+
+Severity HIGH. Status FIXED — UNVERIFIED. Iteration 096, default Client flash queue, wire v11.
+
+The first held-sample rule gave each new refusal priority over accepted records. With eight Clients at 10 s and a 1 % limit, the one-hour `HOST_SM` run on seed 890001 heard all 344 Client Beacon receptions in both arms. Stored deliveries fell from 1,095 to zero. Total distinct deliveries rose from 1,095 to 1,101 and mean age fell from 6.2644 to 3.6119 report periods. All 64 stored records still occupied the queues at the end of each run.
+
+ADR-126 gives stored records turns in `payload_queue.cpp`. The host regression `accepted_records_keep_a_share_of_the_slots` reports 917 stored deliveries with holding and 1,095 with skipping. `each_stored_record_goes_out_within_sixteen_data` checks first attempts and attempts after lost ACKs. `a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn` checks the separate rescue order. See the [queue record](../../logs/test/iteration-096-default-queue.md#limits). On air: NOT MEASURED.
