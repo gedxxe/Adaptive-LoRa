@@ -284,9 +284,9 @@ public:
     std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
     std::vector<uint64_t> gatewayRestartTimes;
+    uint64_t notDegradedAt = 0;  // The last time at which the board with the dead transmitter showed another state.
     struct Listed { uint32_t at; uint8_t form; unsigned members; };
     std::vector<Listed> lists;  // Of each Beacon.
-    uint64_t notDegradedAt = 0;  // The last time at which the board with the dead transmitter showed another state.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
         return double(source.delivered.size()) / source.generated;
@@ -776,10 +776,10 @@ void a_transmitter_that_stays_dead_shows_degraded() {
         bench.run();
         bench.report(board ? "dead_client" : "dead_gateway");
         TEST_ASSERT_LESS_OR_EQUAL_UINT64(3600 * kSecond, bench.notDegradedAt);
-        TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, bench.restarts);  // It still probes.
-        // Two clocks add up: the probes of a failed radio, and the restarts of a link that hears no answer (kSilentRepeatUs).
-        const auto dead = (s.seconds - s.silentAt) * kSecond;
-        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + dead / kRadioProbeUs + dead / kSilentRepeatUs, bench.restarts);
+        // The other boards hear no Gateway in the first case and restart their radios for that (ERR-262).
+        const unsigned restarts = board ? bench.restarts - bench.gatewayRestarts : bench.gatewayRestarts;
+        TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, restarts);  // It still probes.
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + (s.seconds - s.silentAt) * kSecond / kRadioProbeUs, restarts);
     }
 }
 
