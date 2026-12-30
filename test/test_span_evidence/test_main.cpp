@@ -2101,9 +2101,6 @@ void rescue_data_changes_only_the_next_sample() {
 // that came, and one for the next sample. In the second run the Client restarts before, hears one Beacon, and counts its records from 1.
 // The Gateway must not compare them with the last number of the old count, or it takes the new records for old ones.
 void rescue_data_in_a_dead_span_keeps_its_news() {
-    // The random numbers must not depend on the tests before this one. If the first rescue DATA is not heard in a dead span, the
-    // Gateway counts the Client as silent and probes it in free slots, which this test would count as early slots.
-    soak::soakEntropyCalls = 0;
     static uint16_t source, delivered;
     unsigned early[2]{}, onTime[2]{};
     bool kept[2]{}, newest[2]{};
@@ -2139,7 +2136,7 @@ void rescue_data_in_a_dead_span_keeps_its_news() {
             for (uint16_t i = 0; i < kClients; ++i) {
                 if (pair.now < next[i]) continue;
                 const uint8_t bytes[4]{1};
-                next[i] += i == kDeaf ? 600000000 : 30000000;
+                next[i] += i == kDeaf ? 600000000 : 90000000;
                 if (i == kDeaf) pair.client(i).queue->submit(bytes, sizeof(bytes));
                 else pair.client(i).port->submit(bytes, sizeof(bytes));
                 pair.client(i).port->setNextSampleAt(next[i]);
@@ -2161,9 +2158,11 @@ void rescue_data_in_a_dead_span_keeps_its_news() {
         }
         deaf = true;
         run(next[kDeaf] - 100000000);
-        // Until rescue DATA comes in a dead span. Only a Beacon in the 90 s after a sample of this Client is lost: a third dead span counts.
+        // Until rescue DATA comes in a dead span. The two Beacons around a sample of this Client are lost: a third dead span in a row counts.
+        // Losing only the Beacon after the sample, or a sample of the others each 30 s instead of 90 s, leaves it to chance: of 200 seeds
+        // 155 or 18 then fail, because the rescue DATA came in a span that was not dead.
         while (!Access::dead(link) || Access::rescuedAt(link, position) < beacon) {
-            if (step()) lose = next[kDeaf] - pair.now > 510000000;
+            if (step()) lose = next[kDeaf] - pair.now < 85000000 || next[kDeaf] - pair.now > 515000000;
             TEST_ASSERT_TRUE(pair.now < 3000000000);
         }
         const auto& client = Access::demand(link, position);
@@ -2177,8 +2176,12 @@ void rescue_data_in_a_dead_span_keeps_its_news() {
             if (!step()) continue;
             for (uint8_t f = 0; f < body.frames; ++f) {
                 const auto frame = v10::frameSlots(body, f);
-                for (unsigned i = 0; i < frame.count; ++i)
-                    if (frame.slots[i].position == position) ++(ds::later(due, beacon + f) ? early : onTime)[restart];
+                // Probes of a silent Client may come before its sample. With the old due time in the state a slot is no probe.
+                const bool probe = client.silent() && !ds::later(due, client.nextDue);
+                for (unsigned i = 0; i < frame.count; ++i) if (frame.slots[i].position == position) {
+                    if (!ds::later(due, beacon + f)) ++onTime[restart];
+                    else if (!probe) ++early[restart];
+                }
             }
         }
         TEST_ASSERT_EQUAL_UINT16(record + 1, delivered);
