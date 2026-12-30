@@ -525,10 +525,17 @@ private:
         for (const auto& attempt : client.span) node.requeue(attempt.serial);
         client.span.clear();
     }
+    // One more turn for a held sample in each block of turns of the line: after two or three of them, and only if at least
+    // three samples came since the last held one that was sent.
+    bool extraTurn(const Node& node, const Client& client) const {
+        return e_.s.extraTurn && !node.extraTaken && node.oldestTurns > 0 && node.oldestTurns <= 2 && node.lastHeld &&
+            node.held.serial >= node.lastHeld + 3 && open(client, node.held);
+    }
     // In a rescue slot the newest sample goes first and uses no turn.
     Sample choose(const Node& node, const Client& client, bool rescue = false) const {
         if (!e_.s.newestFirst) return !e_.s.wireV9 || open(client, node.pending) ? node.pending : Sample{};
         const auto last = oldest(node, client);
+        if (!rescue && last.serial && extraTurn(node, client)) return node.held;
         if (node.oldestTurns && last.serial && !rescue) return last;
         if (open(client, node.held)) return node.held;
         if (!node.behind.empty() && open(client, node.behind.back())) return node.behind.back();
@@ -542,7 +549,13 @@ private:
             client.span.erase(client.span.begin());
         }
         if (e_.s.holdNewest && !fixed_ && !rescue) {
-            if (sample.serial != oldest(node, client).serial)
+            const bool held = sample.serial == node.held.serial, extra = held && oldest(node, client).serial && extraTurn(node, client);
+            if (held) {
+                node.lastHeld = sample.serial;
+                node.extraTaken = extra;
+            }
+            if (extra) {}
+            else if (sample.serial != oldest(node, client).serial)
                 node.oldestTurns = sample.serial == node.held.serial ? PayloadQueue::kTurnsAfterHeld : std::max<uint8_t>(node.oldestTurns, 1);
             else if (node.oldestTurns) --node.oldestTurns;
         }

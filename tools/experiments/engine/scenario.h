@@ -127,6 +127,7 @@ struct Scenario {
     bool powerDetail{};
     bool countRefused{};                                // The record number counts samples that a full queue refused.
     bool holdNewest{};                                  // The sample that a full queue refused last can still use a slot.
+    bool extraTurn{};                                   // One more turn for a held sample in each block of turns of the line.
     unsigned queueDepth{};                              // 0: only the newest sample waits.
     bool newestFirst{};                                 // Arms without ACK send the newest record first.
     bool alohaSlotted{};
@@ -386,6 +387,8 @@ void parsePower(ScenarioFile& file, Scenario& s) {
     if (s.newestFirst && !s.queueDepth) invalid("newest_first", "needs a queue_depth above 0");
     s.holdNewest = integer(file.take("hold_newest", "0"), "hold_newest", 0, 1) != 0;
     if (s.holdNewest && !s.newestFirst) invalid("hold_newest", "needs newest_first");
+    s.extraTurn = integer(file.take("extra_turn", "0"), "extra_turn", 0, 1) != 0;
+    if (s.extraTurn && !s.holdNewest) invalid("extra_turn", "needs hold_newest");
     s.countRefused = integer(file.take("count_refused", "0"), "count_refused", 0, 1) != 0;
     const auto d = split(file.take("boot_delay", "0:0"), ':');
     if (d.size() != 2) invalid("boot_delay");

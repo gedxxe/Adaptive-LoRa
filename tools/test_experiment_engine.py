@@ -137,7 +137,7 @@ class ExperimentEngine(unittest.TestCase):
             ("even_phases", "even_phases=1\ntraffic=poisson"), ("fixed_sync_s", "fixed_sync_s=60"),
             ("data_loss", "data_loss=0.1\ndata_loss=0.1"), ("x_data_loss", "x_data_loss=0.1"),
             ("margin", "frame_format=v9\nmargin=2"), ("rescue", "frame_format=v9\nrescue=7"), ("drain", "frame_format=v10\ndrain=2"),
-            ("list", "frame_format=v8\nlist=1"),
+            ("extra_turn", "frame_format=v10\nqueue_depth=1\nnewest_first=1\nextra_turn=1"), ("list", "frame_format=v8\nlist=1"),
             ("clock_drift_ppm", "clock_drift_ppm=501"), ("timing_jitter_us", "timing_jitter_us=100001"),
             ("model_duty_ppm", "model_duty_ppm=5000"),
             ("model_duty_ppm", "profile=MODEL_DUTY\nmodel_duty_ppm=1000001"),
@@ -628,6 +628,14 @@ class ExperimentEngine(unittest.TestCase):
             return sum(float(self.run_model(base | {"drain": drain}, seed=seed, access="ADAPTIVE", sf="OUTER_LOOP")[0]["aoi_norm_mean"])
                        for seed in range(893422, 893430))
         self.assertLess(age(1), 1.07 * age(0))
+
+    # The held sample is younger, and the line keeps most of its DATA.
+    def test_extra_turn_makes_the_data_of_a_full_queue_younger(self):
+        full = {"frame_format": "v10", "rescue": 3, "clients": 4, "hours": 4, "rf": "homogeneous:20", "queue_depth": 8, "period_mix": "fixed:5",
+                "newest_first": 1, "count_refused": 1, "hold_newest": 1, "profile": "ID_920_923", "paced_duty": 1, "tx_watchdog_reserve": 1, "drain": 1}
+        rows = [self.run_model(full | {"extra_turn": extra}, seed=893423, access="ADAPTIVE", sf="OUTER_LOOP")[0] for extra in (0, 1)]
+        self.assertLess(float(rows[1]["aoi_norm_mean"]), 0.9 * float(rows[0]["aoi_norm_mean"]))
+        self.assertGreater(int(rows[1]["delivered_distinct"]), 0.99 * int(rows[0]["delivered_distinct"]))
 
     def test_queue_of_the_engine_follows_the_numbers_and_the_line_of_the_firmware(self):
         probe = self.work / "probe.cpp"

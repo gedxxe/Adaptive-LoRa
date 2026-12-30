@@ -53,6 +53,8 @@ struct Node {
     std::vector<Sample> behind;  // Behind the head of the FIFO.
     Sample held;                 // hold_newest: the sample that the full queue refused last, in RAM.
     uint8_t oldestTurns = 0;     // hold_newest: DATA that the line has before the newest sample.
+    uint64_t lastHeld = 0;       // extra_turn: the held sample that was sent last,
+    bool extraTaken = false;     // and whether this block of turns of the line has had its extra turn.
     uint64_t lines = 0;
     unsigned skipped = 0;        // Refused samples since the last queued one.
     uint64_t numbers = 0;
