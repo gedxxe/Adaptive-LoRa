@@ -48,6 +48,7 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-291 | A filled queue stays full at some report periods, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. No record is lost. | A round of its own for the planner, before plan 9 is frozen. Until then 31 s or 61 s |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1765,3 +1766,24 @@ Severity MEDIUM. Status FIXED — UNVERIFIED. Iteration 096, built-in Client sam
 With a failed queue flash and a working radio, the sampler retried each new sample until it expired, then skipped it. It sent no new samples. In `b18ff80` the sampler still retries the first eight consecutive failed writes so it can step over bad sectors. Holding on the first failure could lose a sample that the next sector could store (ERR-251). If the next write fails too, the sampler holds that sample in RAM and tries each subsequent sample once when a write is possible. The sample can go out without being stored, and `STORE_FAILED` keeps incrementing `QUEUE.store_failed`. A successful write clears the failure streak.
 
 With the flash still failing, 32,000 samples without an acceptance exhaust the record-number gap and stop new holds until restart. That is about 22 days at 60 s or 3.7 days at 10 s. The runtime check `a_dead_flash_does_not_silence_the_sampler` covers the threshold, the record-number limit, a successful write and restart. `a_client_with_a_dead_flash_goes_on_sending` checks delivery on the virtual bench. Both passed on the host and fail without the fix. On air: NOT MEASURED.
+
+## ERR-291 - A filled queue stays full at some report periods
+
+Severity MEDIUM. Status OPEN, not repaired in iteration 096. Slot planner of the Gateway, wire v11. Found by audit. No record is lost and none arrives twice.
+
+With a limit of 1 % a Client keeps a rest between two DATA, in frames of 7.5 s: 3 at SF7, 4 at SF8, 7 at SF9 and 13 at SF10. If the report period is shorter than two rests, a queue that filled once can stay full, also on a clean link. The wait before the first Beacon after a start is enough to fill it. Each record then arrives late, about 4 min at 30 s.
+
+Input: one Client, 32 B, a limit of 1 %, no loss, 12 seeds of 4 h (`HOST_SM`). Records in the queue at the end of the run:
+
+| SF | Period | Records at the end |
+|---|---|---|
+| 7 | 30 s | 8 in four seeds, 6 in two, 3 in six |
+| 7 | 25 s, 27 s | 5 to 8 in six and seven seeds, 3 or 4 in the others |
+| 7 | 26, 29, 31, 33, 37, 38 and 45 s | 1 to 4 in all seeds |
+| 9 | 60 s | 8 in three seeds, 6 in nine |
+| 9 | 75 s | 5 to 7 in nine seeds, 1 in three |
+| 9 | 58, 61, 62, 65, 67, 80, 90, 91, 110 and 120 s | 0 to 2 in all seeds |
+
+Root, in `span_schedule.h`: `served()` puts the next table slot right after the next sample, so the Client gets one slot for each sample. `older()` gives a slot for waiting records only where a full rest is free on both sides. With a period below two rests there is no such frame. A period that slips against the frames opens one now and then. The study engine shares the code and shows the same.
+
+A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.

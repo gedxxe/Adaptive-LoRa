@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 096 |
-| Last error entry | ERR-290 |
+| Last error entry | ERR-291 |
 | Last decision | ADR-127 |
-| Next numbers | Iteration 097, ERR-291, ADR-128 |
+| Next numbers | Iteration 097, ERR-292, ADR-128 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -195,6 +195,10 @@ others are NOT MEASURED.
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
 H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
+
+### Next, before plan 9 is frozen
+
+- **ERR-291. A filled queue stays full at some report periods**, for example 30 s at SF7 and 60 s at SF9 under a limit of 1 %. The repair changes the planner. It gets a round of its own with limits that are fixed before its first run and with new seeds.
 
 ### On boards
 

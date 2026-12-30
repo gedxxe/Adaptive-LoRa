@@ -107,6 +107,8 @@ Against the tuned calendar with the same eight-record depth and held-sample opti
 
 When an application needs only the latest value, one-place [`LATEST_VALUE`](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) replaces the old value and spends no turns on a backlog.
 
+Known fault: under a limit of 1 % a queue that filled once can stay full at some report periods, for example 30 s at SF7 and 60 s at SF9. No record is lost, but each arrives minutes late. Use 31 s and 61 s, or `LATEST_VALUE` ([ERR-291](docs/en/ERROR_LOG.md#err-291---a-filled-queue-stays-full-at-some-report-periods)).
+
 The Adaptive Gateway now listens for old rescue packets in the span of its first Beacon too. In host tests with one blind Client, it still hears nothing in 44.8 to 76.0 % of restarts, depending on rescue cadence. Silent radios retry every 600 s. Plan 9 has not run. On-air performance is NOT MEASURED. [Restart decision](docs/en/DECISIONS.md#adr-124---place-the-new-session-on-the-old-rescue-grid)
 
 ## Frame
