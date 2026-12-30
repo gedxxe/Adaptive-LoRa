@@ -458,7 +458,7 @@ The record header is a 32-bit stream ID, chosen at each Client start, and a
 encrypted payload. On the Gateway `RecordSink` removes it, passes each new
 record on once and answers a repeat with `DUPLICATE`. Its filter keeps four windows of 64 sequence numbers per Client in RAM, each for one stream. The Client
 can deliver newer records first. A new stream, a jump of 64 numbers or more as after an outage, or a number that would push an accepted one
-out of its window, takes the window that was used longest ago. Old records never move the newest number of a window back.
+out of its window, takes the window that was used longest ago. A repeat that the filter refuses counts as a use. Old records never move the newest number of a window back.
 The memory is limited: with no gap in the numbers, a record is known until 256 newer ones of its stream were accepted, or 193 of the stream
 after a Client restart. Refused samples leave gaps, and the memory is then shorter: 32 newer records if the accepted numbers are 8 apart, 8 if they are 32 apart and
 4 if they are 64 or more apart. A record whose ACK was lost and that waited in the queue for so long is passed on again.

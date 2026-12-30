@@ -262,6 +262,7 @@ void MulticlientLink::startSession(uint64_t now) {
         peers_[p] = {};
         sent_[p] = rescued_[p] = 0;
     }
+    backlog_.reset();
     deadSpan_.reset();
     turn_ = cursor_ = 0;
     heardFrame_ = 0;
@@ -365,7 +366,7 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
     const auto gap = [&](uint32_t air) {
         return fitsGatewayAir(air) ? spacing(gatewayRules_, air, kLongestBeaconAirUs + kTxTimeoutUs) : UINT32_MAX;
     };
-    const auto backlog = [&](uint8_t p) { return peers_[p].backlog; };
+    const auto backlog = [&](uint8_t p) { return backlog_[p]; };
     const auto framesLeft = uint8_t(std::min<uint64_t>(v10::kMaxFrames, uint64_t(UINT32_MAX) - next.frame + 1));
 
     rotated_ = mode_ == ScheduleMode::ROTATION || rotationTables_;
@@ -732,7 +733,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     const bool sameBoot = data.boot == peer.boot;
     if (!sameBoot) peer.lastEcho = 0;
     peer.boot = data.boot;
-    peer.backlog = data.backlog;
+    backlog_[position] = data.backlog;
     sent_[position] = dataFrame_;
     const bool rescue = rescueSlot();
     if (rescue) rescued_[position] = dataFrame_;
@@ -775,10 +776,10 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
                 std::memcpy(feedback_.tags[ack], event.bytes + event.length - secure::tagBytes, bf::kTagEchoBytes);
         }
         const bool stored = stage == SinkResult::DUPLICATE && stream &&
-            peer.refusedStream == stream && peer.refusedRecord == record;
+            peer.refusedStream == stream && refusedRecord_[position] == record;
         if (stage == SinkResult::DISCARDED) {
             ++telemetry_.discarded;
-            if (peer.refusedStream == stream && peer.refusedRecord == record) peer.refusedStream = 0;
+            if (peer.refusedStream == stream && refusedRecord_[position] == record) peer.refusedStream = 0;
         } else if (stage == SinkResult::DUPLICATE && !stored) ++telemetry_.recordDuplicates;
         else {
             fresh = true;
@@ -794,7 +795,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
     } else {
         ++telemetry_.refused;
         peer.refusedStream = stream;
-        peer.refusedRecord = record;
+        refusedRecord_[position] = record;
     }
     char line[kLogLineBytes];
     std::snprintf(line, sizeof(line), "event=V11_DATA_RX,result=%s,session=%" PRIu32 ",beacon_frame=%" PRIu32

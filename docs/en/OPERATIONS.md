@@ -188,9 +188,9 @@ continuous timing reference. At 1 % the threshold is at most 405 s after a span 
 After a Gateway reset the account starts empty. At 1 % a full Beacon and its watchdog reserve
 take about 347 s to earn. Check `airtime_wait` on the Gateway before diagnosing a fault.
 A Gateway that marks every Client unreachable restarts its radio when
-a sample that a Client announced after the last DATA is 480 s overdue, else after two hours without DATA. It repeats this once an hour until it hears a Client. Its session,
+a sample that a Client announced after the last DATA is 480 s overdue, else after 4,200 s without DATA. It repeats this every 600 s until it hears a Client. Its session,
 its calendar and what it knows of the Clients stay valid. Clients that report rarely can show `LINK_LOST` at the Gateway between two reports.
-The Client restarts its radio once when it passes the threshold, then once in each hour of silence, because its receiver
+The Client restarts its radio once when it passes the threshold, then every 600 s of silence, because its receiver
 can also stop while the Gateway is off. `stall_restarts` counts the restarts of both roles. The Client keeps the
 session and time reference unless it refused a newer Beacon from that session that did not
 fit its time reference and had a valid signature. A Beacon that it accepted before cannot cause this change. One that it
