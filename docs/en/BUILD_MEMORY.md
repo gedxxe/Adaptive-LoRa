@@ -602,3 +602,17 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 **Checks.** At `10d29692`, on macOS arm64: 31 native suites, 666/666 in Adaptive Mode ([log](../../logs/test/iteration-097-native.log)) and 666/666 in Rotation Mode ([log](../../logs/test/iteration-097-native-rotation.log)), each in four parts of 24, 58, 56 and 528. Python 453/453 in three parts of 52, 78 and 323 ([log](../../logs/test/iteration-097-python.log)). One build of the default image ([log](../../logs/build/iteration-097-build.log)). The commit after it changes documents, logs, the memory figure and the name of the build log in its script. The complete firmware ran 30 simulated runs of 13 h or more with random faults at 1 %, with 2, 9 and 32 Clients, at `c6830524`, a trial merge with the same `src` and `include`: no record was lost from flash, no Client stayed away and no packet left its slot. The slowest Client had a new record 4,170 s after the faults ended, as in iteration 096. Five and four records were given twice in one Gateway session in the two runs with 32 Clients, against five and none before, and one in each of five runs with nine Clients. In 14 further pairs with 32 Clients it was 45 against 46. ASan and UBSan reported nothing in 18 fault-injection, 58 span-evidence and 24 virtual-bench tests and one nine-Client run. [Fault runs](../../logs/test/iteration-097-fault-runs.log)
 
 **Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+
+## Iteration 098 the planner is frozen
+
+2026-12-30. Branch `claude/098-freeze` from `main` at `db58dbd6`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged.
+
+**Question.** Does the drain rule of ADR-128 without its shorter step still empty the queue, and does it take the loss from the neighbours (ERR-293)? One form, limits fixed before the first run.
+
+**Result.** Refused. The loss is gone (worst 1.006 [0.995, 1.016], `MODEL`), but in a network of 16 Clients the queues do not empty: 0.914 more records per Client than with the rule of 097 at 30 s and SF7, limit 0.5 (`HOST_SM`). The rule of 097 is frozen for plan 9. The same runs show for the first time that its cure also works in a network. [Record and rows](../../logs/test/iteration-098-step.md) · [Limits](../agents/STATE.md#scope-of-iteration-098)
+
+**Test support.** The replay of a Gateway log took rescue DATA for an answer to a table slot, which the firmware does not since ADR-125. A log with rescue DATA gave other tables. `recorded_rescue_data_is_no_answer_to_a_slot` fails with the old replay.
+
+**Checks.** Pending: the full run.
+
+**Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
