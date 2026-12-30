@@ -15,17 +15,18 @@ import re
 try:
     from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     from . import model_span_frame as span
-    from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
+    from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
     from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     import model_span_frame as span
-    from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US
+    from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 
 QUEUE_DEPTH = 8  # kPayloadQueueDepth, records that a Client keeps over a reset
+LINK_LOST_BEACONS = 3  # kLinkLostBeacons
 RECOVERY_TURNS = 8  # EXPERIMENT_PROCEDURES.md P5
 LAUNCH_US = {f"V{wire}_{kind}_TX": FRAME_LAUNCH_US for wire in (8, 9, 10, 11) for kind in ("BEACON", "DATA")}
 RECEIVE_LATE_US = 80_000  # Launch window and receive time stamp, for the end of a packet.
@@ -1082,6 +1083,12 @@ def a4_limits(limits, spacing_ms):
     return limits | {"outage_ms": (latest, None), "latest_client_link_lost_ms": (0, latest)}
 
 
+def last_beacon_us(limit_us, periods):
+    """MulticlientLink::lastBeaconUs: what a Client waits after its threshold, so that a Beacon on air can still end."""
+    tolerance = FRAME_LAUNCH_US + RETUNE_US + limit_us * span.DRIFT_PPM // 10**6
+    return tolerance + periods * FRAME_LAUNCH_US + span.airtime_us(span.PACKET_LIMIT, span.Phy(sf=span.BEACON_SF))
+
+
 def span_a4_limits(observed, profile_name):
     period_ms = span.FRAME_US // 1000
     air = span.airtime_us(span.PACKET_LIMIT, span.Phy(sf=span.BEACON_SF))
@@ -1089,9 +1096,9 @@ def span_a4_limits(observed, profile_name):
     full_spacing = max(span.MIN_FRAMES, *(span_spacing(air, rule) for rule in rules)) * period_ms
     observed_spacing = observed["beacon_spacing_ms"] or full_spacing
     last_span_ms = observed["last_span_frames"] * period_ms
-    threshold_ms = max(60_000, 3 * min(observed_spacing, full_spacing), 3 * last_span_ms)
-    # The operator polls health once per frame or faster.
-    latest_ms = threshold_ms + period_ms
+    threshold_ms = max(60_000, LINK_LOST_BEACONS * min(observed_spacing, full_spacing), LINK_LOST_BEACONS * last_span_ms)
+    # The operator polls health once per frame or faster, so the first line with the state comes at most one frame after it.
+    latest_ms = threshold_ms + Decimal(last_beacon_us(threshold_ms * 1000, LINK_LOST_BEACONS)) / 1000 + period_ms
     return SPAN_A4_LIMITS | {"outage_ms": (latest_ms, None),
                              "latest_client_link_lost_ms": (threshold_ms, latest_ms)}
 

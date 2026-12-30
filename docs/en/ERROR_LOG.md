@@ -1907,3 +1907,15 @@ Root: `tools/experiments/bounds/wait_bound.py` had its own number 43, and the co
 Repair: the tool takes the header from `tools/model_span_frame.py`, and the search passes the feedback of the firmware and uses its pacer. 108,000 wire v11 tables without and 108,000 with spans taken back have longest waits of 18, 18, 18, 20 and 30 sent Beacons, and 21, 21, 21, 30 and 57 with spans taken back. None exceeds its bound.
 
 Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
+
+## ERR-297 - The scorer of A4 rejects a healthy Client at the edge
+
+Severity LOW. Status CLOSED — VERIFIED. Bench scorer `tools/bench_acceptance.py`, found by the reading of the operations page in iteration 099. Older than wire v11: since ERR-270. No firmware changes and no recorded bench result is affected, because A4 has not run on a board.
+
+Expected: a Client that reports `LINK_LOST` as the firmware computes it passes A4. Observed: at a limit of 1 % and after a span of 32 frames the state can change 721.500 s after the last Beacon, and the next `health` line can come 7.5 s later, at 729.000 s. The scorer accepted at most 727.5 s. After the shortest threshold of 60 s it accepted 67.5 s, and the line can come at 68.934 s.
+
+Root: ERR-270 gave the last Beacon 1.43 to 1.50 s more to end, in the firmware only. The scorer kept the threshold and one frame for the `health` line.
+
+Fix: `last_beacon_us()` computes this time from the terms of `MulticlientLink::lastBeaconUs`: launch window, retune time, 100 ppm of the threshold, one launch window for each of the three Beacons and the airtime of 237 B at SF9. The outage has to last as long as the new bound, so it is up to 1.5 s longer too. The lower bound stays at the threshold.
+
+Check: `test_a4_span_limit_uses_profile_pace_and_last_span` in `tools/test_bench_acceptance.py` passes a line at 729.000 s and refuses one at 729.001 s, and the same at 68.934 and 68.935 s. The two healthy cases fail with the old bound. `test_a4_waits_as_long_as_the_firmware` and static assertions in `test_runtime` hold the scorer and the firmware to the same three values. The bound leaves no time for a delay of the firmware loop or of the serial line, which is NOT MEASURED.
