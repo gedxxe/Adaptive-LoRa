@@ -54,7 +54,7 @@ each, gives its stored records no bound. A record leaves the flash queue only wi
 again with the newest one and can add one DATA.
 
 The next-sample hint counts frames of 7.5 s from the start of the frame of this DATA. `1` means ready before the next frame, `0` means unknown and `255` means at
-least 255 frames. A second bit in the header says that older records wait.
+least 255 frames. A second bit in the header, the backlog bit, says that another record is ready. That record can be older or newer.
 See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 
 ### Packet layout
@@ -78,7 +78,7 @@ Numbers of more than one byte are little endian. Every packet starts with a head
 | 22 | 2 | Reserved, 0 | | |
 | 24 | 2 | Schedule revision, 8 | | |
 | 26 | 1 | Length | Body, B | Payload, B |
-| 27 | 1 | Flags | 0 | Bit 0: boot confirmed. Bit 1: older records wait |
+| 27 | 1 | Flags | 0 | Bit 0: boot confirmed. Bit 1: another record is ready |
 
 The body of the Beacon is one string of bits, the most significant bit first, padded with zeros to
 a whole byte. The echoes follow.
@@ -275,20 +275,20 @@ Members are the announced Clients with a spacing of at most 32 frames and those 
 If no table with turns has won so far, one of 32 frames with a pause after it is tried.
 If a selection takes longer than 400 ms, the time that is free before the signature, the next 32 tables have no list. If one of these also takes longer, the next 32 tables are those of Rotation Mode, which need no search. The time on the board is NOT MEASURED: read `selection_us_max`.
 
-**Older records (ADR-128).** A Client that says that older records wait, with a period below two of its rests, gets its slots one rest apart until the backlog is gone. Otherwise its slots stand right behind its samples, no frame between them has a full rest on both sides, and a full queue would stay full. The rule stops if the best table leaves known samples out and has fewer slots than 80 % of what they need. The Gateway then searches again without it, within the same 400 ms. This test does not look at the other Clients one by one: in some mixed networks near full load those without older records get older data (ERR-293).
+**Backlog (ADR-128).** A Client whose backlog bit is set, with a period below two of its rests, gets its slots one rest apart until the backlog is gone. The period counts in frames, rounded up with a tolerance of 0.1 frame. The spacing holds within one table. The first slot follows the next sample, so it can come later than one rest after the last DATA (4 frames instead of 3 in one host example). Otherwise its slots stand right behind its samples, no frame between them has a full rest on both sides, and a full queue would stay full. The rule stops if the best table leaves known samples out and has fewer slots than 80 % of what they need. The Gateway then searches again without it, within the same 400 ms. This test does not look at the other Clients one by one: in some mixed networks near full load those with the longer report period get older data (ERR-293).
 
 **Random samples.** A Client whose last DATA announced no next sample, with a mean period of at most 32 frames, gets one repeating entry: a slot for each 0.15 expected samples, or for more if these slots would fill 60 % of the free time or 90 % of
 128 slots. Such an entry is placed only where 2.5 open slots for each sample expected from the slower ones stay free, at most 8 in a frame and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries do not keep this room.
 
 The order in a table is:
 
-1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span.
+1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span. If many wait, a poll can come later than after 16 Beacons.
 2. In each frame the probes of silent Clients that are due at the first frame of the span, then the Clients whose announced sample is ready
    before the frame, by the index. Silence requires at least two unanswered
    polls and two expected samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
-4. Clients with older records that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
+4. Clients whose backlog bit is set and that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
 5. Silent Clients whose probe is not due, longest silence of the Gateway first.
 
 Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
@@ -376,13 +376,13 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
 | `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
-| `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is refused. |
+| `TOO_LARGE`, `INVALID_BYTES` | Correct the size or the buffer. An empty sample is accepted, its record holds the header only. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
 A refused call uses no record number, so a new try with the same sample is
 free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
 leaves a gap of one for a sample that is never sent. `holdSample` also
-keeps the bytes in one place in RAM, without a flash write. While records wait, a held sample gets one of
+keeps the bytes in one place in RAM, without a flash write. While stored records can be sent, a held sample gets one of
 five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
 younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
 periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the

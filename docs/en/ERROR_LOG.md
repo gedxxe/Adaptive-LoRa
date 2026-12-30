@@ -48,7 +48,7 @@ and log. What still needs a board.
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
-| ERR-293 | In some mixed networks near full load the Clients without older records get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
+| ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1789,7 +1789,7 @@ Root, in `span_schedule.h`: `served()` puts the next table slot right after the 
 
 A trial change of two lines in `served()` empties the queue in the first case: 2 records and a mean age of 0.760 periods against 8 and 1.242 in one 2 h run. In the engine it made the data of 16 Clients about 4 % older, and it is not tested in larger networks or in the joint cells. It changes the planner and the numbers of the studies, so it needs its own limits and new seeds. Until then use 31 s for 30 s, 61 s for 60 s, or `LATEST_VALUE`, which has no such queue.
 
-**Repaired on 30 December 2026 in iteration 097.** The slots of a Client with older records now come one rest apart if its period is below two rests, except in a crowded table (ADR-128). The virtual bench test `a_queue_that_an_outage_filled_empties` fails without the repair and passes with it. After an outage of 10 min the queue emptied in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The periods 31 s and 61 s are no longer needed. The runs of the cure did not cover SF8 and SF10. What stays: in a crowded table the old rule holds, and a Client whose period is shorter than one rest gets more samples than slots. In some mixed networks the other Clients pay for it (ERR-293). No board has run it. [Record](../../logs/test/iteration-097-drain.md)
+**Repaired on 30 December 2026 in iteration 097.** The slots of a Client with older records now come one rest apart if its period is below two rests, except in a crowded table (ADR-128). The virtual bench test `a_queue_that_an_outage_filled_empties` fails without the repair and passes with it. After an outage of 10 min the queue fell to one record or none in each 10 min of an hour in 80 of 80 runs of the complete firmware, against 25 of 80 before (`HOST_SM`, 30 s at SF7 and 60 s at SF9). The periods 31 s and 61 s are no longer needed. The runs of the cure did not cover SF8 and SF10. What stays: in a crowded table the old rule holds, and a Client whose period is shorter than one rest gets more samples than slots. In some mixed networks the other Clients pay for it (ERR-293). No board has run it. [Record](../../logs/test/iteration-097-drain.md)
 
 ## ERR-292 - A grid move leaves a Client that heard only the first Beacon
 
@@ -1807,7 +1807,7 @@ What stayed open in iteration 096: the comparison for the move counted only blin
 
 Severity MEDIUM. Status OPEN. Iteration 097, slot planner of the Gateway, wire v11, since ADR-128. Found by the second reader. No record is lost.
 
-Input: 96 Clients, half at 60 s and half at 300 s, SF7 to SF10 mixed, a limit of 1 %, 10 % of Beacons and DATA lost, a queue of eight, 48 h (`MODEL`). Expected: a Client that empties its queue costs the others nothing that counts. Observed: the Clients at 300 s, which have no older records, get data 1.156 [1.088, 1.227] times as old as without the drain on seeds 895301 to 895308, and 1.101 [1.059, 1.144] on the fresh seeds 898101 to 898116. The mean over all Clients is 1.000 and 1.011, so the limits of the repair did not show it.
+Input: 96 Clients, half at 60 s and half at 300 s, SF7 to SF10 mixed, a limit of 1 %, 10 % of Beacons and DATA lost, a queue of eight, 48 h (`MODEL`). Expected: a Client that empties its queue costs the others nothing that counts. Observed: the Clients at 300 s get data 1.156 [1.088, 1.227] times as old as without the drain on seeds 895301 to 895308, and 1.101 [1.059, 1.144] on the fresh seeds 898101 to 898116. The mean over all Clients is 1.000 and 1.011, so the limits of the repair did not show it. The neighbours are the Clients with the longer report period. Whether a slow Client had older records itself was not counted in the ratio.
 
 | Clients, fast / slow period | Neighbours, first seeds | Fresh seeds |
 |---|---|---|
@@ -1822,4 +1822,4 @@ Root, in `span_schedule.h`: the compact list takes only Clients whose spacing is
 
 A changed guard, which drains only if no other Client gets its slot later, removed the loss (worst 1.007 [0.992, 1.021]). It missed one of its limits, 1.0302 against 1.03 with 16 Clients at 60 s, and was refused. Its price: networks of 96 and 128 Clients with mixed SF almost never drain, so their queues would stay full as in ERR-291.
 
-Until a repair: use `LATEST_VALUE` if only the newest value matters. The loss needs a queue with older records, and without a queue the ratio is 1.000. [Record](../../logs/test/iteration-097-drain.md#the-neighbours-pay-in-some-networks) · [Refused guard](../agents/STATE.md#scope-of-iteration-097)
+Until a repair: use `LATEST_VALUE` if only the newest value matters. Without a queue the ratio is 1.000. [Record](../../logs/test/iteration-097-drain.md#the-neighbours-pay-in-some-networks) · [Refused guard](../agents/STATE.md#scope-of-iteration-097)

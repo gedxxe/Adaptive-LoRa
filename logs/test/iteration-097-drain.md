@@ -4,13 +4,13 @@
 
 "Drain" is the planner rule of [ADR-128](../../docs/en/DECISIONS.md#adr-128---let-a-filled-queue-empty). "096" is the same firmware without it. The limits were fixed before the runs and stand in [STATE](../../docs/agents/STATE.md#scope-of-iteration-097) together with the story of the seeds.
 
-**What the rows carry.** The queue empties again. In the 40 joint cells the interval of the mean age holds 1, so this record claims nothing about younger or older data there. Some subsets in the table lie wholly on one side of 1. No test of a subset was planned.
+**What the rows carry.** The queue falls to one record or none again. This is the measure of "empty" on this page. In 17 of the 40 runs at SF7 with drain no reading was zero, at SF9 each run had one. In the 40 joint cells the interval of the mean age holds 1, so this record claims nothing about younger or older data there. Some subsets in the table lie wholly on one side of 1. No test of a subset was planned.
 
 - [Judged rows](iteration-097-drain-judged.csv.gz), 6,720 runs: 40 joint cells, 24 paired seeds (897001 to 897024), seven arms, one run each. Engine of `d98f9ac`. An arm is wire, held sample, queue depth, drain. For example `v11:1:8:0` is wire v11 with the held sample, eight records and the rule of 096.
 - [Cure](iteration-097-drain-cure.csv), 160 runs of the complete firmware, one Client, a limit of 1 %. The Client loses its Beacons from 3,600 to 4,200 s, and in half of the runs its DATA too (`data_lost_too`). `least_1` to `least_6` are the fewest stored records in each 10 min of one hour, read every 15 s, from 30 min (SF7) or 60 min (SF9) after the outage on. A run is cured if all six are at most 1.
 - [Development cells](iteration-097-drain-development.csv.gz), 1,248 runs. `stable`: the 21 stable cells of plan 7. `four-clients`: 4 Clients, a limit of 1 %, 20 % of the Beacons lost, the cell is the period in seconds. `larger`: a limit of 1 %, 10 % of Beacons and DATA lost, the cell is Clients x period.
 
-- [Neighbours](iteration-097-drain-neighbours.csv.gz), 512 runs of 48 h: eight networks with two report periods, half of the Clients at each unless named, SF7 to SF10 mixed (0.4, 0.3, 0.2, 0.1) unless named, a limit of 1 %, 10 % of Beacons and DATA lost. `neighbours` are the Clients with the long period, `all` is the mean over all.
+- [Neighbours](iteration-097-drain-neighbours.csv.gz), 512 runs of 48 h: eight networks with two report periods, half of the Clients at each unless named, SF7 to SF10 mixed (0.4, 0.3, 0.2, 0.1) unless named, a limit of 1 %, 10 % of Beacons and DATA lost. `neighbours` are the Clients with the longer report period, whether or not they had older records themselves, `all` is the mean over all.
 - [Refused change of the guard](iteration-097-drain-guard.csv.gz), 624 runs of the development cells with the rule of 096 and with the changed guard.
 
 The rows of the neighbours were made after the results were known. They repeat the runs of the second reader and of the author on the same seeds, and give the same ratios. `guard` is the refused form.
@@ -34,7 +34,7 @@ These limits are means over all Clients. They hide who pays, see below.
 
 ## The neighbours pay in some networks
 
-The second reader found this after the judged run (`MODEL`). In a mixed network near full load the Clients without older records can get older data, while the mean over all Clients stays. With 96 Clients at 60 and 300 s it is 1.156 [1.088, 1.227] times as old on the first seeds and 1.101 [1.059, 1.144] on fresh ones. With 64 Clients at 30 and 300 s it is 1.081 and 1.085, at 45 and 300 s 1.050 and 1.029. With 80 Clients the neighbours gain, 0.846 and 0.829. With 48 or 128 Clients, or with one SF, the change is at most 1.6 %.
+The second reader found this after the judged run (`MODEL`). In a mixed network near full load the Clients with the longer report period can get older data, while the mean over all Clients stays. With 96 Clients at 60 and 300 s it is 1.156 [1.088, 1.227] times as old on the first seeds and 1.101 [1.059, 1.144] on fresh ones. With 64 Clients at 30 and 300 s it is 1.081 and 1.085, at 45 and 300 s 1.050 and 1.029. With 80 Clients the neighbours gain, 0.846 and 0.829. With 48 or 128 Clients, or with one SF, the change is at most 1.6 %.
 
 Cause: all fast Clients share one spacing in the compact list. A Client that drains at SF9 gets a spacing of 7 frames instead of 8, leaves the list and takes frames ahead of others. This loss is open as [ERR-293](../../docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). A changed guard removed it, but missed one of its limits and was refused ([result](../../docs/agents/STATE.md#scope-of-iteration-097)).
 

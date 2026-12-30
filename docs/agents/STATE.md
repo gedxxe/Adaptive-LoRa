@@ -91,13 +91,13 @@ The development seeds named above were not fresh: earlier forms of the cure had 
 At 30 s and SF7 the present rule fails only for some phases of the sample. At 60 s and SF9 it fails in each run.
 The cost is a second search when a table is crowded and a Client has older records. With 128 Clients it takes 1.7 to 2.2 times as long on the host. On a board it is NOT MEASURED, the budget there is 400 ms.
 
-**What the second reader found, 30 December 2026, 14:40.** No fault in the code. But the limits above are means over all Clients, and they hide a loss of some. With 96 Clients, half at 60 s and half at 300 s, mixed SF and 10 % loss, the Clients at 300 s, which have no older records, get data 1.156 [1.088, 1.227] times as old, while the mean over all is 1.000. With 64 Clients at 30 and 300 s it is 1.081 [1.033, 1.133], with 80 Clients 0.846 [0.740, 0.967]. The cause is not known (`MODEL`, development seeds 895301 to 895308).
+**What the second reader found, 30 December 2026, 14:40.** No fault in the code. But the limits above are means over all Clients, and they hide a loss of some. With 96 Clients, half at 60 s and half at 300 s, mixed SF and 10 % loss, the Clients at 300 s get data 1.156 [1.088, 1.227] times as old, while the mean over all is 1.000. With 64 Clients at 30 and 300 s it is 1.081 [1.033, 1.133], with 80 Clients 0.846 [0.740, 0.967]. The cause is not known (`MODEL`, development seeds 895301 to 895308).
 
 **One bounded round for this, fixed before its first run.** The author looks for the cause until 15:45 and may change the guard once, for a cause that was shown. The changed form is taken only if all of these hold on seeds that nobody has used:
 
 | | Limit |
 |---|---|
-| Neighbours: Clients without older records in the eight mixed cells of the reader (48, 64 with 30 and with 45 s, 64 with a quarter at 30 s, 80, 96, 128, and 96 with one SF), 16 seeds 898101 to 898116, age against present | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
+| Neighbours: the Clients with the longer report period in the eight mixed cells of the reader (48, 64 with 30 and with 45 s, 64 with a quarter at 30 s, 80, 96, 128, and 96 with one SF), 16 seeds 898101 to 898116, age against present | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
 | Cure as above, seeds 898201 to 898210 | as above |
 | Stable cells, 4 Clients, 16 to 128 Clients as above, seeds 898301 to 898308 | as above |
 | Joint cells, once, judge seeds 898001 to 898024 | the four limits above |
@@ -122,6 +122,7 @@ About the miss, from runs made after it: the judged form gives 1.0295 on the sam
 The changed guard also has a price: networks of 96 and 128 Clients with mixed SF almost never drain, so there ERR-291 would stay.
 
 Correction of the sentence above that A "harmed no case" on development seeds: that holds for means over all Clients only. The neighbours lose in some mixed networks. This is open as [ERR-293](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks).
+Correction of words, after an outside review of `10d29692`: this section called the neighbours "Clients without older records". The measured group in the reader's runs, in this round and in the limit above is the Clients with the longer report period. Whether they had older records was not counted. The runs, the numbers and the limit are the same. "The queue empties" means that it fell to one record or none.
 The rows of the neighbours and of the development cells are in the [record](../../logs/test/iteration-097-drain.md). The rows of the last cure and of the 64 seeds are not saved.
 
 **ERR-292 is decided, 30 December 2026.** The present grid move stays, without new code. A comparison that counts all Clients found no better rule ([record](../../logs/test/iteration-097-grid-move.md)). ERR-292 is a written limit.
@@ -222,7 +223,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 ## Last iteration
 
-Iteration 097 repairs ERR-291: a queue that filled empties again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients without older records get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware.
+Iteration 097 repairs ERR-291: a queue that an outage filled falls to one record or none again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware.
 At `10d29692` all 31 native suites pass, 666/666 in each mode, and 453/453 Python tests. The default image uses 69,328 B static RAM and 497,304 B flash. In 30 fault runs no record was lost from flash and no packet left its slot.
 [Record](../en/BUILD_MEMORY.md#iteration-097-a-filled-queue-empties-again) · [Rows](../../logs/test/iteration-097-drain.md)
 
