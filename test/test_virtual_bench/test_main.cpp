@@ -58,6 +58,7 @@ struct Settings {
     unsigned idleTicks = 1;             // A Client whose radio reports nothing runs its loop once in so many ticks.
     bool duty = true;                   // 1 % for each board, else no limit.
     uint32_t floorFailsUntil = 0;       // Client 1 cannot write its session floor to NVS before this second.
+    uint32_t flashDeadFrom = 0, flashDeadUntil = 0;  // Seconds in which no write or erase of the queue store of Client 1 works.
     bool synthetic = false;             // The sampler of the firmware makes the samples.
     uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
     bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
@@ -224,6 +225,7 @@ public:
                 radio.silentTx = true;
                 radio.deadTx = s_.deadTx;
             }
+            boards_[1]->flash.dead = t >= s_.flashDeadFrom * kSecond && t < s_.flashDeadUntil * kSecond ? ~uint64_t{0} : 0;
             boards_[1]->nvs.floorFails = t < s_.floorFailsUntil * kSecond;
             if (s_.stalled >= 0 && t == s_.stallAt * kSecond) boards_[size_t(s_.stalled)]->radio.stalled = true;
             for (uint16_t i = 1; i <= s_.live && !s_.synthetic; ++i) generate(i, t);
@@ -861,6 +863,27 @@ void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
     }
 }
 
+// The flash of the queue is dead for half an hour, the radio works. The Client goes on with its newest samples. Only the first
+// ones are lost, while the store looks for a good sector (store() checks each record number).
+void a_client_with_a_dead_flash_goes_on_sending() {
+    Settings s;
+    s.registered = 2;
+    s.live = 1;
+    s.duty = false;
+    s.durable = s.synthetic = true;
+    s.periods = {60};
+    s.startMs = 1000;
+    s.seconds = 3600;
+    s.flashDeadFrom = 900;
+    s.flashDeadUntil = 2700;
+    Bench bench(s);
+    bench.run();
+    const auto& got = bench.synthetic[1];
+    TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+    for (unsigned n = 1; n <= 58; ++n)
+        if (n < 16 || n > 17) TEST_ASSERT_EQUAL_UINT_MESSAGE(1, got.count(n), std::to_string(n).c_str());
+}
+
 // More samples than slots, all the time. The rule promises turns here, and no younger data: held, the age is 7.28 report
 // periods, skipped 6.97, and 6.17 before the records had their line. With four of five DATA for the records, the held
 // sample waits too long. An older form of this test demanded 0.6 of the age. That took every slot from the records.
@@ -981,6 +1004,7 @@ int main() {
     RUN_TEST(a_transmitter_that_stays_dead_shows_degraded);
     RUN_TEST(a_session_floor_that_was_not_saved_is_saved_later);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
+    RUN_TEST(a_client_with_a_dead_flash_goes_on_sending);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
     RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
     RUN_TEST(accepted_records_keep_a_share_of_the_slots);
