@@ -53,6 +53,16 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
    Windows PowerShell:
 
    ```powershell
+   winget install --id Git.Git -e
+   winget install --id Python.Python.3.11 -e
+   ```
+
+   Skip a line whose program you have. Then close PowerShell and open it again, so that it finds
+   them. The folder must have a short path without spaces and must not lie in OneDrive. If your
+   user name holds a space, use `C:\alora` in place of `$HOME`.
+
+   ```powershell
+   cd $HOME
    git clone https://github.com/gedxxe/Adaptive-LoRa.git
    cd Adaptive-LoRa
    py -3.11 -m venv .pio/host-venv
@@ -60,9 +70,16 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
    python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
-   Run every later command in this folder. In a new terminal, repeat the
-   `activate` or the `$env:Path` line first. `python` and `pio` are then
-   the project tools.
+   Run every later command in this folder. `python` and `pio` are then the project tools. A new
+   terminal does not know them: on macOS and Linux repeat the `activate` line and, after the first
+   build, the [`esppython`](#flash-the-firmware) line. In each new PowerShell window go to the
+   folder and paste this block:
+
+   ```powershell
+   cd $HOME/Adaptive-LoRa
+   $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+   function esppython { & "$HOME/.platformio/penv/Scripts/python.exe" @args }
+   ```
 
 2. Make a private folder outside the repository for keys and captures.
    They must not enter Git. The commands use `$HOME/alora-private`, which

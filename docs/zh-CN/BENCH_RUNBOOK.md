@@ -42,6 +42,15 @@
    Windows PowerShell：
 
    ```powershell
+   winget install --id Git.Git -e
+   winget install --id Python.Python.3.11 -e
+   ```
+
+   已安装的程序跳过对应的行。然后关闭并重新打开 PowerShell，使它能找到这些程序。目录路径要短、不含空格，且不在 OneDrive 中。
+   用户名含空格时，用 `C:\alora` 代替 `$HOME`。
+
+   ```powershell
+   cd $HOME
    git clone https://github.com/gedxxe/Adaptive-LoRa.git
    cd Adaptive-LoRa
    py -3.11 -m venv .pio/host-venv
@@ -49,8 +58,14 @@
    python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
-   以后的命令都在此目录中运行。打开新终端时，先重复 `activate` 或 `$env:Path` 那一行。
-   此后 `python` 和 `pio` 就是项目工具。
+   以后的命令都在此目录中运行，此后 `python` 和 `pio` 就是项目工具。新终端不认识它们：在 macOS 和 Linux 上重复 `activate`
+   那一行，首次构建后还要重复 [`esppython`](#flash-the-firmware) 那一行。在每个新的 PowerShell 窗口中粘贴此代码块：
+
+   ```powershell
+   cd $HOME/Adaptive-LoRa
+   $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
+   function esppython { & "$HOME/.platformio/penv/Scripts/python.exe" @args }
+   ```
 
 2. 在仓库外建一个私有目录，存放密钥和采集数据，不得提交到 Git。命令中使用 `$HOME/alora-private`，两种 shell 都适用。
 

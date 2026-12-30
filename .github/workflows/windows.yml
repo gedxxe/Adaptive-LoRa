@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The steps of docs/en/BENCH_RUNBOOK.md on Windows, in the PowerShell 5.1 that every Windows computer has
+# (docs/en/CI.md). The commands come from the page itself, so a wrong command on the page fails here.
+# The runner has no board: everything up to the open serial port runs.
+name: Windows
+
+on:
+  pull_request:
+    paths:
+      - ".gitattributes"
+      - ".github/workflows/windows.yml"
+      - "docs/en/BENCH_RUNBOOK.md"
+      - "docs/en/EXPERIMENT_PROCEDURES.md"
+      - "include/**"
+      - "partitions.csv"
+      - "platformio.ini"
+      - "src/**"
+      - "tools/*.py"
+      - "tools/ci/*.in"
+      - "tools/ci/runbook.ps1"
+      - "tools/fixtures/bench/**"
+      - "tools/profiles/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: powershell
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  runbook:
+    name: Runbook on Windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Take the settings of a new computer
+        run: |
+          # The runner image allows long paths. A new Windows does not.
+          Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 0
+          git config --global core.autocrlf true
+          git config --global --get-regexp core
+          $PSVersionTable.PSVersion.ToString()
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Line endings are those of the repository
+        run: |
+          $crlf = git ls-files --eol | Select-String 'w/(crlf|mixed)'
+          if ($crlf) { $crlf; throw 'Files with CRLF' }
+      - name: Python 3.11 as the page installs it
+        run: |
+          . tools/ci/runbook.ps1
+          winget --version
+          # Git is on the runner. The answers to the questions of the first use are given beforehand.
+          . (Get-Block 'winget install --id Python.Python.3.11 -e' @{
+              'winget install --id Git.Git -e' = ''
+              '3.11 -e' = '3.11 -e --accept-package-agreements --accept-source-agreements --disable-interactivity' })
+          py --list
+          py -3.11 --version
+      # The runner has the checkout in its own folder, so the lines that clone and change the folder are left out.
+      - name: Environment and packages
+        run: |
+          . tools/ci/runbook.ps1
+          . (Get-Block 'py -3.11 -m venv' @{ 'cd $HOME' = ''; 'git clone https://github.com/gedxxe/Adaptive-LoRa.git' = ''; 'cd Adaptive-LoRa' = '' })
+          (Get-Command python).Source
+          (Get-Command pio).Source
+          . (Get-Block 'mkdir "$HOME/alora-private"')
+          pio device list
+      - name: Build
+        run: |
+          . tools/ci/runbook.ps1
+          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'pio run -e heltec_wifi_lora_32_V3_secure')
+          . (Get-Block 'function esppython {')
+          if ((esppython -m esptool version) -notcontains '5.3.0') { throw 'The page names esptool 5.3.0' }
+          Get-FileHash .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin | Format-List
+      - name: Credentials
+        run: |
+          . tools/ci/runbook.ps1
+          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          cp tools/profiles/first-pair.json "$HOME/alora-private/pair.json"
+          . (Get-Block 'python tools/secure_provision.py --check')
+          Get-ChildItem "$HOME/alora-private/gen1" | Format-Table Name, Length
+          # Image, manifest and build pass their checks before the installer opens the port.
+          $ErrorActionPreference = 'Continue'
+          $answer = esppython tools/install_secure_nvs.py --port COM99 --image "$HOME/alora-private/gen1/gateway-1.bin" 2>&1 | Out-String
+          $answer
+          if ($answer -notmatch 'could not open port|COM99') { throw 'The installer stopped before the port' }
+          $global:LASTEXITCODE = 0
+      - name: Host tests of the board tools
+        run: |
+          . tools/ci/runbook.ps1
+          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          foreach ($name in 'secure_provision', 'capture_bench', 'capture_join', 'bench_acceptance', 'compare_bench_model') {
+            cmd /c "python -m unittest discover -s tools -p test_$name.py 2>&1"
+            if ($LASTEXITCODE -ne 0) { throw "test_$name.py failed" }
+          }
+      - name: Virtual capture
+        run: |
+          . tools/ci/runbook.ps1
+          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          foreach ($run in 'host-adaptive', 'host-rotation', 'host-reset', 'host-repeat') {
+            python tools/capture_join.py "tools/fixtures/bench/$run" --out "$HOME/alora-private/$run.csv"
+            if ($LASTEXITCODE -ne 0) { throw "$run was not joined" }
+            python tools/bench_acceptance.py "tools/fixtures/bench/$run" "$HOME/alora-private/$run.csv" --timing "tools/fixtures/bench/$run/timing.csv"
+            if ($LASTEXITCODE -ne 0) { throw "$run does not pass" }
+          }
