@@ -13,9 +13,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 098 |
-| Last error entry | ERR-297 |
-| Last decision | ADR-128 |
-| Next numbers | Iteration 099, ERR-298, ADR-129 |
+| Last error entry | ERR-302 |
+| Last decision | ADR-130 |
+| Next numbers | Iteration 099, ERR-303, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -40,6 +40,8 @@ The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteratio
 - **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it.
 - **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
 - **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
+
+**Iteration 099 decision.** Wire v11 stays frozen at SF9 and four stored-record turns after a held sample. The combined candidate missed the paired host restart limit, so the judgement seeds stayed unused. Repaired ERR-298, ERR-301 and ERR-302. ERR-299 and ERR-300 remain open. [Decisions](../en/DECISIONS.md#adr-129---one-beacon-sf-for-the-network-set-at-installation)
 
 ## Present numbers
 
@@ -103,7 +105,7 @@ Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 
 
 ## Next
 
-**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. First [development runs](../../logs/test/iteration-095-weak-client-cause.md) on four used cells identify contributions from the SF9 Beacon and rescue-slot collisions. Open-slot collisions were counted and may also contribute. Their share is unknown. The tuning of the calendar for each network explains little of its lead: one common setting gave data 1.028 [1.009, 1.048] times as old. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
+The wire v11 rule is frozen. The next evidence is from boards.
 
 Work on boards starts when the owner asks for it.
 

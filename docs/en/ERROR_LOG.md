@@ -51,6 +51,9 @@ and log. What still needs a board.
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 | ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
 
+| ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | A change of the planner. The exact period gave no gain in the model |
+| ERR-300 | The newest queued record can take two consecutive regular DATA while another record is ready | Count the newest turn when that record is sent at the head of the line |
+
 ## Fixed on the host, not yet checked on a board
 
 The [open work](../agents/STATE.md#on-boards) describes each bench item.
@@ -1919,3 +1922,75 @@ Root: ERR-270 gave the last Beacon 1.43 to 1.50 s more to end, in the firmware o
 Fix: `last_beacon_us()` computes this time from the terms of `MulticlientLink::lastBeaconUs`: launch window, retune time, 100 ppm of the threshold, one launch window for each of the three Beacons and the airtime of 237 B at SF9. The outage has to last as long as the new bound, so it is up to 1.5 s longer too. The lower bound stays at the threshold.
 
 Check: `test_a4_span_limit_uses_profile_pace_and_last_span` in `tools/test_bench_acceptance.py` passes a line at 729.000 s and refuses one at 729.001 s, and the same at 68.934 and 68.935 s. The two healthy cases fail with the old bound. `test_a4_waits_as_long_as_the_firmware` and static assertions in `test_runtime` hold the scorer and the firmware to the same three values. The bound leaves no time for a delay of the firmware loop or of the serial line, which is NOT MEASURED.
+
+## ERR-298 - A radio restart deletes the planned packet of a Client
+
+Severity LOW. Status CLOSED — VERIFIED on the host. Not checked on a board. Repaired in iteration 099. Client, wire v11. Found by the comparison of the firmware with the experiment engine for Clients that hear few Beacons. No record is lost.
+
+Expected: a radio restart leaves the clock running, so the time reference and the plan of the frame stay valid. Observed: the Client kept the reference and deleted the plan. It sent nothing in that frame.
+
+Root: `MulticlientLink::radioRestarted()` cleared `clientOpenAt_` and `phase_` in each case, not only when the reference was lost. Three missed Beacons and 8 frames start a radio restart. A Client that hears about 30 % of the Beacons therefore had 26 to 79 restarts in 8 h.
+
+What followed (`HOST_SM`, 24 Clients, 10 h, seed 903001, four cases): 46 to 498 deleted plans, 0.7 to 3.4 % of the sends. This is an upper bound, because the chance or the rest drops some of these plans anyway.
+
+Repair: only `loseAnchor()` deletes the plan, after Beacons that did not fit the reference. If the restart took longer than the time to the slot, the launch window refuses the packet.
+
+Evidence: `a_radio_restart_keeps_the_plan_of_the_frame` in `test_span_evidence` fails before the repair and passes after it. Over 12 seeds the repair has no measured effect on age (0.989 to 0.996, each 95 % interval holds 1) or on delivery (0.998 to 1.008). The duration of a radio restart on a board is NOT MEASURED.
+
+## ERR-299 - An older record of the queue distorts the learned report rate
+
+Severity LOW. Status OPEN. Gateway and experiment engine, Adaptive Mode. Found in iteration 099 by an audit. No record is lost.
+
+Expected: for a Client with a fixed period the learned rate is one record in each period. Observed: rate x period had a mean of 1.25 in a small program that calls the shared code, and reached 5.2 and 7.1 for single Clients in runs with 24 Clients (`HOST_SM`).
+
+Root: `demand_schedule::sample()` divides the distance of the record numbers by the distance of the announced sample times. The announced time belongs to the newest sample. If the newest record is lost and an older one of the queue arrives, the time moves on by more than the number. The next newest record then counts too many samples for too short a time.
+
+No repair in iteration 099. An engine that knows the exact period gave no gain (`MODEL`, age against the present rule, six development seeds): N15 0.982 [0.931, 1.036], N05 1.035 [1.011, 1.059], N18 0.982 [0.743, 1.298], N16 1.004 [0.934, 1.079], N11 1.018 [0.912, 1.137], N20 0.965 [0.888, 1.049]. A repair changes the planner, so all results of the engine would have to be made again.
+
+Evidence: no test in the repository. The numbers above come from the comparison of iteration 099.
+
+## ERR-300 - The newest queued record can take two consecutive DATA
+
+Severity LOW. Status OPEN.
+Iteration 099, Client payload queue, firmware 0.4.0-alpha.1, wire v11.
+
+Queue two fitting records, 1 then 2. Resolve each regular attempt as MISSING.
+The four attempts select 2, 1, 2, 2 while record 1 is ready for the fourth.
+On the third attempt record 2 is both the head and the newest record. The
+head path leaves no turn owed, so the fourth attempt again selects record 2
+as newest. The behavior predates the candidate and is reproduced by
+`err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready` in
+`test_delivery`. A possible repair counts a record sent at the head as the
+newest turn whenever it is also the newest record. Leave that rule for a
+later iteration because it would affect otherwise valid DATA in the study.
+
+## ERR-301 - Peer size refusal spends a queue turn before transmission
+
+Severity LOW. Status CLOSED — VERIFIED on the host.
+Iteration 099, Client payload queue and experiment engine, firmware 0.4.0-alpha.1, wire v11.
+
+A 32 B ceiling can refuse an oversized head before TX and return the next
+regular turn to an already attempted held sample while another stored record
+fits. The engine returned early on refusal and could keep selecting the same
+oversized record. Firmware and engine now remember the ceiling at a durable
+size refusal, skip records too large for that ceiling, and leave the line
+order and turn counter alone. The stored record remains available at a
+ceiling where it fits. A refused held sample still leaves its RAM slot.
+Covered by `test_delivery` and the table and rescue selections in
+`queue_agreement_test.cpp`.
+No RF measurement is involved in these queue checks.
+
+## ERR-302 - Queue token exhaustion can hide or misclassify a stored record
+
+Severity LOW. Status CLOSED — VERIFIED on the host.
+Iteration 099, Client payload queue, firmware 0.4.0-alpha.1, wire v11.
+
+An allocated queue token of `0x80000000` was interpreted as a held token on
+ACK. At `UINT32_MAX` the next token wrapped to zero and sorted ahead of
+older records. New submissions now report `TOKEN_EXHAUSTED` before a number
+can cross into another namespace or repeat, and the console reports
+`token_exhausted`. A separate rank in the queue's existing position byte
+keeps existing retry order and lets stored records drain after exhaustion.
+The direct payload revision stops at its final number as well. Restarting the
+Client restores allocation. The three ERR-302 cases in `test_delivery` exercise
+both former boundaries and the remaining retry and drain path.

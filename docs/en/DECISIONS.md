@@ -849,18 +849,14 @@ A 600 s repeat alone left the worst phase at 6,322 s. A retry interval rising fr
 
 **Refused.** The same rule as an improvement of the age: it missed two limits on development seeds. One more turn for a held sample in each four turns of the line, together with this rule: the wait of stored records was 1.609 times that of iteration 095, above the limit of 1.50. A guard that drains only if no other Client gets its slot later: it removed the loss of the neighbours, but missed one limit by 0.0002 (1.0302, 16 Clients at 60 s), and 96 and 128 Clients in mixed networks would almost never drain. The rule without the shorter step in tables with repeats or a list (iteration 098): no loss of the neighbours, but in a network of 16 Clients the queues did not empty ([record](../../logs/test/iteration-098-step.md)). [Limits and results](../agents/STATE.md#scope-of-iteration-097)
 
+## ADR-129 - One Beacon SF for the network, set at installation
+
+2026-12-31. **Refused.** Installing SF9 or SF10 by network improved the mean data age to 0.843 [0.826, 0.862] of stock v11 on 11 development seeds in set 1 (`MODEL`). With the one-turn queue and the 24 h frame-weighted installation rule, the same ratio was 0.752 [0.736, 0.769].
+
+The combined candidate missed limit 7. In the 24-Client `HOST_SM` test with both parts active, every Client returned in all 48 pairs. After Gateway restart, time to the first delivered record was 1.313 [1.266, 1.362] of stock, above the upper limit of 1.15. After a 10 min Beacon outage it was 0.894 [0.816, 0.980]. The fixture holds the share of heard Beacons at about 30% at both SFs, so it does not credit SF10 with better reception. Installation SF alone did not run in this fixture. No judgement seeds were used. Wire v11 uses SF9.
+
 ## ADR-130 - Newest sample and stored records take turns one by one
 
-2026-12-30. **Proposed.** The default stays at four DATA for the line after a held sample until the judged run of iteration 099.
+2026-12-31. **Refused.** The one-turn queue alone gave an age ratio of 0.917 [0.902, 0.931] against stock v11 across 20 joint development cells (`MODEL`). The upper end had to be below 0.90. With the installation Beacon SF of ADR-129, the ratio was 0.752 [0.736, 0.769], but the combination missed the restart limit recorded there.
 
-**Rule.** After each DATA with the newest sample, held or queued, the line has the next DATA. Until now a held sample gave the line four and a queued one gave it one. Beacon, wire v11, schedule revision 8 and the store stay. The change is one number in the Client, `kTurnsAfterHeld`, built with `ADAPTIVE_LORA_HELD_TURNS=1`. The study engine has it as `held_turns`.
-
-**Why one.** The number four in ADR-126 was the smallest one that kept the mean wait of a stored record within 1.50 times the wait with nothing held. That limit had no derivation, and it is given up for this rule. The promise of ADR-126 is that a stored record has at least every second DATA and goes out within 16 DATA, and again within 16 after a lost ACK. One turn keeps it, because at most one DATA of the newest sample stands between two of the line. The number was fixed by this argument before the first run. With no turn, the held sample took every slot ([ERR-289](ERROR_LOG.md#err-289---held-samples-took-every-turn-from-the-store)).
-
-The 16 DATA bound counts regular DATA while the stored record is eligible and the Client does not restart. A restart resets the turn to the newest and can add one DATA if the line order is unchanged. A power cut also restores the order of the store. With eight stored records, one held sample, and an ACK loss on each of the first seven stored attempts before the cut, the last stored record first goes out on DATA 30 (test_delivery, HOST_SM).
-
-**Evidence.** `MODEL`, 12 development seeds, against four turns: the age is 0.917 [0.902, 0.931] in the 20 joint cells of plan 9 and 0.874 [0.852, 0.897] in the 40 of plan 8, and the share delivered rises by 1.4 points in both. No cell of the six groups is above 1.01. With newest-only data nothing changes. `HOST_SM`: the queue falls to one record or none in 80 of 80 runs of ADR-128, and in the case of ERR-289 the store delivers 679 records, against 917 with four turns and 1,095 with nothing held.
-
-**Price.** Stored records that arrive have waited 1.16 times as long as with four turns, in the worst cell 1.36 times (`MODEL`, 6 seeds). Against nothing held it is 1.76 and 1.64 times in the two groups. In set-ups with 1 to 16 Clients a queue needs 1.06 to 1.11 times as long to empty after an outage of 10 min (`HOST_SM`). The rule alone does not bring the age of v11 near that of a tuned calendar: 1.657 [1.600, 1.716] in place of 1.808.
-
-**Refused.** The newest sample first in every slot: stored records would wait without end. Two turns: the promise is the same as with one, so nothing argues for the larger number. It was not run.
+The firmware keeps the four stored-record turns after a held sample. The one-turn option remains for reproducing the study. ERR-298, ERR-301 and ERR-302 are separate repairs.
