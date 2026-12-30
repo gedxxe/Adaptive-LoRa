@@ -1294,6 +1294,46 @@ void only_the_client_with_older_records_gets_the_free_slots() {
     }
 }
 
+// The table slots for older records leave a Client with a 1 % limit at least 100 times the airtime of its longest DATA from one to the
+// next. So the Gateway plans none that the Client could not use.
+void slots_for_older_records_respect_the_limit_of_the_client() {
+    for (const uint8_t sf : {uint8_t(7), uint8_t(10)}) {
+        LinkPair pair(1, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr, 0, nullptr, ScheduleMode::ADAPTIVE, limitedSite());
+        pair.tickUs = 4000;
+        pair.snrDb = sf == 7 ? 10 : -13;
+        PayloadQueue queue;
+        QueueSettings line;
+        line.capacity = kPayloadQueueDepth;
+        TEST_ASSERT_TRUE(queue.begin(line, 32, 7));
+        pair.client().queue = &queue;
+        pair.client().port->setNextSampleAt(2500000000);
+        const uint8_t sample[7]{1};
+        const auto drive = [&](uint64_t end) {
+            for (; pair.now < end; pair.tick()) while (queue.depth() < kPayloadQueueDepth) queue.submit(sample, sizeof(sample));
+        };
+        drive(1000000000);
+        const auto from = pair.history.size();
+        drive(2400000000);
+        uint32_t last = 0, least = UINT32_MAX;
+        for (auto i = from; i < pair.history.size(); ++i) {
+            const auto& packet = pair.history[i];
+            if (packet.bytes[3] != uint8_t(MessageType::BEACON)) continue;
+            v10::Beacon body;
+            TEST_ASSERT_TRUE(v10::decode(packet.bytes + kHeaderSize, packet.bytes[26], body));
+            for (uint8_t f = 0; f < body.frames; ++f) {
+                const auto slots = v10::frameSlots(body, f);
+                if (!slots.count) continue;
+                TEST_ASSERT_EQUAL_UINT8(sf, slots.slots[0].sf);
+                const auto frame = get32(packet.bytes + 16) + f;
+                if (last) least = std::min(least, frame - last);
+                last = frame;
+            }
+        }
+        std::printf("OLDER_LIMIT,sf=%u,least_gap=%u\n", sf, least);
+        TEST_ASSERT_TRUE(least != UINT32_MAX && least * uint64_t(v10::kFrameUs) >= 100 * uint64_t(bf::dataAir(32, sf)));
+    }
+}
+
 // An airtime deferral leaves another gap in which the Adaptive Gateway can listen
 // for the old grid. Rotation Mode does not listen for old rescue packets.
 void a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid() {
@@ -1418,19 +1458,31 @@ void only_an_old_rescue_packet_can_move_the_new_grid() {
 
 // After the wait for the old grid the radio is back at the control SF before the tail of the frame ahead of the first Beacon.
 void the_wait_for_the_old_grid_leaves_the_tail_before_the_first_beacon() {
-    LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
-    pair.tickUs = 1000;
-    pair.power(1, false);
-    pair.runFrames(20);
-    pair.restart(0);
-    const auto from = pair.history.size();
-    auto& radio = pair.gateway().radio;
-    while (!(radio.receiving() && radio.sf == v10::kRescueSf)) pair.tick();
-    while (radio.sf == v10::kRescueSf) pair.tick();
-    const auto back = pair.now;
-    while (pair.history.size() == from) pair.tick();
-    TEST_ASSERT_GREATER_OR_EQUAL_UINT64(beacon_frame::kTailUs + beacon_frame::kPrepareUs + kRetuneLeadUs - pair.tickUs,
-                                        pair.historyStarts[from] - back);
+    uint64_t first[2]{};
+    for (const bool damaged : {false, true}) {
+        LinkPair pair(1, nullptr, nullptr, 1, nullptr, ScheduleMode::ADAPTIVE);
+        pair.tickUs = 1000;
+        pair.power(1, false);
+        pair.runFrames(20);
+        pair.restart(0);
+        const auto from = pair.history.size();
+        auto& gateway = pair.gateway();
+        auto& radio = gateway.radio;
+        while (!(radio.receiving() && radio.sf == v10::kRescueSf)) pair.tick();
+        while (radio.sf == v10::kRescueSf) pair.tick();
+        const auto back = pair.now;
+        if (damaged) {  // Back at SF9 a damaged packet is none of the old rescue slots, so it moves nothing.
+            gateway.pending = {};
+            gateway.pending.type = RadioEventType::CRC_ERROR;
+            gateway.pending.hasCompletionTime = true;
+            gateway.pending.completionUs = pair.now;
+            gateway.hasPending = true;
+        }
+        while (pair.history.size() == from) pair.tick();
+        first[damaged] = pair.historyStarts[from];
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT64(beacon_frame::kTailUs + beacon_frame::kPrepareUs + kRetuneLeadUs - pair.tickUs, first[damaged] - back);
+    }
+    TEST_ASSERT_EQUAL_UINT64(first[0], first[1]);
 }
 
 void rescue_starts_after_480_seconds() {
@@ -1968,6 +2020,7 @@ int main() {
     RUN_TEST(the_span_of_the_first_beacon_still_finds_the_old_grid);
     RUN_TEST(the_silent_first_span_keeps_the_order_of_the_turns);
     RUN_TEST(only_the_client_with_older_records_gets_the_free_slots);
+    RUN_TEST(slots_for_older_records_respect_the_limit_of_the_client);
     RUN_TEST(a_deferred_first_beacon_leaves_time_to_listen_for_the_old_grid);
     RUN_TEST(the_rescue_rule_changes_at_its_documented_borders);
     RUN_TEST(the_rescue_rule_counts_a_client_for_1920_frames);
