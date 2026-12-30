@@ -593,7 +593,7 @@ private:
 
     Sample openSample(uint16_t p, double at, uint8_t sf) {
         auto& node = e_.nodes[p];
-        const auto& client = clients_[p];
+        auto& client = clients_[p];
         if (at >= e_.measure.end || (!client.confirmed && at < client.hold[1].until)) return {};
         node.advance(e_.s, e_.measure, at);
         const auto sample = choose(node, client, sf == kRescueSf);

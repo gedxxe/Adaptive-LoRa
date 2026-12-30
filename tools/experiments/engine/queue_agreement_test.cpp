@@ -35,19 +35,19 @@ struct MemoryStore final : RecordStore {
 };
 
 struct QueueAgreement {
-    static Scenario scenario() {
+    static Scenario scenario(uint8_t ceiling) {
         Scenario s;
         s.periodA = 60;
         s.clients = 1;
         s.queueDepth = 8;
-        s.ceiling = 64;
+        s.ceiling = ceiling;
         s.newestFirst = s.holdNewest = s.countRefused = s.wireV9 = true;
         s.keepSample = true;
         s.heldTurns = PayloadQueue::kTurnsAfterHeld;
         s.hours = 24;
         return s;
     }
-    Scenario config = scenario();
+    Scenario config;
     CsvFile disabled{"", "", "", false};
     Environment env{config, kSfPolicies[0], 892001, disabled};
     V8Scheduled engine{env, Access::ADAPTIVE};
@@ -60,7 +60,7 @@ struct QueueAgreement {
     uint32_t stream = 1;
     unsigned sent = 0;
 
-    QueueAgreement() {
+    explicit QueueAgreement(uint8_t ceiling = 64) : config(scenario(ceiling)) {
         restore();
     }
     void restore() {
@@ -136,6 +136,16 @@ struct QueueAgreement {
         PayloadPortTestAccess::end(port, firm.token, PayloadResult::NOT_ADMITTED, ceiling);
     }
 
+    void refuseOpenSize(bool rescue) {
+        const auto [model, firm] = compare(rescue, config.ceiling);
+        assert(model.bytes > config.ceiling && firm.size > config.ceiling);
+        const auto initialSourceTime = node().source.next();
+        const auto sample = engine.openSample(0, 0, rescue ? bf::v10::kRescueSf : multiclient::kControlSf);
+        assert(!sample.serial && node().source.next() == initialSourceTime);
+        PayloadPortTestAccess::end(port, firm.token, PayloadResult::NOT_ADMITTED, config.ceiling);
+        assert(compare(rescue, config.ceiling).first.serial == 1);
+    }
+
     void feedback(std::mt19937& random) {
         for (auto [token, record] : attempts) {
             const bool ack = random() % 4 != 0;
@@ -159,6 +169,12 @@ int main() {
         assert(trace.compare(false, 32).first.serial == 1);
         assert(trace.compare(true, 32).first.serial == 1);
         assert(trace.compare(false, 64).first.serial == 2);
+    }
+    for (const bool rescue : {false, true}) {
+        experiment::QueueAgreement trace{32};
+        trace.generate(32);
+        trace.generate(48);
+        trace.refuseOpenSize(rescue);
     }
     for (const uint32_t seed : {903001u, 903002u, 903003u, 903004u}) {
         experiment::QueueAgreement trace;
