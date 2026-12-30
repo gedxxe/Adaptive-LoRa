@@ -21,13 +21,13 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. What is missing is the cause of that loss and evidence from boards.
+The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. Two causes of that loss are known and do not explain all of it. Evidence from boards is missing.
 
 The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteration-095). Name the gate that your work serves.
 
 | Gate | State |
 |---|---|
-| G1 Cause of the loss under joint disturbances | Found. A repeat by a second agent is still open. |
+| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9, and collisions in open and rescue slots of Clients without a usable table slot. They do not explain the whole loss. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
 | G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
 | G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
 | G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
@@ -97,13 +97,13 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 | Work | State |
 |---|---|
-| `claude/plan9-freeze-90630206` | The record of plan 9 and the rewritten README and agent pages, in one pull request. No change of the firmware, the engine or the plan. |
+| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). |
 
-Iterations 091 to 098 are merged with pull requests 63 to 70.
+Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 to 71.
 
 ## Next
 
-**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. First [development runs](../../logs/test/iteration-095-weak-client-cause.md) on four used cells name the Beacon at SF9 as one cause and collisions of Clients without a table as another. Neither explains the whole loss. The tuning of the calendar for each network explains little of its lead: one common setting gave data 1.028 [1.009, 1.048] times as old. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
+**Proposed: why weak Clients lose so much.** The rule stays frozen as the subject of plan 9. The loss grows with the share of weak Clients, and N15 and N05, with only weak Clients, are the worst cells (7.64 and 5.03). A cause analysis on development seeds and cells, not on those of plan 9, would switch off one possible cause at a time: the Beacon at SF9 for Clients that start in the SF10 band, the slot that is good for one span only, and the blind repeats of the calendar. Plan 9 has not isolated any of them. First [development runs](../../logs/test/iteration-095-weak-client-cause.md) on four used cells name the Beacon at SF9 as one cause and collisions in open and rescue slots of Clients without a usable table slot as another. Neither explains the whole loss. The tuning of the calendar for each network explains little of its lead: one common setting gave data 1.028 [1.009, 1.048] times as old. Whether the rule changes again is the decision of the owner. A changed rule needs an ADR and a new study on unseen scenarios.
 
 Work on boards starts when the owner asks for it.
 
@@ -174,12 +174,12 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   `SECURITY_MEMORY` on both roles. Client verification stays below 300 ms.
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
-  20 ms retune lead, 80 ms receive half-window, 60 ms launch window with the
+  20 ms retune lead, 60 ms launch window with the
   encryption of DATA in it, clock guard of 1.5 to 48 ms for a table slot and 48 ms for an open slot, 20 ms for the application, 200 ms to sign a Beacon.
   Also check whether a flash write overlaps the reception of a Beacon, and the
   delay of the DIO1 time stamp during a flash write, because its interrupt
   handler is not in IRAM.
-  Check a DATA packet that starts 55 to 60 ms after its slot opens: SET_TX is allowed until 60 ms, and then the TCXO takes 5 ms, so the Gateway may drop it without a line.
+  Check both ends of the receive window. The Gateway takes DATA whose end is up to 80 ms before the nominal end or less than 60 ms plus the whole slot guard after it, and drops other DATA without a line. The Client starts after half of that guard, so a late start uses the other half for clocks and radio delay. The 5 ms of the TCXO are an assumption to measure.
   Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
 - **B4. Range and several Clients.** Walk with one Client while the Gateway
   stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
@@ -246,13 +246,12 @@ belong to the owner.
   Measure the first delivery in B4. Then model whether saving the SF shortens it.
   Needs an ADR.
 - **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
-  by measured values with a margin. With slots that are 39 ms shorter the first frame of a span holds one
-  more SF9 slot and a later frame the same number (`ANALYTICAL`, 32 B), so this is worth it only if much can
-  be saved.
+  by measured values with a margin. With table slots that are 39 ms shorter and reserved slots as they are, the first frame of a span holds 6 SF9 slots
+  and not 5, the second 8 and not 7, and the 32nd still 7 (`ANALYTICAL`, 32 B).
 - **H33. Joint disturbances.** In plans 8 and 9 the calendar has younger data. The ablation of plan 8 names the walk of the link levels
   as the largest single cause, and it is exploratory. A changed rule needs an ADR and a new study on scenarios that nobody has seen.
 - **H34. Silent Clients at 0.35 %.** After a fault or a Gateway restart single Clients stay silent for hours, because a Beacon
-  confirms at most 6 Clients and open SF9 packets use the budget of the SF10 slot. A repair changes the schedule rule.
+  confirms at most 6 Clients and the rest of a Client keeps airtime for the longest SF10 DATA free, also before an SF9 packet, which is charged only its own airtime. A repair changes the schedule rule.
   [Limits](../en/OPERATIONS.md#limits-that-remain)
 - **H35. Second copy of the Gateway session.** A damaged NVS entry header, or a power cut between erase and marker, lets
   the Gateway start at session 1 (ERR-254). A second copy needs an ADR.
