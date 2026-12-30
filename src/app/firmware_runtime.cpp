@@ -96,10 +96,10 @@ void FirmwareRuntime::status() {
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
         "event=SECURE_PROFILE,schedule_version=%u,payload_pending=%u,auto_sample=%u"
-        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",profile_binding=%s%s",
+        ",generation=%08" PRIx32 ",session=%" PRIu32 ",session_floor=%" PRIu32 ",floor_saved=%u,profile_binding=%s%s",
         unsigned(v10::kScheduleVersion), unsigned(payload_.pending()),
         unsigned(syntheticWorkload()), security_.generationTag(), link_ ? link_->telemetry().session : 0u,
-        security_.sessionFloor(), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
+        security_.sessionFloor(), unsigned(security_.floorPersisted()), security_.profileBound() ? "bound" : legacyCredentials ? "legacy" : "unavailable",
         legacyCredentials ? ",warning=legacy_unbound_profile" : "");
     log_.text(line);
     // The effective radio settings: provisioned RF values, fixed modulation
@@ -288,8 +288,23 @@ void FirmwareRuntime::superviseRadio(uint64_t now) {
         }
         return;
     }
-    restart_.service(now, running,
-        link_ && link_->safeToRefreshDisplay(now, kHistoryWriteBudgetUs) && !radio_.irqPending());
+    const bool writeWindow = link_ && link_->safeToRefreshDisplay(now, kHistoryWriteBudgetUs) && !radio_.irqPending();
+    if (retryFloor(now, writeWindow)) return;  // One flash write in a window.
+    restart_.service(now, running, writeWindow);
+}
+// A Client whose flash refused the session floor would accept Beacons of older sessions after a reset (ERR-285). A fault that
+// stays costs 144 tries a day at most, and one that passes leaves the floor unsaved for about 600 s.
+bool FirmwareRuntime::retryFloor(uint64_t now, bool writeWindow) {
+    constexpr uint64_t kFloorRetryUs = 600000000;
+    if (security_.floorPersisted()) {
+        floorRetryAt_ = 0;
+        return false;
+    }
+    if (!floorRetryAt_) floorRetryAt_ = now + kFloorRetryUs;
+    if (now < floorRetryAt_ || !writeWindow) return false;
+    floorRetryAt_ = now + kFloorRetryUs;
+    log_.event("FLOOR_SAVE", security_.saveFloor() ? "saved" : "failed");
+    return true;
 }
 void FirmwareRuntime::reportHealth(uint64_t now, bool full) {
     char line[kLogLineBytes];

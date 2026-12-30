@@ -104,6 +104,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-284 | After a Gateway RESET, `frame` in `V11_LINK_STATUS` of a Client starts again at the number of the first Beacon it hears. |
+| B12 | ERR-285 | `SECURE_PROFILE` of a Client shows `floor_saved=1` after its first ACK in a session, and the same `session_floor` after a RESET. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
@@ -1705,3 +1706,13 @@ The status takes the larger of the frame of the last Beacon and the frame planne
 Fix: a Beacon without a continuous time reference sets the planned frame to its own number. Nothing is planned at that moment, so no slot and no packet changes: the 38 report lines of `test_virtual_bench`, 20 in Adaptive Mode and 18 in Rotation Mode, are the same with and without the fix. Some of these runs reset the Gateway.
 
 Check: `the_status_shows_no_frame_of_an_older_session` in `test_fault_injection`. It fails without the fix. No board has run it (B12).
+
+## ERR-285 - A session floor that was not saved was shown as saved
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client session floor, wire v11, found by audit. Older than wire v11.
+
+A Client writes its session floor to flash once for each newer session (ADR-071). If that write failed, it never tried again in that session, and `SECURE_PROFILE` showed the number from RAM without a sign. After a reset the floor was the older one, so the Client could accept Beacons of an older session again (TH3 of the [threat model](THREAT_MODEL.md)). In a host run with one failed write of session 6, 1,000 more confirmations wrote nothing, the status showed 6, and after the reset the floor was 5.
+
+Fix: `FirmwareRuntime::retryFloor` writes the floor again 600 s after it saw the failure and then at most every 600 s, in a window of 500 ms without a radio deadline, as for the restart history (ERR-260). A flash fault that stays costs at most 144 tries a day, and one that passes leaves the floor unsaved for about 600 s. A newer session still writes at once. Each new try logs `FLOOR_SAVE`. `SECURE_PROFILE` has the new field `floor_saved`. The number itself is still the one from RAM, because the recovery of a Gateway session needs the highest one.
+
+Check: `a_session_floor_that_was_not_saved_is_saved_later` in `test_virtual_bench`, with a fault that stays and one that ends after 1,500 s. It fails without the fix. A Client that resets before the next try still loses the number. No board has run it (B12).

@@ -162,7 +162,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 ```
 
 `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=11` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=8`、凭据代次、会话和会话下界。
+`STATUS` 报告版本、`protocol=11` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=8`、凭据代次、会话、会话下界，以及该下界是否已写入闪存（`floor_saved`）。
 网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
 其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
 `AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。

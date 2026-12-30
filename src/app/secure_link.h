@@ -79,6 +79,8 @@ public:
     const uint8_t* epoch() const { return epoch_; }
     void acceptEpoch(const uint8_t* epoch);
     void confirmSession(uint32_t session);
+    // Writes the floor to flash and reads it back. confirmSession does it once for each newer session.
+    bool saveFloor();
 
     bool inspectSpan(const uint8_t* bytes, size_t length, BeaconIdentity& identity,
                      beacon_frame::v10::Beacon& body, const beacon_frame::v10::Rest& rest = {}) const;

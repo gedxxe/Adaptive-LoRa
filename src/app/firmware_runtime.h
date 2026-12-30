@@ -62,6 +62,7 @@ private:
     HealthInputs healthInputs(uint64_t now) const;
     void startRadio();
     void superviseRadio(uint64_t now);
+    bool retryFloor(uint64_t now, bool writeWindow);
     void reportHealth(uint64_t now, bool full);
     void command(ConsoleAction action);
     void printHelp();
@@ -106,6 +107,7 @@ private:
     char sample_[kSyntheticSampleBytes]{};
     bool sampleWaits_ = false;
     uint64_t sampledAt_ = 0, sampleRetryAt_ = 0;
+    uint64_t floorRetryAt_ = 0;  // Next try to save a session floor whose write failed, 0 if it is saved.
     uint32_t samplesLost_ = 0;
     uint32_t skippedSectors_ = 0;  // As last logged.
     uint8_t helpLine_ = 0;  // Next line of the help list, 0 when it is complete.

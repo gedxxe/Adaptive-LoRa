@@ -175,8 +175,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 5. `worst_sink_us` 接近 10,000：应用阻塞了射频循环。把存储工作[移出回调](#connect-an-application)。
 6. 更换网关后客户端仍沉默：比较 `SECURE_PROFILE` 中网关的 `session` 和客户端的 `session_floor`。`session` 较低时，
    需要[恢复会话](#recover-a-gateway-session)。`V11_SESSION` 的 `result=unavailable` 表示网关无法启动会话，并保持静默。先按一次 RESET，短暂的读取故障会就此消失；若该行再次出现，则恢复会话。
-   客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。`session_floor` 变小表示客户端未能保存该会话号。
-   客户端仍能工作，但复位后可能再次接受旧 Beacon。停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
+   客户端上的 `result=boot_unavailable` 表示它未能保存启动号，因此不发送。客户端显示 `floor_saved=0` 或 `session_floor` 变小，表示它未能保存该会话号。
+   客户端仍能工作，但复位后可能再次接受旧 Beacon。它每 600 s 重试一次，并记录 `FLOOR_SAVE`，结果为 `saved` 或 `failed`。若 `floor_saved=0` 持续超过 20 分钟，或该值变小，则停止测量，按标签确认客户端板卡或只连接该板，确认端口并关闭串口监视器。
    先运行[样本存储无法打开时](#if-the-sample-store-does-not-open)第 2 步的前两条命令，确认分区表完全匹配，再备份含密钥的 `alora_nvs`。
    遇到第一条失败的命令即停止。
    `esppython -m esptool --chip esp32s3 --port COMx read-flash 0x670000 0x5000 PRIVATE_DIRECTORY/alora-nvs.bin`。
@@ -433,7 +433,7 @@ reboot
 | `SECURE_PROFILE` `schedule_version` | 每块板均为 `8` |
 | `SECURE_PROFILE` `generation` | `generation.json` 中 `generation` 的前八位十六进制数 |
 | `SECURE_PROFILE` `profile_binding` | `bound`。较旧的 `AL07` 格式显示 `legacy`。 |
-| `SECURE_PROFILE` `session`、`session_floor` | 网关值每次启动加一。客户端值随之更新，复位后保留。 |
+| `SECURE_PROFILE` `session`、`session_floor` | 网关值每次启动加一。客户端值随之更新，`floor_saved=1` 时复位后保留。 |
 | `RF_PROFILE` | 现场的区域配置，`tx_allowed=1` |
 
 板卡应放在无法接触 USB 口的外壳中。Secure Boot 和闪存加密均未开启，能接触该端口的人可以读出密钥（ADR-074）。

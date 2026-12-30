@@ -167,7 +167,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 `sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
 `inactive` while an error keeps the radio off. `STATUS` reports the release,
 `protocol=11` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=8`, the
-generation, the session and the session floor. The Gateway's `SCHEDULE_CONFIG` adds
+generation, the session, the session floor and whether flash has that floor (`floor_saved`). The Gateway's `SCHEDULE_CONFIG` adds
 `period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
 packet airtimes. The period is one frame, and the group is the largest table of one
 Beacon. Right after boot `available_us` is 0 and grows with time.

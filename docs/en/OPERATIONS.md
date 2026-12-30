@@ -223,10 +223,11 @@ missed can, if somebody replays it late (ADR-117).
    `V11_SESSION` with `result=unavailable` means that the Gateway could not
    start a session and stays silent. Press RESET once, because a passing read
    fault ends there. If the line returns, recover the session. `result=boot_unavailable` on a Client
-   means that it could not store its boot number: it sends nothing. A
-   `session_floor` that falls means that the Client could not store the session
+   means that it could not store its boot number: it sends nothing. `floor_saved=0` on a Client, or a
+   `session_floor` that falls, means that it could not store the session
    number. It still works, but after a reset it can accept old Beacons
-   again. Stop the measurement, identify the Client by its label or by
+   again. It tries again every 600 s and logs `FLOOR_SAVE` with `saved` or `failed`.
+   If `floor_saved=0` stays for more than 20 minutes or the value fell, stop the measurement, identify the Client by its label or by
    connecting only that board, confirm the port, close the serial monitor and
    use the first two commands in step 2 of [If the sample store does not open](#if-the-sample-store-does-not-open)
    to check for an exact partition table match before backing up `alora_nvs`,
@@ -575,7 +576,7 @@ Use `band-filter fitted` only when the filter is there. Wait for
 | `SECURE_PROFILE` `schedule_version` | `8` on every board |
 | `SECURE_PROFILE` `generation` | First eight hex digits of `generation` in `generation.json` |
 | `SECURE_PROFILE` `profile_binding` | `bound`. Credentials of the older `AL07` format show `legacy`. |
-| `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset. |
+| `SECURE_PROFILE` `session`, `session_floor` | The Gateway value grows by one per start. The Client value follows and survives a reset if `floor_saved=1`. |
 | `RF_PROFILE` | The profile of the site, `tx_allowed=1` |
 
 Keep boards in enclosures without access to the USB port. Anyone with the
