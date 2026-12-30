@@ -125,6 +125,12 @@ class ArchitectureTests(unittest.TestCase):
                 errors.append(f"{source}: crypto library outside the security modules")
         self.assertEqual([], errors)
 
+    def test_the_slot_selection_uses_nothing_that_takes_heap_memory(self):
+        # std::stable_sort of a short table allocates with the library of the board, not with every library on a PC (ERR-238).
+        for name in ("span_schedule.h", "demand_schedule.h"):
+            source = re.sub(r"//[^\n]*|/\*.*?\*/", "", (ROOT / "src/common/protocol" / name).read_text(encoding="utf-8"), flags=re.S)
+            self.assertEqual([], re.findall(r"\b(?:stable_sort|stable_partition|inplace_merge|get_temporary_buffer|new|malloc|vector|function|make_unique)\b", source), name)
+
     def test_sf_policy_includes_only_its_parameters(self):
         for path, kind, target, found in graph():
             source = path.relative_to(ROOT).as_posix()

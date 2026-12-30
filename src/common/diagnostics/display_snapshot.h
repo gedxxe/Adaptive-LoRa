@@ -59,7 +59,7 @@ struct MulticlientTelemetry {
     // Delivery stages (docs/en/SCHEDULED_LINK.md#delivery-semantics). Each
     // counter wraps at 2^32 and is a diagnostic, never a protocol input.
     uint32_t rxPackets = 0;       // RX_DONE events of the expected shape (RADIO).
-    uint32_t authenticated = 0;   // Packets that passed the wire-v10 envelope.
+    uint32_t authenticated = 0;   // Packets that passed the wire-v11 envelope.
     uint32_t persisted = 0;       // Gateway: application reported durable storage (DURABLE).
     uint32_t recordDuplicates = 0;  // Gateway: application saw an earlier copy of the record.
     uint32_t discarded = 0;      // Gateway: application permanently refused the record.

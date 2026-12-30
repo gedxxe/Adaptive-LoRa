@@ -5,6 +5,8 @@
 #include <unity.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <new>
 #include <vector>
 #include <map>
 #include <set>
@@ -14,6 +16,17 @@
 #include "../support/link_pair.h"
 #include "common/protocol/span_schedule.h"
 #include "common/radio/airtime_accountant.h"
+
+// Counts every allocation of this program (ERR-238).
+static unsigned long allocations = 0;
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept { ++allocations; return std::malloc(size ? size : 1); }
+void* operator new(std::size_t size) {
+    if (void* p = operator new(size, std::nothrow)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
 using namespace adaptive_lora;
 using namespace adaptive_lora::test;
@@ -460,6 +473,38 @@ void overdue_clients_keep_64_entries_and_refuse_the_list() {
     ss::toBeacon(table, 32, beacon);
     TEST_ASSERT_EQUAL_UINT8(v10::List::NONE, beacon.list.form);
     TEST_ASSERT_TRUE(v10::validCalendar(beacon));
+}
+
+// The board selects the slots without heap memory (ERR-238): a table of 64 entries over 32 frames, and one with a list.
+void the_selection_takes_no_heap_memory() {
+    static ds::Client clients[128];
+    static uint32_t sent[128];
+    static ss::Table table;
+    for (const bool listed : {false, true}) {
+        const uint16_t count = listed ? 128 : 64;
+        for (unsigned p = 0; p < count; ++p) {
+            clients[p] = {};
+            clients[p].flags = ds::Client::kKnownDue | ds::Client::kPeriod;
+            clients[p].rate = listed ? 1.0f / 8 : 1.0f / 64;
+            clients[p].nextDue = 100 + (p * 37) % 32;
+            clients[p].lastPoll = 95;
+            clients[p].lastTurn = 39;
+        }
+        ss::Rules rules;
+        rules.minFrames = 32;
+        ss::Builder builder(clients, sent, count, 32, true, [](uint8_t) { return uint8_t(7); }, [](uint8_t) { return 1; },
+                            [](uint8_t) { return false; }, [](uint32_t) { return 1; }, rules);
+        const auto before = allocations;
+        builder.build(table, 100, 40, {});
+        const auto taken = allocations - before;
+        TEST_ASSERT_EQUAL_UINT(0, taken);
+        if (listed) TEST_ASSERT_GREATER_THAN_UINT8(0, table.members);
+        else TEST_ASSERT_EQUAL_UINT8(64, table.n);
+        for (unsigned i = 1; i < table.n; ++i) TEST_ASSERT_LESS_OR_EQUAL_UINT8(table.entries[i].offset, table.entries[i - 1].offset);
+    }
+    const auto before = allocations;
+    ::operator delete(::operator new(1));
+    TEST_ASSERT_EQUAL_UINT(1, allocations - before);  // The counter works.
 }
 
 // The last frames before the 32-bit number ends, with lists. No span goes past the end, and the next session serves all Clients.
@@ -2289,6 +2334,7 @@ int main() {
     RUN_TEST(a_very_long_gap_still_counts_in_full);
     RUN_TEST(open_slots_leave_room_for_steady_ones);
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
+    RUN_TEST(the_selection_takes_no_heap_memory);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
     RUN_TEST(a_full_gateway_has_room_for_a_flash_write_in_each_span);
