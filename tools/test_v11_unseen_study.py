@@ -187,7 +187,7 @@ class ReportingTests(unittest.TestCase):
 
     def test_fresh_study_builds_both_engines_before_recording_identity(self):
         with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder)
+            out = Path(folder).resolve()
             (out / "build").mkdir()
             for name in ("engine", "observer"):
                 (out / "build" / name).write_bytes(b"stale")
