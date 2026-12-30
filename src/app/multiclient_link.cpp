@@ -1008,7 +1008,8 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     observePeer(at, config_.gatewayId, event);
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);
     log_.event("V11_BEACON_RX", continuous ? "accepted" : "anchor_only", &header, &event, 0, air, kControlSf);
-    if (!continuous) clientPlannedFrame_ = next.frame;
+    // Nothing is planned here. dataFrame_ goes along for the status, which else shows a frame of the old session (ERR-284).
+    if (!continuous) clientPlannedFrame_ = dataFrame_ = next.frame;
 }
 
 void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {

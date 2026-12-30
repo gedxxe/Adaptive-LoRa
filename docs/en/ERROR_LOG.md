@@ -103,6 +103,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B11 | ERR-272 | After one failed read of a new snapshot the queue takes the next sample again without a reset. A board needs a fault made on purpose for this. |
 | B1 | ERR-253 | A Gateway with foreign data in `alora_fifo` starts and shows `DELIVERY_MODE blocked`. |
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
+| B12 | ERR-284 | After a Gateway RESET, `frame` in `V11_LINK_STATUS` of a Client starts again at the number of the first Beacon it hears. |
 | B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B1 | ERR-276 | The restart hold and first Beacon follow the protocol. |
@@ -1694,3 +1695,13 @@ After two failed transmissions the supervisor restarts the radio (ERR-267). The 
 Fix: `RadioDriver::txUnproven` is true from a restart after such a stall until a TX_DONE. As long as it is true, a healthy minute does not end the recovery. The same runs then show `RADIO_DEGRADED` for 12,977 s and 13,178 s and `OK` only for 201 s and 149 s, before the first restart. The number of restarts is the same, 33 and 29. A board with nothing to send stays in `RADIO_RECOVERING` until its next transmission.
 
 Checks: `a_transmitter_that_stays_dead_shows_degraded` in `test_virtual_bench` for both roles, which fails without the fix, `an_unproven_transmitter_keeps_its_attempts` in `test_recovery`, and `test_two_failed_transmissions_in_a_row_stall_the_transmitter` in `test_radio_driver`. No board has run it (B11).
+
+## ERR-284 - The Client showed a frame number of the old session
+
+Severity LOW. Status FIXED — UNVERIFIED. Iteration 096, Client status, wire v11, found by audit. Older than wire v11.
+
+The status takes the larger of the frame of the last Beacon and the frame planned last. The second one stayed from the old session after a Gateway restart, until the Client planned a frame again. In a host run the Client heard one Beacon of session 2 and missed the next three: for 60 s it reported session 2 with frame 122, while the Gateway was at frame 1. This went into `frame` of `V11_LINK_STATUS` and the display.
+
+Fix: a Beacon without a continuous time reference sets the planned frame to its own number. Nothing is planned at that moment, so no slot and no packet changes: the 38 report lines of `test_virtual_bench`, 20 in Adaptive Mode and 18 in Rotation Mode, are the same with and without the fix. Some of these runs reset the Gateway.
+
+Check: `the_status_shows_no_frame_of_an_older_session` in `test_fault_injection`. It fails without the fix. No board has run it (B12).

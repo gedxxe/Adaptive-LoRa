@@ -551,6 +551,32 @@ void replayed_old_session_beacons_are_refused_by_the_session_floor() {
     TEST_ASSERT_EQUAL_UINT32(4, net.client().security->sessionFloor());
 }
 
+// ERR-284. The Gateway restarts and the Client hears one Beacon of the new session, then none. Until the next planned frame
+// the status of the Client showed the frame number of the old session together with the new session number.
+void the_status_shows_no_frame_of_an_older_session() {
+    LinkPair net(1, AcceptAll::sink, nullptr);
+    const uint8_t sample[4] = {5, 6, 7, 8};
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(net.client().port->submit(sample, 4)));
+    net.runFrames(100);
+    const auto before = net.client().link->telemetry();
+    TEST_ASSERT_EQUAL_UINT32(1, before.session);
+    TEST_ASSERT_GREATER_THAN_UINT32(90, before.frame);
+    net.restart(0);
+    unsigned heard = 0;
+    net.drop = [&](MessageType type, size_t, size_t, uint64_t) { return type == MessageType::BEACON && ++heard > 1; };
+    unsigned shown = 0;
+    for (const auto end = net.now + 12 * uint64_t(kAdaptivePeriodUs); net.now < end;) {
+        net.tick();
+        const auto status = net.client().link->telemetry();
+        if (status.session != 2) continue;
+        ++shown;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32(net.gateway().link->telemetry().frame, status.frame);
+        TEST_ASSERT_GREATER_THAN_UINT32(0, status.frame);
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(0, shown);
+    TEST_ASSERT_GREATER_THAN_UINT(1, heard);
+}
+
 // ERR-119, ADR-079. After a reset a Client has its session floor but no
 // lattice anchor. A stale copy of an older Beacon of the live session can
 // become its first, unconfirmed anchor; every live Beacon then misses that
@@ -714,6 +740,7 @@ int main() {
     RUN_TEST(soak_with_brownouts_and_jamming_keeps_calendar_and_ack_meaning);
     RUN_TEST(missed_beacon_replay_moves_data_at_most_by_the_tolerance);
     RUN_TEST(replayed_old_session_beacons_are_refused_by_the_session_floor);
+    RUN_TEST(the_status_shows_no_frame_of_an_older_session);
     RUN_TEST(stale_beacon_after_a_reset_cannot_lock_out_the_live_session);
     RUN_TEST(data_to_an_unconfirmed_session_backs_off);
     RUN_TEST(beacon_anchor_expires_after_an_hour_without_beacons);
