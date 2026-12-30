@@ -49,7 +49,8 @@ A record without an ACK goes to the tail. A record still in flight is skipped. E
 attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
 
 Rescue slots usually prefer the newest sample. A queued record that is
-refused for its size keeps its place and uses no turn, and the Client passes over records too large for this limit (ERR-301). A Client that sends only in rescue slots, with a new sample for
+refused for its size keeps its place and uses no turn. After such a refusal the Client passes over all stored
+records too large for this limit (ERR-301). A Client that sends only in rescue slots, with a new sample for
 each, gives its stored records no bound. A record leaves the flash queue only with its ACK. A restart begins
 again with the newest one and can add one DATA.
 

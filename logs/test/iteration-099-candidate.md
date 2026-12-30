@@ -29,7 +29,7 @@ The last limit was a test of the complete firmware on the host: 24 Clients that 
 | Fault | Stock | Candidate | Ratio | Limit 1.15 |
 |---|---|---|---|---|
 | 10 min without a Beacon | 374 s | 335 s | 0.894 [0.816, 0.980] | met |
-| Restart of the Gateway | 1,065 s | 1,400 s | 1.313 [1.266, 1.362] | **missed** |
+| Restart of the Gateway | 1,065 s | 1,399 s | 1.313 [1.266, 1.362] | **missed** |
 
 Every Client returned in all runs. After a restart the candidate was slower in 47 of 48 pairs. [Rows](iteration-099-return.csv)
 
@@ -41,7 +41,7 @@ The test holds the share of heard Beacons at 30 % for both SFs, so it gives SF10
 |---|---|---|
 | Turns by ID, longer waits and free reserved slots against collisions | 1.016 [0.972, 1.062] of stock, 3 seeds | no gain |
 | A second rescue slot in each frame while many Clients are silent | 0.938 [0.861, 1.022] of stock, 3 seeds | delivered share -1.36 points [-2.03, -0.68], allowed -0.5 |
-| Beacon SF that the Gateway changes by itself | 0.867 [0.846, 0.889] of stock, 11 seeds | missed four other limits |
+| Beacon SF that the Gateway changes by itself | 0.867 [0.846, 0.889] of stock, 12 seeds | missed four other limits |
 | The planner beside a fixed grid for all Clients | 0.877 [0.854, 0.901] of stock, 1.486 [1.408, 1.568] of the calendar with one setting, 6 seeds | older than the calendar here, and 1.079 [1.031, 1.129] of stock in stable cells |
 | The calendar with ACKs | 0.691 [0.645, 0.741] of stock, 1.171 [1.128, 1.215] of the calendar with one setting, 6 seeds | the same, 1.081 [1.013, 1.153] of stock in stable cells |
 
