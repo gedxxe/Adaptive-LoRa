@@ -39,6 +39,21 @@ At most two candidates are judged there, each once.
 | Newest sample only, data age | mean at most 0.68 |
 | Stable cells of plan 7 | each within 1 % |
 
+**Limits 9 and 10**, added on 30 December 2026 after development results and before the next version of the turn rule had any. Reason: a form of the rule that met every limit above and three more on the stored records (deliveries from a full store, their wait, age with
+against without the held sample) was 1.24 to 1.36 times as old at ordinary loads, 4 Clients with a sample each 20 to 60 s and 20 % of the Beacons lost, and 6 % older in the stable cells of plan 7 with a queue of eight. No limit covered that.
+The baseline of both is merged wire v11 with nothing held, on development seeds.
+
+| | Limit |
+|---|---|
+| 9. 4 Clients, limit of 1 %, 20 % Beacon loss, periods of 5 to 60 s, data age | mean at most 1.03, no period above 1.10 |
+| 10. The 21 stable cells of plan 7 with a queue of eight, data age | mean at most 1.01, no cell above 1.05 |
+
+If no form meets 9 and 10, limits 1 to 8 still decide, and the cost is stated beside the result.
+If the final rule misses one of the limits 1 to 8 in the judged run, the order of sending returns to that of merged wire v11, the sampler does not hold a refused sample by default,
+and only the repairs of the independent reading stay (the count of replaced held samples, the pending state, the tests, the pages, the comparison tool and the number limit in the engine).
+Limits 1 to 5 are the table above. Limits 6 to 8 are the three on stored records: from a full store at least 0.45 of the deliveries without the held sample (8 Clients, 10 s, 1 %, every Beacon heard), mean wait of a stored record over the 40 cells at most 1.5 times,
+and age with against without the held sample at most 0.45.
+
 A change that also helps the calendar (for example a different queue) is given to the calendar too. A candidate that misses a limit is not adopted, and the result is recorded.
 Repairs of faults need a test that fails without them and a reader who did not write them. The wire format, the thresholds of ADR-122 and the protection of the session stay as they are.
 
@@ -55,7 +70,7 @@ The gates go in this order. Work for a later gate does not start before the supe
 |---|---|---|
 | G1 Cause | Runs with one mechanism idealized at a time name what makes the data older, with a number for each, and together explain at least 80 % of the mean log ratio on development seeds. No change of the rule yet. A second agent repeats the numbers. | Causes found, 107 % of the loss explained. The second agent has not repeated it yet. A: a slot ends with the span of its Beacon (59 %). B: a slow way back after an hour without a Beacon. C: a Beacon longer than a sync. Not the SF choice. [Record](../../logs/test/iteration-095-root-cause.md) |
 | G2 Rule | At most three changes, each for a cause from G1, chosen on development seeds. In the stable mix of plan 7 no headline cell gets more than 1 % older. At most two rounds, then the best rule is frozen with an ADR. | Both rounds used. ADR-123 narrows who counts for ADR-122. In 40 joint development cells, v11/v10 mean age is 0.665 [0.609, 0.730] with only the newest sample queued, about 33 % lower. With the default eight-record queue it is 0.936 [0.907, 0.966]. The best half has a ratio of 1.003 [0.983, 1.019], and the share delivered is 0.985 [0.972, 1.000] times v10. The largest age increases with eight records are in P17-L1 (1.148) and P02-L1 (1.117). Across Plan 7 the age ratio is 0.985 [0.972, 0.996]. The 21 stable cells are within 1 % (mean ratio 1.000). With only the newest sample, the ratio to the tuned calendar is 1.132 [1.028, 1.249] overall, 1.322 [1.199, 1.461] below a 1 % Gateway airtime limit, and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. These are development results (`MODEL`). [Development runs](../research/README.md#wire-v11-development-results) |
-| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. |
+| G3 Unseen study | Plan 9 is committed before its first run, by an agent that did not write the rule, with new scenarios and seeds. The calendar is tuned as in plan 8. It runs once and is reported as it comes out. | Open. The calendar gets the guard for 16 ppm too and is tuned with it. The plan states the split at a Gateway limit of 1 % before its first run. 30 December 2026: the calendar search of plan 9 is wider than that of plan 8 (a third search, 190 settings with long holds). The headline verdict holds for its 20 scenarios. A sentence about joint disturbances in general takes the worse word of the two intervals, over seeds and over scenarios. |
 | G4 Firmware | Wire v11 with the three bits of ADR-122 and the clock correction of ADR-121. Engine and firmware send the same packets, all suites pass in both modes, the image is below the RAM limit (864 B are free at `4d06e56`). | Done on the host. At `6a92bba` all suites pass, 632/632 and 632/632, and 296 B of RAM are free. In host state-machine tests after the restart repair, old rescue packets overlap Beacons in 0.3 % [0.0, 1.0] of restarts with 16 blind Clients that try every third frame at chance 1/2 (13.9 % [8.0, 20.5] before). With one or two blind Clients the intervals overlap and the Gateway hears no old packet in 41 to 87 % of restarts. On-air performance is NOT MEASURED. [Host restart test](../research/README.md#wire-v11-development-results) |
 | G5 Paper and boards | Every number of the report has a line in the claims. A reader who wrote none of it finds no open major point. The kit for B1 to B4 and B14 is complete: image, commands, expected lines, run record, and a scorer that passed on a virtual capture. | Open |
 
@@ -82,6 +97,10 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Under a Gateway limit of 1 % the calendar stays ahead. Places of their own, leases, a shorter Beacon and a second mode were tried for it and refused (ADR-122).
+- Iteration 097 with a new wire is not opened (owner, 30 December 2026). The loss under 1 % stays a stated limit of wire v11. The first candidate gave a few stable Clients
+  persistent grants with a time reference of their own (`MODEL`, engine only, 40 joint cells, 8 development seeds) and missed its fixed limits. Age against v11 under 1 %: 1.147 [1.062, 1.245]
+  with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
+  differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 
 ## Last iteration
 

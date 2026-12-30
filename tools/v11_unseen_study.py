@@ -50,17 +50,34 @@ def default_queue_depth():
     return int(match[1])
 
 
+def default_hold_newest(source=None):
+    """1 if the sampler of the firmware holds the sample that its full queue refused, else 0."""
+    if source is None:
+        source = (ROOT / "src/app/firmware_runtime.cpp").read_text(encoding="utf8")
+    match = re.search(r"^void FirmwareRuntime::offerSample\(.*?^}", source, re.MULTILINE | re.DOTALL)
+    calls = set(re.findall(r"\b(?:hold|skip)Sample(?=\()", re.sub(r"//.*", "", match[0]))) if match else set()
+    if not calls:
+        raise ValueError("Cannot read what the firmware does with a refused sample")
+    return int("holdSample" in calls)
+
+
 DEPTHS = (0, default_queue_depth())
+HOLD_NEWEST = default_hold_newest()
 ARMS = ("v11", "v10", "dense")
 GUARDS = (32, 200)
 SHARES = (0, 25, 50, 75, 100)
 STAGES = ((3, 12), (8, 4), (20, 1))
+# Long holds with few syncs. Plan 8 has them only among its 24 extra settings, and 28 of its 40 winners came from there.
+LONG_HOLDS = tuple(setting for setting in itertools.product((4, 8, 15), (0, 1, 2, 3), (0.25, 0.5), (0.5, 1), (3600, 7200), (30, 120))
+                   if setting not in plan8.SETTINGS)
+SEARCHES = ((plan8.SETTINGS, 32), (plan8.SETTINGS, 200), (LONG_HOLDS, 32))  # Each search is independent up to its winner.
 METRICS = ("age", "worst10", "worst50", "best50", "delivery_share", "delivery_age_s", "over_two_periods")
 PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
 BUDGET_S = 4 * 3600
 LOCK_WAIT_S = 600
 TIMEOUT_S = 120
+CALL_OVERHEAD_S = 0.05  # Files, lock and process start of one engine call, outside its own time.
 STOP_REQUESTED = threading.Event()
 
 
@@ -108,6 +125,8 @@ def options_for(cell, depth, arm, setting=None):
         "control_loss": row["drop"], "length_loss": row["length_loss"],
         "clock_drift_ppm": 16, "queue_depth": depth, "count_refused": 1, "newest_first": int(depth > 0),
     }
+    if depth and HOLD_NEWEST:  # The same for every arm. An engine without the option gets no unknown key.
+        options["hold_newest"] = 1
     if arm == "dense":
         repeats, step, period_weight, slot_weight, hold, sync, guard = setting
         return options | plan7.ARMS["dense"][2] | {
@@ -129,6 +148,9 @@ def check_design():
         raise ValueError("Duplicate or previously used scenario")
     if len(plan8.SETTINGS) != 184 or len(set(plan8.SETTINGS)) != 184:
         raise ValueError("Calendar candidate set differs from Plan 8")
+    if len(LONG_HOLDS) != 190 or not all(value in ladder for setting in LONG_HOLDS for value, ladder in
+                                         zip(plan8.plan7_setting(setting), plan7.LADDERS["dense"], strict=True)):
+        raise ValueError("Unexpected settings with long holds")
 
 
 def preflight_jobs():
@@ -141,7 +163,7 @@ def preflight_jobs():
 
 
 def run_counts():
-    tuning = len(CELLS) * len(DEPTHS) * len(GUARDS) * (184 * 3 + 12 * 5 + 4 * 12)
+    tuning = len(CELLS) * len(DEPTHS) * sum(len(settings) * 3 + 12 * 5 + 4 * 12 for settings, _ in SEARCHES)
     evaluation = len(CELLS) * len(DEPTHS) * len(ARMS) * len(EVALUATION_SEEDS)
     return len(list(preflight_jobs())), tuning, evaluation
 
@@ -264,8 +286,8 @@ def manifest():
         "evidence": "MODEL", "engine_base": FROZEN_ENGINE_COMMIT or PREFLIGHT_ENGINE_COMMIT, "generator_seed": GENERATOR_SEED,
         "preflight_seeds": list(PREFLIGHT_SEEDS), "tuning_seeds": list(TUNING_SEEDS),
         "evaluation_seeds": list(EVALUATION_SEEDS), "cells": CELLS, "joint": JOINT, "sweeps": SWEEPS,
-        "depths": DEPTHS, "arms": ARMS, "primary": PRIMARY,
-        "guards_us_per_s": GUARDS, "calendar_candidates": plan8.SETTINGS, "stages": STAGES,
+        "depths": DEPTHS, "hold_newest": HOLD_NEWEST, "arms": ARMS, "primary": PRIMARY,
+        "guards_us_per_s": GUARDS, "calendar_searches": SEARCHES, "stages": STAGES,
         "metrics": METRICS, "preflight_jobs": list(preflight_jobs()),
     }
 
@@ -350,21 +372,23 @@ class Study:
 
     def preflight(self):
         runs = self.run(list(preflight_jobs()))
-        longest = {name: max(row[name] for row in runs.values()) for name in ("seconds", "stock_seconds")}
+        paired = {arm: max(row["seconds"] for job, row in runs.items() if job[2] == arm) for arm in ARMS}
+        stock = max(row["stock_seconds"] for job, row in runs.items() if job[2] == "dense")
         n_pre, n_tune, n_eval = run_counts()
-        need = 1.25 * (n_tune * longest["stock_seconds"] + n_eval * longest["seconds"]) / self.workers + 300
+        engine_s = n_tune * stock + n_eval / len(ARMS) * sum(paired.values())
+        need = 1.25 * (engine_s + (n_tune + 2 * n_eval) * CALL_OVERHEAD_S) / self.workers + 300
         print(f"Preflight: {n_pre} paired runs, {2 * n_pre} engine calls, {time.monotonic() - self.started:.2f} s wall",
               flush=True)
-        print(f"Longest: {longest['stock_seconds']:.3f} s stock, {longest['seconds']:.3f} s paired; "
-              f"projected budget: {need / 60:.1f} min at {self.workers} workers", flush=True)
+        print(f"Longest: {stock:.3f} s for a tuning run; paired "
+              f"{', '.join(f'{arm} {value:.3f} s' for arm, value in paired.items())}; projected budget: {need / 60:.1f} min at {self.workers} workers", flush=True)
         return need
 
     def tune(self):
         winners, scores = {}, []
         for cell, depth in itertools.product(CELLS, DEPTHS):
             finalists = []
-            for guard in GUARDS:
-                settings = [(*setting, guard) for setting in plan8.SETTINGS]
+            for candidates, guard in SEARCHES:
+                settings = [(*setting, guard) for setting in candidates]
                 for n, keep in STAGES:
                     seeds = TUNING_SEEDS[:n]
                     runs = self.run((cell, depth, "dense", seed, setting)
@@ -387,6 +411,29 @@ def decision(high):
     if high < 1:
         return "better"
     return "level" if high <= 1.05 else "worse"
+
+
+def over_scenarios(rows, depth, baseline):
+    """The age ratio with the scenario as the unit: t interval, variance within the two Gateway strata pooled."""
+    means = {cell: statistics.fmean(math.log(rows[cell, depth, "v11", seed]["age"] / rows[cell, depth, baseline, seed]["age"])
+                                    for seed in EVALUATION_SEEDS) for cell in JOINT}
+    strata = [[means[c] for c in JOINT if (CELLS[c]["ppm"] < 10000) == below] for below in (True, False)]
+    df = len(JOINT) - len(strata)
+    variance = sum((len(part) - 1) * statistics.variance(part) for part in strata) / df
+    half = t_quantile(0.975, df) * math.sqrt(variance / len(JOINT))
+    center = statistics.fmean(means.values())
+    return {"depth": depth, "baseline": baseline, "estimate": math.exp(center),
+            "interval": [math.exp(center - half), math.exp(center + half)], "verdict": decision(math.exp(center + half))}
+
+
+def count_cells(estimates, depth, baseline):
+    """How many joint cells v11 wins, loses or leaves open, by their adjusted age intervals."""
+    found = {"depth": depth, "baseline": baseline, "v11_younger": [], "v11_older": [], "open": []}
+    for entry in estimates:
+        if (entry["depth"], entry["baseline"], entry["metric"]) == (depth, baseline, "age") and entry["subset"] in JOINT:
+            low, high = entry["interval"]
+            found["v11_younger" if high < 1 else "v11_older" if low > 1 else "open"].append(entry["subset"])
+    return found
 
 
 def summarize(records):
@@ -433,7 +480,13 @@ def summarize(records):
         interval = [transform(center - half), transform(center + half)]
         estimates.append(entry | {"estimate": transform(center), "interval": interval})
     headline = next(entry for entry in estimates if entry["family"] == "primary")
-    return {"verdict": decision(headline["interval"][1]), "secondary_family_size": len(comparisons) - 1,
+    pairs = list(itertools.product(DEPTHS, ARMS[1:]))
+    scenarios = [over_scenarios(rows, *pair) for pair in pairs]
+    return {"verdict": decision(headline["interval"][1]),
+            "verdict_over_scenarios": next(row["verdict"] for row in scenarios if (row["depth"], row["baseline"]) == PRIMARY[1:3]),
+            "effect": "v11 / baseline for ratios, v11 - baseline for differences",
+            "over_scenarios": scenarios, "joint_cells": [count_cells(estimates, *pair) for pair in pairs],
+            "secondary_family_size": len(comparisons) - 1,
             "comparisons": estimates}
 
 
@@ -449,6 +502,7 @@ def main():
         print(f"MODEL: {len(JOINT)} joint cells, {len(CELLS)} total, {len(DEPTHS)} depths, {len(EVALUATION_SEEDS)} evaluation seeds")
         print(f"Plan: {n_pre} preflight, {n_tune} tuning, {n_eval} evaluation runs; "
               f"{2 * (n_pre + n_eval) + n_tune} engine calls")
+        print(f"Queue at depth {DEPTHS[1]}, all arms: hold_newest={HOLD_NEWEST}")
         print(f"Manifest SHA-256: {hashlib.sha256(json.dumps(manifest(), sort_keys=True).encode('ascii')).hexdigest()}")
         return
     if not args.out:

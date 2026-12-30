@@ -6,30 +6,39 @@
 
 namespace adaptive_lora {
 bool PayloadPort::pending() const {
-    return queue_ ? queue_->depth() != 0 : pending_;
+    return pending_ || (queue_ && queue_->depth());
 }
 
-PayloadPort::Candidate PayloadPort::candidate() const {
-    const auto queued = queue_ ? queue_->candidate() : Candidate{};
-    if (!pending_ || committed_) return queued;
-    return {bytes_, ownToken(), size_, bool(queued)};
+PayloadPort::Candidate PayloadPort::candidate(bool rescue) const {
+    const bool own = pending_ && !committed_;
+    if (!queue_) return own ? Candidate{bytes_, ownToken(), size_, false} : Candidate{};
+    auto next = queue_->candidate(own, rescue);
+    if (!own) return next;
+    if (next && queue_->oldestTurns_ && !rescue) {
+        next.backlog = true;
+        return next;
+    }
+    return {bytes_, ownToken(), size_, bool(next)};
 }
 
-void PayloadPort::startAttempt(uint32_t token) {
-    if (pending_ && token == ownToken()) committed_ = true;
-    else if (queue_) queue_->startAttempt(token);
-}
-
-void PayloadPort::endAttempt(uint32_t token, PayloadResult result) {
+void PayloadPort::startAttempt(uint32_t token, bool rescue) {
     if (pending_ && token == ownToken()) {
-        result_ = result;
+        committed_ = true;
+        if (queue_ && !rescue) queue_->oldestTurns_ = PayloadQueue::kTurnsAfterHeld;
+    } else if (queue_) queue_->startAttempt(token, rescue);
+}
+
+void PayloadPort::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
+    const bool own = pending_ && token == ownToken();
+    if (own) {
         committed_ = false;
         if (result == PayloadResult::ACCEPTED || result == PayloadResult::NOT_ADMITTED) pending_ = false;
-        if (queue_ && result == PayloadResult::ACCEPTED) ++queue_->counters_.heldDelivered;
-    } else if (queue_) {
-        queue_->endAttempt(token, result);
-        result_ = result;
     }
+    if (own || queue_) result_ = result;
+    if (!queue_) return;
+    // The ACK of a held sample counts also after a newer one replaced it.
+    if (!(token & kOwnToken)) queue_->endAttempt(token, result, rescue);
+    else if (result == PayloadResult::ACCEPTED) ++queue_->counters_.heldDelivered;
 }
 
 uint8_t PayloadPort::spanHint(uint64_t frameUs) const {
@@ -51,6 +60,8 @@ void PayloadQueue::reset() {
     }
     nextToken_ = spanInFlight_ = 0;
     count_ = 0;
+    oldestTurns_ = 0;
+    rescueRefused_ = false;
     ceiling_ = 0;
     active_ = false;
     retryRemovalAt_ = 0;
@@ -212,23 +223,36 @@ void PayloadQueue::removeAt(uint8_t index) {
     --count_;
 }
 
-// The newest record, then the oldest that does not wait for its ACK.
-PayloadPort::Candidate PayloadQueue::candidate() const {
+// The first record of the line that does not wait for its ACK. count_ if there is none. A smaller token is earlier.
+uint8_t PayloadQueue::first(unsigned& ready) const {
     uint8_t index = count_;
-    unsigned ready = 0;
+    ready = 0;
     for (uint8_t i = 0; i < count_; ++i) {
         if (sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
-        if (index == count_ || i + 1 == count_) index = i;
+        if (index == count_ || token_[i] < token_[index]) index = i;
         ++ready;
     }
+    return index;
+}
+
+// The newest record or the first of the line, by turns. A held sample takes the turn of the newest record.
+PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue) const {
+    unsigned ready;
+    auto index = first(ready);
     if (!ready) return {};
+    const uint8_t newest = count_ - 1;
+    if (!(rescue ? rescueRefused_ : oldestTurns_ != 0) && !held && !sentInSpan_[newest] && settled_[newest] == Removal::NONE) index = newest;
     const auto& record = records_[index];
     return {record.bytes, token_[index], record.size, ready > 1};
 }
 
-void PayloadQueue::startAttempt(uint32_t token) {
+void PayloadQueue::startAttempt(uint32_t token, bool rescue) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
+        unsigned ready;
+        if (rescue) rescueRefused_ = false;
+        else if (first(ready) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
+        else if (oldestTurns_) --oldestTurns_;
         sentInSpan_[i] = true;
         ++spanInFlight_;
         if (attempts_[i] < UINT8_MAX) ++attempts_[i];
@@ -236,7 +260,7 @@ void PayloadQueue::startAttempt(uint32_t token) {
     }
 }
 
-void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
+void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || settled_[i] != Removal::NONE) continue;
         if (sentInSpan_[i]) {
@@ -247,6 +271,9 @@ void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
         if (result == PayloadResult::ACCEPTED) terminal = Removal::DELIVERED;
         else if (result == PayloadResult::NOT_ADMITTED) {
             if (!settings_.retainNotAdmitted) terminal = Removal::NOT_ADMITTED;
+            // It was not sent, so another one gets the next slot of this kind.
+            else if (rescue) rescueRefused_ = !rescueRefused_;
+            else oldestTurns_ = !oldestTurns_;
         } else {
             ++counters_.retried;
             if (settings_.policy == QueuePolicy::LATEST_VALUE && i + 1 < count_) terminal = Removal::SUPERSEDED;
@@ -258,7 +285,7 @@ void PayloadQueue::endAttempt(uint32_t token, PayloadResult result) {
                 countRemoval(terminal);
                 removeAt(i);
             }
-        }
+        } else if (count_ > 1) token_[i] = ++nextToken_;  // The Gateway may have it already, so it goes behind the others.
         return;
     }
 }

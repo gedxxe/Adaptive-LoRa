@@ -26,6 +26,16 @@ using namespace adaptive_lora::multiclient;
 using namespace adaptive_lora::test;
 namespace v10 = adaptive_lora::beacon_frame::v10;
 
+namespace adaptive_lora {
+struct PayloadPortTestAccess {
+    static bool waits(const PayloadPort& port) { return port.pending_ && !port.committed_; }
+    static bool sent(const PayloadPort& port) { return port.pending_ && port.committed_; }
+};
+struct FirmwareRuntimeTestAccess {
+    static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
+};
+}  // namespace adaptive_lora
+
 namespace {
 constexpr uint64_t kSecond = 1000000;
 
@@ -154,6 +164,8 @@ struct Board {
     std::unique_ptr<FirmwareRuntime> runtime;
     uint64_t bootAt = 0;
     double rate = 1;  // Seconds of this clock in one real second.
+    bool heldWaits = false, heldLast = false;  // Before the next DATA, and in the last DATA.
+    unsigned heldWaited = 0;                   // DATA in a row that passed over a waiting held sample.
 
     uint64_t local(uint64_t t) const { return uint64_t(double(t - bootAt) * rate); }
     uint64_t real(uint64_t at) const { return bootAt + uint64_t(double(at) / rate); }
@@ -164,7 +176,7 @@ struct Source {
     double area = 0;
     unsigned generated = 0;
     bool random = false;
-    std::set<uint32_t> delivered;
+    std::set<uint32_t> delivered, accepted;  // Accepted: stored in the queue.
 };
 
 class Bench {
@@ -227,6 +239,7 @@ public:
             for (size_t i = 0; i < boards_.size(); ++i) {
                 auto& radio = boards_[i]->radio;
                 if (radio.fresh) launch(i);
+                if (i) boards_[i]->heldWaits = PayloadPortTestAccess::waits(FirmwareRuntimeTestAccess::port(*boards_[i]->runtime));
             }
             finishAir(t);
         }
@@ -280,13 +293,15 @@ public:
                     unsigned(sink_.counters().duplicates), airtime_.count(0) ? busiestHour(0) : 0.0);
     }
 
+    unsigned fromStore = 0;  // Deliveries of samples that the queue accepted.
+    unsigned heldData = 0, heldTwice = 0, longestWait = 0;  // DATA of held samples, two in a row, DATA before one that waited.
     unsigned beacons = 0, data = 0, open = 0, collisions = 0, lateOrDropped = 0, refused = 0, restarts = 0, gatewayRestarts = 0, sessions = 0;
     std::map<uint16_t, std::set<unsigned>> synthetic;  // Delivered samples of the built-in sampler.
     unsigned listed[3]{}, rescues = 0, rescuesHeard = 0, rescuesCollided = 0;  // Beacons by the form of their list.
     std::vector<uint64_t> gatewayRestartTimes;
+    uint64_t notDegradedAt = 0;  // The last time at which the board with the dead transmitter showed another state.
     struct Listed { uint32_t at; uint8_t form; unsigned members; };
     std::vector<Listed> lists;  // Of each Beacon.
-    uint64_t notDegradedAt = 0;  // The last time at which the board with the dead transmitter showed another state.
     double delivery(uint16_t client) const {
         const auto& source = sources_.at(client);
         return double(source.delivered.size()) / source.generated;
@@ -342,7 +357,10 @@ private:
         if (s_.durable && result == SubmitResult::QUEUE_FULL) {
             s_.hold ? void(board.runtime->holdSample(bytes, sizeof(bytes))) : board.runtime->skipSample();
             ++refused;
-        } else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(result));
+        } else {
+            TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(result));
+            source.accepted.insert(uint32_t(source.next / 1000));
+        }
         if (!source.random) board.runtime->setNextSampleAt(board.local(next));
         if (source.next >= s_.warmup * kSecond) ++source.generated;
         source.next = next;
@@ -365,6 +383,7 @@ private:
         const auto made = get32(packet.bytes + 2);
         if (!bench.seen_[client].insert(made).second) return SinkResult::DUPLICATE;  // After a Gateway reset, or when the filter forgot it.
         if (made * 1000ull >= bench.s_.warmup * kSecond) source.delivered.insert(made);
+        bench.fromStore += source.accepted.count(made);
         bench.advanceAge(source, bench.now_);
         source.newest = std::max<uint64_t>(source.newest, made * 1000ull);
         return SinkResult::ACCEPTED;
@@ -389,6 +408,14 @@ private:
             ++listed[body.list.form];
             lists.push_back({uint32_t(now_ / kSecond), body.list.form, body.list.members()});
         } else if (radio.out[20] == v10::kRescueSlot && radio.sf == v10::kRescueSf) ++rescues;
+        if (!beacon) {
+            const bool held = board.heldWaits && PayloadPortTestAccess::sent(FirmwareRuntimeTestAccess::port(*board.runtime));
+            heldData += held;
+            heldTwice += held && board.heldLast;
+            board.heldWaited = board.heldWaits && !held ? board.heldWaited + 1 : 0;
+            longestWait = std::max(longestWait, board.heldWaited);
+            board.heldLast = held;
+        }
         open += packet.open;
         for (auto& other : air_) {
             if (packet.start >= other.end) continue;
@@ -468,6 +495,8 @@ void two_boards_deliver_each_record_once() {
     Settings s;
     s.registered = s.live = 1;
     s.durable = durable;
+    // Rotation Mode has half the slots that it needs. The queue then delivers 7 samples from before the count starts.
+    if (durable) s.seconds = 7200;
     Bench bench(s);
     bench.run();
     bench.report(durable ? "two_boards_flash" : "two_boards");
@@ -776,8 +805,10 @@ void a_transmitter_that_stays_dead_shows_degraded() {
         bench.run();
         bench.report(board ? "dead_client" : "dead_gateway");
         TEST_ASSERT_LESS_OR_EQUAL_UINT64(3600 * kSecond, bench.notDegradedAt);
-        TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, bench.restarts);  // It still probes.
-        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + (s.seconds - s.silentAt) * kSecond / kRadioProbeUs, bench.restarts);
+        // The other boards hear no Gateway in the first case and restart their radios for that (ERR-262).
+        const unsigned restarts = board ? bench.restarts - bench.gatewayRestarts : bench.gatewayRestarts;
+        TEST_ASSERT_GREATER_THAN_UINT(kRadioRestartLimit, restarts);  // It still probes.
+        TEST_ASSERT_LESS_OR_EQUAL_UINT(kRadioRestartLimit + (s.seconds - s.silentAt) * kSecond / kRadioProbeUs, restarts);
     }
 }
 
@@ -830,7 +861,9 @@ void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
     }
 }
 
-// More samples than slots: the full queue refuses the newest one. Held, it uses the next slot.
+// More samples than slots, all the time. The rule promises turns here, and no younger data: held, the age is 7.28 report
+// periods, skipped 6.97, and 6.17 before the records had their line. With four of five DATA for the records, the held
+// sample waits too long. An older form of this test demanded 0.6 of the age. That took every slot from the records.
 void a_full_queue_does_not_hide_the_newest_sample() {
     double age[2]{}, delivery[2]{};
     for (const bool hold : {false, true}) {
@@ -848,9 +881,57 @@ void a_full_queue_does_not_hide_the_newest_sample() {
         TEST_ASSERT_GREATER_THAN_UINT(1000, bench.refused);
         age[hold] = bench.age();
         delivery[hold] = bench.delivery();
+        TEST_ASSERT_EQUAL_UINT(0, bench.rescues);  // They use no turn.
+        std::printf("held DATA %u of %u, longest wait %u DATA\n", bench.heldData, bench.data, bench.longestWait);
+        TEST_ASSERT_EQUAL_UINT(0, bench.heldTwice);
+        TEST_ASSERT_TRUE(bench.longestWait <= PayloadQueue::kTurnsAfterHeld);
+        TEST_ASSERT_TRUE(hold ? bench.heldData >= 0.1 * bench.data : !bench.heldData);
     }
-    TEST_ASSERT_TRUE(age[1] < 0.6 * age[0]);
-    TEST_ASSERT_TRUE(delivery[1] > delivery[0]);
+    // 1.045, and 1.126 in Rotation Mode, which has fewer slots.
+    TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 1.06 : 1.14) * age[0]);
+    TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
+}
+
+// Without a Beacon the queue stays full. In the rescue slot the held sample goes first, so the Gateway still gets new data.
+void a_held_sample_keeps_the_data_young_without_a_beacon() {
+    double age[2]{};
+    for (const bool hold : {false, true}) {
+        Settings s;
+        s.registered = s.live = 2;
+        s.seconds = 9000;
+        s.deaf = {{1, 1200, 9000}, {2, 1200, 9000}};
+        s.durable = true;
+        s.hold = hold;
+        Bench bench(s);
+        bench.run();
+        bench.report(hold ? "deaf_held" : "deaf_skipped");
+        age[hold] = bench.age();
+        // Rotation Mode has no rescue slot, so a Client without a Beacon has only a few open slots.
+        if (hold) TEST_ASSERT_EQUAL(kScheduleMode == ScheduleMode::ADAPTIVE, bench.rescues != 0);
+    }
+    TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 0.6 : 1) * age[0]);
+}
+
+// Without a lost Beacon the held samples took every slot, and none of the accepted records left the store in an hour.
+void accepted_records_keep_a_share_of_the_slots() {
+    unsigned stored[2]{};
+    for (const bool hold : {false, true}) {
+        Settings s;
+        s.registered = s.live = 8;
+        s.seconds = 3600;
+        s.warmup = 0;
+        s.periods = {10};
+        s.seed = 890001;
+        s.durable = true;
+        s.hold = hold;
+        Bench bench(s);
+        bench.run();
+        bench.report(hold ? "store_share_held" : "store_share_skipped");
+        TEST_ASSERT_GREATER_THAN_UINT(1000, bench.refused);
+        stored[hold] = bench.fromStore;
+        std::printf("deliveries from the store: %u\n", stored[hold]);
+    }
+    TEST_ASSERT_TRUE(stored[1] >= 0.45 * stored[0]);
 }
 
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
@@ -901,5 +982,7 @@ int main() {
     RUN_TEST(a_session_floor_that_was_not_saved_is_saved_later);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
     RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
+    RUN_TEST(a_held_sample_keeps_the_data_young_without_a_beacon);
+    RUN_TEST(accepted_records_keep_a_share_of_the_slots);
     return UNITY_END();
 }

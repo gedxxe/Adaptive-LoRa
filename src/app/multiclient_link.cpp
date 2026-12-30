@@ -1036,7 +1036,7 @@ void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
         hasOwnTableSlot(mode_ == ScheduleMode::ROTATION ? 0 : offset)) return;
     const auto rest = spacing(clientRules_, bf::dataAir(beacon_.ceiling, rescue ? v10::kRescueSf : kControlSf), clientBurst(ceiling_));
     if (clientSentFrame_ && frame - clientSentFrame_ < rest) return;
-    const auto candidate = payload_.candidate();
+    const auto candidate = payload_.candidate(rescue);
     if (!candidate) return;
     // The random wait begins after the backoff of an unconfirmed Client. Inside it the wait would be over at its end, and
     // Clients with the same history would send together again.
@@ -1111,7 +1111,8 @@ void MulticlientLink::planClientFrame(uint32_t frame, uint64_t now) {
 
 void MulticlientLink::launchData(uint64_t now) {
     phase_ = Phase::WAIT;
-    const auto candidate = payload_.candidate();
+    const bool rescue = rescueSlot();
+    const auto candidate = payload_.candidate(rescue);
     if (!candidate) return;
     const auto sf = slotSf();
     if (!launchWindow(now, slotStart_) || radioSf_ != sf || !boot_ || rotateBoot_) {
@@ -1124,7 +1125,7 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     if (!candidate.size || candidate.size > beacon_.ceiling) {
-        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED);
+        payload_.endAttempt(candidate.token, PayloadResult::NOT_ADMITTED, rescue);
         telemetry_.result = PayloadResult::NOT_ADMITTED;
         return;
     }
@@ -1165,7 +1166,7 @@ void MulticlientLink::launchData(uint64_t now) {
         payload_.endAttempt(attempts_.entries[0].record, PayloadResult::UNKNOWN);
         attempts_.dropOldest();
     }
-    if (attempts_.append(data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, tag)) payload_.startAttempt(candidate.token);
+    if (attempts_.append(data, candidate.token, staleSlot_ ? 0 : identity_.frame, spanSlots_, tag)) payload_.startAttempt(candidate.token, rescue);
     telemetry_.lastDataSf = sf;
     telemetry_.clientIssue = ClientScheduleIssue::NONE;
     ++telemetry_.data;
