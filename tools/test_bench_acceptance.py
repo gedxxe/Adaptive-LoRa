@@ -175,6 +175,27 @@ class AcceptanceTests(unittest.TestCase):
                     self.assertEqual("PASS", results["client_reset_recovery"])
                     self.assertEqual("PASS", results["gateway_reset_recovery"])
 
+    def test_the_first_span_after_a_gateway_reset_only_listens(self):
+        # From its second session on, an Adaptive Gateway listens for the old frame grid and logs no slot of its first span.
+        evaluate_run = self.fixtures("host-v11-reset")
+        score = evaluate_run(use_timing=False, refresh_hashes=False)
+        self.assertNotIn("FAIL", score.values())
+        self.assertEqual("PASS", score["serial_schedule"])
+        path = self.run / "gateway.log"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        begun = next(i for i, line in enumerate(lines) if "V11_SESSION,result=started" in line)
+        first, second, third = [i for i, line in enumerate(lines)
+                                if i > begun and "V11_BEACON_TX,result=sent" in line][:3]
+        self.assertEqual(first + 1, second)  # The span that listens.
+        beacon = fields(lines[first])
+        closed = ("event=V11_OPEN,session={0},beacon_frame={1},frame_id={1},slots=8,authenticated=0,accepted=0,"
+                  "acknowledgeable=0\n").format(beacon["session"], beacon["frame_id"])
+        # A first span with a part of its lines, and a later span without its last line, stay errors.
+        last = max(i for i in range(second, third) if "V11_OPEN" in lines[i])
+        for damaged in (lines[:second] + [closed] + lines[second:], lines[:last] + lines[last + 1:]):
+            path.write_text("".join(damaged), encoding="utf-8", newline="")
+            self.assertEqual("FAIL", evaluate_run(use_timing=False)["serial_schedule"])
+
     def test_a_repeat_counts_only_after_an_earlier_delivery(self):
         evaluate_run = self.fixtures("host-repeat")
         original = (self.run / "gateway.log").read_text(encoding="utf-8")

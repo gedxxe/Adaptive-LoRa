@@ -1,6 +1,6 @@
 # Example captures from host tests
 
-These retained wire-v8 inputs for `tools/bench_acceptance.py` came from the native test
+The first four retained wire-v8 inputs for `tools/bench_acceptance.py` came from the native test
 `test_bench_acceptance`. The firmware link, security and log code ran on a
 PC with a simulated radio. Resets and transmission edges are simulated. The
 files are `HOST_SM` evidence, not a measurement.
@@ -11,6 +11,7 @@ files are `HOST_SM` evidence, not a measurement.
 | `host-adaptive` | Adaptive Mode, same load |
 | `host-reset` | One Client, both boards reset at the same time |
 | `host-repeat` | One Client that sends a record again, once after a lost Beacon and once after its own reset |
+| `host-v11-reset` | Wire v11, complete firmware of one Gateway and one Client with `ID_920_923`, 2000 s, both boards reset at once. It has no `timing.csv`. |
 
 Score one of them from the repository root with a new CSV name:
 
