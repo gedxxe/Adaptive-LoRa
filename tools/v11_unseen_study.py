@@ -55,9 +55,10 @@ def default_hold_newest(source=None):
     if source is None:
         source = (ROOT / "src/app/firmware_runtime.cpp").read_text(encoding="utf8")
     match = re.search(r"^void FirmwareRuntime::offerSample\(.*?^}", source, re.MULTILINE | re.DOTALL)
-    if not match or "QUEUE_FULL" not in match[0]:
+    calls = set(re.findall(r"\b(?:hold|skip)Sample(?=\()", re.sub(r"//.*", "", match[0]))) if match else set()
+    if not calls:
         raise ValueError("Cannot read what the firmware does with a refused sample")
-    return int("holdSample(" in re.sub(r"//.*", "", match[0]))
+    return int("holdSample" in calls)
 
 
 DEPTHS = (0, default_queue_depth())

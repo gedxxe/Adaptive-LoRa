@@ -49,6 +49,8 @@ class DesignTests(unittest.TestCase):
         self.assertEqual(study.default_hold_newest(sampler % "holdSample(bytes, 32)"), 1)
         self.assertEqual(study.default_hold_newest(sampler % "skipSample()"), 0)
         self.assertEqual(study.default_hold_newest(sampler % "skipSample();  // not holdSample()"), 0)
+        # The sampler before the held sample did not name the full queue.
+        self.assertEqual(study.default_hold_newest("void FirmwareRuntime::offerSample(uint64_t now) {\n    if (result != QUEUED) skipSample();\n}\n"), 0)
         with self.assertRaisesRegex(ValueError, "refused sample"):
             study.default_hold_newest("void FirmwareRuntime::other() {}")
         self.assertEqual(study.manifest()["hold_newest"], study.HOLD_NEWEST)
