@@ -20,6 +20,22 @@ the records. Keep the row names.
 | Work on boards | Owner |
 <!-- state:end -->
 
+## Scope of iteration 098
+
+Written on 30 December 2026, 15:14, before any run of this form.
+
+One question: does the drain rule of ADR-128 without the shorter step in tables with repeats still empty the queue, and does it take the loss from the neighbours (ERR-293)? One form, no variants. It is taken only if all limits hold on seeds that nobody has used. P is the rule with `drain` off.
+
+| | Limit |
+|---|---|
+| Cure as in 097, seeds 899201 to 899210, both forms of the outage | 40 of 40 runs |
+| Cure in a network: 16 Clients at 30 s SF7 and at 60 s SF9, outage of the Gateway of 10 min, complete firmware or the engine, seeds 899211 to 899218 | stored records left per Client at the end of the window of 097 not more than with the rule of 097 plus 0.5, on the mean |
+| Neighbours, the eight mixed cells of 097, 48 h, seeds 899101 to 899116, age against P | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
+| Stable cells, 4 Clients at 5 to 60 s, 16 to 128 Clients at 30 to 60 s, seeds 899301 to 899332, age against P | no cell with its whole interval above 1.03, none with a mean above 1.05, mean of the stable cells at most 1.00 |
+| Joint cells, once, judge seeds 899001 to 899024, against P | the four limits of 097 |
+
+097 judged the third and fourth line by the mean of eight seeds. One seed scatters by about 0.1 there, so eight cannot tell 3 % apart. That is why there are more seeds and an interval now, decided before a run of this form on them. If one limit is missed, the rule of 097 is frozen for plan 9 and ERR-293 stays open. There is no further round before plan 9.
+
 ## Scope of iteration 097
 
 Written on 30 December 2026, before the first complete table of any candidate. Wire v11 stays, this is not the new wire that was refused. Plan 9 is frozen after this iteration, so that its only run tests the final rule.
