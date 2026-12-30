@@ -977,6 +977,27 @@ void durable_ack_hands_off_inside_read_only_window() {
     assertAccounting(q);
 }
 
+// The store forgets an acknowledged record only when a flash write is allowed. Until then it takes no slot from the others.
+void an_acknowledged_record_is_not_sent_again_before_its_removal() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    TEST_ASSERT_TRUE(queue.begin(settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true), 32, 17, &store));
+    queue.serviceSpan(port, 0, false);
+    for (const uint8_t value : {1, 2, 3}) submitByte(queue, value);
+    const auto newest = start(port);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
+    attempt(port, PayloadResult::ACCEPTED);
+    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_FALSE(candidate(port).backlog);
+    attempt(port, PayloadResult::ACCEPTED);
+    PayloadPortTestAccess::end(port, newest, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 1, false);
+    TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port)));
+    TEST_ASSERT_FALSE(bool(PayloadPortTestAccess::candidate(port, true)));
+}
+
 void durable_handoff_preserves_gateway_backfill_identity() {
     MemoryRecordStore store;
     PayloadQueue q;
@@ -2136,6 +2157,39 @@ void flash_reuse_and_mode_preserve_identity() {
     TEST_ASSERT_TRUE(off.popFront());
 }
 
+// The store holds as many records as the queue. It refuses one more and a change of a record that it does not have, and
+// a refusal changes nothing, also after a restart.
+void a_full_flash_store_survives_a_restart_and_refuses_more() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore store(flash);
+    TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+    const auto holds = [](FlashRecordStore& from, std::initializer_list<uint16_t> sequences) {
+        StoredRecord records[kPayloadQueueDepth + 1]{};
+        TEST_ASSERT_EQUAL_UINT(sequences.size(), from.load(records, kPayloadQueueDepth + 1));
+        unsigned i = 0;
+        for (const auto sequence : sequences) TEST_ASSERT_EQUAL_UINT16(sequence, records[i++].sequence);
+    };
+    StoredRecord record;
+    record.stream = 99;
+    record.size = multiclient::kMaxData;
+    for (record.sequence = 0; record.sequence < kPayloadQueueDepth; ++record.sequence) {
+        TEST_ASSERT_FALSE(store.update(uint8_t(1u << record.sequence), &record));  // No such record yet.
+        TEST_ASSERT_TRUE(store.append(record));
+    }
+    TEST_ASSERT_FALSE(store.append(record));
+    holds(store, {0, 1, 2, 3, 4, 5, 6, 7});
+    FlashRecordStore full(flash);
+    TEST_ASSERT_TRUE(full.begin(1, 2, 1, 123));
+    holds(full, {0, 1, 2, 3, 4, 5, 6, 7});
+    TEST_ASSERT_FALSE(full.append(record));
+    TEST_ASSERT_TRUE(full.update(0x24, &record));  // Two acknowledged records leave in the write of a new one.
+    holds(full, {0, 1, 3, 4, 6, 7, 8});
+    TEST_ASSERT_FALSE(full.update(0x80, nullptr));
+    FlashRecordStore later(flash);
+    TEST_ASSERT_TRUE(later.begin(1, 2, 1, 123));
+    holds(later, {0, 1, 3, 4, 6, 7, 8});
+}
+
 void flash_unreadable_commit_blocks_further_mutation() {
     MemoryDeliveryFlash flash;
     FlashRecordStore store(flash);
@@ -2379,6 +2433,7 @@ int main() {
     RUN_TEST(store_failures_are_reported_never_hidden);
     RUN_TEST(durable_removal_retries_at_the_frame_boundary);
     RUN_TEST(durable_ack_hands_off_inside_read_only_window);
+    RUN_TEST(an_acknowledged_record_is_not_sent_again_before_its_removal);
     RUN_TEST(durable_handoff_preserves_gateway_backfill_identity);
     RUN_TEST(durable_append_replaces_only_the_record_acknowledged);
     RUN_TEST(shrinking_capacity_must_not_hide_durable_records);
@@ -2415,6 +2470,7 @@ int main() {
     RUN_TEST(a_passing_fault_of_the_flash_loses_nothing);
     RUN_TEST(a_damaged_old_sector_never_stops_the_store);
     RUN_TEST(flash_reuse_and_mode_preserve_identity);
+    RUN_TEST(a_full_flash_store_survives_a_restart_and_refuses_more);
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
     RUN_TEST(a_bad_read_at_the_start_is_tried_again);
