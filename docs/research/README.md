@@ -375,7 +375,7 @@ belong to nobody. A Client with a sample and without a slot of its own later in 
 does not know the table and uses only these two. In frames whose number is a multiple of 3, or in each frame if the Beacon sets `often`, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
-until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears.
+until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears, as long as it has at most [64 open attempts](../en/SCHEDULED_LINK.md#open-slots).
 
 ### Capacity
 
@@ -541,7 +541,7 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans with unacknowledged attempts and then picks one of the open slots at
-random. A record goes out at most once between two Beacons that the Client hears. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
+random. A record goes out at most once between two Beacons that the Client hears, as long as at most 64 attempts are open. The first 31 packets that the Gateway accepts in open slots of a span are acknowledged, if they come at most 31 frames after the Beacon.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot.
 

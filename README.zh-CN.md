@@ -23,7 +23,7 @@
 
 [两项结果以及各设计占优的情况](#main-result)
 
-> **状态：研究原型。** 所有结果均来自计算、模型和主机测试。通信距离、射频时序、能耗和空口交付均为 NOT MEASURED。一台网关只服务一个信道，研究采用 32 B 的读数。
+> **状态：研究原型。** 所有结果均来自计算、模型和主机测试。通信距离、射频时序、能耗和空口交付均为 NOT MEASURED。一台网关只服务一个信道，研究采用 32 B 的 DATA 载荷，其中读数为 26 B。
 
 **开始。** [两板测试](docs/zh-CN/BENCH_RUNBOOK.md) · [不用板卡重复表格](#how-to-start) · [研究报告（英文）](docs/research/README.md) · [协议](docs/zh-CN/SCHEDULED_LINK.md)
 
@@ -80,7 +80,7 @@
 
 ![按比例绘制的空口 v11 跨度和帧](docs/research/figures/adaptive-frame.svg)
 
-两次验证成功的 Beacon 之间，每条读数最多尝试一次。队列根据[交付设置](docs/zh-CN/CONFIGURATION.md#delivery-mode)保留未确认的读数。读数为 32 B 时，计算得出 SF7 至 SF10 每帧最多 16、12、7 或 4 个时隙。[协议](docs/zh-CN/SCHEDULED_LINK.md)
+两次验证成功的 Beacon 之间，每条读数最多尝试一次（未决尝试不超过 64 次时）。队列根据[交付设置](docs/zh-CN/CONFIGURATION.md#delivery-mode)保留未确认的读数。载荷为 32 B 时，计算得出 SF7 至 SF10 每帧最多 16、12、7 或 4 个时隙。[协议](docs/zh-CN/SCHEDULED_LINK.md)
 
 <a name="main-result"></a>
 

@@ -39,7 +39,7 @@ The end of each frame is open to Clients without a slot. In Adaptive Mode every 
 [Both results and where each design wins](#main-result)
 
 > **Status: research prototype.** All results come from calculation, models and host tests. Range, radio timing, energy and delivery on air are
-> NOT MEASURED. One Gateway serves one channel, and the study uses readings of 32 B.
+> NOT MEASURED. One Gateway serves one channel, and the study uses DATA payloads of 32 B, which hold a reading of 26 B.
 
 **Start.** [Test with two boards](docs/en/BENCH_RUNBOOK.md) · [Repeat the tables without a board](#how-to-start) ·
 [Research report](docs/research/README.md) · [Protocol](docs/en/SCHEDULED_LINK.md)
@@ -115,9 +115,9 @@ The Adaptive Gateway now listens for old rescue packets in the span of its first
 
 ![Spans and frames of wire v11 to scale](docs/research/figures/adaptive-frame.svg)
 
-A Client attempts each reading at most once between two verified Beacons. Its queue retains unacknowledged readings subject to its
+A Client attempts each reading at most once between two verified Beacons, as long as at most 64 attempts are open. Its queue retains unacknowledged readings subject to its
 [delivery settings](docs/en/CONFIGURATION.md#delivery-mode).
-With 32 B readings a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
+With 32 B payloads a frame holds up to 16, 12, 7 or 4 slots at SF7 to SF10 (calculated).
 [Protocol](docs/en/SCHEDULED_LINK.md)
 
 ## Main result
