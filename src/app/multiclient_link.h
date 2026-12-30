@@ -2,6 +2,7 @@
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 #include "payload_port.h"
+#include <bitset>
 #include <cmath>
 #include "common/diagnostics/serial_logger.h"
 #include "common/diagnostics/display_snapshot.h"
@@ -53,10 +54,9 @@ private:
         uint32_t boot = 0;
         uint32_t stream = 0;
         uint32_t lastEcho = 0;
-        uint32_t refusedStream = 0;  // The last refused record. Stream 0 means none.
-        uint16_t refusedRecord = 0;
-        bool backlog = false;
+        uint32_t refusedStream = 0;  // The last refused record, with refusedRecord_. Stream 0 means none.
     };
+    static_assert(sizeof(Peer) == 28, "Gateway state per Client");
     static constexpr unsigned kFeedbackEntries = beacon_frame::v10::kMaxSlots + beacon_frame::v10::kMaxOpen;
     struct Feedback {
         uint32_t frame = 0;
@@ -64,7 +64,7 @@ private:
         uint8_t count = 0, openCount = 0;
         beacon_frame::v10::OpenAck open[beacon_frame::v10::kMaxOpen]{};
         uint8_t positions[kFeedbackEntries]{};
-        bool echo[kFeedbackEntries]{};
+        std::bitset<kFeedbackEntries> echo;
         uint8_t tags[kFeedbackEntries][beacon_frame::kTagEchoBytes]{};
     };
 
@@ -181,6 +181,9 @@ private:
     Feedback feedback_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
     Peer peers_[multiclient::kPopulationLimit]{};
+    // Apart from Peer, which would grow by 4 bytes of padding for them.
+    uint16_t refusedRecord_[multiclient::kPopulationLimit]{};
+    std::bitset<multiclient::kPopulationLimit> backlog_;
     span_schedule::DeadSpan deadSpan_;
 
     // Client state. A transport boot and confirmation survive only while

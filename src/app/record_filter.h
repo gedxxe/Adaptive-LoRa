@@ -25,13 +25,15 @@ public:
     void clear();
 
 private:
-    struct Window {
-        uint32_t stream = 0;   // 0 never names a stream.
-        uint16_t highest = 0;
-        uint64_t seen = 0;     // Bit i: highest - i was handled.
-    };
     static constexpr uint8_t kWindows = 4;
-    Window windows_[multiclient::kPopulationLimit][kWindows]{};
+    // One array for each field: as structs the windows of all Clients would hold 1 KB of padding.
+    struct Windows {
+        uint64_t seen[kWindows]{};     // Bit i: highest - i was handled.
+        uint32_t stream[kWindows]{};   // 0 never names a stream.
+        uint16_t highest[kWindows]{};
+    };
+    static_assert(sizeof(Windows) == 56);
+    Windows windows_[multiclient::kPopulationLimit]{};
 };
 static_assert(kRecordWindow == 64, "RecordFilter keeps one 64-bit window per stream");
 

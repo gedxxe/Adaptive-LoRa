@@ -172,11 +172,16 @@ private:
 };
 
 struct Slot {
-    uint8_t position = 0, sf = multiclient::kBaseSf, offset = 0;
-    uint8_t every = 0;   // Frames from one slot of this entry to the next. 0: only one slot.
-    bool group = false;  // In the compact list. Its slots come after the other ones of a frame.
-    bool spare = false;  // For waiting older records. An empty answer says nothing about the link.
+    uint8_t position, offset;
+    uint8_t every;       // Frames from one slot of this entry to the next. 0: only one slot.
+    uint8_t sf : 4;
+    uint8_t group : 1;   // In the compact list. Its slots come after the other ones of a frame.
+    uint8_t spare : 1;   // For waiting older records. An empty answer says nothing about the link.
+    constexpr Slot(uint8_t place = 0, uint8_t dataSf = multiclient::kBaseSf, uint8_t frame = 0, uint8_t repeat = 0,
+                   bool listed = false, bool older = false)
+        : position(place), offset(frame), every(repeat), sf(dataSf & 15), group(listed), spare(older) {}
 };
+static_assert(sizeof(Slot) == 4, "A table has 192 of them in RAM");
 struct Table {
     Slot entries[kEntries + multiclient::kPopulationLimit]{};
     uint8_t n = 0, repeats = 0, frames = 0, slots = 0;  // Entries, those with repeats, frames of the span, all slots.
@@ -186,7 +191,8 @@ struct Table {
     bool turns = false;
     uint16_t listBits = 0;
     using List = bf::v10::List;
-    struct Turn { uint8_t position, sf, offset; } walk[kGroupSlots]{};
+    struct Turn { uint16_t position : 7, sf : 4, offset : 5; } walk[kGroupSlots]{};
+    static_assert(sizeof(Turn) == 2 && multiclient::kPopulationLimit <= 128 && kMaxFrames <= 32);
     uint8_t walked = 0, nextStart = 0, nextRound = 0;
     List list;  // As the Beacon carries it, in the form of turns. The other form is in the entries of the group.
     void reset() { n = repeats = frames = slots = members = cycle = walked = 0; turns = complete = false; listBits = 0; }

@@ -5,42 +5,51 @@
 namespace adaptive_lora {
 RecordFilter::Verdict RecordFilter::check(uint16_t position, uint32_t stream, uint16_t sequence) const {
     if (position >= multiclient::kPopulationLimit || !stream) return Verdict::STALE;
-    for (const auto& window : windows_[position]) {
-        const uint16_t behind = uint16_t(window.highest - sequence);
-        if (window.stream == stream && behind < kRecordWindow && ((window.seen >> behind) & 1u)) return Verdict::DUPLICATE;
+    const auto& w = windows_[position];
+    for (uint8_t i = 0; i < kWindows; ++i) {
+        const uint16_t behind = uint16_t(w.highest[i] - sequence);
+        if (w.stream[i] == stream && behind < kRecordWindow && ((w.seen[i] >> behind) & 1u)) return Verdict::DUPLICATE;
     }
     return Verdict::NEW;
 }
 
 void RecordFilter::accept(uint16_t position, uint32_t stream, uint16_t sequence) {
     if (position >= multiclient::kPopulationLimit || !stream) return;
-    auto& windows = windows_[position];
+    auto& w = windows_[position];
     // The window that already covers the number, else one that it extends, else the one used longest ago.
     uint8_t found = kWindows;
     for (uint8_t i = 0; i < kWindows && found == kWindows; ++i)
-        if (windows[i].stream == stream && uint16_t(windows[i].highest - sequence) < kRecordWindow) found = i;
+        if (w.stream[i] == stream && uint16_t(w.highest[i] - sequence) < kRecordWindow) found = i;
     for (uint8_t i = 0; i < kWindows && found == kWindows; ++i) {
         // Never shift out an accepted record. It can still wait in the queue of the Client.
-        const uint16_t ahead = uint16_t(sequence - windows[i].highest);
-        if (windows[i].stream == stream && ahead && ahead < kRecordWindow && !(windows[i].seen >> (kRecordWindow - ahead))) found = i;
+        const uint16_t ahead = uint16_t(sequence - w.highest[i]);
+        if (w.stream[i] == stream && ahead && ahead < kRecordWindow && !(w.seen[i] >> (kRecordWindow - ahead))) found = i;
     }
-    Window window{stream, sequence, 0};
+    uint16_t highest = sequence;
+    uint64_t seen = 0;
     if (found == kWindows) found = kWindows - 1;
     else {
-        window = windows[found];
-        const uint16_t ahead = uint16_t(sequence - window.highest);
+        highest = w.highest[found];
+        seen = w.seen[found];
+        const uint16_t ahead = uint16_t(sequence - highest);
         if (ahead < kRecordWindow) {
-            window.seen <<= ahead;
-            window.highest = sequence;
+            seen <<= ahead;
+            highest = sequence;
         }
     }
-    window.seen |= uint64_t{1} << uint16_t(window.highest - sequence);
-    for (uint8_t i = found; i; --i) windows[i] = windows[i - 1];
-    windows[0] = window;
+    seen |= uint64_t{1} << uint16_t(highest - sequence);
+    for (uint8_t i = found; i; --i) {
+        w.stream[i] = w.stream[i - 1];
+        w.highest[i] = w.highest[i - 1];
+        w.seen[i] = w.seen[i - 1];
+    }
+    w.stream[0] = stream;
+    w.highest[0] = highest;
+    w.seen[0] = seen;
 }
 
 void RecordFilter::clear() {
-    for (auto& windows : windows_) for (auto& window : windows) window = Window{};
+    for (auto& w : windows_) w = Windows{};
 }
 
 SinkResult RecordSink::deliver(void* self, const PayloadDelivery& packet) {
