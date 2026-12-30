@@ -77,9 +77,9 @@ class ReportingTests(unittest.TestCase):
     def test_preflight_discards_ages_and_compares_observer(self):
         reports = self.reports()
         job = next(study.preflight_jobs())
-        with mock.patch.object(study, "invoke", side_effect=((reports, []), (reports, ["10", "20"]))):
+        with mock.patch.object(study, "invoke", side_effect=((reports, [], .03), (reports, ["10", "20"], .04))):
             self.assertEqual(study.simulate("engine", "observer", job, 1).keys(), {"seconds", "stock_seconds"})
-        with mock.patch.object(study, "invoke", side_effect=((reports, []), (reports[:2], ["10", "20"]))):
+        with mock.patch.object(study, "invoke", side_effect=((reports, [], .03), (reports[:2], ["10", "20"], .04))):
             with self.assertRaisesRegex(ValueError, "Observer changed"):
                 study.simulate("engine", "observer", job, 1)
 
@@ -103,6 +103,14 @@ class ReportingTests(unittest.TestCase):
             study.summarize(rows)
         self.assertEqual([study.decision(value) for value in (.99, 1, 1.05, 1.051)],
                          ["better", "level", "level", "worse"])
+
+    def test_manifest_rejects_changed_design_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "manifest.json"
+            study.publish(path, {"design": 1}, frozen=True)
+            with self.assertRaisesRegex(ValueError, "differs from"):
+                study.publish(path, {"design": 2}, frozen=True)
+            self.assertEqual(json.loads(path.read_text()), {"design": 1})
 
     def test_failed_run_leaves_completed_rows_for_resume(self):
         first, second = itertools.islice(study.preflight_jobs(), 2)

@@ -9,6 +9,7 @@ import hashlib
 import itertools
 import json
 import math
+import os
 from pathlib import Path
 import random
 import re
@@ -17,6 +18,7 @@ import sqlite3
 import statistics
 import subprocess
 import tempfile
+import threading
 import time
 
 from tools import v9_study, v10_joint_study as plan8, v10_study as plan7
@@ -57,7 +59,9 @@ METRICS = ("age", "worst10", "worst50", "best50", "delivery_share", "delivery_ag
 PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
 BUDGET_S = 4 * 3600
+LOCK_WAIT_S = 600
 TIMEOUT_S = 120
+STOP_REQUESTED = threading.Event()
 
 
 def generate():
@@ -143,7 +147,28 @@ def run_counts():
 
 
 def heavy(slot):
-    return ["lockf", "-k", f"/tmp/heavy{slot}.lock"]
+    return ["lockf", "-k", "-t", str(LOCK_WAIT_S), f"/tmp/heavy{slot}.lock"]
+
+
+def stop_on_signal(signum, frame):
+    STOP_REQUESTED.set()
+    signal.default_int_handler(signum, frame)
+
+
+def collect(process):
+    deadline = time.monotonic() + LOCK_WAIT_S + TIMEOUT_S
+    while True:
+        try:
+            return process.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            if STOP_REQUESTED.is_set() or time.monotonic() >= deadline:
+                # lockf starts a child. End the whole group before releasing the slot.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.communicate()
+                raise
 
 
 def invoke(engine, options, arm, seed, slot):
@@ -152,16 +177,23 @@ def invoke(engine, options, arm, seed, slot):
         folder = Path(folder)
         scenario = folder / "scenario.txt"
         scenario.write_text("".join(f"{key}={value}\n" for key, value in options.items()), encoding="ascii")
-        result = subprocess.run([*heavy(slot), engine, "--scenario", scenario, "--sf-policy", sf, "--access", access,
-                                 "--seed", str(seed), "--out", folder], capture_output=True, text=True, timeout=TIMEOUT_S)
-        if result.returncode:
-            raise ValueError(f"Engine exited with code {result.returncode}")
+        # Time the engine inside the shared lock so other jobs do not inflate the projection.
+        command = [*heavy(slot), "/usr/bin/time", "-p", engine, "--scenario", scenario, "--sf-policy", sf,
+                   "--access", access, "--seed", str(seed), "--out", folder]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              start_new_session=True, env=os.environ | {"LC_ALL": "C"}) as process:
+            stdout, timing = collect(process)
+            if process.returncode:
+                raise ValueError(f"Engine exited with code {process.returncode}")
+        match = re.fullmatch(r"\s*real ([0-9.]+)\s+user [0-9.]+\s+sys [0-9.]+\s*", timing)
+        if not match:
+            raise ValueError("Invalid engine timing line")
         (run,), (power,), clients = (engine_csv(folder / f"{name}.csv") for name in ("run", "power", "power_clients"))
     if (run["evidence"], run["feasible"], run["seed"], run["access"], run["sf_policy"]) != ("MODEL", "1", str(seed), access, sf):
         raise ValueError("Wrong engine identity or infeasible scenario")
     if len(clients) != int(run["clients"]) or len(clients) != options["clients"]:
         raise ValueError("Incomplete client report")
-    return ({key: value for key, value in run.items() if key not in HOST_FIELDS}, power, clients), result.stdout.splitlines()
+    return ({key: value for key, value in run.items() if key not in HOST_FIELDS}, power, clients), stdout.splitlines(), float(match[1])
 
 
 def metrics(reports, trace):
@@ -195,18 +227,16 @@ def metrics(reports, trace):
 def simulate(engine, observer, job, slot):
     cell, depth, arm, seed, setting = job
     options = options_for(cell, depth, arm, setting)
-    started = time.perf_counter()
-    reports, extra = invoke(engine, options, arm, seed, slot)
+    reports, extra, stock_s = invoke(engine, options, arm, seed, slot)
     if extra:
         raise ValueError("Unexpected stock engine trace")
-    stock_s = time.perf_counter() - started
-    trace = None
+    observer_s, trace = 0, None
     if seed in PREFLIGHT_SEEDS or seed in EVALUATION_SEEDS:
-        observed, trace = invoke(observer, options, arm, seed, slot)
+        observed, trace, observer_s = invoke(observer, options, arm, seed, slot)
         if reports != observed:
             raise ValueError("Observer changed model results")
     values = metrics(reports, trace)
-    result = {"seconds": time.perf_counter() - started, "stock_seconds": stock_s}
+    result = {"seconds": stock_s + observer_s, "stock_seconds": stock_s}
     if seed in TUNING_SEEDS:
         result["values"] = {"age": values["age"]}
     elif seed in EVALUATION_SEEDS:
@@ -214,9 +244,18 @@ def simulate(engine, observer, job, slot):
     return result
 
 
-def publish(path, data):
+def json_text(data):
+    return json.dumps(data, indent=2, allow_nan=False) + "\n"
+
+
+def publish(path, data, frozen=False):
+    payload = json_text(data)
+    if frozen and path.exists():
+        if path.read_text(encoding="ascii") != payload:
+            raise ValueError(f"{path.name} differs from the saved study")
+        return
     new = path.with_suffix(".new")
-    new.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="ascii")
+    new.write_text(payload, encoding="ascii")
     new.replace(path)
 
 
@@ -425,15 +464,19 @@ def main():
 
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    STOP_REQUESTED.clear()
+    signal.signal(signal.SIGINT, stop_on_signal)
+    signal.signal(signal.SIGTERM, stop_on_signal)
     try:
         with (out / "study.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             with closing(sqlite3.connect(out / "runs.sqlite")) as db:
                 study = Study(out, db, args.workers)
+                publish(out / "manifest.json", manifest(), frozen=True)
                 if not study.engine.exists() or not study.observer.exists():
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'identity'").fetchone():
+                        raise ValueError("Resume requires both original binaries")
                     build(out / "build")
-                publish(out / "manifest.json", manifest())
                 identity = study.identify()
                 if (out / "results.json").exists():
                     print("Study already complete.")
@@ -446,9 +489,7 @@ def main():
                 winners, scores = study.tune()
                 frozen = {"winners": [[*key, setting] for key, setting in winners.items()], "scores": scores}
                 saved = out / "settings.json"
-                if saved.exists() and saved.read_text(encoding="ascii") != json.dumps(frozen, indent=2, allow_nan=False) + "\n":
-                    raise ValueError("Saved calendar settings differ from the tuning rows")
-                publish(saved, frozen)
+                publish(saved, frozen, frozen=True)
                 records = study.run(evaluation_jobs(winners))
                 publish(out / "results.json", {
                     "evidence": "MODEL", "on_air": "NOT MEASURED", "identity": identity,

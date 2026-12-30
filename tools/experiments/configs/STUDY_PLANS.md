@@ -791,7 +791,7 @@ all evaluation rows, failed attempts and complete results. Publish every planned
 
 `dry-run` prints the plan identity and counts without starting the engine. The preflight uses N06, N08, N16 and N19, one
 preflight seed for each, both depths and all arms with both guards for the calendar. The preflight checks stock and observer
-agreement and retains counts and elapsed times only. It prints no age. There are 32 preflight pairs, 73,920 single-engine
+agreement and retains counts and elapsed times only. It prints no age. The engine is timed inside each shared lock. There are 32 preflight pairs, 73,920 single-engine
 tuning runs and 4,032 paired evaluation runs, or 82,048 engine calls in all. In a study folder, budget the longest stock
 preflight time per tuning run and the longest paired time per evaluation run, divide by the worker count, add 25% and
 allow 5 min for outputs. Start tuning only if this projection fits four hours. The projection is an estimate, and actual
