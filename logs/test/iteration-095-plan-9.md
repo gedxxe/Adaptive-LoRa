@@ -36,7 +36,7 @@ This part was written after the result. Plan 9 has not isolated a cause.
 A possible reading: a weak Client starts in the SF10 link band, but the Beacon goes at SF9, and a slot of the table is good for one span only. A Client that misses the Beacon has no table slot. The calendar goes on for its whole hold after one sync, 7,200 s in 16 of the 20 joint cells with eight records, 3,600 s in N15 and N17 and 960 s in N01 and N16. A Client may also repeat a sample in up to 2 to 15 of its next slots, as tuned.
 This agrees with cause A of the [root-cause runs](iteration-095-root-cause.md), which kept the slots of a Client for 2 h. Those runs isolated it for wire v10 in the cells of plan 8, not for v11 in these.
 
-Later development runs on four of these used cells (`MODEL`, 12 other seeds) name the Beacon at SF9 as one cause and not the only one. Collisions of Clients that heard no table are another. [Runs and caveats](iteration-095-weak-client-cause.md)
+Later development runs on four of these used cells (`MODEL`, 12 other seeds) name the Beacon at SF9 as one cause and not the only one. Collisions in open and rescue slots of Clients without a usable table slot are another. [Runs and caveats](iteration-095-weak-client-cause.md)
 
 ## Limits
 

@@ -25,22 +25,24 @@ struct Network {
     unsigned lastB[N]{}, worst = 0, worstF = 0, longest = 0, turnTables = 0, lists = 0, left = 0, least = 999;
     uint8_t slots = 0, start = 0, round = 0;
 
-    double rate(double burst) const { return ppm ? (ppm * 3600 - burst) / 3600e6 : 1; }
+    // Frames between two packets of this airtime, as in the firmware with its room for a fast clock.
+    uint32_t spacing(uint32_t air, uint32_t longest) const {
+        return ppm ? uint32_t(ds::Pacer::spacingFrames(air, 3600360000, uint64_t(ppm * 3600), longest + 2000000, bf::v10::kFrameUs)) : 1;
+    }
     // Builds the table of Beacon b and counts it. taken: nobody answers, and the Gateway forgets the polls.
     template <class Sf, class Backlog, class Next>
     bool step(unsigned b, uint8_t open, bool echo, bool taken, Sf sf, Backlog backlog, Next next) {
-        const double gw = rate(1167360 + 2e6), cl = rate(bf::dataAir(kCeiling, 10) + 2e6);
         ss::Rules r;
         // Every field, so that the result does not depend on the defaults.
         r.minFrames = ss::kMinFrames, r.maxFrames = ss::kMaxFrames, r.order = ss::Order::INDEX, r.repeat = true;
         r.group = 3, r.turnMax = 32, r.turnMin = 4, r.ahead = 16, r.quiet = 6, r.load = .8f, r.margin = 1.2f, r.tight = true;
         r.steady = .15f, r.steadyMax = 32, r.defer = 0, r.open = 2.5f, r.time = .6f, r.fill = .9f, r.drain = true;
         r.turnStart = start, r.turnRound = round;
-        const ss::Feedback fb{slots, open, uint8_t(echo && (slots || open))};
-        const auto gap = [&](uint32_t air) { return std::max<uint32_t>(2, uint32_t(std::ceil(air / (gw * 7.5e6)))); };
+        const ss::Feedback fb{slots, open, uint8_t(echo && (slots || open)), bf::v10::RescueRule::kBits};
+        const auto gap = [&](uint32_t air) { return std::max<uint32_t>(2, spacing(air, multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf))); };
         ss::Table t;
         ss::Builder(c, sent, N, kCeiling, true, sf,
-                    [&](uint8_t s) { return uint32_t(std::ceil(bf::dataAir(kCeiling, s) / (cl * 7.5e6))); }, backlog, gap, r)
+                    [&](uint8_t s) { return spacing(bf::dataAir(kCeiling, s), bf::dataAir(kCeiling, 10)); }, backlog, gap, r)
             .build(t, frame, uint16_t(b), fb);
         if (!t.frames) return false;
         if (t.turns) ++turnTables, start = t.nextStart, round = t.nextRound;

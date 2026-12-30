@@ -661,3 +661,15 @@ Added on 30 December 2026. Freeze commit `2d8c079b`, engine `90630206`. The one 
 **Checks.** The tables come from the saved rows with `python -m tools.plan9_record --check`. All 868 comparisons made from these rows equal the results file of the run. A second script, written by another agent, gave the same numbers from the database. Python 477/477 at `8fa80391` in three parts of 53, 95 and 329 on macOS arm64 ([log](../../logs/test/iteration-095-plan-9-python.log)). The commit after it changes documents and this log only. No native test and no firmware build ran, because no engine, firmware or plan changed.
 
 **Open.** Why weak Clients lose so much. Plan 9 shows the size of the loss and does not isolate a cause.
+
+## Iteration 099 report and operator pages for wire v11
+
+2026-12-31. Branch `gedxxe/099-report` from `main` at `0ab870b934a8f4373965d3368c25c51d1a48d1da`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3.
+
+The report uses the wire v11 Beacon header in Propositions 2 and 3 (ERR-296). It describes the current planner, queue, launch and link rules in Algorithms 1 to 4. The model interventions isolate contributions from the SF9 Beacon and rescue-slot collisions. The open-slot collision count gives no estimate of its contribution. The A4 scorer includes the time for the last Beacon in the outage limit and the upper bound for observing `LINK_LOST` (ERR-297). The operator pages give the timing in English and Chinese.
+
+The worker ran the checks on macOS arm64. Python 3.11.18 passed 484/484 after restoring three archived Plan 7 rows omitted from Table 8. Apple Clang 21.0.0 passed `test_runtime` 42/42, `test_span_evidence` 66/66 and `test_delivery` 85/85 in both Adaptive and Rotation Mode. Zero tests skipped. [Python log](../../logs/test/iteration-099-report-python.log) · [Native log](../../logs/test/iteration-099-report-native.log)
+
+Consistency, inventory, claims, figures and four record checks passed. The worker rendered and inspected four algorithm PNGs and the eight updated SVGs. A separate reviewer checked the earlier report and figures and found the issues corrected here. The final corrections were checked by their author only.
+
+The firmware image and remaining native suites were not run. Board recovery, timing, range and other on-air behavior are NOT MEASURED. G5 stays open for review and board evidence.

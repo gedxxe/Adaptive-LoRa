@@ -47,9 +47,9 @@ and log. What still needs a board.
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | B1, B6 |
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
-| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
+| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
-| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A change of the planner after plan 9. The effect is small |
+| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -63,10 +63,10 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
-| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` data are damaged logs `V10_SESSION` with `result=unavailable`, also after a reset. |
+| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` entry has a wrong data CRC, so that the read erases it, logs `V11_SESSION` with `result=unavailable`, also after a reset. A damaged entry header is not covered. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
-| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
+| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the `V11_SLOT` lines with `result=not_heard`. |
 | B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
 | B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10 and is reached by its third probe. Record the time. |
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
@@ -107,7 +107,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-255 | Only with the option for a fixed SF: a Client under a 1 % limit sends its first DATA. |
 | B12 | ERR-284 | After a Gateway RESET, `frame` in `V11_LINK_STATUS` of a Client starts again at the number of the first Beacon it hears. |
 | B12 | ERR-285 | `SECURE_PROFILE` of a Client shows `floor_saved=1` after its first ACK in a session, and the same `session_floor` after a RESET. |
-| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V10_LOWER_BOOT` with the right `source_id`. |
+| B12 | ERR-256 | Two boards with one Client image: the Gateway logs `V11_LOWER_BOOT` with the right `source_id`. |
 | B12 | ERR-183, ERR-184, ERR-185 | The Client keeps frame order across radio recovery. On-air reference stability and session transition timing remain to be checked. |
 | B11 | ERR-287 | With an unreachable network, check radio retries every 600 s and the Gateway silence threshold of 4,200 s with no overdue due hint. Check that healthy hourly reports cause no restart. |
 | B11 | ERR-290 | With the queue flash made unwritable and the radio working, check that new samples can arrive after repeated write failures and that the store failure counter rises. |
@@ -380,6 +380,8 @@ packet, five of six packets were sent. The program is not in the tree. The
 charge never exceeds the duty limit. The software time on a board is NOT
 MEASURED (B3). No fix in this iteration, because the firmware stays
 unchanged.
+
+Test, noted 2026-12-30: No regression test. The packets it concerned left the firmware with wire v7.
 
 ## ERR-167 — RF_PROFILE reports a missing profile for a refused record
 
@@ -905,6 +907,8 @@ Fix: The profiles of the runbook and of the conformance test use `interval_ms` 1
 
 Check: The same host pairs with 10,000 left 2 slots empty, both in the first ten frames, with 1 and with 64 registered Clients. These runs are not in the repository. A board run is NOT MEASURED.
 
+Test, noted 2026-12-30: No regression test. The host runs behind the check are not in the repository.
+
 ## ERR-213 — The replay refuses the log of a good conformance run
 
 Severity LOW. Status CLOSED — VERIFIED. Iteration 089, wire v8, third review.
@@ -945,6 +949,8 @@ Fix: Wire v9: one Beacon holds the slots of all frames until the next one (ADR-1
 
 Check: In `MODEL` the age at 1 % is 0.57 to 0.73 times that of wire v8. [Map](../../logs/test/iteration-090-wire-v9-map.csv)
 
+Test, noted 2026-12-30: `a_span_of_one_minute_serves_every_known_sample` in `test_wire_v9_pair` covers slots in the frames of a span that have no Beacon.
+
 ## ERR-217 — A board stays silent for one hour after each reset
 
 Severity MEDIUM. Airtime account. Status CLOSED — VERIFIED. Iteration 090, wire v8.
@@ -974,6 +980,8 @@ The thresholds could fall by 4 dB after answers, so the next loss came on a link
 Fix: At most 1 dB down, and a span longer than two frames uses the large step (ADR-117).
 
 Check: 5 % younger data on development seeds (`MODEL`). The step sizes are not checked on recorded links.
+
+Test, noted 2026-12-30: `test_sf_rule` in `tools/test_research_sync.py` pins the lower bound of −1 dB. No test covers the step after a long span alone.
 
 ## ERR-220 — One shared pause can keep a Client out of the network
 
@@ -1065,6 +1073,8 @@ Fix: The calendar gives slots by the report period, and both it and the variant 
 
 Check: Against the old calendar the data were 0.82 to 0.92 times as old with 64 or 128 Clients and no limit or 1 %, against the new one 0.90 to 0.98 times.
 
+Test, noted 2026-12-30: `test_baseline_settings_and_queue` in `tools/test_v9_study.py` checks that the weight by report period reaches the calendar.
+
 ## ERR-229 — The search for the ALOHA settings drops the best ones
 
 Severity HIGH. Model comparison. Status CLOSED — VERIFIED. Iteration 090, wire v9 study.
@@ -1076,6 +1086,8 @@ Fix: All settings now run 24 h in each step of the search. The study ran again w
 Check: The age of ALOHA no longer rises when the limit is relaxed, apart from 2 % for the slotted form with 64 Clients. At nine cells no setting outside the search was more than 0.1 % younger. [Log](../../logs/test/iteration-090-wire-v9-tuning-edge.log)
 
 Correction, 2026-12-28. The 32 % above has no source in the archive. The corrected settings ran on the seeds of the first run, 9600 to 9639, for all 14 pairs of a plane cell and a form of ALOHA whose setting changed. The value is the geometric mean of the age in the first run divided by the age with the corrected setting, with a paired 95 % interval (`MODEL`). The largest is 1.43 [0.98, 2.07], slotted with 16 Clients at 0.7 %. Its median is 1.00: four of the 40 seeds, with ages of 4.0, 7.5, 63 and 105, decide it. With 64 Clients at 0.7 % it is 1.22 [1.17, 1.28] slotted and 1.18 [1.12, 1.24] pure, with 128 Clients 1.14 [1.10, 1.18] slotted at 0.7 % and 1.08 [1.04, 1.13] pure at 1 % and above. The fault and its repair stay as described. [Rows](../../logs/test/iteration-092-wire-v9-first-run-aloha.csv)
+
+Test, noted 2026-12-30: `test_a_looser_limit_gets_the_better_setting_of_a_stricter_one` in `tools/test_v10_study.py` guards the later search against the fault that the figure showed. The search of the wire v9 study has no test of its own.
 
 ## ERR-230 — The list of open attempts is too short, then too large
 
@@ -1139,6 +1151,8 @@ Fix: The queue starts with `LATEST_VALUE`.
 
 Check: By reading `firmware_runtime.cpp` and the queue tests with one place. No test reads the policy of the default queue.
 
+Test, noted 2026-12-30: `the_default_ram_queue_keeps_the_latest_value` in `test_runtime`, written after the check above. It fails with the old policy.
+
 ## ERR-236 — The bound on the wait forgets the open slots
 
 Severity LOW. Research report. Status CLOSED — VERIFIED. Iteration 090, documents.
@@ -1148,6 +1162,8 @@ Proposition 3 said that each registered Client gets a slot within a number of Be
 Fix: The wait ends with a slot or with a reception in an open slot, in the proposition and in all places that quote it.
 
 Check: `MulticlientLink` calls `demand_schedule::poll` for each valid DATA, also in the open part, and this sets the last turn.
+
+Test, noted 2026-12-30: No regression test. It was a fault of the text.
 
 ## ERR-237 — The report does not say what the calendar does not know
 
@@ -1161,6 +1177,8 @@ Check: The ratios were computed again from the rows of both runs, seeds 9800 to 
 
 Correction, 2026-12-28. Commit `f5d35a2` plans phase-aware repeats only when the Client can transmit them. The corrected calendar was tuned again on seeds 1 to 10 with 2, 3, 7 or 15 repeats and 0 or 1 SF steps. On seeds 9800 to 9839 the adaptive-to-calendar ratio is 1.029 to 1.076 across the ten cells with 64 or 128 Clients at 1 % or more or without a limit (`MODEL`). The comparison with the calendar of the plan still uses the archived confirming run. [Rows](../../logs/test/iteration-090-wire-v9-calendar-known-sampling-times.csv)
 
+Test, noted 2026-12-30: No regression test. It was a fault of the text.
+
 ## ERR-238 — Sorting the slot table allocates heap memory
 
 Severity MEDIUM. Gateway scheduler. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
@@ -1171,6 +1189,8 @@ in `span_schedule.h` allocated a temporary buffer from the heap.
 Fix: Commit `d3a36ad` uses a stable insertion sort on the existing table.
 
 Check: All 107 model runs in the comparison gave the same age before and after the change. Timing on a board is NOT MEASURED.
+
+Test, noted 2026-12-30: `test_the_slot_selection_uses_nothing_that_takes_heap_memory` in `tools/test_architecture.py` reads the source and fails with `std::stable_sort`. `the_selection_takes_no_heap_memory` in `test_span_evidence` counts allocations in a native run and fails with a heap buffer in the selection. With Apple's C++ library it does not see `std::stable_sort`, which takes no buffer for a table of this size.
 
 ## ERR-239 — The model advances the last-send frame after an empty poll
 
@@ -1184,6 +1204,8 @@ Fix: Commit `f5d35a2` checks for an answer or an unanswered due poll before adva
 Check: All 3,080 adaptive runs of the third study were repeated. Of 77 cells, 70 were unchanged. The seven changed cells
 all had a queue and changed by at most 0.22 % in age. The mean ratio after the fix was 1.00002. The archived study results are retained.
 
+Test, noted 2026-12-30: No regression test. The repeated runs are the only check.
+
 ## ERR-240 — The calendar with known sampling times plans repeats without airtime
 
 Severity MEDIUM. Experiment engine. Status CLOSED — VERIFIED. Iteration 090, wire v9 in development.
@@ -1195,6 +1217,8 @@ Fix: Commit `f5d35a2` checks that the repeat fits the Client's pacing and leaves
 
 Check: With the corrected calendar and seeds 9800 to 9839, the adaptive-to-calendar age ratios were 1.029 to 1.076 for 64 or
 128 Clients at 1 % or more or without a limit (`MODEL`). This supersedes the 1 to 6 % difference in ERR-237. The adaptive data were 3 to 8 % older.
+
+Test, noted 2026-12-30: `test_calendar_with_known_sampling_times_plans_slots_with_airtime` in `tools/test_experiment_engine.py`.
 
 ## ERR-241 — A forged Beacon ends the session at a radio restart
 
@@ -1696,11 +1720,15 @@ Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on th
 
 The model skipped record numbers for samples refused by a full queue. Firmware counts them, so a gap can inform the Gateway's rate estimate. Omitting the gap made the model learn too low a rate for some Clients. The final comparison enables refused-sample counting in both arms and reports delivery as a share of all generated samples. See the [comparison](../research/README.md#wire-v11-development-results).
 
+Test, noted 2026-12-30: `test_queue_of_the_engine_follows_the_numbers_and_the_line_of_the_firmware` in `tools/test_experiment_engine.py`.
+
 ## ERR-282 - The wire v11 study used different sample selection times in its two arms
 
 Severity HIGH for the results, host model only. Status CLOSED — VERIFIED on the host. Iteration 095, wire v10 baseline.
 
 The earlier engine moved selection to launch in the v11 arm while the v10 arm could still select earlier. The final comparison applies launch-time selection to both arms. See the [comparison](../research/README.md#wire-v11-development-results).
+
+Test, noted 2026-12-30: `test_wire_v10_and_v11_table_launch_reads_the_latest_sample` in `tools/test_experiment_engine.py`.
 
 ## ERR-283 - A dead transmitter showed OK under a duty limit
 
@@ -1734,7 +1762,7 @@ Check: `a_session_floor_that_was_not_saved_is_saved_later` in `test_virtual_benc
 
 ## ERR-286 - A repeat did not refresh the window of its record
 
-Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, Gateway delivery filter.
+Severity LOW. Status CLOSED — VERIFIED on the host. Iteration 096, Gateway delivery filter.
 
 A repeated record can still wait in the Client queue after the Gateway has recorded it. The receiver suppresses the repeat, but used to leave its window marked as unused. Refresh that window. When two windows cover a sequence number, choose the one that already contains it before choosing an overlapping window. The earlier patch chose the first covering window and could move it, increasing duplicate deliveries in eight of 18 queue-model cells. With at most 2 % restart probability per span, 400 seeds and 2,000 spans per cell, duplicate deliveries across 12 cells were 2,365 before the patch, 2,214 with the first patch and 1,636 with the corrected patch. Across six cells at 10 % restart probability the counts were 58,332, 49,713 and 49,811. The application still needs its durable duplicate key.
 
@@ -1750,7 +1778,7 @@ Checks: `a_gateway_receiver_that_stops_before_the_first_data_comes_back`, `a_gat
 
 ## ERR-288 - The full-registry test depended on the tests before it
 
-Severity LOW. Status CLOSED, VERIFIED on the host. Iteration 096, `test_virtual_bench`.
+Severity LOW. Status CLOSED — VERIFIED on the host. Iteration 096, `test_virtual_bench`.
 
 The entropy counter ran across tests. Six starts gave 13, 14, 17, 16, 13 and 15 Beacons with lists in a test that required a list in more than half of the Beacons. The Gateway can take about an hour to learn the full registry. Reset the entropy counter before every test and give `a_full_registry_shares_the_channel_by_lists` 4,800 s. Keep the old bounds and require each Beacon after 3,900 s to list all 128 Clients in turn order. This is a host test repair.
 
@@ -1863,3 +1891,31 @@ Input: a Client misses the Beacon of a span and sends in one of the two reserved
 Root, in `span_schedule.h`: `slotEmpty()` counts the misses of one Beacon once only if the Client did not answer since that Beacon. DATA in a reserved slot is taken as such an answer, although it shows that the Client did not hear the Beacon. Each later miss then counts, and a run of two or more counts as two losses. If the span is dead, `DeadSpan` leaves out this Client for the same reason, so its misses stay.
 
 Effect: a slightly too careful SF for that Client. How often it happens was not counted, and on air it is NOT MEASURED. Not repaired before the planner is frozen for plan 9, because the effect is small and a repair changes the planner. No bench test is planned.
+
+Note, 2026-12-30: plan 9 has run with this limit. One place for a repair is `slotEmpty()`, another `DeadSpan::endFrame`. It changes the frozen planner, so it waits for the [decision of the owner](../agents/STATE.md).
+
+## ERR-296 - Two bounds of the report counted the Beacon header of wire v10
+
+Severity LOW. Status CLOSED — VERIFIED (`ANALYTICAL`, `MODEL`). Research report, Propositions 2 and 3. Older than plan 9: the header grew from 43 to 46 bits with wire v11 (ADR-122). Found by a reader of the algorithms in iteration 099. No firmware changes.
+
+Proposition 2 gave 603.4 and 625.7 ms as the lowest and highest constant of the Beacon airtime. For wire v11 they are 605.184 and 627.371 ms, over all 2,015 pairs of entries and frames that fit in 237 B. A counterexample to the old upper value: 16 frames with 49 entries and 49 acknowledged slots have 184 B and 943.104 ms, and the old bound allowed 942.4 ms.
+
+Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
+
+Root: `tools/experiments/bounds/wait_bound.py` had its own number 43, and the constants of Proposition 2 stood only in the text. The hostile search also left out the three bits and used an approximate pacing.
+
+Repair: the tool takes the header from `tools/model_span_frame.py`, and the search passes the feedback of the firmware and uses its pacer. 108,000 wire v11 tables without and 108,000 with spans taken back have longest waits of 18, 18, 18, 20 and 30 sent Beacons, and 21, 21, 21, 30 and 57 with spans taken back. None exceeds its bound.
+
+Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
+
+## ERR-297 - The scorer of A4 rejects a healthy Client at the edge
+
+Severity LOW. Status CLOSED — VERIFIED. Bench scorer `tools/bench_acceptance.py`, found by the reading of the operations page in iteration 099. Older than wire v11: since ERR-270. No firmware changes and no recorded bench result is affected, because A4 has not run on a board.
+
+Expected: a Client that reports `LINK_LOST` as the firmware computes it passes A4. Observed: at a limit of 1 % and after a span of 32 frames the state can change 721.500 s after the last Beacon, and the next `health` line can come 7.5 s later, at 729.000 s. The scorer accepted at most 727.5 s. After the shortest threshold of 60 s it accepted 67.5 s, and the line can come at 68.934 s.
+
+Root: ERR-270 gave the last Beacon 1.43 to 1.50 s more to end, in the firmware only. The scorer kept the threshold and one frame for the `health` line.
+
+Fix: `last_beacon_us()` computes this time from the terms of `MulticlientLink::lastBeaconUs`: launch window, retune time, 100 ppm of the threshold, one launch window for each of the three Beacons and the airtime of 237 B at SF9. The outage has to last as long as the new bound, so it is up to 1.5 s longer too. The lower bound stays at the threshold.
+
+Check: `test_a4_span_limit_uses_profile_pace_and_last_span` in `tools/test_bench_acceptance.py` passes a line at 729.000 s and refuses one at 729.001 s, and the same at 68.934 and 68.935 s. The two healthy cases fail with the old bound. `test_a4_waits_as_long_as_the_firmware` and static assertions in `test_runtime` hold the scorer and the firmware to the same three values. The bound leaves no time for a delay of the firmware loop or of the serial line, which is NOT MEASURED.

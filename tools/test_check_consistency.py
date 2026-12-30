@@ -410,6 +410,12 @@ class ConsistencyTests(unittest.TestCase):
                     "max_group 128, the firmware prints 64",
                     "CONFIGURATION.md: kMaxSlots must be 216")
 
+    def test_header_table_gives_the_wire_version_of_both_packets(self):
+        self.mutate("docs/en/SCHEDULED_LINK.md", "| Wire version | 11 | 11 |", "| Wire version | 10 | 10 |")
+        self.mutate("docs/zh-CN/SCHEDULED_LINK.md", "| 空口版本 | 11 | 11 |", "| 空口版本 | 11 | 10 |")
+        self.expect("docs/en/SCHEDULED_LINK.md: the header table must give wire version 11",
+                    "docs/zh-CN/SCHEDULED_LINK.md: the header table must give wire version 11")
+
     def test_the_firmware_does_not_include_the_baseline_rules(self):
         self.mutate("src/app/payload_port.h", '#include "common/protocol/demand_schedule.h"',
                     '#include "common/protocol/freshness_scheduler.h"')

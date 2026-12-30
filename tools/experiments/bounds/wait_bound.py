@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
-"""Bound the wait of an eligible Client with the full wire-v9 Builder search.
+"""Bound the wait of an eligible Client with the full Builder search of wire v11.
 
     python -m tools.experiments.bounds.wait_bound
 
@@ -19,9 +19,10 @@ PAYLOAD, CLIENTS, GRACE = 32, 128, 16
 SPANS = (*range(2, 17), *range(18, 33, 2))
 LIMITS_PPM = (5000, 7000, 10000, 20000, 0)
 WINDOW_US = 3_600_000_000
+HEADER_BITS = span.header_bits(11)
 # Fixed header fields, table ACKs, optional open slots and at most one echo.
 FEEDBACK_BITS = sorted({
-    43 + m + (8 * o + span.MAX_FRAMES if o else 0) + 72 * echoes
+    HEADER_BITS + m + (8 * o + span.MAX_FRAMES if o else 0) + 72 * echoes
     for m in range(span.GROUP_SLOTS + 1)
     for o in range(span.MAX_OPEN_ACKS + 1)
     for echoes in (0, 1)

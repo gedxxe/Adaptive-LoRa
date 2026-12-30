@@ -59,12 +59,12 @@ See [boot numbers and key separation](THREAT_MODEL.md#cryptographic-design).
 
 ### Packet layout
 
-Numbers of more than one byte are little endian. Every packet starts with a header of 28 B.
+Numbers of more than one byte are little endian in the header and in the fields before the payload of DATA. The body of the Beacon is a string of bits, and the two numbers of its signature are big endian. Every packet starts with a header of 28 B.
 
 | Offset | Size | Header field | Beacon | DATA |
 |---:|---:|---|---|---|
 | 0 | 2 | Magic `0x4D4C` | | |
-| 2 | 1 | Wire version | 10 | 10 |
+| 2 | 1 | Wire version | 11 | 11 |
 | 3 | 1 | Packet type | Beacon | DATA |
 | 4 | 1 | Reserved, 0 | | |
 | 5 | 1 | Header size, 28 | | |
@@ -99,7 +99,7 @@ a whole byte. The echoes follow.
 | $`n+F`$ | For each frame a one for each entry that starts there, then a zero |
 | $`m`$ | One acknowledgment bit for each table slot |
 | $`7o`$ | Registry position of each acknowledged open DATA, in order of reception |
-| $`o+32`$, none if $`o=0`$ | For each frame of the acknowledged span a one for each reception, then a zero |
+| $`o+32`$, none if $`o=0`$ | For each of the 32 frames from the acknowledged Beacon on a one for each reception, then a zero, also if the span is shorter. A reception in a pause after the span counts here too |
 | $`72e`$ | For each echo its index (1 B: table slot, or 216 + number of the open reception) and the first 8 B of the DATA tag |
 
 <a name="list"></a>
@@ -164,7 +164,7 @@ The first slot of the span starts 340 ms after the end of the Beacon, the first 
 340 ms after the start of the frame. The slot length is
 $`\tau_i=T_{\mathrm{D}}(s_i,L)+140\ \mathrm{ms}+1.5\,(f+1)\ \mathrm{ms}`$ in frame $`f=0,1,\dots`$ of the span, with the announced ceiling $`L`$. The 140 ms are the
 60 ms launch window, 40 ms for CCM, 20 ms for the sink and 20 ms for retuning. The rest is for the clocks, 100 ppm in both directions since the Beacon. It grows to 48 ms in the last of 32 frames,
-where the guard is 188 ms. Open slots always keep 188 ms. The next slot starts
+where the two together are 188 ms. An open slot is always $`T_{\mathrm{D}}(9,L)+188\ \mathrm{ms}`$ long, a reserved one $`T_{\mathrm{D}}(9,L)+356\ \mathrm{ms}`$. The next slot starts
 at the end of the reserved slot, even if DATA is shorter or absent.
 
 ```math
@@ -182,7 +182,7 @@ budgets. [Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 The time from the end of the table part to the tail holds as many open slots at SF9 as fit, at
 most 32, aligned to the end. Except in a rescue frame, the last two of each frame are *reserved*: the table never takes their place,
 and each is 168 ms longer than the others. A Client that did not hear the present Beacon does not know the table. It
-may use only these two after the last known span. This requires a confirmed session and a last span longer
+may use only these two, after the last known span and outside rescue frames. This requires a confirmed session and a last span longer
 than 2 frames. The launch window must end within 480 s of the start of the last verified Beacon.
 The 168 ms cover the older time reference (48 ms) and the launch windows of two Beacons (60 ms each).
 
@@ -201,7 +201,7 @@ So in a network where every Client answers, two frames of three keep their SF9 s
 
 With a 32 B ceiling the slot has 1,656.128 ms: 862.208 ms of DATA, 140 ms of slot work and 653.920 ms of guard. The Client plans its launch 326.960 ms from the start of the slot. The guard on each side allows 60 ms for Beacon launch and 240 ms for a relative difference of 100 ppm over 2,400 s. This leaves 26.960 ms on each side. Launch, retune, reception and clock drift on air are NOT MEASURED. In the model and host radio tests two colliding packets in one rescue slot are both lost.
 
-The Gateway passes valid DATA to the application. Rescue DATA updates the Client’s last send time and any available SNR. If the application acknowledges it, the Gateway updates the record history and the next sample hint. The reception keeps the Client known for the rescue rule for 1,920 frames. It leaves the table poll and silence counters as they were (ADR-125, ERR-280). Open acknowledgments have room for up to 31 receptions with a frame offset of at most 31 from the Gateway's Beacon. One signed Beacon can set the Client's time reference for rescue. An unconfirmed Client waits for its backoff to end. With the flash queue, each record can go out once between Beacons while at most [64 attempts](#open-slots) are open. Rotation Mode has no rescue slot.
+The Gateway passes valid DATA to the application. Rescue DATA updates the Client’s last send time and any available SNR. If the application acknowledges it, the Gateway updates the record history and the next sample hint. The reception keeps the Client known for the rescue rule for 1,920 frames. It leaves the table poll and silence counters as they were (ADR-125, ERR-280). Open acknowledgments have room for up to 31 receptions with a frame offset of at most 31 from the Gateway's Beacon. One signed Beacon can set the Client's time reference for rescue. An unconfirmed Client waits for its backoff to end. With the flash queue, each record can go out once between two heard Beacons, as long as its attempt is [still tracked](#open-slots). Rotation Mode has no rescue slot.
 
 <a name="measured-clock"></a>
 
@@ -222,8 +222,8 @@ Each later Beacon of the session checks the estimate, also after the time refere
 Otherwise one of the Beacons was late. The Client then drops the estimate, returns to the limit of 2,400 s and begins a new baseline at this Beacon. Until the next estimate a gap of more than 480 s begins the baseline again. A signed Beacon that the Client refused always does.
 
 A Client uses an open slot for a record if it has no table slot in the rest of the span. It sends each record at most
-once between two Beacons that it hears, in any kind of slot. The Client keeps 64 open attempts. If it sends more DATA without
-hearing a Beacon, it gives up the oldest attempt, and that record can go out again. After $`j`$ spans with unacknowledged open attempts a new record first
+once between two Beacons that it hears, in any kind of slot, as long as it tracks the attempt. It tracks the last 64 attempts. If it sends more DATA without
+hearing a Beacon, it gives up the oldest attempt with the result `UNKNOWN`, and that record can go out again if the queue still holds it. After $`j`$ spans with unacknowledged open attempts a new record first
 waits a random number of frames below $`2^{\min(j,3)}`$. In a reserved slot after a missed Beacon it does not wait. The Client picks the
 slot at random. Two Clients in one slot are lost.
 
@@ -237,13 +237,12 @@ counts all grid points. After a restart, the Gateway waits for the airtime spaci
 hold. A confirmed Client continues to use the old table and ignores Beacons of the new session until its
 old span ends. DATA sent under the old table during the overlap is lost.
 
-Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. No Client sends before its second Beacon of a session, so a restarted Gateway also listens in the span of its first Beacon. A packet heard there moves the second Beacon later by less than one frame, unless it already lies clear of the next Beacon. That Beacon carries the next frame number, so to a Client it is early, and an unconfirmed Client takes it as its new time reference. If the Gateway hears no old packet by then, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
+Before its first Beacon, an Adaptive Gateway listens at SF10 for old rescue DATA. The first usable packet can move the Beacon later by less than one frame, aligning the reserved rescue slots to the old grid. The first damaged packet also moves it by less than one frame: its end shows the old grid well enough for a packet of any length, and a later usable packet corrects this. The wait covers a whole rescue period of three frames. If airtime defers the first Beacon, listening resumes between attempts until the grid has been found or the Gateway starts a Beacon. No Client sends in the span of its first Beacon of a session, so a restarted Gateway also listens in the span of its first Beacon. A packet heard there moves the second Beacon later by less than one frame, unless it already lies clear of the next Beacon. The Gateway then raises the planned frame number of that Beacon by one, so to a Client it is early, and an unconfirmed Client takes it as its new time reference. If the Gateway hears no old packet by then, the original grid can overlap old rescue DATA, including at Beacons or table slots. Rotation Mode skips the SF10 listening step. See ADR-124.
 [Pacing and duty](RF_PROFILES.md#airtime-accounting)
 
 ### Frame capacity
 
-**ANALYTICAL.** Calculated with
-[`model_span_frame.py`](../../tools/model_span_frame.py). PHY: 125 kHz, CR 4/5, 8-symbol preamble,
+**ANALYTICAL.** Calculated with the formulas above and the clock guard of each frame. [`model_span_frame.py`](../../tools/model_span_frame.py) takes the guard of the 32nd frame for every frame, so it prints 11, 8, 5 and 3 slots for the first frame and 14, 10, 7 and 4 for each later one. PHY: 125 kHz, CR 4/5, 8-symbol preamble,
 explicit header and CRC. 32 B payload, a first frame with a Beacon of 237 B, and two reserved
 slots in each frame.
 
@@ -266,7 +265,7 @@ computes the largest table that its transmit-time limit pays for and places the 
 sample has a slot, and a span of at most 8 frames, one minute, is then taken. If there is none, it builds the tables again and lets a Client with an announced sample repeat. The period starts as one sample in 20 frames, and times of reception or two announcements correct it. A repeating entry without room is tried as one slot. A table of at most 8 frames that serves all is
 taken here too. The repeat interval $`k`$ is the estimated period in frames minus 0.1 frame, rounded up,
 and at least the spacing that the limit of the Client needs. Otherwise the Gateway maximizes $`S/G^2`$.
-$`S`$ counts the slots for overdue polls, due probes, known samples and steady entries before any other slots are added.
+$`S`$ counts the slots for overdue polls, due probes, known samples and steady entries before any other slots are added. Each slot of a turn adds the expected share of a new sample, at most 1.
 $`G`$ is the number of frames to the next Beacon, including a pacing gap. For the longest span it also tries a larger Beacon with a pause after
 it.
 
@@ -282,27 +281,31 @@ If a selection takes longer than 400 ms, the time that is free before the signat
 
 The order in a table is:
 
-1. Clients that waited more than 16 Beacons, longest wait first, one slot each, in all frames of the span. If many wait, a poll can come later than after 16 Beacons.
+1. Clients that waited more than 16 sent Beacons, longest wait first, one slot each, in all frames of the span. If many wait, a poll can come later than after 16 Beacons.
 2. In each frame the probes of silent Clients that are due at the first frame of the span, then the Clients whose announced sample is ready
-   before the frame, by the index. Silence requires at least two unanswered
-   polls and two expected samples. A probe is due when the time since the last
+   before the frame and the due repeating entries of Clients with random samples, by the index. Silence requires at least two unanswered
+   polls and two expected samples, or four for a Client with random samples. A probe is due when the time since the last
    poll reaches 15 % of the silence.
 3. Clients without an announced sample, by the index, each once.
 4. Clients whose backlog bit is set and that are not silent, in registry order. The start is the first frame number of the span modulo the registry size.
-5. Silent Clients whose probe is not due, longest silence of the Gateway first.
+5. Silent Clients whose probe is not due, the longest time since the last poll first. Not in a table with a pause after it.
 
-Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
+The wait counts from the last sent Beacon that gave the Client a table slot or brought its DATA in an open slot. An empty slot of group 4 does not count. With an equal index the longer wait goes first, then the lower registry position.
+
+A table with turns holds only entries of groups 1 and 2 beside its members. Groups 3 and 5 take the first frame with room, group 4 each frame. A Client that does not fit is skipped, also when its own
 transmit-time limit does not allow the slot.
 
 The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
 The learned rate $`\hat\lambda_i`$ uses the difference between two accepted record numbers from one stream
 and the elapsed frames between their next-sample announcements. Without both announcements it uses the
 frames between the receptions. The first estimate from two announcements sets the rate. Later estimates
-update it with weight 0.25. A backlog or random reports can temporarily make the estimate too high.
+update it with weight 0.25. In Adaptive Mode two cases average the interval and not the rate. An estimate without two
+announcements has the weight 0.25, and one of a Client with random samples 0.125 for each new record, at most 0.5. A backlog or random reports can temporarily make the estimate too high.
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
-$`p_i`$ the last poll, $`d_i`$ the delivery estimate, $`A_i`$ the number of frames since
+$`p_i`$ the last poll, $`d_i`$ the delivery estimate (an average of answers and due misses with weight 1/8), $`A_i`$ the number of frames since
 the Gateway received the last accepted sample and $`z_i`$ the estimated age of the waiting sample.
+For a Client that already has a slot in the table, the index of its next sample is $`\sqrt{\hat\lambda_i}\,d_i`$.
 The period of a Client is learned from the distance of two announcements and the number of records between them.
 
 Rotation Mode takes consecutive entries in registry order and resumes at
@@ -331,8 +334,8 @@ for the next Beacon, which costs more than the airtime of the next SF. An empty 
 At most two spans in a row are taken back. The next Beacon comes at the end of the span as usual.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
-A silent or never-heard Client uses its last SF, with SF10 at every third
-probe. Authenticated DATA counts as an answer even if the application refuses
+A silent or never-heard Client uses its last SF, with SF10 for every third
+poll of a run without an answer. Authenticated DATA counts as an answer even if the application refuses
 the record. A refusal leaves the ACK bit clear and makes a confirmed Client due in the next frame. That slot comes with the next Beacon.
 An unconfirmed Client waits longer after each try without an ACK, up to 16 frames, separately for table
 slots and open slots. After
@@ -372,7 +375,7 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 
 | Submit result | Meaning and action |
 |---|---|
-| `QUEUED` | The bytes were copied. With record delivery the flash commit is confirmed. |
+| `QUEUED` | The bytes were copied. With record delivery the local write to flash is confirmed before the call returns. |
 | `BUSY` | The port is occupied, no safe flash write is possible now, or a mode change is pending. Keep the sample and try again. |
 | `QUEUE_FULL` | Not accepted. Keep the new sample and try again, or give it up with `holdSample` or `skipSample`. The FIFO keeps its older records. |
 | `STORE_FAILED` | Report a storage fault. Resolve the uncertain commit with the same measurement ID. |
@@ -450,7 +453,7 @@ Once sealed, that packet carries the same bytes through transmission. Without th
 normally keeps one record. A new sample can replace it while it waits for an ACK, and a Client reset
 loses it. The record can retry after `MISSING` or `UNKNOWN` until it reaches eight attempts.
 A `NOT_ADMITTED` result drops an oversized record from the RAM queue. The flash queue retains that record
-and can retry after a reset. A later submission of the same sample creates a new record. The link gives
+and tries it again in later slots, also after a reset. A later submission of the same sample creates a new record. The link gives
 no order across Clients.
 
 ### Bounded queue and duplicate filter
