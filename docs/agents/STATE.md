@@ -21,27 +21,22 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. Two causes of that loss are known and do not explain all of it. Evidence from boards is missing.
+**Iteration 099 is closed and merged** with pull requests 72 and 73: the last proposed change of the rule was refused, three faults were repaired. **Iteration 100 is open** since 31 December 2026, by order of the owner. It changes no rule, no packet format and no result of plan 9. Each part serves a [gate](HISTORY.md#scope-of-iteration-095).
 
-The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteration-095). Name the gate that your work serves.
+| Part | Gate | Done when |
+|---|---|---|
+| Audit of firmware, model, tests and numbers | G4 | Each finding has a reproduction and is repaired with a test, or is an open entry of the [error log](../en/ERROR_LOG.md#open). A second reader has tried to refute it. |
+| Documents | G5 | The pages, options, limits and commands agree with the source, in English and Chinese. |
+| Kit for a second computer with Windows | G5 | The steps of the [setup page](../en/BENCH_RUNBOOK.md) run in CI on Windows, and the scorer passes on a virtual capture of each test that it scores. |
+| Paper on wire v11 | G5 | Every number has a line in the [claims](../research/CLAIMS.md), and a reader who wrote none of it finds no open major point. The board results stay empty and say NOT MEASURED. |
 
-| Gate | State |
-|---|---|
-| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9 and rescue-slot collisions contribute. Open-slot collisions were counted and may also contribute. Their share is unknown. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
-| G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
-| G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
-| G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
-| G5 Paper and boards | Open. Every number of the report needs a line in the claims, a reader who wrote none of it must find no open major point, and the kit for B1 to B4 and B14 needs image, commands, expected lines, run record and a scorer that passed on a virtual capture. |
-
-**Verdict of plan 9 (`MODEL`).** With the default queue the data of wire v11 are older than those of the tuned calendar, for the 20 scenarios and, by the interval over the scenarios [1.4119, 2.3269], for joint disturbances in general. The calendar also wins from a Gateway limit of 1 % on. The older statement "no difference shown from 1 %" holds for the development cells only and is not used any more. v11 has about half the data age of v10. The calendar is younger in 18 cells, and N11 and N12 are open. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
+State of the gates: G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host, and the audit checks it again. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and a repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
 
 ## What is frozen
 
 - **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it.
 - **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
 - **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
-
-**Iteration 099 decision.** Wire v11 stays frozen at SF9 and four stored-record turns after a held sample. The combined candidate missed the paired host restart limit, so the judgement seeds stayed unused. Repaired ERR-298, ERR-301 and ERR-302. ERR-299 and ERR-300 remain open. [Decisions](../en/DECISIONS.md#adr-129---one-beacon-sf-for-the-network-set-at-installation)
 
 ## Present numbers
 
@@ -67,13 +62,14 @@ Plan 9 does not answer these, so the development results stand:
 
 Plan 9 has the drain rule. The development rows were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
 
-| Last complete check, iteration 098 | Result |
+| Last complete check of `main`, `cf534d5d` | Result |
 |---|---|
-| Native suites at `b8f1ab84` | 31 suites, 678/678 in each mode |
-| Python tests at `6218f6c1`, same source | 473/473 |
-| Python tests with the record of plan 9, `8fa80391` | 477/477 |
-| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,392 B flash |
-| 30 simulated runs with faults at `c899a078` | No record lost from flash, no rescue packet outside its slot |
+| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52805038362) on Linux, 30 December 2026 UTC | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
+| Native suites | 31 suites, 691/691 in each mode. With ASan and UBSan 670/670 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
+| Python tests | 484 run, 483 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
+| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,672 B flash |
+| Nightly tests of the same source (`6cadcadc`) | Passed, after the repair of the host experiment of ERR-303 |
+| 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
 
 ## Rules that stay in force
 
@@ -99,9 +95,9 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 | Work | State |
 |---|---|
-| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). The A4 scorer omitted the time for the last Beacon (ERR-297). |
+| `claude/100-audit` | Integration branch of iteration 100. The workers have a branch each, and the supervisor merges them here. |
 
-Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 to 71.
+Iterations 091 to 099 and the record of plan 9 are merged with pull requests 63 to 73. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
 
 ## Next
 
@@ -144,6 +140,7 @@ others are NOT MEASURED.
 
 | Iteration | Outcome |
 |---|---|
+| <a name="scope-of-iteration-099"></a>[099](HISTORY.md#scope-of-iteration-099) | A Beacon SF for each network and queue turns 1:1 are refused (ADR-129, ADR-130), because the first record after a Gateway restart came later than the limit allows. ERR-298, ERR-301 and ERR-302 are repaired. The report, figures and pages follow wire v11. |
 | <a name="scope-of-iteration-098"></a>[098](HISTORY.md#scope-of-iteration-098) | The drain rule without its shorter step is refused, because queues in a network stay full. Rescue DATA in a dead span is no longer erased (ERR-294). The calendar and the tool of plan 9 are repaired. |
 | <a name="scope-of-iteration-097"></a>[097](HISTORY.md#scope-of-iteration-097) | A queue that an outage filled empties again (ADR-128). ERR-293 stays open. |
 | <a name="scope-of-iteration-096"></a>[096](HISTORY.md#scope-of-iteration-096) | Stored records get turns (ADR-126), and silent radios and restarts recover better. Limits 9 and 10 are missed, and limit 3 depends on the baseline. |
