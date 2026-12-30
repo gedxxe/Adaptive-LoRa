@@ -263,6 +263,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 ## Last iteration
 
 Iteration 098 tried the drain rule without its shorter step and refused it: the neighbours lose nothing, but in a network the queues stay full. The rule of 097 is frozen for plan 9, and ERR-293 stays open. In a network of 16 Clients the rule of 097 also empties the queues (`HOST_SM`).
+A dead span no longer erases what rescue DATA told (ERR-294). Its repair shows no change of the mean age (`MODEL`).
 [Record](../en/BUILD_MEMORY.md#iteration-098-the-planner-is-frozen) · [Rows](../../logs/test/iteration-098-step.md)
 
 
