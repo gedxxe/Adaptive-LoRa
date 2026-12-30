@@ -91,6 +91,19 @@ The development seeds named above were not fresh: earlier forms of the cure had 
 At 30 s and SF7 the present rule fails only for some phases of the sample. At 60 s and SF9 it fails in each run.
 The cost is a second search when a table is crowded and a Client has older records. With 128 Clients it takes 1.7 to 2.2 times as long on the host. On a board it is NOT MEASURED, the budget there is 400 ms.
 
+**What the second reader found, 30 December 2026, 14:40.** No fault in the code. But the limits above are means over all Clients, and they hide a loss of some. With 96 Clients, half at 60 s and half at 300 s, mixed SF and 10 % loss, the Clients at 300 s, which have no older records, get data 1.156 [1.088, 1.227] times as old, while the mean over all is 1.000. With 64 Clients at 30 and 300 s it is 1.081 [1.033, 1.133], with 80 Clients 0.846 [0.740, 0.967]. The cause is not known (`MODEL`, development seeds 895301 to 895308).
+
+**One bounded round for this, fixed before its first run.** The author looks for the cause until 15:45 and may change the guard once, for a cause that was shown. The changed form is taken only if all of these hold on seeds that nobody has used:
+
+| | Limit |
+|---|---|
+| Neighbours: Clients without older records in the eight mixed cells of the reader (48, 64 with 30 and with 45 s, 64 with a quarter at 30 s, 80, 96, 128, and 96 with one SF), 16 seeds 898101 to 898116, age against present | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
+| Cure as above, seeds 898201 to 898210 | as above |
+| Stable cells, 4 Clients, 16 to 128 Clients as above, seeds 898301 to 898308 | as above |
+| Joint cells, once, judge seeds 898001 to 898024 | the four limits above |
+
+If one is missed or no cause is found in time, the form that was judged is merged as it is, because it met every limit that was fixed for it, and the loss of the neighbours stays as an open entry in the error log and in the text of ADR-128.
+
 ## Scope of iteration 096
 
 The owner asked on 30 December 2026 for a better balance of wire v11 and a new audit before the unseen study. This opens a third round of the rule, which the scope of
