@@ -82,6 +82,10 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Under a Gateway limit of 1 % the calendar stays ahead. Places of their own, leases, a shorter Beacon and a second mode were tried for it and refused (ADR-122).
+- Iteration 097 with a new wire is not opened (owner, 30 December 2026). The loss under 1 % stays a stated limit of wire v11. The first candidate gave a few stable Clients
+  persistent grants with a time reference of their own (`MODEL`, engine only, 40 joint cells, 8 development seeds) and missed its fixed limits. Age against v11 under 1 %: 1.147 [1.062, 1.245]
+  with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
+  differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 
 ## Last iteration
 
