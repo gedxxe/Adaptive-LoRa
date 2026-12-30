@@ -95,6 +95,7 @@ void link_produces_application_stream_across_loss_and_resets() {
     link.restart(0);
     sink.filter().clear();
     link.restart(1);
+    first = PayloadQueue{};  // A reset starts with a new queue.
     TEST_ASSERT_TRUE(first.begin(durable, kDefaultPayloadCeiling, 101, &store));
     TEST_ASSERT_EQUAL_UINT(1, first.counters().restored);
     dropAck = false;

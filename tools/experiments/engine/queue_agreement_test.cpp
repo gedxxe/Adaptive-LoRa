@@ -59,7 +59,8 @@ struct QueueAgreement {
         settings.policy = QueuePolicy::STORE_AND_FORWARD;
         settings.attemptLimit = 0;
         settings.retainNotAdmitted = true;
-        assert(queue.begin(settings, 64, 1, &store));
+        const bool started = queue.begin(settings, 64, 1, &store);
+        assert(started);
         queue.serviceSpan(port, 0, true);
     }
     Node& node() { return env.nodes[0]; }
@@ -72,8 +73,9 @@ struct QueueAgreement {
         uint8_t bytes[64]{};
         std::memcpy(bytes, &sample.serial, sizeof sample.serial);
         const auto result = queue.submit(bytes, size - kRecordHeaderBytes);
-        if (result == SubmitResult::QUEUE_FULL) assert(queue.holdSample(bytes, size - kRecordHeaderBytes));
-        else assert(result == SubmitResult::QUEUED);
+        const bool taken = result == SubmitResult::QUEUE_FULL ? queue.holdSample(bytes, size - kRecordHeaderBytes)
+                                                              : result == SubmitResult::QUEUED;
+        assert(taken);
     }
     template <typename Candidate>
     static uint64_t id(const Candidate& chosen) {
