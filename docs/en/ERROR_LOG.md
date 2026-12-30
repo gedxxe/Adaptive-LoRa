@@ -49,7 +49,7 @@ and log. What still needs a board.
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
-| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. The repair is in `slotEmpty()`. The effect is small |
+| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -63,10 +63,10 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
 | B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
-| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` data are damaged logs `V11_SESSION` with `result=unavailable`, also after a reset. |
+| B6 | ERR-254 | A Gateway whose `alora_ses/gateway` entry has a wrong data CRC, so that the read erases it, logs `V11_SESSION` with `result=unavailable`, also after a reset. A damaged entry header is not covered. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
 | B3 | ERR-131, ERR-146 | DIO1 rises only at the end of a packet. SET_TX goes out inside its slot. |
-| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the slots with `outcome=not_heard`. |
+| B3 | ERR-041, ERR-048, ERR-050 | The time of DIO1 stays inside the receive window with the display active. Count the `V11_SLOT` lines with `result=not_heard`. |
 | B3, B10 | ERR-136 | Match a real instrument capture to the run metadata and RF instrument stream before scoring acceptance. |
 | B4 | ERR-095, ERR-117 | After a Gateway start every Client delivers, also one that needs SF10 and is reached by its third probe. Record the time. |
 | B4 | ERR-007 | A packet with a damaged header or a CRC error is dropped, and the next good packet is accepted. |
@@ -1151,7 +1151,7 @@ Fix: The queue starts with `LATEST_VALUE`.
 
 Check: By reading `firmware_runtime.cpp` and the queue tests with one place. No test reads the policy of the default queue.
 
-Test, noted 2026-12-30: No regression test, as the check above says.
+Test, noted 2026-12-30: `the_default_ram_queue_keeps_the_latest_value` in `test_runtime`, written after the check above. It fails with the old policy.
 
 ## ERR-236 — The bound on the wait forgets the open slots
 
@@ -1190,7 +1190,7 @@ Fix: Commit `d3a36ad` uses a stable insertion sort on the existing table.
 
 Check: All 107 model runs in the comparison gave the same age before and after the change. Timing on a board is NOT MEASURED.
 
-Test, noted 2026-12-30: No regression test. None counts heap allocations in the selection.
+Test, noted 2026-12-30: `test_the_slot_selection_uses_nothing_that_takes_heap_memory` in `tools/test_architecture.py` reads the source and fails with `std::stable_sort`. `the_selection_takes_no_heap_memory` in `test_span_evidence` counts allocations in a native run and fails with a heap buffer in the selection. With Apple's C++ library it does not see `std::stable_sort`, which takes no buffer for a table of this size.
 
 ## ERR-239 — The model advances the last-send frame after an empty poll
 
@@ -1892,4 +1892,4 @@ Root, in `span_schedule.h`: `slotEmpty()` counts the misses of one Beacon once o
 
 Effect: a slightly too careful SF for that Client. How often it happens was not counted, and on air it is NOT MEASURED. Not repaired before the planner is frozen for plan 9, because the effect is small and a repair changes the planner. No bench test is planned.
 
-Note, 2026-12-30: plan 9 has run with this limit. A repair of `slotEmpty()` changes the frozen planner, so it waits for the [decision of the owner](../agents/STATE.md).
+Note, 2026-12-30: plan 9 has run with this limit. One place for a repair is `slotEmpty()`, another `DeadSpan::endFrame`. It changes the frozen planner, so it waits for the [decision of the owner](../agents/STATE.md).
