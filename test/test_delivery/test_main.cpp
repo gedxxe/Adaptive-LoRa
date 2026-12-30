@@ -666,6 +666,27 @@ void a_replacing_sample_ends_a_held_one() {
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 3)));
     TEST_ASSERT_EQUAL_UINT16(2, get16(candidate(port).bytes + 4));
     TEST_ASSERT_EQUAL_UINT8(3, portFirst(port, kRecordHeaderBytes));
+
+void an_attached_queue_rejects_reinitialization_without_losing_work() {
+    MemoryRecordStore store;
+    PayloadQueue queue;
+    PayloadPort port;
+    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 1, OverflowRule::REJECT_NEW, 0, true);
+    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+    queue.serviceSpan(port, 0, true);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 1)));
+    const auto stored = start(port);
+    const uint8_t value = 2;
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUE_FULL), int(submitByte(queue, value)));
+    TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
+
+    TEST_ASSERT_FALSE(queue.begin(config, 32, 18, &store));
+    TEST_ASSERT_TRUE(queue.inFlight());
+    PayloadPortTestAccess::end(port, stored, PayloadResult::ACCEPTED);
+    queue.serviceSpan(port, 0, true);
+    TEST_ASSERT_TRUE(store.records.empty());
+    TEST_ASSERT_EQUAL_UINT8(value, portFirst(port, kRecordHeaderBytes));
+    TEST_ASSERT_EQUAL_UINT32(17, get32(candidate(port).bytes));
     attempt(port, PayloadResult::ACCEPTED);
     TEST_ASSERT_FALSE(port.pending());
 }
@@ -2315,6 +2336,8 @@ int main() {
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_held_sample_is_pending_after_the_queue_is_empty);
     RUN_TEST(a_replacing_sample_ends_a_held_one);
+
+    RUN_TEST(an_attached_queue_rejects_reinitialization_without_losing_work);
     RUN_TEST(a_held_sample_never_shares_a_record_number);
     RUN_TEST(queued_record_number_is_never_used_twice);
     RUN_TEST(single_sample_is_repeated_by_the_link_until_acknowledged);

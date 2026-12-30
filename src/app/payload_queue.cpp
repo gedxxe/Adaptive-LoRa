@@ -72,6 +72,7 @@ void PayloadQueue::reset() {
 
 bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_t stream,
                          RecordStore* store, uint64_t now) {
+    if (port_) return false;
     reset();
     const bool durableQueue = settings.policy == QueuePolicy::STORE_AND_FORWARD;
     const uint8_t header = settings.recordHeader ? kRecordHeaderBytes : 0;
