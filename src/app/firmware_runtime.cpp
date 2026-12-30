@@ -547,17 +547,22 @@ void FirmwareRuntime::queueSample(uint64_t now) {
 
 // No flash write is possible in some parts of a frame. The sample waits for a later loop, or it would be lost
 // each time when the interval is a whole number of frames (ERR-251).
+// Each try after a failed write takes the next sector. After as many failures in a row as the store steps over, the flash
+// counts as dead. Then each sample has one try and goes to the place in RAM, so the newest data still go out.
 void FirmwareRuntime::offerSample(uint64_t now) {
     const auto result = submitAt(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes(), sampledAt_);
     if (result == SubmitResult::BUSY) return;
-    if (result == SubmitResult::STORE_FAILED) {
+    const bool storeFailed = result == SubmitResult::STORE_FAILED;
+    if (storeFailed && storeFailures_ < kMaxSkippedSectors) {
+        ++storeFailures_;
         sampleRetryAt_ = now + v10::kFrameUs;
         return;
     }
     sampleWaits_ = false;
-    // The queue counts a refusal because it is full. The sample can still use a slot before the next one is due.
-    if (result == SubmitResult::QUEUE_FULL) holdSample(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes());
-    else if (result != SubmitResult::QUEUED) skipSample();
+    if (result == SubmitResult::QUEUED) storeFailures_ = 0;
+    // The queue counts a refusal. The sample can still use a slot before the next one is due.
+    else if (storeFailed || result == SubmitResult::QUEUE_FULL) holdSample(reinterpret_cast<const uint8_t*>(sample_), syntheticBytes());
+    else skipSample();
 }
 
 void FirmwareRuntime::loseSample() {
