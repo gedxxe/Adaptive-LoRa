@@ -49,6 +49,7 @@ and log. What still needs a board.
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | B10 |
 | ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | Until the fix read `validity` in the `CONFIG` line |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | A planner rule that drains without this loss, with limits that count the neighbours apart |
+| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A change of the planner after plan 9. The effect is small |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -1846,4 +1847,16 @@ What followed (`HOST_SM`, nine Clients at a limit of 1 %, one of them without a 
 
 In the second case the stream was the new one and the record number still that of the old stream. The Gateway passed the records on, but took nothing from them for the rate of the Client, as long as the numbers looked older.
 
-Repair in `span_schedule.h`: only the six fields that an empty slot writes go back, and the last send time goes back to the rescue DATA if there was one. The copy is 2,560 B smaller (computed from the host size of the class). The tests `a_dead_span_keeps_what_rescue_data_told` and `rescue_data_in_a_dead_span_keeps_its_news` fail before the repair and pass after it. The study engine uses the same class. In the 40 joint cells 295 of 480 rows changed on development seeds 890201 to 890212, and the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`), so no change of the age is shown. Rotation Mode has neither dead spans nor rescue slots. No board has run it.
+Repair in `span_schedule.h`: only the six fields that an empty slot writes go back, and the last send time goes back to the rescue DATA if there was one. The copy is 2,560 B smaller (computed from the host size of the class). The tests `a_dead_span_keeps_what_rescue_data_told` and `rescue_data_in_a_dead_span_keeps_its_news` fail before the repair and pass after it. The study engine uses the same class. Two inputs differ there, both older than this repair: the firmware keeps the send time of a refused rescue DATA too, the engine only that of an acknowledged one, and the engine skips a record that jumps from 1 to 32769 in one stream, which the firmware takes. In the 40 joint cells 295 of 480 rows changed on development seeds 890201 to 890212, and the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`), so no change of the age is shown. Rotation Mode has neither dead spans nor rescue slots. No board has run it.
+
+A second reader compared 100,000 random spans with a copy that got only the DATA. All 500,000 ends of dead frames were equal byte for byte (host probe, rows not archived).
+
+## ERR-295 - Misses after DATA in a reserved slot each count as a loss
+
+Severity LOW. Status OPEN. Link estimate of the Gateway, Adaptive Mode, wire v11, older than ERR-294. Found by the second reader of ERR-294. No record is lost.
+
+Input: a Client misses the Beacon of a span and sends in one of the two reserved SF9 slots of that span, which it knows from an earlier Beacon. It cannot know its table slots of the span and misses all of them. Expected: at most one loss for each Client and Beacon ([link rule](SCHEDULED_LINK.md)). Observed in a host probe with four such misses: two loss steps. The next answer at −12 dB leaves a bias of 0.042 dB, against 0.021 dB for one loss. In another probe of the class three such misses moved the next slot from SF7 to SF8.
+
+Root, in `span_schedule.h`: `slotEmpty()` counts the misses of one Beacon once only if the Client did not answer since that Beacon. DATA in a reserved slot is taken as such an answer, although it shows that the Client did not hear the Beacon. Each later miss then counts, and a run of two or more counts as two losses. If the span is dead, `DeadSpan` leaves out this Client for the same reason, so its misses stay.
+
+Effect: a slightly too careful SF for that Client. How often it happens was not counted, and on air it is NOT MEASURED. Not repaired before the planner is frozen for plan 9, because the effect is small and a repair changes the planner. No bench test is planned.

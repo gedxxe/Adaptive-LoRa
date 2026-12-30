@@ -617,4 +617,4 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 
 **Checks.** Pending: the full run.
 
-**Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+**Open.** ERR-293, ERR-295 (misses after DATA in a reserved slot, small), plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.

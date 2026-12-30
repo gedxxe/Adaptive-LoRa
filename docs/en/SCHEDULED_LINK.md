@@ -320,7 +320,7 @@ bias bounded to −1 through +8 dB from the SNR and requires another 1.5 dB of m
 before lowering SF. In a span with spare time it asks for another 2 dB. The steps of the bias depend on the probability $`p`$ that the SF in use decodes at the mean SNR,
 $`p=1/(1+e^{-x})`$, where $`x`$ is the corrected margin in dB. An answer lowers the bias by $`0.5\,(1-p)`$ dB. A qualifying unanswered poll raises it by $`0.5\,a(1-p)/(1-a)`$ dB with $`a=0.8\,p`$. So a loss at a high margin
 changes little, because something other than the SNR caused it. An unanswered poll counts when
-a sample was due and the next DATA has the same boot number, at most once for each Client and Beacon, and for a Client with random samples only after 3 expected samples. A longer run counts
+a sample was due and the next DATA has the same boot number, at most once for each Client and Beacon (exception: a Client that sent in a reserved slot of that span, ERR-295), and for a Client with random samples only after 3 expected samples. A longer run counts
 as two polls. A span has spare time when every known sample got a
 slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits
 for the next Beacon, which costs more than the airtime of the next SF. An empty slot for older records and an open slot do not count.

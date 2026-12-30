@@ -14,9 +14,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 098 |
-| Last error entry | ERR-294 |
+| Last error entry | ERR-295 |
 | Last decision | ADR-128 |
-| Next numbers | Iteration 099, ERR-295, ADR-129 |
+| Next numbers | Iteration 099, ERR-296, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -258,7 +258,7 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
   with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
   differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 - With turns the first slot of a Client can come sooner than one rest after its last DATA of the span before, because `takeTurns()` does not know when that was sent. This is older than iteration 097 (6,589 tables without the drain and 6,136 with it, in the random sets of the second reader). Its effect was not examined.
-- After a dead span the misses of a Client that sent in a plain open slot of that span stay, and each one counts alone. In a probe of the class three such misses moved its next slot from SF7 to SF8. This is older than ADR-125. How often it happens was not counted.
+- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. Small effect, not repaired before plan 9, because a repair changes the planner. How often it happens was not counted.
 
 ## Last iteration
 
