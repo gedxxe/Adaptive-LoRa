@@ -52,6 +52,9 @@ struct Node {
     Sample pending;
     std::vector<Sample> behind;  // Behind the head of the FIFO.
     Sample held;                 // hold_newest: the sample that the full queue refused last, in RAM.
+    uint8_t oldestTurns = 0;     // hold_newest: DATA that the line has before the newest sample.
+    uint64_t lines = 0;
+    unsigned skipped = 0;        // Refused samples since the last queued one.
     uint64_t numbers = 0;
     Anchor anchor;
     uint32_t boot = 1, receipt = 0;
@@ -73,7 +76,11 @@ struct Node {
         air.configure(s.clientRules, micros(t), clientBurst(s));
         if (!s.keepSample) pending = Sample{}, behind.clear();
         held = Sample{};
-        numbers = 0;
+        numbers = skipped = 0;
+        oldestTurns = s.holdNewest && pending.serial;
+        lines = 0;  // The restart reads the store in its own order.
+        pending.line = 0;
+        for (auto& x : behind) x.line = ++lines;
         lastReset = stats.pendingRestart = t;
         nextReset = nextTime(t, resets.exponential(resetMean));
         for (const auto& o : link.off()) if (o.second > t) { nextReset = o.second; break; }
@@ -107,7 +114,6 @@ struct Node {
             return;
         }
         sample.number = ++numbers;
-        held = Sample{};  // Each new sample replaces it.
         // A record that waits only for a repeat makes room for a new one.
         if (pending.serial && behind.size() + 1 >= s.queueDepth) {
             if (pending.sends) sent();
@@ -116,10 +122,17 @@ struct Node {
                 if (it != behind.end()) behind.erase(it);
             }
         }
-        if (!pending.serial) pending = sample;
-        else if (behind.size() + 1 < s.queueDepth) behind.push_back(sample);
-        else if (s.holdNewest) held = sample;
-        else if (!s.countRefused) --numbers;
+        if (!pending.serial || behind.size() + 1 < s.queueDepth) {
+            sample.line = ++lines;
+            if (pending.serial) behind.push_back(sample);
+            else pending = sample;
+            held = Sample{};  // It is older.
+            skipped = 0;
+        } else if ((!s.countRefused && !s.holdNewest) || skipped >= RecordNumbers::kMaxSkipped) --numbers;  // As RecordNumbers::skip().
+        else {
+            ++skipped;
+            if (s.holdNewest) held = sample;
+        }
     }
 
     // Next record of an arm without ACK: first the ones never sent, then those with a repeat left.
@@ -136,6 +149,12 @@ struct Node {
         auto* record = held.serial == serial ? &held : &pending;
         for (auto& x : behind) if (x.serial == serial) record = &x;
         if (record->serial == serial && ++record->sends >= limit) finish(serial);
+    }
+
+    // A record without an ACK goes behind the others: the Gateway may have it already.
+    void requeue(uint64_t serial) {
+        if (pending.serial == serial) pending.line = ++lines;
+        for (auto& x : behind) if (x.serial == serial) x.line = ++lines;
     }
 
     // A record leaves the queue wherever it stands.

@@ -4,6 +4,7 @@
 import math
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 from tools import compare_bench_model as compare
@@ -36,6 +37,22 @@ class CompareBenchModelTest(unittest.TestCase):
         self.assertEqual([c.args[2:] for c in bench.call_args_list], [(1, 0, 3600), (2, 0, 3600)])
         self.assertEqual([c.args[2:] for c in model.call_args_list],
                          [(100001, 0, 3600), (100002, 0, 3600), (100003, 0, 3600)])
+
+    def test_model_runs_the_rules_of_the_firmware(self):
+        for name, durable in (("8-60s", "1"), ("8-60s-latest", "0")):
+            options = {}
+
+            def run(command, **_):
+                scenario = Path(command[command.index("--scenario") + 1])
+                options.update(line.split("=", 1) for line in scenario.read_text(encoding="ascii").splitlines())
+                raise InterruptedError
+
+            with self.subTest(name), patch.object(compare.subprocess, "run", run):
+                with self.assertRaises(InterruptedError):
+                    compare.model("engine", compare.SCENARIOS[name], 1, 0, 3600)
+                self.assertEqual(options["rescue"], "3")  # Wire v11. The default of the engine is wire v10.
+                self.assertEqual(options["hold_newest"], durable)
+                self.assertEqual(options["count_refused"], durable)
 
     def test_delivery_matches_the_bench_weighting(self):
         rows = [{"delivered_distinct": "1", "generated": "2"},
