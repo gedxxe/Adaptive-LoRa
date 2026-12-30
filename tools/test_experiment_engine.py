@@ -89,14 +89,16 @@ class ExperimentEngine(unittest.TestCase):
         return rows[0], clients, output
 
     def test_span_queue_matches_firmware(self):
-        binary = self.work / "queue_agreement"
-        command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
-                   "-Iinclude", "-Isrc", "tools/experiments/engine/queue_agreement_test.cpp",
-                   "src/app/payload_queue.cpp", *SOURCES[1:], "-o", str(binary)]
-        build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
-        self.assertEqual(build.returncode, 0, build.stderr)
-        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        for turns in (4, 1):  # The firmware, and the candidate of iteration 099.
+            with self.subTest(turns=turns):
+                binary = self.work / f"queue_agreement_{turns}"
+                command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", f"-DADAPTIVE_LORA_HELD_TURNS={turns}",
+                           "-Iinclude", "-Isrc", "tools/experiments/engine/queue_agreement_test.cpp",
+                           "src/app/payload_queue.cpp", *SOURCES[1:], "-o", str(binary)]
+                build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+                self.assertEqual(build.returncode, 0, build.stderr)
+                run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_dense_calendar_launches_within_the_guard_that_it_pays(self):
         binary = self.work / "calendar_launch"

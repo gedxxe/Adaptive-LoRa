@@ -558,7 +558,8 @@ private:
         }
         if (e_.s.holdNewest && !fixed_ && !rescue) {
             if (sample.serial != oldest(node, client).serial)
-                node.oldestTurns = sample.serial == node.held.serial ? PayloadQueue::kTurnsAfterHeld : std::max<uint8_t>(node.oldestTurns, 1);
+                node.oldestTurns = sample.serial != node.held.serial ? std::max<uint8_t>(node.oldestTurns, 1) :
+                    e_.s.heldTurns ? e_.s.heldTurns : PayloadQueue::kTurnsAfterHeld;
             else if (node.oldestTurns) --node.oldestTurns;
         }
         if (e_.s.wireV9) client.span.push_back(client.attempt);
