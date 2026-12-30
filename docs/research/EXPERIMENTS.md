@@ -63,7 +63,8 @@ disturbed profiles.
 
 | Result | Command | Expected output |
 |---|---|---|
-| Table 2, wire v11 capacity and airtime | `python tools/model_span_frame.py` | The numbers of the report. `--payload` gives other frames. |
+| Wire v11 capacity with the full 48 ms table clock guard | `python tools/model_span_frame.py` | With 32 B and a full Beacon, 11, 8, 5 and 3 table slots at SF7 to SF10. The CLI uses the last-frame guard even in this first-frame calculation. `--payload` changes the payload size. |
+| Table 2, capacity at each reported frame offset | `python tools/check_consistency.py` | The protocol tables in English and Chinese match the offset-specific model. The first frame has 12, 9, 5 and 3 table slots at SF7 to SF10. The second frame has 16, 12, 7 and 4. |
 | Frame diagrams and archived result figures | `python -m tools.figures.draw --check` | No output, exit code 0 |
 
 ## Wire v10
