@@ -68,6 +68,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `model_span_frame.py` | Wire v11 packet airtime, capacity and Beacon spacing | `test_model_span_frame.py` |
 | `queue_judgement.py` | Paired age and delivered-share tables from the iteration 096 judgement CSV, with a record check | `test_queue_judgement.py` |
 | `drain_record.py` | Tables of the iteration 097 record from its saved rows, with a record check | `test_drain_record.py` |
+| `step_record.py` | Tables of the iteration 098 record from its saved rows, with a record check | `test_step_record.py` |
 | `grid_move_record.py` | Tables of the restart comparison of ERR-292 from its saved rows, with a record check | `test_grid_move_record.py` |
 | `independent_model/` | Independent stable-periodic age model and comparison with the archived wire-v9 study | `test_independent_model.py` |
 | `v9_study.py`, `v9_tables.py` | Plan, runner and report tables of the wire-v9 study | `test_v9_study.py`, `test_v9_tables.py` |

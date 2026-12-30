@@ -221,6 +221,51 @@ void recorded_v11_answers_build_the_same_span_tables() {
     TEST_ASSERT_GREATER_THAN_UINT(3, replaySpans(recording, 1, 11));
 }
 
+// One Client hears no Beacon any more and sends in the rescue slot. The Gateway goes on counting its misses in the table, and so must the replay.
+void recorded_rescue_data_is_no_answer_to_a_slot() {
+    LinkPair net(3, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
+                 0, nullptr, ScheduleMode::ADAPTIVE);
+    net.snrDb = -8;
+    std::stringstream recording;
+    recording << "event=RF_PROFILE,profile=US_FCC_15_249\n"
+                 "event=SCHEDULE_CONFIG,registered_count=3,scheduler=adaptive,sf_policy=DATA_SNR\n";
+    unsigned rescued = 0;
+    net.serialCapture = [&](size_t node, const std::string& bytes) {
+        if (node) return;
+        recording << bytes;
+        std::stringstream lines(bytes);
+        for (std::string line; std::getline(lines, line);) {
+            const auto fields = parse(line);
+            const auto event = fields.find("event");
+            rescued += event != fields.end() && event->second == "V11_DATA_RX" && number(fields, "slot") == beacon_frame::v10::kRescueSlot &&
+                number(fields, "sf") == beacon_frame::v10::kRescueSf;
+        }
+    };
+    net.drop = [&](MessageType type, size_t, size_t to, uint64_t now) {
+        return type == MessageType::BEACON && to == 3 && now > 20 * uint64_t(span_schedule::kFrameUs);
+    };
+    PayloadQueue queue;  // Without a queue the Client has one sample in flight until the next Beacon, and none for the rescue slot.
+    QueueSettings newest;
+    newest.policy = QueuePolicy::LATEST_VALUE;
+    TEST_ASSERT_TRUE(queue.begin(newest, 32, 4));
+    net.client(2).queue = &queue;
+    uint64_t next[3]{};
+    while (rescued < 3 && net.now < 600 * uint64_t(span_schedule::kFrameUs)) {
+        for (unsigned p = 0; p < 3; ++p) {
+            if (net.now < next[p]) continue;
+            const uint8_t sample[4]{1};
+            next[p] += 60000000;
+            if (p == 2) queue.submit(sample, sizeof(sample));
+            else net.client(p).port->submit(sample, sizeof(sample));
+            net.client(p).port->setNextSampleAt(next[p]);
+        }
+        net.tick();
+    }
+    for (const auto end = net.now + 24 * uint64_t(span_schedule::kFrameUs); net.now < end;) net.tick();
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, rescued);
+    TEST_ASSERT_GREATER_THAN_UINT(30, replaySpans(recording, 1, 11));
+}
+
 void wire_detection_reads_the_entire_log() {
     std::stringstream mixed("event=V11_BEACON_TX,result=sent\n"
                             "LOG INFO event=V10_SLOT,result=unanswered\n");
@@ -237,6 +282,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(logged_slot_tables_follow_the_schedule);
     RUN_TEST(recorded_v11_answers_build_the_same_span_tables);
+    RUN_TEST(recorded_rescue_data_is_no_answer_to_a_slot);
     RUN_TEST(wire_detection_reads_the_entire_log);
     return UNITY_END();
 }

@@ -602,3 +602,50 @@ The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265
 **Checks.** At `10d29692`, on macOS arm64: 31 native suites, 666/666 in Adaptive Mode ([log](../../logs/test/iteration-097-native.log)) and 666/666 in Rotation Mode ([log](../../logs/test/iteration-097-native-rotation.log)), each in four parts of 24, 58, 56 and 528. Python 453/453 in three parts of 52, 78 and 323 ([log](../../logs/test/iteration-097-python.log)). One build of the default image ([log](../../logs/build/iteration-097-build.log)). The commit after it changes documents, logs, the memory figure and the name of the build log in its script. The complete firmware ran 30 simulated runs of 13 h or more with random faults at 1 %, with 2, 9 and 32 Clients, at `c6830524`, a trial merge with the same `src` and `include`: no record was lost from flash, no Client stayed away and no packet left its slot. The slowest Client had a new record 4,170 s after the faults ended, as in iteration 096. Five and four records were given twice in one Gateway session in the two runs with 32 Clients, against five and none before, and one in each of five runs with nine Clients. In 14 further pairs with 32 Clients it was 45 against 46. ASan and UBSan reported nothing in 18 fault-injection, 58 span-evidence and 24 virtual-bench tests and one nine-Client run. [Fault runs](../../logs/test/iteration-097-fault-runs.log)
 
 **Open.** ERR-293, plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.
+
+## Iteration 098 the planner is frozen
+
+2026-12-30. Branch `claude/098-freeze` from `main` at `db58dbd6`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged.
+
+**Question.** Does the drain rule of ADR-128 without its shorter step still empty the queue, and does it take the loss from the neighbours (ERR-293)? One form, limits fixed before the first run.
+
+**Result.** Refused. The loss is gone (worst 1.006 [0.995, 1.016], `MODEL`), but in a network of 16 Clients the queues do not empty: 0.914 more records per Client than with the rule of 097 at 30 s and SF7, limit 0.5 (`HOST_SM`). The rule of 097 is frozen for plan 9. The same runs show for the first time that its cure also works in a network. [Record and rows](../../logs/test/iteration-098-step.md) · [Limits](../agents/STATE.md#scope-of-iteration-098)
+
+**Rescue DATA in a dead span (ERR-294).** An outside review found that a dead span erased what rescue DATA of the same span had told: the record, its time, the next sample and the last send time. The Gateway then gave the Client up to 7 table slots for a sample that had already come. Now only the misses of the table go back. In the 40 joint cells the mean age is 1.0003 [0.9929, 1.0077] times that before (`MODEL`, 12 development seeds), so no change of the age is shown. The judged comparisons of iterations 095 to 097 ran with the fault.
+
+**Test support.** The replay of a Gateway log took rescue DATA for an answer to a table slot, which the firmware does not since ADR-125. A log with rescue DATA gave other tables. `recorded_rescue_data_is_no_answer_to_a_slot` fails with the old replay.
+
+**Generated changes.** A script drew 150 changes of `multiclient_link.cpp`, function by function, and the tests had to notice them. 21 are equal in behavior. Of the other 129 the older tests noticed 85, and after all new tests 106. The other 23: 9 change only a log or a count, 11 touch nothing that a page promises, and 3 (changes 126, 1 and 107) have no test because they change nothing today. For 126, an echo that makes a Beacon invalid or too long, that rests on reading and a probe with 0 of 972 echoes, and for 1 and 107 on the present radio profiles. A new profile needs a new look at them. No fault of the present code was found. The draw is even over functions and not over lines, the list ran in Adaptive Mode only, and not every survivor got the long cases. So the counts say how well the tests see such changes, not that the code is right.
+
+The test of ERR-294 depended on the random numbers of the tests before it: 8 of 31 other seeds failed. In all eight the test was too strict and no fault of the firmware was found: in three no rescue DATA came in a dead span in time, and in five the Client was silent already and the early slots were its probes. The changed test passes with 200 of 200 seeds, and with 0 of 200 without the repair.
+
+**Plan 9 held.** On 30 December 2026 plan 9 was stopped before its freeze. Only its timing preflight had run. No seed of the plan had run a tuning or an evaluation, so no result existed. An outside critic had found two faults: the calendar was weaker than its plan, and the tool could lose or mix rows. The plan has a dated amendment for each change.
+
+*The calendar* (`MODEL`, engine only, the firmware is not touched):
+
+| What was wrong | What changed |
+|---|---|
+| Window: a slot pays for a guard over its whole hold, up to 7,200 s, but the engine refused each launch that was 60 ms late and stopped receiving 80 ms after the slot. A clock error of 16 ppm reaches 60 ms after 3,750 s. | `fixed_launch=1`: a packet may start and end later by half of the guard, beside these times. The other half is for a next Client that is early. |
+| Expiry: a frame without a sync lost its first slots 0.6 s too early. | The hold ends at the time of the slot. |
+| Moment of the sample: 40 ms before the launch, in v10 and v11 at the launch. | At the launch. The age changes by at most 0.04 %. |
+| Airtime limit: the table gave slots to Clients whose limit let them send nothing, up to 48 % of the slots in one network. The planner of v10 and v11 knows the limit. | The tuning also chooses `fixed_airtime`: 1 keeps the slots of a Client as far apart as its limit asks. There are six searches in place of three and 231,936 engine calls in place of 120,016. The old searches stay whole. |
+
+Both options are 0 unless a scenario asks for them, so older studies keep their results. Development seeds, 30 December 2026:
+
+| Case | Age, new against old calendar |
+|---|---|
+| Hold of 7,200 s, sync each 120 s, guard 32 us per s, not tuned, mean of six cells, full window | 0.871, cells 0.811 to 0.941 |
+| Hold of 3,600 s or 240 s, not tuned | 1.000 |
+| Tuned winner at 4,000 ppm with the airtime choice, against the winner without it, on the 20 tuning seeds | 0.956 without a queue, 0.954 with eight records |
+| The same two winners on 24 other seeds | 0.942 [0.917, 0.968] and 0.952 [0.922, 0.984] |
+| Tuned winner at 30,000 ppm | 1.000 |
+
+The first two rows were measured before the repair of the expiry. All rows were measured before the last repair of the table: if every Client of a frame waits for airtime, the next slot now starts when the first one may send. At 4,000 ppm, on eight development seeds, this changes the age by 0.984 to 1.002 times at five fixed settings and by 0.995 to 0.998 times for the two winners. The tuning was not repeated after it. Not examined: the other 26 cells, and v11 against the new winners. A second reader found the wrong expiry and the unused rest of a frame, and accepted the last form.
+
+*The tool* could lose rows after a failure, mix rows of two binaries, and accept a results file without its rows. It now saves each outcome, compares the commit, both binaries and each input file at the start, at each resume and before the results, refuses rows without an identity or with impossible values, and makes the results again from the rows. It does not catch a binary that is swapped and put back within one run.
+
+**Memory.** The default image at `b8f1ab84` uses 66,768 B static RAM and 497,392 B flash, against 69,328 B and 497,304 B at iteration 097. The margin is 4,912 B under the 71,680 B cap.
+
+**Checks.** Fault runs at `c899a078`: 30 simulated runs of 13 h or more at 1 %, with 2, 9 and 32 Clients. No record was lost from flash, no Client stayed away and no rescue packet left its slot. ASan and UBSan reported nothing in one nine-Client run, 18 fault-injection, 60 span-evidence and 24 virtual-bench tests ([log](../../logs/test/iteration-098-fault-runs.log)). The image and the native tests ran at `b8f1ab84` and the Python tests at `6218f6c1`, on macOS arm64. `git diff` shows no difference in `src`, `include`, `test` and `platformio.ini` between the two. 31 native suites, 678/678 in Adaptive Mode ([log](../../logs/test/iteration-098-native.log)) and 678/678 in Rotation Mode ([log](../../logs/test/iteration-098-native-rotation.log)), each in four parts of 24, 65, 57 and 532. Python 473/473 in three parts of 53, 95 and 325 ([log](../../logs/test/iteration-098-python.log)). One build of the default image ([log](../../logs/build/iteration-098-build.log)). The third Python part first ran in a checkout without the RadioLib source, where one test was skipped. It ran again in full where the source is present, and that run is in the log. The commits after `6218f6c1` change documents, logs, the memory figure and the name of the build log in its script.
+
+**Open.** ERR-293, ERR-295 (misses after DATA in a reserved slot, small), plan 9, and the time of the second search on a board. Everything on air is NOT MEASURED.

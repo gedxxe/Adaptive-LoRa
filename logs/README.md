@@ -37,6 +37,9 @@ These files support retained results:
 | 097 | [A filled queue empties again](test/iteration-097-drain.md), with the [judged rows](test/iteration-097-drain-judged.csv.gz), the [runs of the cure](test/iteration-097-drain-cure.csv), the [development rows](test/iteration-097-drain-development.csv.gz), the [neighbours](test/iteration-097-drain-neighbours.csv.gz) and the [refused guard](test/iteration-097-drain-guard.csv.gz) |
 | 097 | [The move of the rescue grid after a restart](test/iteration-097-grid-move.md) (ERR-292), with its [restarts](test/iteration-097-grid-move-restarts.csv.gz) and [Clients](test/iteration-097-grid-move-clients.csv.gz) |
 | 097 | Checks at `10d29692`: [image](build/iteration-097-build.log), native tests in [Adaptive](test/iteration-097-native.log) and [Rotation Mode](test/iteration-097-native-rotation.log), [Python tests](test/iteration-097-python.log), [fault runs of 13 h](test/iteration-097-fault-runs.log) |
+| 098 | [The drain rule without the short step](test/iteration-098-step.md), refused, with the [outage runs](test/iteration-098-step-cure.csv) and the [ages](test/iteration-098-step-age.csv.gz) |
+| 098 | Checks at `b8f1ab84`: [image](build/iteration-098-build.log), native tests in [Adaptive](test/iteration-098-native.log) and [Rotation Mode](test/iteration-098-native-rotation.log), [Python tests](test/iteration-098-python.log) of `6218f6c1` |
+| 098 | [Fault runs of 13 h](test/iteration-098-fault-runs.log) at `c899a078` |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 

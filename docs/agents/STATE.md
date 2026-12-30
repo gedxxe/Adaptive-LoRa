@@ -13,12 +13,50 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 097 |
-| Last error entry | ERR-293 |
+| Last iteration | 098 |
+| Last error entry | ERR-295 |
 | Last decision | ADR-128 |
-| Next numbers | Iteration 098, ERR-294, ADR-129 |
+| Next numbers | Iteration 099, ERR-296, ADR-129 |
 | Work on boards | Owner |
 <!-- state:end -->
+
+## Scope of iteration 098
+
+Written on 30 December 2026, 15:14, before any run of this form.
+
+One question: does the drain rule of ADR-128 without the shorter step in tables with repeats still empty the queue, and does it take the loss from the neighbours (ERR-293)? One form, no variants. It is taken only if all limits hold on seeds that nobody has used. P is the rule with `drain` off.
+
+| | Limit |
+|---|---|
+| Cure as in 097, seeds 899201 to 899210, both forms of the outage | 40 of 40 runs |
+| Cure in a network: 16 Clients at 30 s SF7 and at 60 s SF9, outage of the Gateway of 10 min, complete firmware or the engine, seeds 899211 to 899218 | stored records left per Client at the end of the window of 097 not more than with the rule of 097 plus 0.5, on the mean |
+| Neighbours, the eight mixed cells of 097, 48 h, seeds 899101 to 899116, age against P | no cell with its whole interval above 1.03, mean of the cells at most 1.00 |
+| Stable cells, 4 Clients at 5 to 60 s, 16 to 128 Clients at 30 to 60 s, seeds 899301 to 899332, age against P | no cell with its whole interval above 1.03, none with a mean above 1.05, mean of the stable cells at most 1.00 |
+| Joint cells, once, judge seeds 899001 to 899024, against P | the four limits of 097 |
+
+097 judged the third and fourth line by the mean of eight seeds. One seed scatters by about 0.1 there, so eight cannot tell 3 % apart. That is why there are more seeds and an interval now, decided before a run of this form on them. If one limit is missed, the rule of 097 is frozen for plan 9 and ERR-293 stays open. There is no further round before plan 9.
+
+**Result, 30 December 2026.** Refused. The loss of the neighbours is gone, but in a network the queues do not empty, so one limit is missed. S is this form, A the rule of 097. Each check ran once on the seeds above.
+
+| | Result |
+|---|---|
+| Cure, one Client | Met. S 40 of 40, P 12 of 40 |
+| Cure in a network, 30 s SF7 | **Missed.** Records left per Client: S 3.211, A 2.297, P 2.664. S - A = +0.914 [-0.765, 2.593], limit +0.5 |
+| Cure in a network, 60 s SF9 | Met. S 1.336, A 0.992, P 2.094. S - A = +0.344 [0.067, 0.620] |
+| Neighbours, eight mixed cells | Met. Worst 1.006 [0.995, 1.016] with 96 Clients, mean 0.997 |
+| 21 stable cells | Met. Worst 1.000, mean 0.994 |
+| 4 Clients at 5 to 60 s | Met. Worst 1.004 [0.992, 1.016] at 20 s |
+| 16 to 128 Clients at 30 to 60 s | Met. Worst 1.014 [0.982, 1.048] with 16 Clients at 60 s |
+| Joint cells | Not run. The judge seeds 899001 to 899024 were not used |
+
+The interval of the missed line is wide, because it reads a swinging depth at one instant with eight seeds. A count without that swing points the same way: Clients that stay above one record through at least one full window of 10 min.
+
+| Of 128 Clients | A | S | P |
+|---|---:|---:|---:|
+| 30 s SF7 | 0 | 30 | 19 |
+| 60 s SF9 | 2 | 38 | 85 |
+
+The cure with one Client never meets a table with repeats: all 894 tables of S had single entries. So that line could not fail for this form, and a cure has to be checked in a network too. **The rule of 097 is frozen for plan 9, and ERR-293 stays open.** [Record](../../logs/test/iteration-098-step.md)
 
 ## Scope of iteration 097
 
@@ -220,8 +258,16 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
   with only the newest sample and 1.165 [1.083, 1.265] with eight records, limit 0.85. Share delivered in all cells: 0.929 and 0.934, limit 0.99. 9 and 10 of 40 joint cells were clearly older, and 6 of 21 stable cells
   differed by more than 1 %. At 1 % and above nothing changed. The rows with eight records used the first rule for the held sample. A table that repeats itself for all Clients was only sketched, without a result.
 - With turns the first slot of a Client can come sooner than one rest after its last DATA of the span before, because `takeTurns()` does not know when that was sent. This is older than iteration 097 (6,589 tables without the drain and 6,136 with it, in the random sets of the second reader). Its effect was not examined.
+- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. Small effect, not repaired before plan 9, because a repair changes the planner. How often it happens was not counted.
 
 ## Last iteration
+
+Iteration 098 tried the drain rule without its shorter step and refused it: the neighbours lose nothing, but in a network the queues stay full. The rule of 097 is frozen for plan 9, and ERR-293 stays open. In a network of 16 Clients the rule of 097 also empties the queues (`HOST_SM`).
+A dead span no longer erases what rescue DATA told (ERR-294). Its repair shows no change of the mean age (`MODEL`).
+Plan 9 was held on 30 December 2026 before its freeze. No seed of it had run a tuning or an evaluation. An outside critic found that its calendar was weaker than its plan and that its tool could lose or mix rows. The tool is repaired and merged. The calendar gets the window it pays for, the right end of its hold, its sample at the launch, and a choice that knows the airtime limit. The full run has passed. Plan 9 is frozen next.
+At `b8f1ab84` all 31 native suites pass, 678/678 in each mode, and at `6218f6c1`, with the same source, 473/473 Python tests. The default image uses 66,768 B static RAM and 497,392 B flash.
+[Record](../en/BUILD_MEMORY.md#iteration-098-the-planner-is-frozen) · [Rows](../../logs/test/iteration-098-step.md)
+
 
 Iteration 097 repairs ERR-291: a queue that an outage filled falls to one record or none again (ADR-128). All six limits of the repair are met. It makes no claim about the age. In some mixed networks the Clients with the longer report period get older data, 1.156 [1.088, 1.227] times in the worst cell (ERR-293, OPEN). ERR-292 stays as a written limit. Plan 9 gives the v11 and the v10 arm the planner of the firmware.
 At `10d29692` all 31 native suites pass, 666/666 in each mode, and 453/453 Python tests. The default image uses 69,328 B static RAM and 497,304 B flash. In 30 fault runs no record was lost from flash and no packet left its slot.
@@ -270,7 +316,7 @@ obsolete wire-v7 tools, and audited the firmware, model and proofs.
 
 | Branch | Work | State |
 |---|---|---|
-| `claude/097-drain` | [Scope of iteration 097](#scope-of-iteration-097) | Open. Iterations 091 to 096 are merged with pull requests 63 to 68. |
+| `claude/098-freeze` | [Scope of iteration 098](#scope-of-iteration-098) | Open. Iterations 091 to 097 are merged with pull requests 63 to 69. |
 
 ## Next
 
@@ -314,7 +360,7 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 
 ### Next, before plan 9 is frozen
 
-- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Decide before the freeze if plan 9 runs with this limit. A new form needs its own limits, more seeds in the cell of 16 Clients at 60 s, and a separate count of the neighbours. The refused guard is described in the [scope of iteration 097](#scope-of-iteration-097).
+- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 runs with this limit. Two forms were refused, a [stricter guard](#scope-of-iteration-097) and [no shorter step](#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
 
 ### On boards
 

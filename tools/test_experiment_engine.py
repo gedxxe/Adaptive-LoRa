@@ -98,6 +98,26 @@ class ExperimentEngine(unittest.TestCase):
         run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_dense_calendar_launches_within_the_guard_that_it_pays(self):
+        binary = self.work / "calendar_launch"
+        command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
+                   "tools/experiments/engine/calendar_launch_test.cpp", *SOURCES[1:], "-o", str(binary)]
+        build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        # A whole run: 9 of 10 syncs are lost, so late Clients stand next to others that heard the last one.
+        base = {"frame_format": "v8", "clients": 32, "hours": 24, "rf": "homogeneous:60", "fading_db": 0, "trace": 1, "period_mix": "fixed:60",
+                "fixed_dense": 1, "fixed_repeats": 15, "fixed_sync_s": 120, "fixed_hold_s": 7200, "control_loss": 0.9, "clock_drift_ppm": 16}
+        def counts(**more):
+            _, _, output = self.run_model(base | more, access="FIXED_TDMA")
+            with (output / "frames.csv").open(encoding="ascii", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            return [sum(int(row[key]) for row in rows) for key in ("launch_misses", "data_tx", "data_rx_ok")]
+        self.assertGreater(counts(fixed_guard_us=230400)[0], 0)
+        missed, sent, received = counts(fixed_guard_us=230400, fixed_launch=1)
+        self.assertEqual((missed, sent), (0, received))
+
     def test_cli_and_contract_columns(self):
         header = self.cli("--header")
         self.assertEqual(header.returncode, 0, header.stderr)
@@ -707,6 +727,9 @@ int main(int, char** argv) {
             ("fixed_dense", dict(v8, fixed_dense=1, fixed_phase=1), {"access": "FIXED_TDMA"}),
             ("fixed_dense", dict(v8, fixed_dense=1, v8_fixed_gated=1), {"access": "FIXED_TDMA"}),
             ("fixed_slot_weight", dict(v8, fixed_dense=1, fixed_slot_weight=1.1), {"access": "FIXED_TDMA"}),
+            ("fixed_launch", dict(v8, fixed_launch=1), {"access": "FIXED_TDMA"}),
+            ("fixed_airtime", dict(v8, fixed_airtime=1, paced_duty=1), {"access": "FIXED_TDMA"}),
+            ("fixed_airtime", dict(v8, fixed_dense=1, fixed_airtime=1), {"access": "FIXED_TDMA"}),
             ("fixed_guard_us", dict(v8, fixed_guard_us=1), {"access": "ROTATION"}),
             ("fixed_guard_us", dict(v8, fixed_guard_us=2000001), {"access": "FIXED_TDMA"}),
             ("fixed_hold_s", dict(v8, fixed_hold_s=60), {"access": "ROTATION"}),
