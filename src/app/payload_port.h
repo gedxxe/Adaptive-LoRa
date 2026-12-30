@@ -68,9 +68,9 @@ private:
     }
     // In a rescue slot a held sample goes first and uses no turn: such a DATA rarely gets its ACK, so a record would
     // stay stored and go out again.
-    Candidate candidate(bool rescue = false) const;
-    void startAttempt(uint32_t token, bool rescue = false);
-    void endAttempt(uint32_t token, PayloadResult result, bool rescue = false);
+    Candidate candidate(bool rescue = false, uint8_t ceiling = multiclient::kMaxData) const;
+    void startAttempt(uint32_t token, bool rescue = false, uint8_t ceiling = multiclient::kMaxData);
+    void endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling = 0);
     uint8_t spanHint(uint64_t frameUs) const;
     friend class MulticlientLink;
     friend class PayloadQueue;

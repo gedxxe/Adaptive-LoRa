@@ -160,10 +160,11 @@ private:
     // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.
     // DATA in a rescue slot do not count: there the newest sample always goes first. So the records have no bound while
     // a Client sends only there and has a new sample for each of these slots.
-    PayloadPort::Candidate candidate(bool held, bool rescue) const;
-    uint8_t first(unsigned& ready) const;
-    void startAttempt(uint32_t token, bool rescue);
-    void endAttempt(uint32_t token, PayloadResult result, bool rescue);
+    PayloadPort::Candidate candidate(bool held, bool rescue, uint8_t ceiling) const;
+    bool fits(uint8_t index, uint8_t ceiling) const;
+    uint8_t first(unsigned& ready, uint8_t ceiling) const;
+    void startAttempt(uint32_t token, bool rescue, uint8_t ceiling);
+    void endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling);
     void countRemoval(Removal reason);
     // Parallel arrays for the active queue. Restore uses startup scratch.
     void put(uint8_t index, const StoredRecord& record, uint64_t now);
@@ -176,7 +177,7 @@ private:
 
     QueueSettings settings_{};
     uint8_t oldestTurns_ = 0;  // DATA that the line has before the newest sample.
-    bool rescueRefused_ = false;  // The newest record did not fit in the last rescue slot, so the next one is for the line.
+    uint8_t refusedCeiling_ = 0;  // Skip ineligible stored records after a refusal at this ceiling.
     RecordStore* store_ = nullptr;
     PayloadPort* port_ = nullptr;  // Attached by serviceSpan().
     StoredRecord records_[kPayloadQueueDepth]{};

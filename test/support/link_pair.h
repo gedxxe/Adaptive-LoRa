@@ -20,9 +20,15 @@ namespace adaptive_lora {
 // Lets host tests exercise slot-time selection, attempts and reception without a link.
 struct PayloadPortTestAccess {
     static SinkResult deliver(PayloadPort& port, const PayloadDelivery& packet) { return port.deliver(packet); }
-    static auto candidate(PayloadPort& port, bool rescue = false) { return port.candidate(rescue); }
-    static void start(PayloadPort& port, uint32_t token, bool rescue = false) { port.startAttempt(token, rescue); }
-    static void end(PayloadPort& port, uint32_t token, PayloadResult result, bool rescue = false) { port.endAttempt(token, result, rescue); }
+    static auto candidate(PayloadPort& port, bool rescue = false, uint8_t ceiling = multiclient::kMaxData) {
+        return port.candidate(rescue, ceiling);
+    }
+    static void start(PayloadPort& port, uint32_t token, bool rescue = false, uint8_t ceiling = multiclient::kMaxData) {
+        port.startAttempt(token, rescue, ceiling);
+    }
+    static void end(PayloadPort& port, uint32_t token, PayloadResult result, uint8_t refusedCeiling = 0) {
+        port.endAttempt(token, result, refusedCeiling);
+    }
 };
 }  // namespace adaptive_lora
 

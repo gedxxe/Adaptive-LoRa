@@ -9,9 +9,11 @@
 
 namespace adaptive_lora {
 struct PayloadPortTestAccess {
-    static auto candidate(PayloadPort& port, bool rescue) { return port.candidate(rescue); }
+    static auto candidate(PayloadPort& port, bool rescue, uint8_t ceiling) { return port.candidate(rescue, ceiling); }
     static void start(PayloadPort& port, uint32_t token, bool rescue) { port.startAttempt(token, rescue); }
-    static void end(PayloadPort& port, uint32_t token, PayloadResult result) { port.endAttempt(token, result); }
+    static void end(PayloadPort& port, uint32_t token, PayloadResult result, uint8_t refusedCeiling = 0) {
+        port.endAttempt(token, result, refusedCeiling);
+    }
 };
 }  // namespace adaptive_lora
 
@@ -38,6 +40,7 @@ struct QueueAgreement {
         s.periodA = 60;
         s.clients = 1;
         s.queueDepth = 8;
+        s.ceiling = 64;
         s.newestFirst = s.holdNewest = s.countRefused = s.wireV9 = true;
         s.keepSample = true;
         s.heldTurns = PayloadQueue::kTurnsAfterHeld;
@@ -98,9 +101,9 @@ struct QueueAgreement {
         if (chosen) std::memcpy(&id, chosen.bytes + kRecordHeaderBytes, sizeof id);
         return id;
     }
-    auto compare(bool rescue) {
-        const auto model = engine.choose(node(), client, rescue);
-        const auto firm = PayloadPortTestAccess::candidate(port, rescue);
+    auto compare(bool rescue, uint8_t ceiling = 64) {
+        const auto model = engine.choose(node(), client, rescue, ceiling);
+        const auto firm = PayloadPortTestAccess::candidate(port, rescue, ceiling);
         if (model.serial != id(firm)) {
             std::printf("mismatch after %llu generations and %u sends: model=%llu firmware=%llu rescue=%d\n",
                 (unsigned long long) serial, sent, (unsigned long long) model.serial, (unsigned long long) id(firm), rescue);
@@ -123,15 +126,14 @@ struct QueueAgreement {
     }
 
     void refuseTableSize(uint8_t ceiling) {
-        const auto [model, firm] = compare(false);
+        const auto [model, firm] = compare(false, ceiling);
         assert(model.bytes > ceiling && firm.size > ceiling);
         const auto initialSourceTime = node().source.next();
         FrameStats stats;
         double radioFree = 0;
         engine.data(1, 1, bf::Entry{0, 7, ceiling}, 0, 0, 0, true, radioFree, stats);
         assert(stats.dataTx == 0 && node().source.next() == initialSourceTime);
-        PayloadPortTestAccess::end(port, firm.token, PayloadResult::NOT_ADMITTED);
-        compare(false);
+        PayloadPortTestAccess::end(port, firm.token, PayloadResult::NOT_ADMITTED, ceiling);
     }
 
     void feedback(std::mt19937& random) {
@@ -148,13 +150,15 @@ struct QueueAgreement {
 
 }  // namespace experiment
 
-int main(int argc, char** argv) {
-    if (argc == 2 && std::strcmp(argv[1], "--peer-ceiling") == 0) {
+int main() {
+    {
         experiment::QueueAgreement trace;
         trace.generate(32);
         trace.generate(48);
         trace.refuseTableSize(32);
-        return 0;
+        assert(trace.compare(false, 32).first.serial == 1);
+        assert(trace.compare(true, 32).first.serial == 1);
+        assert(trace.compare(false, 64).first.serial == 2);
     }
     for (const uint32_t seed : {903001u, 903002u, 903003u, 903004u}) {
         experiment::QueueAgreement trace;

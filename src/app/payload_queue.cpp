@@ -9,10 +9,10 @@ bool PayloadPort::pending() const {
     return pending_ || (queue_ && queue_->depth());
 }
 
-PayloadPort::Candidate PayloadPort::candidate(bool rescue) const {
+PayloadPort::Candidate PayloadPort::candidate(bool rescue, uint8_t ceiling) const {
     const bool own = pending_ && !committed_;
     if (!queue_) return own ? Candidate{bytes_, ownToken(), size_, false} : Candidate{};
-    auto next = queue_->candidate(own, rescue);
+    auto next = queue_->candidate(own, rescue, ceiling);
     if (!own) return next;
     if (next && queue_->oldestTurns_ && !rescue) {
         next.backlog = true;
@@ -21,14 +21,14 @@ PayloadPort::Candidate PayloadPort::candidate(bool rescue) const {
     return {bytes_, ownToken(), size_, bool(next)};
 }
 
-void PayloadPort::startAttempt(uint32_t token, bool rescue) {
+void PayloadPort::startAttempt(uint32_t token, bool rescue, uint8_t ceiling) {
     if (pending_ && token == ownToken()) {
         committed_ = true;
         if (queue_ && !rescue) queue_->oldestTurns_ = PayloadQueue::kTurnsAfterHeld;
-    } else if (queue_) queue_->startAttempt(token, rescue);
+    } else if (queue_) queue_->startAttempt(token, rescue, ceiling);
 }
 
-void PayloadPort::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
+void PayloadPort::endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling) {
     const bool own = pending_ && token == ownToken();
     if (own) {
         committed_ = false;
@@ -37,7 +37,7 @@ void PayloadPort::endAttempt(uint32_t token, PayloadResult result, bool rescue) 
     if (own || queue_) result_ = result;
     if (!queue_) return;
     // The ACK of a held sample counts also after a newer one replaced it.
-    if (!(token & kOwnToken)) queue_->endAttempt(token, result, rescue);
+    if (!(token & kOwnToken)) queue_->endAttempt(token, result, refusedCeiling);
     else if (result == PayloadResult::ACCEPTED) ++queue_->counters_.heldDelivered;
 }
 
@@ -61,7 +61,7 @@ void PayloadQueue::reset() {
     nextToken_ = spanInFlight_ = 0;
     count_ = 0;
     oldestTurns_ = 0;
-    rescueRefused_ = false;
+    refusedCeiling_ = 0;
     ceiling_ = 0;
     active_ = false;
     retryRemovalAt_ = 0;
@@ -225,12 +225,16 @@ void PayloadQueue::removeAt(uint8_t index) {
     --count_;
 }
 
-// The first record of the line that does not wait for its ACK. count_ if there is none. A smaller token is earlier.
-uint8_t PayloadQueue::first(unsigned& ready) const {
+bool PayloadQueue::fits(uint8_t index, uint8_t ceiling) const {
+    return ceiling != refusedCeiling_ || records_[index].size <= ceiling;
+}
+
+// The first eligible record of the line that does not wait for its ACK. A smaller token is earlier.
+uint8_t PayloadQueue::first(unsigned& ready, uint8_t ceiling) const {
     uint8_t index = count_;
     ready = 0;
     for (uint8_t i = 0; i < count_; ++i) {
-        if (sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
+        if (sentInSpan_[i] || settled_[i] != Removal::NONE || !fits(i, ceiling)) continue;
         if (index == count_ || token_[i] < token_[index]) index = i;
         ++ready;
     }
@@ -238,23 +242,25 @@ uint8_t PayloadQueue::first(unsigned& ready) const {
 }
 
 // The newest record or the first of the line, by turns. A held sample takes the turn of the newest record.
-PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue) const {
+PayloadPort::Candidate PayloadQueue::candidate(bool held, bool rescue, uint8_t ceiling) const {
     unsigned ready;
-    auto index = first(ready);
+    auto index = first(ready, ceiling);
     if (!ready) return {};
     const uint8_t newest = count_ - 1;
-    if (!(rescue ? rescueRefused_ : oldestTurns_ != 0) && !held && !sentInSpan_[newest] && settled_[newest] == Removal::NONE) index = newest;
+    if ((rescue || !oldestTurns_) && !held && !sentInSpan_[newest] &&
+        settled_[newest] == Removal::NONE && fits(newest, ceiling)) index = newest;
     const auto& record = records_[index];
     return {record.bytes, token_[index], record.size, ready > 1};
 }
 
-void PayloadQueue::startAttempt(uint32_t token, bool rescue) {
+void PayloadQueue::startAttempt(uint32_t token, bool rescue, uint8_t ceiling) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || sentInSpan_[i] || settled_[i] != Removal::NONE) continue;
         unsigned ready;
-        if (rescue) rescueRefused_ = false;
-        else if (first(ready) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
-        else if (oldestTurns_) --oldestTurns_;
+        if (!rescue) {
+            if (first(ready, ceiling) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
+            else if (oldestTurns_) --oldestTurns_;
+        }
         sentInSpan_[i] = true;
         ++spanInFlight_;
         if (attempts_[i] < UINT8_MAX) ++attempts_[i];
@@ -262,7 +268,7 @@ void PayloadQueue::startAttempt(uint32_t token, bool rescue) {
     }
 }
 
-void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, bool rescue) {
+void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, uint8_t refusedCeiling) {
     for (uint8_t i = 0; i < count_; ++i) {
         if (token_[i] != token || settled_[i] != Removal::NONE) continue;
         if (sentInSpan_[i]) {
@@ -273,9 +279,11 @@ void PayloadQueue::endAttempt(uint32_t token, PayloadResult result, bool rescue)
         if (result == PayloadResult::ACCEPTED) terminal = Removal::DELIVERED;
         else if (result == PayloadResult::NOT_ADMITTED) {
             if (!settings_.retainNotAdmitted) terminal = Removal::NOT_ADMITTED;
-            // It was not sent, so another one gets the next slot of this kind.
-            else if (rescue) rescueRefused_ = !rescueRefused_;
-            else oldestTurns_ = !oldestTurns_;
+            else if (refusedCeiling) {
+                // It never went on air. Keep its place and the turn state.
+                refusedCeiling_ = refusedCeiling;
+                return;
+            }
         } else {
             ++counters_.retried;
             if (settings_.policy == QueuePolicy::LATEST_VALUE && i + 1 < count_) terminal = Removal::SUPERSEDED;

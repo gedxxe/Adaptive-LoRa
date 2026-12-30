@@ -644,8 +644,7 @@ void a_rescue_slot_prefers_the_newest_sample_and_uses_no_turn() {
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // The line still has its turn.
 }
 
-// The newest record is larger than the Gateway admits. A rescue slot that refuses it leaves the turns of the line, and the
-// next rescue slot is for the line.
+// Refusal preserves the regular turn and skips the oversized record at the same ceiling in either slot type.
 void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     MemoryRecordStore store;
     PayloadQueue queue;
@@ -654,13 +653,14 @@ void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     config.retainNotAdmitted = true;
     TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
     queue.serviceSpan(port, 0, true);
-    for (const uint8_t value : {0, 1, 2}) submitByte(queue, value);
-    const auto rescue = [&] { return PayloadPortTestAccess::candidate(port, true); };
+    for (const uint8_t value : {0, 1}) submitByte(queue, value);
+    submitByte(queue, 2, 16);
+    const auto rescue = [&] { return PayloadPortTestAccess::candidate(port, true, 12); };
     const uint8_t value = 3;
     TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
     const auto held = start(port);  // The line has the next four DATA.
     TEST_ASSERT_EQUAL_UINT8(2, rescue().bytes[kRecordHeaderBytes]);
-    PayloadPortTestAccess::end(port, rescue().token, PayloadResult::NOT_ADMITTED, true);
+    PayloadPortTestAccess::end(port, rescue().token, PayloadResult::NOT_ADMITTED, 12);
     PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
     TEST_ASSERT_EQUAL_UINT8(0, portFirst(port, kRecordHeaderBytes));
     const uint8_t newer = 4;
@@ -668,7 +668,8 @@ void a_refused_size_in_a_rescue_slot_uses_no_turn() {
     PayloadPortTestAccess::start(port, rescue().token, true);  // The held sample.
     TEST_ASSERT_EQUAL_UINT8(0, rescue().bytes[kRecordHeaderBytes]);
     PayloadPortTestAccess::start(port, rescue().token, true);
-    TEST_ASSERT_EQUAL_UINT8(2, rescue().bytes[kRecordHeaderBytes]);  // The rescue turn returns to the newest record.
+    TEST_ASSERT_EQUAL_UINT8(1, rescue().bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT8(2, PayloadPortTestAccess::candidate(port, true, 32).bytes[kRecordHeaderBytes]);
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
 }
 
@@ -741,7 +742,7 @@ void the_oldest_of_64_open_attempts_is_given_up() {
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(*net.client().port, kRecordHeaderBytes));
 }
 
-// The Gateway can announce a smaller payload than a stored record has. The record stays, and the turn goes on.
+// An oversized durable record stays in the store. While it cannot fit, the held sample can go out again.
 void a_refused_size_does_not_block_the_held_sample() {
     MemoryRecordStore store;
     PayloadQueue queue;
@@ -755,8 +756,9 @@ void a_refused_size_does_not_block_the_held_sample() {
     TEST_ASSERT_TRUE(queue.holdSample(&value, 1));
     attempt(port, PayloadResult::MISSING);
     TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));
-    PayloadPortTestAccess::end(port, candidate(port).token, PayloadResult::NOT_ADMITTED);  // As launchData(), before the send.
-    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    PayloadPortTestAccess::end(port, candidate(port).token, PayloadResult::NOT_ADMITTED, kRecordHeaderBytes + 1);
+    TEST_ASSERT_EQUAL_UINT8(2, PayloadPortTestAccess::candidate(port, false, kRecordHeaderBytes + 1).bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT8(1, portFirst(port, kRecordHeaderBytes));  // The original turn survives a larger ceiling.
     TEST_ASSERT_EQUAL_UINT8(1, queue.depth());
 }
 
@@ -773,7 +775,7 @@ void a_settled_newest_record_does_not_hide_an_older_ready_record() {
     TEST_ASSERT_TRUE(bool(newest));
     TEST_ASSERT_EQUAL_UINT8(2, newest.bytes[kRecordHeaderBytes]);
     PayloadPortTestAccess::start(port, newest.token, true);
-    PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED, true);
+    PayloadPortTestAccess::end(port, newest.token, PayloadResult::ACCEPTED);
     queue.serviceSpan(port, 0, false);
     TEST_ASSERT_EQUAL_UINT(2, store.records.size());
     for (const bool rescue : {false, true}) {
@@ -783,8 +785,7 @@ void a_settled_newest_record_does_not_hide_an_older_ready_record() {
     }
 }
 
-#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
-void the_latest_queued_record_does_not_repeat_with_an_older_record_ready() {
+void err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready() {
     MemoryRecordStore store;
     PayloadQueue queue;
     PayloadPort port;
@@ -793,13 +794,13 @@ void the_latest_queued_record_does_not_repeat_with_an_older_record_ready() {
     queue.serviceSpan(port, 0, true);
     submitByte(queue, 1);
     submitByte(queue, 2);
-    for (const uint8_t expected : {2, 1, 2, 1}) {
+    for (const uint8_t expected : {2, 1, 2, 2}) {
         TEST_ASSERT_EQUAL_UINT8(expected, portFirst(port, kRecordHeaderBytes));
         attempt(port, PayloadResult::MISSING);
     }
 }
 
-void a_size_refusal_does_not_spend_an_eligible_records_turn() {
+void err_301_a_size_refusal_keeps_the_line_turn() {
     MemoryRecordStore store;
     PayloadQueue queue;
     PayloadPort port;
@@ -815,39 +816,54 @@ void a_size_refusal_does_not_spend_an_eligible_records_turn() {
     attempt(port, PayloadResult::MISSING);
     const auto refused = candidate(port);
     TEST_ASSERT_GREATER_THAN_UINT(kRecordHeaderBytes + 4, refused.size);
-    PayloadPortTestAccess::end(port, refused.token, PayloadResult::NOT_ADMITTED);
-    TEST_ASSERT_EQUAL_UINT8(2, portFirst(port, kRecordHeaderBytes));
+    constexpr uint8_t ceiling = kRecordHeaderBytes + 4;
+    PayloadPortTestAccess::end(port, refused.token, PayloadResult::NOT_ADMITTED, ceiling);
+    const auto next = PayloadPortTestAccess::candidate(port, false, ceiling);
+    TEST_ASSERT_TRUE(bool(next));
+    TEST_ASSERT_EQUAL_UINT8(2, next.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, next.token, false, ceiling);
+    PayloadPortTestAccess::end(port, next.token, PayloadResult::MISSING);
+    if (PayloadQueue::kTurnsAfterHeld == 1)
+        TEST_ASSERT_EQUAL_UINT8(held, PayloadPortTestAccess::candidate(port, false, ceiling).bytes[kRecordHeaderBytes]);
+    TEST_ASSERT_EQUAL_UINT(2, store.records.size());
 }
 
-void one_power_cut_keeps_the_sixteen_data_bound() {
-    MemoryRecordStore store;
-    PayloadQueue queue;
-    PayloadPort port;
-    const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 8, OverflowRule::REJECT_NEW, 0, true);
-    TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
-    queue.serviceSpan(port, 0, true);
-    for (uint8_t record = 1; record <= 8; ++record) submitByte(queue, record);
-    const uint8_t held = 9;
-    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
-    TEST_ASSERT_EQUAL_UINT8(held, portFirst(port, kRecordHeaderBytes));
-    start(port);  // TX starts and power is cut before feedback or any other durable write.
-    queue = PayloadQueue{};
-    port = PayloadPort{};
-    TEST_ASSERT_TRUE(queue.begin(config, 32, 18, &store));
-    queue.serviceSpan(port, 0, true);
-    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
-    for (unsigned data = 2; data <= 17; ++data) {
-        const auto value = portFirst(port, kRecordHeaderBytes);
-        if (value == 8) {
-            TEST_ASSERT_LESS_OR_EQUAL_UINT(16, data);
-            return;
-        }
-        attempt(port, value == held ? PayloadResult::MISSING : PayloadResult::ACCEPTED);
+void adr_130_a_power_cut_restores_the_turn_and_store_order() {
+    const auto withHeld = [](unsigned line) {
+        return line + (line + PayloadQueue::kTurnsAfterHeld - 1) / PayloadQueue::kTurnsAfterHeld;
+    };
+    for (const unsigned beforeCut : {1u, withHeld(7)}) {
+        MemoryRecordStore store;
+        PayloadQueue queue;
+        PayloadPort port;
+        const auto config = settings(QueuePolicy::STORE_AND_FORWARD, 8, OverflowRule::REJECT_NEW, 0, true);
+        TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
         queue.serviceSpan(port, 0, true);
+        for (uint8_t record = 1; record <= 8; ++record) submitByte(queue, record);
+        const uint8_t held = 9;
+        TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+        for (unsigned data = 0; data < beforeCut; ++data) {
+            TEST_ASSERT_NOT_EQUAL(8, portFirst(port, kRecordHeaderBytes));
+            if (beforeCut == 1) start(port);  // Power is cut after TX starts and before feedback.
+            else attempt(port, PayloadResult::MISSING);
+        }
+        queue = PayloadQueue{};
+        port = PayloadPort{};
+        TEST_ASSERT_TRUE(queue.begin(config, 32, 18, &store));
+        queue.serviceSpan(port, 0, true);
+        TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+        const unsigned expected = beforeCut + withHeld(8);
+        for (unsigned data = beforeCut + 1; data < expected; ++data) {
+            const auto value = portFirst(port, kRecordHeaderBytes);
+            TEST_ASSERT_NOT_EQUAL(8, value);
+            attempt(port, value == held ? PayloadResult::MISSING : PayloadResult::ACCEPTED);
+            queue.serviceSpan(port, 0, true);
+        }
+        TEST_ASSERT_EQUAL_UINT8(8, portFirst(port, kRecordHeaderBytes));
     }
-    TEST_FAIL_MESSAGE("Record 8 still waits after 17 DATA");
 }
 
+#ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
 // Seed the private counter through an explicit instantiation so the test
 // exercises the real queue without making billions of submissions.
 struct QueueTokenCounter {
@@ -2671,10 +2687,10 @@ int main() {
     RUN_TEST(the_oldest_of_64_open_attempts_is_given_up);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_settled_newest_record_does_not_hide_an_older_ready_record);
+    RUN_TEST(err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready);
+    RUN_TEST(err_301_a_size_refusal_keeps_the_line_turn);
+    RUN_TEST(adr_130_a_power_cut_restores_the_turn_and_store_order);
 #ifdef ADAPTIVE_LORA_QUEUE_REVIEW_REGRESSIONS
-    RUN_TEST(the_latest_queued_record_does_not_repeat_with_an_older_record_ready);
-    RUN_TEST(a_size_refusal_does_not_spend_an_eligible_records_turn);
-    RUN_TEST(one_power_cut_keeps_the_sixteen_data_bound);
     RUN_TEST(the_queued_token_does_not_alias_the_held_namespace);
     RUN_TEST(a_wrapping_token_never_hides_an_older_ready_record);
 #endif
