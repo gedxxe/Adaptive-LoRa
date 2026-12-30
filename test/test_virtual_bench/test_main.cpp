@@ -48,6 +48,7 @@ struct Settings {
     bool duty = true;                   // 1 % for each board, else no limit.
     bool synthetic = false;             // The sampler of the firmware makes the samples.
     uint32_t startMs = 0;               // The Clients start in the first 3 s after this.
+    bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
 };
 
@@ -305,7 +306,7 @@ private:
         const auto result = board.runtime->submitPayload(bytes, sizeof(bytes));
         if (s_.durable && result == SubmitResult::BUSY) return;  // A flash write waits for a quiet time.
         if (s_.durable && result == SubmitResult::QUEUE_FULL) {
-            board.runtime->skipSample();
+            s_.hold ? void(board.runtime->holdSample(bytes, sizeof(bytes))) : board.runtime->skipSample();
             ++refused;
         } else TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(result));
         if (!source.random) board.runtime->setNextSampleAt(board.local(next));
@@ -751,6 +752,29 @@ void the_sampler_loses_no_sample_at_any_phase_of_the_frame() {
     }
 }
 
+// More samples than slots: the full queue refuses the newest one. Held, it uses the next slot.
+void a_full_queue_does_not_hide_the_newest_sample() {
+    double age[2]{}, delivery[2]{};
+    for (const bool hold : {false, true}) {
+        Settings s;
+        s.registered = s.live = 8;
+        s.seconds = 3600;
+        s.periods = {10};
+        s.beaconLoss = 0.1;
+        s.durable = true;
+        s.hold = hold;
+        Bench bench(s);
+        bench.run();
+        bench.report(hold ? "full_queue_held" : "full_queue_skipped");
+        TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
+        TEST_ASSERT_GREATER_THAN_UINT(1000, bench.refused);
+        age[hold] = bench.age();
+        delivery[hold] = bench.delivery();
+    }
+    TEST_ASSERT_TRUE(age[1] < 0.6 * age[0]);
+    TEST_ASSERT_TRUE(delivery[1] > delivery[0]);
+}
+
 // tools/compare_bench_model.py runs the same scenario here and in the experiment engine.
 void scenario_from_the_environment(const char* text) {
     Settings s;
@@ -796,5 +820,6 @@ int main() {
     RUN_TEST(a_radio_restart_does_not_cut_the_beacon_that_ends_an_outage);
     RUN_TEST(a_transmitter_that_stops_comes_back);
     RUN_TEST(the_sampler_loses_no_sample_at_any_phase_of_the_frame);
+    RUN_TEST(a_full_queue_does_not_hide_the_newest_sample);
     return UNITY_END();
 }

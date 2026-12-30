@@ -231,6 +231,34 @@ void a_refused_sample_waits_and_a_lost_one_is_reported() {
     TEST_ASSERT_TRUE(device.logged("oldest_age_ms=8000"));  // From the sampling, not from the storing.
 }
 
+// The built-in sampler gives a sample that the full queue refused to the place in RAM.
+void the_sampler_holds_a_sample_that_the_full_queue_refused() {
+    host_clock::set(0);
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device device(false, &delivery);
+    auto config = role(DeviceRole::CLIENT, 2, Workload::SYNTHETIC);
+    config.helloIntervalMs = 60000;
+    device.nvs.provision(config);
+    device.runtime.setup();
+    for (unsigned sample = 0; sample < kPayloadQueueDepth + 2u; ++sample) {
+        host_clock::set(sample * 60000000ull);
+        device.loops(80);
+    }
+    TEST_ASSERT_EQUAL_UINT(kPayloadQueueDepth, delivery.depth());
+    const auto erases = flash.erases;
+    device.type("health\n");
+    device.loops(80);
+    TEST_ASSERT_TRUE(device.logged("rejected_full=2,"));
+    TEST_ASSERT_TRUE(device.logged("held=2,held_delivered=0"));
+    uint8_t byte = 1;
+    TEST_ASSERT_TRUE(device.runtime.holdSample(&byte, 1));
+    device.type("delivery off\n");
+    device.loops(80);
+    TEST_ASSERT_FALSE(device.runtime.holdSample(&byte, 1));  // The queue empties before the restart.
+    TEST_ASSERT_EQUAL_UINT(erases, flash.erases);
+}
+
 // A Gateway keeps no records in the queue store, so a damaged one never stops it. A Client stops (ERR-253).
 void a_damaged_queue_store_stops_only_a_client() {
     for (const auto kind : {DeviceRole::GATEWAY, DeviceRole::CLIENT}) {
@@ -1405,6 +1433,7 @@ int main() {
     RUN_TEST(client_submission_uses_attached_durable_queue);
     RUN_TEST(record_numbers_count_samples_not_submit_calls);
     RUN_TEST(a_refused_sample_waits_and_a_lost_one_is_reported);
+    RUN_TEST(the_sampler_holds_a_sample_that_the_full_queue_refused);
     RUN_TEST(a_damaged_queue_store_stops_only_a_client);
     RUN_TEST(factory_delivery_on_drains_before_disabling);
     RUN_TEST(console_probe_fits_the_configured_application_ceiling);

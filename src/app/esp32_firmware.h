@@ -17,6 +17,7 @@ public:
     void loop() { runtime_.loop(); }
     SubmitResult submitPayload(const uint8_t* bytes, size_t length) { return runtime_.submitPayload(bytes, length); }
     void skipSample() { runtime_.skipSample(); }
+    bool holdSample(const uint8_t* bytes, size_t length) { return runtime_.holdSample(bytes, length); }
     void setNextSampleAt(uint64_t atUs) { runtime_.setNextSampleAt(atUs); }
     PayloadResult payloadResult() const { return runtime_.payloadResult(); }
     // The stock Client owns its managed queue. Custom queues belong on a
