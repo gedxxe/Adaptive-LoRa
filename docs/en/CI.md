@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Local verification](../agents/VERIFY.md) · [Assurance](ASSURANCE.md)
 
 GitHub Actions compiles, tests and analyzes the project on hosted Linux
-runners (ADR-077). No workflow touches a board. Radio, bench and field
+runners (ADR-077). One workflow repeats the setup page on Windows. No workflow touches a board. Radio, bench and field
 quantities stay NOT MEASURED whatever a run says.
 
 ## Workflows
@@ -13,6 +13,7 @@ quantities stay NOT MEASURED whatever a run says.
 | [`ci.yml`](../../.github/workflows/ci.yml) | Pull request, push to `main`, manual | Host and build checks. |
 | [`nightly.yml`](../../.github/workflows/nightly.yml) | 02:17 WIB daily, manual, pull requests that change its scripts or fixed versions | The slow tests |
 | [`release.yml`](../../.github/workflows/release.yml) | Tag `v*`. A pull request that changes a file of its path list (release scripts, locks, build hooks, `platformio.ini`) runs it without publishing. | Host verification, build, release files, prerelease |
+| [`windows.yml`](../../.github/workflows/windows.yml) | Pull request that changes the source, the board tools or the [setup page](BENCH_RUNBOOK.md), manual | The commands of the setup page in PowerShell 5.1, up to the serial port, and the scorer on a virtual capture |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
 
 Fix the cause of a failing job. Do not skip, weaken or delete a test. A

@@ -40,7 +40,7 @@ State of the gates: G2 (rule) and G3 (unseen study, verdict *worse*) are closed.
 
 ## Present numbers
 
-All ratios are mean data age, wire v11 divided by the other design (`MODEL`). A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
+Each ratio is the geometric mean of the paired ratios of data age, wire v11 divided by the other design (`MODEL`). It is not the ratio of the mean ages. A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
 
 | Queue | Against | Ratio in unseen networks |
 |---|---|---:|
@@ -105,13 +105,13 @@ The wire v11 rule is frozen. The next evidence is from boards.
 
 Work on boards starts when the owner asks for it.
 
-1. Flash both boards with the wire-v11 image and test one pair with the profile
-   `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
+1. Follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order): one pair with the wire-v11 image, the profile
+   `ID_920_923` and the supplied dipole antennas, first at close range (B7, B8, B9,
    B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 to v10 do not
    understand this image. A board that sent with older firmware stays off for 1 h first.
    [Route](README.md#prepare-a-test-with-two-boards)
 2. Security and slot timing on the same pair (B2, B3). They decide whether the
-   time budgets of the calendar hold.
+   time budgets of the calendar hold. They need no change on the boards and can also run before B4. The three restart runs follow.
 3. Slots of one live Client among 128
    registered ones, in both modes, and conformance of the schedule (B14).
    [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
@@ -164,8 +164,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
-- **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three accepted Gateway `V11_DATA_RX` lines with Client
+- **B1. First delivery on the current image**, after B9. The first `V11_BEACON_TX` with `result=sent` is expected about 290 s after the reset of the Gateway, the first `V11_DATA_RX` about 75 s later and the first `V11_ACK` with `result=accepted` 75 s after that (`HOST_SM`, one pair at 1 %). Match three accepted Gateway `V11_DATA_RX` lines with Client
   `V11_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
@@ -189,13 +188,13 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   default `nvs`, the SX1262 in reset or BUSY held high at boot. Record how
   long each radio detection takes (A2 limit, ERR-098). Erase the `coredump` region before the stopped loop. It stays erased after the reset
   (ADR-082).
-- **B7. Board records.** SKU, RF variant, antenna, supply voltage, current at
-  idle and during TX.
+- **B7. Board records.** SKU, RF variant and antenna, before the first power. With a USB meter also the supply voltage and, during B1, the current at
+  idle and during TX. Without one they stay NOT MEASURED. Use the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
 - **B8. Site authorization.** The owner chooses profile, antenna gain, feeder
   loss and band filter, and confirms that the site may transmit. Required
   before any radiated test.
-- **B9. Migrate the existing pair.** `tools/install_secure_nvs.py
-  --from-default-nvs` without and then with `--apply`.
+- **B9. Firmware and roles.** New boards: [flash](../en/BENCH_RUNBOOK.md#flash-the-firmware), [provision](../en/BENCH_RUNBOOK.md#provision-a-new-network) and [check both](../en/BENCH_RUNBOOK.md#check-both-boards).
+  Boards provisioned before 0.3.0: `tools/install_secure_nvs.py --from-default-nvs` without and then with `--apply`.
   [Steps](../en/BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
 - **B10. RF validation with instruments.** Required before a deployment
   (ERR-139). Power, EIRP, bandwidth, frequency error, time on air, retune and
@@ -219,9 +218,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots
-  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
-  second one uses the replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
-  pio test -e native -f test_schedule_replay`.
+  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log: `python tools/capture_join.py <folder> --slots 2`. The
+  second one uses the replay, on a computer with a C++ compiler: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+  pio test -e native -f test_schedule_replay`. After B1.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
   Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`. Since ADR-128 a crowded table with a backlog is searched twice, which takes about twice as long.

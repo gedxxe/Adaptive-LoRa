@@ -55,7 +55,7 @@ Firmware and model compile the same code for packet sizes, slot tables, SF and a
 
 A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the data of wire v11 are 1.81 times as old. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
 
-These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. The table gives the mean age with wire v11 divided by the mean age with the other design, so a value above 1 means that wire v11 has the older data.
+These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. The table gives the geometric mean of the age ratios, wire v11 to the other design, over pairs of runs with the same network and seed. It is not the ratio of the two mean ages. A value above 1 means that wire v11 has the older data.
 
 | Reference | Limit of the Gateway | Age ratio, 95 % interval | Data of wire v11 |
 |---|---|---:|---|
@@ -74,7 +74,7 @@ The "limit" is the share of time in which the Gateway may send. The 20 modeled n
 
 With the default queue wire v11 is younger than the calendar in none of the 20 networks, older in 18 and undecided in two. It delivers 45.3 % of the readings against 58.7 %, and a delivered reading is 481 s old on arrival against 64 s. The calendar is not only ahead with the worst Clients: in the half with the youngest data, the data of wire v11 are 1.924 [1.816, 2.038] times as old. With only the newest reading, wire v11 is younger in two networks, older in 14 and undecided in four.
 
-What the calendar has that the schedule does not: every Client owns permanent slots, tuned for each network. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. The schedule keeps a reading until it is acknowledged. The tuning is not the main reason for the lead: in later development runs one common setting for all 20 networks did nearly as well, with data 1.028 [1.009, 1.048] times as old as with the tuned settings ([runs](logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)).
+What the calendar has that the schedule does not: every Client owns permanent slots, tuned for each network. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. The schedule with its default queue in flash keeps an accepted reading until it is acknowledged. In these networks the tuning is not the main reason for the lead: in later development runs one common setting for all 20 networks did nearly as well, with data 1.028 [1.009, 1.048] times as old as with the tuned settings ([runs](logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)).
 
 The loss grows with the share of Clients on weak links: from 1.11 to 2.06 in one network and from 0.96 to 1.15 in another, as this share goes from none to all. A Client that misses the Beacon cannot use a slot of the table, while the calendar goes on for up to 2 h after one synchronization. The study did not isolate the cause. Later development runs identify contributions from the SF9 Beacon and rescue-slot collisions. The runs counted open-slot collisions, whose contribution is unknown ([runs](logs/test/iteration-095-weak-client-cause.md)). [All 28 cells, seven metrics and the limits](logs/test/iteration-095-plan-9.md)
 
@@ -157,6 +157,7 @@ The firmware has two modes with the same packet format and security. Adaptive Mo
 | [Configuration](docs/en/CONFIGURATION.md) and [radio profiles](docs/en/RF_PROFILES.md) | Settings, build options, regional limits |
 | [Operation](docs/en/OPERATIONS.md) | Status lines, faults, [replacing a board](docs/en/OPERATIONS.md#replace-a-defective-client-board), connecting an application |
 | [Current state](docs/agents/STATE.md) | What works, what is open and what comes next |
+| [Continue on another computer](docs/agents/README.md#continue-on-another-computer) | How to take over the work with an existing or a new clone |
 | [Test status](docs/en/ASSURANCE.md) | What has been tested, and what has not |
 | [AGENTS.md](AGENTS.md) | Rules for contributors and AI agents |
 
