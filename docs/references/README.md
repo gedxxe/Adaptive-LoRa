@@ -159,7 +159,7 @@ On the same day open copies of six works were tried once more. Work 9 opened and
 
 Later that day the author obtained copies of works 9, 19, 25, 26, 70, 72, 73, 75 and 91 and of the preprint. None has all parts of the first contribution. Four points go beyond the abstracts:
 
-- Work 91 divides a frame of constant length anew when nodes join or leave. Each node gets its slot and offset in its own downlink, together with the acknowledgment. The hardware test had five nodes.
+- Work 91 divides a frame that is normally of constant length anew when nodes join or leave. Each node gets its slot and offset in its own downlink, together with the acknowledgment. The hardware test had five nodes.
 - Work 70 sends one list of periods, from which the nodes of a group compute recurring slots in a frame of constant length. Event data contend for the slots that stay free. It is a simulation and describes no acknowledgment.
 - In work 25 the age with feedback was about 250 s and without it below 10 s, for 10 to 25 nodes (read from its Fig. 6). The slots with feedback had to be long enough for the gateway to answer within 1 %, so the gap is not the price of feedback in general.
 - Work 75 sends a new offset or channel only to nodes that need it, because the duty cycle limits the downlinks of the gateway. Its DATA are not acknowledged.

@@ -261,7 +261,7 @@ knows that time.
 
 **Closest one-packet design.** The TS-LoRa packet [9] serves one frame of one SF and is sent in every frame. The length of the frame grows with the number of nodes, and its minimum follows from the duty cycle of the nodes. The authors check that the packet of the gateway also keeps 1 %. So frame length and group acknowledgment in one packet under a duty-cycle rule are known for LoRa. The packet grants no slots over several frames, and the length uses neither the remaining airtime credit of the gateway nor the time of the next samples. Its authors name fewer such packets, each with the acknowledgments of several frames, as future work. In the test one gateway handled the joins and a second one the data.
 
-**Other scheduled LoRa.** Akporherhe and Almeida [91] divide a TDMA frame of constant length on a LoRaWAN server anew as nodes join or leave, and send each node its slot together with the acknowledgment. They tested five nodes. TS-LoRa [9] computes slots from addresses and acknowledges a
+**Other scheduled LoRa.** Akporherhe and Almeida [91] divide a TDMA frame that is normally of constant length on a LoRaWAN server anew as nodes join or leave, and send each node its slot together with the acknowledgment. They tested five nodes. TS-LoRa [9] computes slots from addresses and acknowledges a
 frame with one packet. Its test used one-channel gateways. FREE [11] plans SFs and slots for bulk uploads and acknowledges them
 with a bitmap. LoRaHART [8] schedules known periodic traffic with a multicast
 bitmap and repeats at the next SF. RTPL [26] uses earliest deadline first. ATS-LoRa
