@@ -6,11 +6,13 @@ This page gives the command behind each table and figure of the [report](README.
 
 ## Unseen networks, Plan 9
 
+[How to reproduce the paper](../../REPRODUCE.md) has all steps in order, with the commit of each study.
+
 | Result | Command | Expected output |
 |---|---|---|
 | All tables of Plan 9 from the archived rows, without an engine | `python -m tools.plan9_record --check` | The tables of the [record](../../logs/test/iteration-095-plan-9.md), with the headline 1.8126 [1.7420, 1.8859], and exit code 0 |
 | Development runs after plan 9 | [Page with rows and method](../../logs/test/iteration-095-weak-client-cause.md) | N15 with a Beacon at SF10 0.540 [0.500, 0.584], one calendar setting 1.028 [1.009, 1.048] |
-| The manifest | `python -m tools.v11_unseen_study dry-run` at commit `2d8c079b` | The SHA-256 of the manifest in the record |
+| The manifest | `python -m tools.v11_unseen_study dry-run` at commit `2d8c079b` | `180ca75f…`, the SHA-256 of the manifest in its compact form. The record names `010f6dc0…`, the hash of the file as it was written. The content is the same |
 | The whole run | `python -m tools.v11_unseen_study evaluation --out "$HOME/plan9" --workers 4` at commit `2d8c079b` | 231,936 engine calls, 4.4 h of engine time in sum on the computer of the study. The results are fixed by the seeds, and a repetition is no new evidence. |
 
 [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9) · [Results](README.md#wire-v11-in-unseen-networks-plan-9)
