@@ -48,10 +48,6 @@ No entry below reports a lost accepted record, a nonce used twice or a radio tha
 
 | Number | What is open | What it means for a user | Next step |
 |---|---|---|---|
-| ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | None seen. A slow call can make a board miss a slot. The record stays in the queue, and a loop that stops for 5 s resets the board. | B3, B6 |
-| ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | None seen. A serial line that blocks can make a board miss a slot. The record stays in the queue. | B1, B6 |
-| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Only boards that ran older firmware: somebody who gets such a board could read keys from the old dump. | B6, and erase the region when a board leaves service |
-| ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | The host tests do not prove that a site keeps its airtime limit. Do not deploy on their word alone. | B10 |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | These Clients have data 1.25 times as old in the worst modeled network so far, and the worst of them 1.5 times. No record is lost, and a `LATEST_VALUE` queue does not have the fault. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 | ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A Client can be taken as silent after one lost span. Its next slot then uses SF10, at most 6 times the airtime, and can come one span later. No record is lost. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The next answer ends the state |
 | ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | After a long outage the Gateway can give this Client far more slots than it needs for some hours, and others have less room. No record is lost. | A change of the planner. The exact period gave no gain in the model |
@@ -64,6 +60,9 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 
 | Item | Errors | What the board must show |
 |---|---|---|
+| B3, B6 | ERR-008 | No slot is late because a call into RadioLib or the SDK takes long: `late_tx=0` with the display and the flash queue active. The limits in the code are 1 s for a radio command, 3 s for one wait for BUSY during the radio start and 5 s for the loop. |
+| B6 | ERR-108 | After a stopped loop the `coredump` region is still empty. On a board that ran older firmware [remove the old dump](OPERATIONS.md#migrate-or-roll-back-firmware) first: it can hold keys. |
+| B10 | ERR-139 | The real time on air stays within the reserved charge just below, at and above the limit. Until then do not deploy on the word of the host tests. The authorized test of one pair is not blocked. |
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
@@ -149,9 +148,9 @@ of a high SF is part of the results for wire v7 in the
 | ERR-005 | RadioLib native USB CDC warning | superseded |
 | ERR-006 | Metadata probe encoding/options and sandbox startup failures | closed |
 | ERR-007 | Driver header-error filter needs valid-header qualification | bench |
-| ERR-008 | Synchronous operations limit cooperative-loop deadlines | open |
+| ERR-008 | Synchronous operations limit cooperative-loop deadlines. Each wait has a limit on the host. The real times need a board. | bench |
 | ERR-009 | RadioLib default SPI path allocates scratch buffers | bench |
-| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O | open |
+| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O. The image writes to UART0, not to the USB driver, and [the wait has a limit](BUILD_MEMORY.md#serial-output-err-010). | closed |
 | ERR-011 | Production log-format macros hidden by legacy MinGW header | closed |
 | ERR-012 | Added historical notice used mixed line endings | closed |
 | ERR-013 | Migration equivalence checker renamed a preserved storage literal | closed |
@@ -247,7 +246,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-105 | A replayed Beacon of an older Gateway session elicits a Request | bench |
 | ERR-106 | The ESP32 toolchain rejected `return {}` for a roster | closed |
 | ERR-107 | The build platform was not pinned | closed |
-| ERR-108 | Core dumps can store stack contents in plaintext flash | open |
+| ERR-108 | Core dumps can store stack contents in plaintext flash. The image writes none (ADR-082). An old dump stays until it is erased. | bench |
 | ERR-109 | A latest-value queue delivered a sample one period old | closed |
 | ERR-110 | The freshness estimate starved rarely polled positions | closed |
 | ERR-111 | The experiment engine simulated networks the firmware refuses | closed |
@@ -278,7 +277,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-136 | Ambiguous capture identity could produce acceptance evidence | bench |
 | ERR-137 | Implicit site RF inputs and duplicate JSON keys | closed |
 | ERR-138 | Windows sanitizer compiler and concurrent package setup | closed |
-| ERR-139 | Packet overrun headroom | open |
+| ERR-139 | Packet overrun headroom. The airtime and 2 s are reserved before a transmission (ADR-094). The real time on air needs instruments. | bench |
 | ERR-140 | MODEL lease aggregate triggered static-analysis warnings | closed |
 | ERR-141 | Digital timing edges could pass the measured-airtime gate | bench |
 | ERR-142 | Deployment model accepted invalid registry and service inputs | closed |

@@ -4,6 +4,7 @@
 |---|---|
 | `VERSION`, `platformio.ini`, `partitions.csv` | Release, build environments, flash layout |
 | `LICENSE`, `NOTICE`, `THIRD_PARTY.md` | License, copyright line with attribution terms, terms of dependencies |
+| `REPRODUCE.md` | How to repeat the results of the paper |
 | `CITATION.cff`, `CITATION.bib`, `CITATION.ris` | Citation data |
 | `docs/` | `agents/`, `en/` with the records, `zh-CN/` for operators, `research/`, `references/` |
 | `logs/` | Output that a page, claim or test uses. [Index](../../logs/README.md) |
@@ -82,6 +83,7 @@ A change in `test/support/` needs every suite that includes the file.
 | `v10_joint_study.py` | Study plan 8: 40 joint scenarios that the rule had not seen, calendar tuned for each, crossed bootstrap and profile interval | `test_v10_joint_study.py` |
 | `v11_unseen_study.py` | Study plan 9: frozen wire v11, true wire v10 and a tuned dense calendar in new joint scenarios | `test_v11_unseen_study.py` |
 | `wire_v11_comparison.py`, `wire_v11_agreement_study.py` | Development comparisons of wire v11 in iteration 095, with a record check | `test_wire_v11_comparison.py` |
+| `v11_basic_runs.py`, `v11_joint_aloha.py`, `v11_basic_tables.py` | Runs and tables of iteration 101: wire v11 in the networks of plan 7, other calendars and ALOHA in those of plan 9 | None |
 | `experiments/bounds/` | Bound on the wait and lower bound on the age of the report. [Commands](../../tools/experiments/bounds/README.md) | `test_wait_bound.py` |
 | `compare_bench_model.py` | One scenario in `test_virtual_bench` and in the engine (ADR-117) | `test_compare_bench_model.py` |
 | `model_beacon_frame.py` | Wire v8 packet airtime and calendar calculations | `test_model_beacon_frame.py` |

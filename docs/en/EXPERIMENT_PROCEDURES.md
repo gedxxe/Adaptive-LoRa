@@ -349,7 +349,7 @@ Needs a conducted setup, an RF detector and a logic analyzer on one clock,
 and a fixture that can block BUSY or suppress DIO1. The firmware reserves
 the packet airtime plus 2 s before a transmission and charges the elapsed
 time afterwards. The host tests cover this. The real RF duration at the
-limit is open (ERR-139, ERR-134, ERR-141).
+limit is NOT MEASURED (ERR-139, ERR-134, ERR-141).
 
 | Case | Expect |
 |---|---|
