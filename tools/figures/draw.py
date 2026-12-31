@@ -368,7 +368,7 @@ def results_v11():
     cells = sorted(v11_unseen_study.JOINT, key=lambda c: (v11_unseen_study.CELLS[c]["ppm"] >= 10000, entries[c, "dense"]["estimate"]))
     below = sum(v11_unseen_study.CELLS[c]["ppm"] < 10000 for c in cells)
     f = Figure("adaptive-results-v11", 1200, 470, "Wire v11 against the tuned calendar and wire v10 in unseen networks",
-               "Age with wire v11 divided by the age with another design in the 20 networks of plan 9 with joint disturbances (MODEL, eight records, 24 seeds). "
+               "Age with wire v11 divided by the age with another design in the 20 networks of plan 9 with joint disturbances (MODEL, eight records, geometric mean over 24 seeds). "
                "Bars are 95 % intervals, adjusted for 867 comparisons. The scale is logarithmic. In each part the networks are in the order of the ratio to the calendar. "
                "Above 1 wire v11 has the older data.")
     left, right, top, bottom = 92, 1180, 60, 372
