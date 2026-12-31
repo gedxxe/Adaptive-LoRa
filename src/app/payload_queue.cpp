@@ -10,7 +10,7 @@ bool PayloadPort::pending() const {
 }
 
 PayloadPort::Candidate PayloadPort::candidate(bool rescue, uint8_t ceiling) const {
-    const bool own = pending_ && !committed_;
+    const bool own = ready();
     if (!queue_) return own ? Candidate{bytes_, ownToken(), size_, false} : Candidate{};
     auto next = queue_->candidate(own, rescue, ceiling);
     if (!own) return next;
@@ -269,7 +269,11 @@ void PayloadQueue::startAttempt(uint32_t token, bool rescue, uint8_t ceiling) {
         unsigned ready;
         if (!rescue) {
             if (first(ready, ceiling) != i) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
-            else if (oldestTurns_) --oldestTurns_;
+            else {
+                if (oldestTurns_) --oldestTurns_;
+                // The first of the line is also the newest sample: it uses the turn of the newest one (ERR-300).
+                if (i == count_ - 1 && ready > 1 && !(port_ && port_->ready())) oldestTurns_ = std::max<uint8_t>(oldestTurns_, 1);
+            }
         }
         position_[i].sent = true;
         ++spanInFlight_;

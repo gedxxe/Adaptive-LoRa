@@ -567,7 +567,16 @@ private:
             if (sample.serial != oldest(node, client, ceiling ? ceiling : e_.s.ceiling).serial)
                 node.oldestTurns = sample.serial != node.held.serial ? std::max<uint8_t>(node.oldestTurns, 1) :
                     e_.s.heldTurns ? e_.s.heldTurns : PayloadQueue::kTurnsAfterHeld;
-            else if (node.oldestTurns) --node.oldestTurns;
+            else {
+                if (node.oldestTurns) --node.oldestTurns;
+                // The first of the line is also the newest sample: it uses the turn of the newest one (ERR-300).
+                const auto waits = [&](const Sample& x) {
+                    return x.serial != sample.serial && open(client, x) && fits(client, x, ceiling ? ceiling : e_.s.ceiling);
+                };
+                if (!open(client, node.held) && !node.behind.empty() && node.behind.back().serial == sample.serial &&
+                    (waits(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), waits)))
+                    node.oldestTurns = std::max<uint8_t>(node.oldestTurns, 1);
+            }
         }
         if (e_.s.wireV9) client.span.push_back(client.attempt);
     }
@@ -719,6 +728,7 @@ private:
         if (noAnswer) ss::rescueTaken(demand_[p], frame, next);
         else if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
         else ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
+        if (!noAnswer && slot >= kTableSlots) deadSpan_.openAnswer(p);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
             if (entry.sf != adr.desired) adr.desired = adr.reservedSf = entry.sf;
@@ -902,7 +912,7 @@ private:
             if (answered) deadSpan_.answer();
             else if (!slot.extra) {
                 deadSpan_.empty(state, frame);
-                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame);
+                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame, deadSpan_.openAnswered(p));
                 else ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.partList ? ss::kCertain : 1);
             }
             auto& node = e_.nodes[p];

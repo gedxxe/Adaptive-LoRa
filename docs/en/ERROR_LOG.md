@@ -48,11 +48,6 @@ No entry below reports a lost accepted record, a nonce used twice or a radio tha
 
 | Number | What is open | What it means for a user | Next step |
 |---|---|---|---|
-| ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | These Clients have data 1.25 times as old in the worst modeled network so far, and the worst of them 1.5 times. No record is lost, and a `LATEST_VALUE` queue does not have the fault. | A planner rule that drains without this loss, with limits that count the neighbours apart |
-| ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A Client can be taken as silent after one lost span. Its next slot then uses SF10, at most 6 times the airtime, and can come one span later. No record is lost. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The next answer ends the state |
-| ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | After a long outage the Gateway can give this Client far more slots than it needs for some hours, and others have less room. No record is lost. | A change of the planner. The exact period gave no gain in the model |
-| ERR-300 | The newest queued record can take two consecutive regular DATA while another record is ready | A stored record waits one turn longer. No record is lost. | Count the newest turn when that record is sent at the head of the line |
-| ERR-307 | The planner cuts the rest between two packets of a Client that empties its queue to 8 bits. | Nothing in a real network: no accepted profile has a rest above 17 frames, and the fault needs 256. Only a model run near a limit of 0.1 % can waste slots. | One line in `prepare()`, with the next change of the planner and before any study near 0.1 % |
 
 ## Fixed on the host, not yet checked on a board
 
@@ -976,7 +971,7 @@ What stayed open in iteration 096: the comparison for the move counted only blin
 
 ## ERR-293 - Neighbours pay for the drain in mixed networks
 
-Severity MEDIUM. Status OPEN. Iteration 097, slot planner of the Gateway, wire v11, since ADR-128. Found by the second reader. No record is lost.
+Severity MEDIUM. Status WONTFIX, an accepted limit since iteration 102, not repaired. Iteration 097, slot planner of the Gateway, wire v11, since ADR-128. Found by the second reader. No record is lost.
 
 Input: 96 Clients, half at 60 s and half at 300 s, SF7 to SF10 mixed, a limit of 1 %, 10 % of Beacons and DATA lost, a queue of eight, 48 h (`MODEL`). Expected: a Client that empties its queue costs the others nothing that counts. Observed: the Clients at 300 s get data 1.156 [1.088, 1.227] times as old as without the drain on seeds 895301 to 895308, and 1.101 [1.059, 1.144] on the fresh seeds 898101 to 898116. The mean over all Clients is 1.000 and 1.011, so the limits of the repair did not show it. The neighbours are the Clients with the longer report period. Whether a slow Client had older records itself was not counted in the ratio.
 
@@ -1000,6 +995,16 @@ Not tried: only one Client in each span leaves the common list and gets the shor
 Until a repair: use `LATEST_VALUE` if only the newest value matters. Without a queue the ratio is 1.000. [Record](../../logs/test/iteration-097-drain.md#the-neighbours-pay-in-some-networks) · [Refused guard](../agents/STATE.md#scope-of-iteration-097)
 
 Note, 2026-12-31: the harm can be larger than above. 96 Clients, 70 % at 60 s and the others at 600 s, a limit of 1 %, 10 % of Beacons and DATA lost, a queue of eight, six seeds of 16 h (`MODEL`): with the drain rule the slower Clients have data 1.252 [1.086, 1.443] times as old as without it, the worst of them 1.518 [1.385, 1.663] times, and all Clients 1.042 [1.005, 1.081] times. The slower Clients still have a mean age of 0.94 report periods. 112 Clients at 75 and 600 s: 1.057 [1.008, 1.109]. 88 Clients at 0.85 %: 1.022 [0.958, 1.091]. These networks were built to find a large effect, and it is not shown that 1.252 is the largest. The rows are not in the repository.
+
+**Decision, 31 December 2026 ([ADR-131](DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)).** The loss is the price of the drain and not a line that breaks its rule. A further form was measured in iteration 101: it chooses the table without the drain and then shortens a step only where frames have room. It spares the neighbours and gives up most of the drain. Age against the same network without the drain, eight seeds of 24 h, 10 % of Beacons and DATA lost, a limit of 1 % (`MODEL`):
+
+| Clients, periods | Neighbours, present rule | Neighbours, this form | Draining Clients, present rule | Draining Clients, this form |
+|---|---|---|---|---|
+| 96, 60 / 300 s | 1.061 [1.039, 1.083] | 0.983 [0.970, 0.996] | 0.970 | 0.982 |
+| 64, 30 / 300 s | 1.055 [1.039, 1.071] | 1.004 [0.998, 1.010] | 0.924 | 1.000 |
+| 64, 45 / 300 s | 1.006 [1.001, 1.012] | 1.007 [0.997, 1.018] | 0.911 | 0.977 |
+
+The draining Clients keep about 60 %, none and a quarter of their gain. A queue that stays full is the worse fault (ERR-291), so the rule stays. [Record](../../logs/test/iteration-101-faults.md)
 
 ## ERR-294 - A dead span erases what rescue DATA told
 
@@ -1027,7 +1032,7 @@ Over 200 seeds it passes 200 times with the repair and 0 times without it (`HOST
 
 ## ERR-295 - Misses after DATA in a reserved slot each count as a loss
 
-Severity LOW. Status OPEN. Link estimate of the Gateway, Adaptive Mode, wire v11, older than ERR-294. Found by the second reader of ERR-294. No record is lost.
+Severity LOW. Status CLOSED — VERIFIED on the host. Link estimate of the Gateway, Adaptive Mode, wire v11, older than ERR-294. Found by the second reader of ERR-294. No record is lost.
 
 Input: a Client misses the Beacon of a span and sends in one of the two reserved SF9 slots of that span, which it knows from an earlier Beacon. It cannot know its table slots of the span and misses all of them. Expected: at most one loss for each Client and Beacon ([link rule](SCHEDULED_LINK.md)). Observed in a host probe with four such misses: two loss steps. The next answer at −12 dB leaves a bias of 0.042 dB, against 0.021 dB for one loss. In another probe of the class three such misses moved the next slot from SF7 to SF8.
 
@@ -1039,13 +1044,19 @@ Note, 2026-12-30: plan 9 has run with this limit. One place for a repair is `slo
 
 Note, 2026-12-31: the effect can be more than a slightly too careful SF. In a host probe with a slot in every third frame one lost span counts eight misses (`HOST_SM`). The Gateway then takes the Client as silent, and its next slot is at SF10 and not SF7, with 6.0 times the airtime. A silent Client loses priority, so in a crowded table it can miss the next span too, at most 32 frames (240 s) and the pause. Its next answer ends the state. The bound on the wait holds, and no record is lost.
 
+**Repair, 31 December 2026, iteration 102 (`43c0f89d`).** The Gateway remembers for each span whether the DATA of a Client came in an open slot. That DATA no longer makes the next empty table slot a new loss. The mark uses a spare byte, so the static RAM stays. `err_295_misses_after_data_in_an_open_slot_count_at_most_once` in `test_span_evidence` counted eight losses before the repair and passes with it. [Record](../../logs/test/iteration-102-repairs.md)
+
+**Cost.** In a network far over capacity the data get younger, but less so with a held sample than without. Holding one costs 13 % age against skipping it, 6 % before (`HOST_SM`, [record](../../logs/test/iteration-102-repairs.md#two-older-tests)). This repair alone gives the change.
+
+**Limit.** The guarantee of one loss holds for a Client whose next sample is known, so with a hint from 1 to 254. If the due time is unknown, each empty slot counts by the learned rate as before. With a hint of 255, a learned rate of one record in two frames and six empty slots three frames apart, the Client is taken as silent (`HOST_SM`).
+
 ## ERR-296 - Two bounds of the report counted the Beacon header of wire v10
 
 Severity LOW. Status CLOSED — VERIFIED (`ANALYTICAL`, `MODEL`). Research report, Propositions 2 and 3. Older than plan 9: the header grew from 43 to 46 bits with wire v11 (ADR-122). Found by a reader of the algorithms in iteration 099. No firmware changes.
 
 Proposition 2 gave 603.4 and 625.7 ms as the lowest and highest constant of the Beacon airtime. For wire v11 they are 605.184 and 627.371 ms, over all 2,015 pairs of entries and frames that fit in 237 B. A counterexample to the old upper value: 16 frames with 49 entries and 49 acknowledged slots have 184 B and 943.104 ms, and the old bound allowed 942.4 ms.
 
-Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
+Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. (Correction of 31 December 2026: the proof supports 27 and 49 for wire v11, and 28 and 52 for wire v10, [ERR-310](#err-310---the-bound-on-the-wait-left-out-spans-taken-back-in-part).) The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
 
 Root: `tools/experiments/bounds/wait_bound.py` had its own number 43, and the constants of Proposition 2 stood only in the text. The hostile search also left out the three bits and used an approximate pacing.
 
@@ -1083,7 +1094,7 @@ Evidence: `a_radio_restart_keeps_the_plan_of_the_frame` in `test_span_evidence` 
 
 ## ERR-299 - An older record of the queue distorts the learned report rate
 
-Severity LOW. Status OPEN. Gateway and experiment engine, Adaptive Mode. Found in iteration 099 by an audit. No record is lost.
+Severity LOW. Status CLOSED — VERIFIED on the host, with the limits below. Gateway and experiment engine, Adaptive Mode. Found in iteration 099 by an audit. No record is lost.
 
 Expected: for a Client with a fixed period the learned rate is one record in each period. Observed: rate x period had a mean of 1.25 in a small program that calls the shared code, and reached 5.2 and 7.1 for single Clients in runs with 24 Clients (`HOST_SM`).
 
@@ -1095,9 +1106,17 @@ Evidence: no test in the repository. The numbers above come from the comparison 
 
 Note, 2026-12-31: the learned rate can be further off than 7.1. If the held newest sample is lost and an older stored record arrives first, rate x period reaches 2.6 after 8 missed samples, 5.6 after 20, 25.6 after 100 and 161 after 1,000 (`HOST_SM`, the shared code). It is below 1.25 again after 7, 11, 16 and 23 more samples, which is 1.9 h for 23 samples at 300 s. In that time the Client can take a slot at each of its rests, up to 11 frames of 32 and not 1, and others have less room. No record is lost, and the bound on the wait does not use the rate.
 
+**Repair, 31 December 2026, iteration 102 (`43c0f89d`).** An interval that would raise the rate now enters by the mean of the interval and not of the rate, with the same weight of 0.25. A very short interval then changes the estimate by at most a third. This is the only one of the four repairs that changes a sentence of the [documented rule](SCHEDULED_LINK.md). After 8 to 1,000 missed samples the learned rate stays within 15 % (`err_299_an_older_record_does_not_multiply_the_rate`, red before the repair). In 18 cases of period and loss the mean of rate x period is 0.96 to 1.01, against 0.97 to 1.82 before. [Record](../../logs/test/iteration-102-repairs.md)
+
+**Costs and limits.**
+
+- A true rise is learned later. Records until the estimate is within a factor of 1.1: 8 against 5 if the period halves, 11 against 7 at a quarter, 15 against 7 at a tenth (`HOST_SM`).
+- In one of the 20 joint networks, N07, the delivered share falls by 0.95 [0.27, 1.62] points with this repair alone and by 1.14 [0.53, 1.75] with all four, of 32.7 % (`MODEL`). This is a cost of the repair. Why it falls there is not shown.
+- The first estimate is not protected. If an old record comes first and the newest one second, the first rate is their distance in numbers for one period: 2, 4 or 13 times too high for 2, 4 or 13 records. It is within a factor of 1.1 after 9, 12 and 17 more records.
+
 ## ERR-300 - The newest queued record can take two consecutive DATA
 
-Severity LOW. Status OPEN.
+Severity LOW. Status CLOSED — VERIFIED on the host, with the limit below.
 Iteration 099, Client payload queue, firmware 0.4.0-alpha.1, wire v11.
 
 Queue two fitting records, 1 then 2. Resolve each regular attempt as MISSING.
@@ -1109,6 +1128,16 @@ as newest. The behavior predates the candidate and is reproduced by
 `test_delivery`. A possible repair counts a record sent at the head as the
 newest turn whenever it is also the newest record. Leave that rule for a
 later iteration because it would affect otherwise valid DATA in the study.
+
+**Repair, 31 December 2026, iteration 102 (`41a9fc3d`, `f849e8d1`).** A record that goes as the head of the line and is also the newest one
+uses the turn of the newest one too, while another record is ready. The four attempts are now 2, 1, 2, 1. The test above is now
+`err_300_the_newest_queued_record_at_the_head_uses_its_turn` and was red before. The first form still counted a held sample that waits for its
+ACK, so after `7,2,3,4,5,6` with only 7 confirmed record 6 went again before record 1. A second reader found it, and
+`err_300_a_held_sample_on_its_way_leaves_the_turn_rule_alone` was red on `41a9fc3d`. Payload queue, engine and the reference model of the
+test have the same rule. [Record](../../logs/test/iteration-102-repairs.md)
+
+**Limit.** If the only other record is in flight when the newest one goes, no turn is owed. With two records and no ACK the spans can send
+`2`, then `1, 2`, then `2`. Record 1 waits one more turn. The bound of 16 DATA for each of eight records holds.
 
 ## ERR-301 - Peer size refusal spends a queue turn before transmission
 
@@ -1183,13 +1212,15 @@ Old records: no archived log holds a failed case of `test_schedule_replay`, so n
 
 ## ERR-307 - The rest of a draining Client is cut to 8 bits
 
-Severity LOW. Status OPEN. Slot planner, `prepare()` in `span_schedule.h`, since `0ea215ef` (ERR-291, iteration 097). Found on 2026-12-31 by a fuzz run of the planner. The rule is frozen, so it is not repaired in iteration 100.
+Severity LOW. Status CLOSED — VERIFIED on the host. Slot planner, `prepare()` in `span_schedule.h`, since `0ea215ef` (ERR-291, iteration 097). Found on 2026-12-31 by a fuzz run of the planner. The rule is frozen, so it is not repaired in iteration 100.
 
 `step_[p] = uint8_t(spacing_[...])` keeps the low 8 bits of the rest. A rest of 258 or 770 frames becomes 2, and 287 becomes 31. The Client then gets slots that its airtime account refuses. No limit is broken and no record is lost, the slots are wasted.
 
 Reach (`ANALYTICAL`, largest rest at SF10): 17 frames with 64 B at 1 %, the strictest profile that the firmware accepts, 57 at 0.35 %, the lowest limit of a recorded study, and 130 at 0.2 %. At 0.12 % it is 439 with 64 B and 284 with 32 B. So neither the firmware nor a recorded study reaches the fault, only a model run near 0.1 %. In 4,500 fuzz cases with about 71,000 tables all ten failures were this fault, at limits near 0.1 %.
 
 Repair for a later iteration: `uint8_t(std::min(kNeverStep, spacing_[...]))`. A changed copy passed 144,885 tables. No test in the repository covers it.
+
+Repaired on 31 December 2026 in iteration 102 with this line (`43c0f89d`). `err_307_a_long_rest_is_not_cut` in `test_span_evidence` has a rest of 258 frames and was red before. No row of the 20 joint networks changes. [Record](../../logs/test/iteration-102-repairs.md)
 
 ## ERR-308 - The nonce check of the virtual bench could not see most repeats
 
@@ -1207,6 +1238,8 @@ Expected: each Client that waited more than 16 Beacons may send at SF10, so the 
 
 Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. Under the premises of Proposition 3, among them completed Beacon calendars and no wrap of the count of Beacons, the bound that also covers blocked Clients is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
 
+Correction of 31 December 2026: at 2 % the values are 32 and 64 with blocked Clients, and 27 and 49 without, not 29, 55, 24 and 40. The other limits stay ([ERR-310](#err-310---the-bound-on-the-wait-left-out-spans-taken-back-in-part)).
+
 **Wrap of the count of Beacons.** The check also found a missing premise, which the report now states. `turn_` and `lastTurn` have 16 bits, and only their difference is used.
 
 - *Reachable session.* Nothing ends a session after 65,536 sent Beacons. With a Beacon every two frames this takes 11.4 days without a restart, at a limit of 1 % at least 51 days.
@@ -1216,3 +1249,28 @@ Repair: the recursion now lets as many Clients be blocked as rescue slots fit in
 No repair in iteration 100.
 
 Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
+
+## ERR-310 - The bound on the wait left out spans taken back in part
+
+Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`, search `MODEL`). Proposition 3 of the [report](../research/README.md#bound-on-the-wait). Found on 2026-12-31 by a reader who compared the text with the code. The firmware does what its documents say, and no recorded result changes.
+
+Expected: a span is taken back or it stands, and in a span that stands each slot renews the last turn of its Client. Observed: three due misses in the first frame and an answer in a table slot of a later frame leave a span that ends as standing (`DeadSpan::dead()` is false), while the slots of the first frame stay taken back. Their Clients keep their old rank. The proof charged only spans that were taken back in full.
+
+Verdict:
+
+- The bounds without anything taken back (21, 21, 21, 24 and 35, with blocked Clients 48, 39, 33, 29 and 35 at 0.5, 0.7, 1 and 2 % and without a limit) keep their values, but they need the stronger premise that no slot is taken back. "No span is taken back in full" is not enough: with parts only and no rescue DATA, the search found a wait of 22 Beacons at 0.5, 0.7 and 1 %, against 21.
+- The bounds with slots taken back (31, 31, 31, 40 and 73, with blocked Clients 112, 85, 67, 55 and 73) hold for parts too, with the same values. `DeadSpan::begin` counts a span in the run if any frame of it was taken back (`undone_`), so at most two such spans follow each other. A part that is taken back restores the old rank and never a worse one.
+
+Where ERR-309 and older entries say "spans taken back", read "slots taken back, in full spans or in parts".
+
+Repair: the premise and the proof in the report, the link pages and the bench runbooks. `wait_search` got two modes in which `DeadSpan` of the firmware decides. The proof also has the rounding of Proposition 2 to the lengths of the search now: that bound was for every integer length, and the search skips the odd ones above 16.
+
+Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.py`, and 144,000 tables of `wait_search PPM SF 1200 1 BACK RESCUE` for five limits, SF 0 to 2, BACK 2 and 3 and RESCUE 0 to 3. No wait exceeded its bound with slots taken back.
+
+**Correction of 31 December 2026: the score floor.** A second reader did not accept the proof. It ruled out each table with a score below that of the best required candidate. But a complete table of at most eight frames becomes the best one also with a lower score (`kShortSpan` in `span_schedule.h`). With 16 overdue Clients at SF7, 2 % and an empty feedback, 16 slots in six frames (16/36) replace 15 slots in five (15/25). A later table with a list has to beat only the lower score, so more tables must be counted.
+
+- The floor is now the smaller of the old one and the least score of such a short complete table. At 2 % the bounds are 27 and, with blocked Clients, 32 sent Beacons, or 49 and 64 with slots taken back. They replace 24, 29, 40 and 55 above and in ERR-309. The values at 0.5, 0.7 and 1 % and without a limit stay.
+- The old values at 2 % are not proved, but also not refuted: the short table serves the whole group, and no search found a wait above 22 without whole spans taken back, or above 30 with them.
+- The text now also says when the wait starts and ends, what "blocked", "taken back" and a completed calendar mean, that no count may wrap for any Client, and that the lengths of Proposition 2 go on beyond 32 for the upper bound.
+
+Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. `test_firmware_tables_and_spans_taken_back_in_part` compares the table of the firmware for 1 to 128 overdue Clients, at SF7 and SF10 and all five limits, with the floor. For 16 to 21 Clients at 2 % and SF7 it scores less than the old one.

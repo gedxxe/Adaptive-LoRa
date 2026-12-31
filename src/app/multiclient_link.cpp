@@ -771,6 +771,7 @@ void MulticlientLink::receiveData(const RadioEvent& event, uint64_t now) {
         if (!rescue) ss::slotAnswered(demand, dataFrame_, turn_, next, sinkAcknowledges(stage));
         else if (sinkAcknowledges(stage)) ss::rescueTaken(demand, dataFrame_, next);
         if (!openPart_) deadSpan_.answer();
+        else if (!rescue) deadSpan_.openAnswer(position);
     } else ds::poll(demand, dataFrame_, turn_, true, false, next);
     bool fresh = false;
     if (sinkAcknowledges(stage)) {
@@ -854,7 +855,7 @@ void MulticlientLink::gatewaySlot(uint64_t now, const RadioEvent& event) {
                 if (mode_ == ScheduleMode::ADAPTIVE) {
                     if (ss::sampleDue(demand, dataFrame_)) sent_[p] = dataFrame_;
                     deadSpan_.empty(demand, dataFrame_);
-                    ss::slotEmpty(demand, dataFrame_, turn_, identity_.frame);
+                    ss::slotEmpty(demand, dataFrame_, turn_, identity_.frame, deadSpan_.openAnswered(p));
                 } else ds::poll(demand, dataFrame_, turn_, false, false, 0);
             } else if (!answered_ && !spare) demand.lastTurn = turn_;
             if (!answered_) {

@@ -69,6 +69,7 @@ private:
         ++revision_;
         return true;
     }
+    bool ready() const { return pending_ && !committed_; }  // The own sample can go: it does not wait for its ACK.
     // In a rescue slot a held sample goes first and uses no turn: such a DATA rarely gets its ACK, so a record would
     // stay stored and go out again.
     Candidate candidate(bool rescue = false, uint8_t ceiling = multiclient::kMaxData) const;

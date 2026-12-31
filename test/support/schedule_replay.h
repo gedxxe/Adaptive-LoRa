@@ -199,7 +199,7 @@ public:
             else {
                 if (ss::sampleDue(demand, frame)) sent_[p] = frame;
                 dead_.empty(demand, frame);
-                ss::slotEmpty(demand, frame, turn_, frame_);
+                ss::slotEmpty(demand, frame, turn_, frame_, dead_.openAnswered(p));
             }
             return;
         }
@@ -218,6 +218,7 @@ public:
         else if (accepts) ss::rescueTaken(demand, frame, next);
         if (rescue) dead_.rescued(p, frame);
         if (!open) dead_.answer();
+        else if (!rescue) dead_.openAnswer(p);
         if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;
             echo_[p] = echo_[p] || !r.confirmed;

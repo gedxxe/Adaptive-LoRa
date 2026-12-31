@@ -314,3 +314,14 @@ The firmware image and remaining native suites were not run. Board recovery, tim
 Closed for one fault only: a computer that does not read cannot stop the loop. The entry was written for the USB driver of the ESP32-S3. The present image has `ARDUINO_USB_CDC_ON_BOOT=0`, so `Serial` is UART0 behind the CP2102, without a transmit ring buffer and without flow control. `SerialLogger::drain()` runs in the loop only and writes at most the free bytes of the hardware FIFO, and never more than 128 B. These take 11.1 ms on the wire at 115,200 baud (`ANALYTICAL`), and the UART sends them whether or not a computer reads.
 
 This is the time on the wire and not the longest wait. `uart_tx_all` of ESP-IDF 5.5.5 also takes a mutex and the semaphore of the FIFO without a time limit, and the console of the SDK uses UART0 too. How long this takes on a board, and the time of a loop pass, stay in ERR-008 with B3.
+
+### Repairs of the schedule
+
+Branch `claude/102-faults` from `ae038426`, with `claude/102-wait` merged. Wire, PHY, parameters and NVS schema unchanged. [ADR-131](DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)
+
+- `43c0f89d` repairs ERR-295, ERR-299 and ERR-307 in `span_schedule.h` and `demand_schedule.h`, with their users in `multiclient_link.cpp`, `schedule_replay.h` and the engine. `41a9fc3d` and `f849e8d1` repair ERR-300 in `payload_queue.cpp` and the engine. Each new test failed before its repair.
+- A second agent read the code. It found that the first form of ERR-300 still counted a held sample on its way. That is `f849e8d1`.
+- Regression on used networks (`MODEL`): joint 0.995 [0.984, 1.007], weak links 1.000 [0.979, 1.021], plane 1.000 [1.000, 1.000] of the age before. The share falls by 1.14 points in N07, a cost of ERR-299. [Record](../../logs/test/iteration-102-repairs.md)
+- ERR-293 is an accepted limit now.
+- Two older tests of the held sample failed, because ERR-295 changes the ratio that they limit. Their new limits were set after the result (`c3e6250e`). [Record](../../logs/test/iteration-102-repairs.md#two-older-tests)
+- Checks on macOS arm64: both images build ([log](../../logs/build/iteration-102-build.log)), the native suites pass 704/704 in [Adaptive](../../logs/test/iteration-102-native.log) and [Rotation Mode](../../logs/test/iteration-102-native-rotation.log), the [Python tests](../../logs/test/iteration-102-python.log) 493/493. Consistency, inventory, claims and figures pass. 72 runs with random faults lost no accepted record (`HOST_SM`). No sanitizer run, no board: on air NOT MEASURED.

@@ -62,7 +62,7 @@
   \Line{2}{ordinary DATA answers the poll; if ACK-eligible use its hint, else 1 if confirmed or 0}
   \Line{2}{rescue: mark recent rescue, preserve send time on undo, use ACK-eligible hint}
   \Line{2}{add ACK-eligible DATA to $\mathbf a$ (open list: at most 31, frame offsets 0 to 31)}
-  \Line{1}{\Elif unfilled table slot, RX ready, and entry not spare\Then update the poll; a due miss can count once per Beacon (ERR-295 exception), and a no-due poll can increase $U_i$}
+  \Line{1}{\Elif unfilled table slot, RX ready, and entry not spare\Then update the poll; a known due miss counts once per Beacon, and an empty poll without a known due time can increase $U_i$}
   \Line{1}{at span frame end, undo if no table answer and three due non-silent polls missed (at most twice in a row by span)}
   \Line{2}{restore six poll fields and the saved send time, including rescue time; skip Clients that answered in this span}
   \vspace{4pt}

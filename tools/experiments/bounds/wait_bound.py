@@ -5,7 +5,8 @@
     python -m tools.experiments.bounds.wait_bound
 
 The enumeration covers all feedback sizes while the overdue group is nonempty, also after a span with a list. It holds
-for the Builder that refuses a table of turns that leaves out an overdue Client, and for spans that are not taken back.
+for the Builder that refuses a table of turns that leaves out an overdue Client, and while no slot is taken back,
+also not in a part of a span (ERR-310).
 H assumes that every overdue Client may send at SF10. DATA in a rescue slot breaks this: its Client keeps its place in the
 order, but its own pacing blocks it for a while (ERR-309). H_r covers this case. Both hold only under all premises of the
 proposition, among them completed Beacon calendars and no wrap of the 16-bit count of Beacons.
@@ -19,6 +20,7 @@ from tools import model_span_frame as span
 from tools.model_multiclient import Phy, airtime_us
 
 PAYLOAD, CLIENTS, GRACE = 32, 128, 16
+SHORT_SPAN = 8  # kShortSpan: a complete table of at most so many frames ends the search, also with a lower score.
 SPANS = (*range(2, 17), *range(18, 33, 2))
 LIMITS_PPM = (5000, 7000, 10000, 20000, 0)
 WINDOW_US = 3_600_000_000
@@ -63,6 +65,11 @@ def time_capacity(frames, sf, beacon_air):
     return sum(span.slots_in_frame(PAYLOAD, sf, 0 if f else beacon_air, f) for f in range(frames))
 
 
+def searched_length(frames):
+    """The least span length of the Builder search that is not below this one (Proposition 2)."""
+    return frames if frames <= 16 else frames + frames % 2
+
+
 @cache
 def score(slots, gap):
     # The squared gaps in this enumeration are exact binary32 integers.
@@ -76,6 +83,7 @@ class Capacity:
     maximum: int
     greatest_gap: int
     full_gap: int
+    frames: int = span.MAX_FRAMES
 
 
 def capacity(frames, ppm, feedback, pause):
@@ -95,7 +103,29 @@ def capacity(frames, ppm, feedback, pause):
         min(entries, time_capacity(frames, 7, largest)),
         max(frames, pacing_frames(largest, ppm)),
         max(frames, pacing_frames(full, ppm)),
+        frames,
     )
+
+
+def prefix_score(options, waiting):
+    """Score that the best table has at least after the first pass, if no short complete table replaces a better one."""
+    best = 0.0
+    for option in options:
+        best = max(best, score(min(waiting, option.minimum), option.greatest_gap))
+        # No earlier table can be complete. This candidate may end the first pass.
+        if waiting <= option.maximum:
+            break
+    return best
+
+
+def required_score(options, waiting):
+    """Least score of the best table when the search ends. waiting Clients of the group may send.
+
+    A complete table of at most SHORT_SPAN frames becomes the best one also if its score is lower (ERR-310). It serves the
+    group, so it has a slot for each waiting Client. A later table with a list has to beat only this lower score.
+    """
+    return min([prefix_score(options, waiting)] + [score(waiting, option.greatest_gap) for option in options
+                                                   if option.frames <= SHORT_SPAN and waiting <= option.maximum])
 
 
 def guaranteed_service(options, waiting):
@@ -105,13 +135,7 @@ def guaranteed_service(options, waiting):
     serves each Client that may send. Entries of blocked Clients in a later frame count too.
     CLIENTS if no table can leave one out.
     """
-    best_required_score = 0.0
-    for option in options:
-        best_required_score = max(best_required_score, score(min(waiting, option.minimum), option.greatest_gap))
-        # No earlier table can be complete. This candidate may end the first pass.
-        if waiting <= option.maximum:
-            break
-
+    best_required_score = required_score(options, waiting)
     served = CLIENTS
     for option in options:
         if option.minimum == option.entries and score(option.entries, option.full_gap) < best_required_score:
@@ -153,7 +177,7 @@ def rescue_wait_bound(ppm):
 
 
 def undone_bound(bound):
-    """The same with at most two spans taken back before each one that stands."""
+    """The same with at most two spans in a row of which all or some slots are taken back, as DeadSpan allows."""
     return GRACE + 3 * (bound - GRACE)
 
 
@@ -161,5 +185,5 @@ if __name__ == "__main__":
     for ppm in LIMITS_PPM:
         label = f"{ppm / 10000:g}%" if ppm else "no limit"
         free, rescue = wait_bound(ppm), rescue_wait_bound(ppm)
-        print(f"{label}: H {free}, H_r {rescue} sent Beacons; with spans taken back {undone_bound(free)} and "
+        print(f"{label}: H {free}, H_r {rescue} sent Beacons; with slots taken back {undone_bound(free)} and "
               f"{undone_bound(rescue)}; SF10 spacing {client_spacing(ppm)} frames")
