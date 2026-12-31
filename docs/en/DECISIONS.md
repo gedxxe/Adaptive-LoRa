@@ -860,3 +860,13 @@ The combined candidate missed limit 7. In the 24-Client `HOST_SM` test with both
 2026-12-31. **Refused.** The one-turn queue alone gave an age ratio of 0.917 [0.902, 0.931] against stock v11 across 20 joint development cells (`MODEL`). The upper end had to be below 0.90. With the installation Beacon SF of ADR-129, the ratio was 0.752 [0.736, 0.769], but the combination missed the restart limit recorded there.
 
 The firmware keeps the four stored-record turns after a held sample. The one-turn option remains for reproducing the study ([record](../../logs/test/iteration-099-candidate.md)). ERR-298, ERR-301 and ERR-302 are separate repairs.
+
+## ADR-131 - Four faults of the frozen schedule are repaired
+
+2026-12-31, by order of the owner. The rule of wire v11 stays frozen. ERR-295, ERR-299, ERR-300 and ERR-307 are places where the code broke that rule, so they are repaired without a switch in the shared headers and in the payload queue. The packet formats, the schedule revision, the NVS schema and the parameters stay.
+
+- **ERR-299 changes one sentence of the documented rule.** The link page said that a backlog can make the learned rate too high for a time. The Gateway now averages the interval, not the rate, when an interval would raise the rate. The price is a slower true rise: 8 records against 5 if the period halves, 11 against 7 at a quarter and 15 against 7 at a tenth.
+- **One network pays for it.** In the joint network N07 the delivered share falls by 1.14 [0.53, 1.75] points of 32.7 %, by 0.95 with ERR-299 alone. The limit for the share was written before the runs without saying whether it is for the mean or for each network. The reading as a mean, which the repairs meet with -0.10 points, was chosen after this result.
+- **ERR-293 is accepted as a price.** The form that spares the neighbours gives up most of the drain.
+- **Old and new images work together.** The Gateway alone computes the rate, the losses and the table, and sends the table. The Client alone chooses its record. A Gateway with the old image keeps ERR-295, 299 and 307, and a Client with the old image keeps ERR-300. This follows from the source, and no run mixed two images.
+- **Plan 9 stays the study of the rule before these repairs.** The runs after them use its cells and seeds again. They are a regression and no new verdict. [Record](../../logs/test/iteration-102-repairs.md)

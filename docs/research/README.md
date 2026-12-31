@@ -1127,7 +1127,7 @@ With simultaneous intervals v11 is younger than the calendar in 76 cells, older 
 
 Wire v11 delivers 45.7 %. So tuned ALOHA has the younger data here with fewer records delivered. Its age is 0.939 [0.874, 1.009] times that of the tuned calendar, not distinguishable over the seeds. In the model an ALOHA packet survives a collision with a lead of 6 dB and DATA of the schedule in a shared slot does not. How much of the result this explains was not tested.
 
-**Open faults of the schedule.** With ERR-293, 295, 299, 300 and 307 repaired in the model, the age is 1.013 [0.998, 1.028] times that of stock v11 and 1.826 [1.731, 1.926] times that of the calendar (seeds 904001 to 904012). In these cells the modeled repairs do not take the loss away. [Record](../../logs/test/iteration-101-faults.md)
+**Open faults of the schedule.** With ERR-293, 295, 299, 300 and 307 repaired in the model, the age is 1.013 [0.998, 1.028] times that of stock v11 and 1.826 [1.731, 1.926] times that of the calendar (seeds 904001 to 904012). In these cells the modeled repairs do not take the loss away. [Record](../../logs/test/iteration-101-faults.md) Iteration 102 then repaired ERR-295, 299, 300 and 307 in the firmware and the engine. On the used cells and seeds of plan 9 the age is 0.995 [0.984, 1.007] times that before, and the delivered share falls by 0.10 points in the mean and by 1.14 [0.53, 1.75] in one network. All results of this report are from the engine before these repairs unless the text says so. [Record](../../logs/test/iteration-102-repairs.md)
 
 ### Joint disturbances (Plan 8)
 

@@ -44,7 +44,7 @@ echoes, the longest wait first. While a Client has waited more than 16 Beacons f
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
 queued records take turns. After a [held sample](#integration) the next four DATA go to the head of the line
-while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line.
+while records are eligible. After the newest queued record goes, ahead of the line or as its head, the next DATA goes to another ready record in the line (ERR-300).
 If the newest record is in flight or too large for the limit, its turn goes to the head of the line, not to the second newest.
 A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
 attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
@@ -301,8 +301,8 @@ The index is $`I_i=\sqrt{\hat\lambda_i}\,q_i\,d_i\,(A_i^2-z_i^2)`$.
 The learned rate $`\hat\lambda_i`$ uses the difference between two accepted record numbers from one stream
 and the elapsed frames between their next-sample announcements. Without both announcements it uses the
 frames between the receptions. The first estimate from two announcements sets the rate. Later estimates
-update it with weight 0.25. In Adaptive Mode two cases average the interval and not the rate. An estimate without two
-announcements has the weight 0.25, and one of a Client with random samples 0.125 for each new record, at most 0.5. A backlog or random reports can temporarily make the estimate too high.
+update it with weight 0.25. In Adaptive Mode three cases average the interval and not the rate: an estimate without two
+announcements and one that would raise the rate, both with the weight 0.25, and one of a Client with random samples, with 0.125 for each new record, at most 0.5. So an old record of a backlog next to a new one raises the rate by at most a third, and a true rise is learned more slowly. Only the first estimate can be far too high (ERR-299).
 The probability $`q_i`$ is 0 or 1 with a known hint, and
 $`1-e^{-\hat\lambda_i(k-p_i)}`$ otherwise. Here $`k`$ is the current frame,
 $`p_i`$ the last poll, $`d_i`$ the delivery estimate (an average of answers and due misses with weight 1/8), $`A_i`$ the number of frames since
@@ -325,7 +325,7 @@ bias bounded to −1 through +8 dB from the SNR and requires another 1.5 dB of m
 before lowering SF. In a span with spare time it asks for another 2 dB. The steps of the bias depend on the probability $`p`$ that the SF in use decodes at the mean SNR,
 $`p=1/(1+e^{-x})`$, where $`x`$ is the corrected margin in dB. An answer lowers the bias by $`0.5\,(1-p)`$ dB. A qualifying unanswered poll raises it by $`0.5\,a(1-p)/(1-a)`$ dB with $`a=0.8\,p`$. So a loss at a high margin
 changes little, because something other than the SNR caused it. An unanswered poll counts when
-a sample was due and the next DATA has the same boot number, at most once for each Client and Beacon (exception: a Client that sent in a reserved slot of that span, ERR-295), and for a Client with random samples only after 3 expected samples. A longer run counts
+a sample was due and the next DATA has the same boot number, at most once for each Client and Beacon if its next sample is known ([limit](ERROR_LOG.md#err-295---misses-after-data-in-a-reserved-slot-each-count-as-a-loss)), and for a Client with random samples only after 3 expected samples. A longer run counts
 as two polls. A span has spare time when every known sample got a
 slot and every Client without a known sample too, or when it is longer than two frames. In a long span a loss waits
 for the next Beacon, which costs more than the airtime of the next SF. An empty slot for older records and an open slot do not count.

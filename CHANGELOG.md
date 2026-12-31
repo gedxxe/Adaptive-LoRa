@@ -20,6 +20,8 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 - Under a transmit-time limit a queue that an outage filled falls to one record or none again, also at report periods such as 30 s at SF7 and 60 s at SF9. Only the Gateway needs the new image for this. The detour over 31 s and 61 s is no longer needed (ADR-128, ERR-291). A selection for a crowded table with 128 Clients can take about twice as long on the host. In some mixed networks near full load the Clients with the longer report period get data up to about 1.16 times as old in the model (ERR-293, open). [Record](logs/test/iteration-097-drain.md)
 
+- Four faults of the schedule are repaired (ADR-131). The Gateway no longer learns a report rate many times too high when an old stored record arrives next to a new one (ERR-299), counts at most one loss for each Beacon if a Client with a known next sample missed it and sent in an open slot (ERR-295), and no longer cuts a rest above 255 frames (ERR-307). A Client no longer sends the newest stored record twice in a row while another one is ready (ERR-300). Old and new images use the same packets. A true rise of the report rate is learned in about 1.6 times as many records. Host tests and models only.
+
 - `RF_PROFILE` gives the real reason for a refused role record, the same as `validity` in `CONFIG` (ERR-167). Host tests only.
 
 - `test_schedule_replay` no longer refuses correct schedule logs that contain a list of first frames (ERR-306).

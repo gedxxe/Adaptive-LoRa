@@ -14,24 +14,25 @@ the records. Keep the row names.
 | Schedule revision | `8` |
 | Last iteration | 102 |
 | Last error entry | ERR-310 |
-| Last decision | ADR-130 |
-| Next numbers | Iteration 103, ERR-311, ADR-131 |
+| Last decision | ADR-131 |
+| Next numbers | Iteration 103, ERR-311, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Scope of the current iteration
 
-**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). None of them changes the rule.
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299.
 
 | Part | Gate | Done when |
 |---|---|---|
 | Documents before the work moves to a second computer with Windows and two boards | G5 | The pages agree with the source, each command of the [setup page](../en/BENCH_RUNBOOK.md) exists with its options, and each open error says what would close it. |
+| Repairs of ERR-295, 299, 300 and 307 in `src/` | G4 | Each has a test that was red before, the regression keeps its limits, and the complete host checks pass. |
 
 State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and independent replication is pending. [Runs](../../logs/test/iteration-095-weak-client-cause.md) Repairs of the five open faults in the model do not take the loss away in the 20 joint cells: 1.013 [0.998, 1.028] of stock v11, 1.826 [1.731, 1.926] of the calendar. [Runs](../../logs/test/iteration-101-faults.md)
 
 ## What is frozen
 
-- **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it.
+- **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it. The source now has the four repairs of ADR-131 on top, so the numbers of plan 9 stand for the engine before them.
 - **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
 - **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
 
@@ -87,7 +88,6 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Remedies for the loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
-- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. After one lost span the Client can get SF10 for its next slot. A repair changes the planner, so it waits for a decision of the owner on the rule.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
 
 ## In flight
@@ -95,7 +95,7 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 | Work | State |
 |---|---|
 | `claude/100-wait-bound`, pull request 76 | The records of iteration 101 and the wait proof of ERR-309. Merge it first. |
-| `claude/102-docs` | The documents of iteration 102, on top of it |
+| `claude/102-faults` | Iteration 102: documents, wait proof, ALOHA record and the four repairs, on top of it |
 
 Iterations 091 to 100 and the record of plan 9 are merged with pull requests 63 to 75. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
 
@@ -149,9 +149,8 @@ H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 i
 
 ### Rule, frozen since plan 9
 
-- **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 ran with this limit. Two forms were refused, a [stricter guard](HISTORY.md#scope-of-iteration-097) and [no shorter step](HISTORY.md#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
+No fault of the rule is open. ERR-293, the price of the drain for the Clients with the longer report period, is an [accepted limit](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn.
 
-- **ERR-307. The rest of a draining Client is cut to 8 bits.** Only a model run near a limit of 0.1 % reaches it. Repair it before a study there.
 
 ### On boards
 

@@ -1,0 +1,13 @@
+--- src/common/protocol/demand_schedule.h
++++ src/common/protocol/demand_schedule.h
+@@ -99,7 +99,9 @@
+             client.rate = std::clamp(1 / std::max(cycle + 0.125f * n * (float(elapsed) / count - cycle), 1e-2f), 1.0f / 65536, 16.0f);
+         } else if (first) {
+             client.rate = seen;
+-        } else if (interval && !announced) {
++        } else if (interval && (!announced || seen > client.rate)) {
++            // The mean of the interval. An old record next to a new one gives a very short interval, and the mean of the
++            // rate would keep that peak (ERR-299).
+             client.rate = 1 / (0.75f / client.rate + 0.25f / seen);
+         } else {
+             client.rate = 0.75f * client.rate + 0.25f * seen;
