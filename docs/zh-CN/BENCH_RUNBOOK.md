@@ -741,12 +741,14 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 | 运行 | 操作 | `case` | `ID_920_923` 的 `--seconds` |
 |---|---|---|---|
 | 近距离 | 无 | `steady` | 9000 |
-| 网关重启 | 确认两个样本后按 RESET，即客户端屏幕上的 `APP OK` 增加了二 | `reset-gateway` | 10000 |
-| 客户端重启 | 对客户端做同样操作 | `reset-client` | 10000 |
-| 同时重启 | 对两块板同时操作 | `reset-both` | 10000 |
+| 网关重启 | 确认两个样本后按 RESET（客户端屏幕上的 `APP OK` 增加了二），或在采集命令中加入 `--reset gateway@600` | `reset-gateway` | 10000 |
+| 客户端重启 | 对客户端做同样操作，或加入 `--reset client@600` | `reset-client` | 10000 |
+| 同时重启 | 对两块板同时操作，或加入 `--reset gateway@600 --reset client@600` | `reset-both` | 10000 |
+
+只有两块板在采集前都已完成交付，等待 600 s 才能得到至少两个已确认的样本，操作员仍须检查复位运行的列表。
 
 命令与[保存结果](#save-the-results)相同，使用新目录、表中的时长，并在 `--metadata` 后写该场景的文件：`steady.json`、`reset-gateway.json`、
-`reset-client.json` 或 `reset-both.json`，这些文件已在[确认交付](#confirm-delivery)中复制。`reset_client_id` 为按下复位键的客户端。
+`reset-client.json` 或 `reset-both.json`，这些文件已在[确认交付](#confirm-delivery)中复制。`reset_client_id` 为要复位的客户端。
 使用轮换模式镜像时，在副本中写 `"scheduler": "rotation"`。10,000 s 是计划值。结束时仍未恢复交付的，报告为未完成。四个或八个客户端时，延长采集，
 直到等待结束后每个客户端在同一网关会话内都有两个时隙。没有占空比限制时可先采集 120 s，缺少所需交付或复位证据时延长。
 
