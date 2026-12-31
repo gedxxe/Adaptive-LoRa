@@ -6,10 +6,11 @@
 #include "common/radio/radio_transport.h"
 
 namespace adaptive_lora {
-// One queued line including its newline and terminator. The buffer covers
-// the widest status and per-packet metadata. Longer lines are dropped whole.
+// The line limit includes space for the newline and C string terminator.
+// The queue stores the text and newline of each admitted line.
 constexpr size_t kLogLineBytes = 640;
-constexpr size_t kLogQueueLines = 16;
+// Pack lines by their actual length to absorb bursts in the same RAM budget.
+constexpr size_t kLogQueueBytes = 10240;
 // Largest single Serial.write, so one call cannot hold the loop for long.
 constexpr size_t kLogWriteChunk = 128;
 class SerialLogger {
@@ -19,15 +20,13 @@ public:
                const RadioEvent* rx = nullptr, int16_t code = 0, uint32_t toa = 0, uint8_t sf = 0, uint32_t session = 0);
     void text(const char* line);
     void drain();
-    bool empty() const { return count_ == 0; }
+    bool empty() const { return pending_ == 0; }
     uint32_t dropped() const { return dropped_; }
 private:
     DeviceConfig config_{};
-    char lines_[kLogQueueLines][kLogLineBytes]{};
+    char queue_[kLogQueueBytes]{};
     size_t head_ = 0;
-    size_t tail_ = 0;
-    size_t count_ = 0;
-    size_t offset_ = 0;
+    size_t pending_ = 0;
     uint32_t dropped_ = 0;
 };
 }  // namespace adaptive_lora
