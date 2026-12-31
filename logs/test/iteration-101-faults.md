@@ -20,7 +20,7 @@ Known number: stock / calendar 1.802 [1.703, 1.907] (1.82 in [the study of itera
 | four repairs and one partial repair | 1.013 [0.998, 1.028] | N01 1.076 | -0.32 | 1.826 [1.731, 1.926] | 1.007 [1.005, 1.009] | 1.045 | |
 
 Stable cells, stock / calendar: 1.061 [1.035, 1.087], with the four repairs and the partial one 1.068 [1.042, 1.096]. That calendar has its plan 7 setting, which was tuned for the newest sample only, not for eight records.
-Each fault except ERR-293 is reproduced without its switch and gone with it (`fault_switches_test.cpp`, run by `test_experiment_engine.py`). Example ERR-299: rate x period 5.82 after 20 missed samples, 1.00 with the switch.
+For each fault except ERR-293, a test sequence shows the fault without its switch and passes with it (`fault_switches_test.cpp`, run by `test_experiment_engine.py`). Example ERR-299: rate x period 5.82 after 20 missed samples, 1.00 with the switch.
 
 **Correction, 31 December 2026.** The switch `fix_err299` is not a full repair. It passes the one sequence of its test, but with 80 % of the DATA lost, a queue of eight records and a period of 6.7 frames it learns a worse rate than stock: the mean of rate x period is 2.12 against 1.71, and 1 is right (`MODEL`, found by the author of the switch after these runs, the rows are not in this folder). So the row of ERR-299 and the row of all switches together stand for this form of the switch only. A complete repair is a part of iteration 102 and has no result here.
 
@@ -50,7 +50,7 @@ Control: no Beacon is lost to a weak link or random loss (interference stays): 0
 
 ## Files and how to repeat
 
-- [`repairs.patch`](iteration-101-faults/repairs.patch) has the four repairs and the partial one, each behind a switch that is off by default, and their test. [`suspects.patch`](iteration-101-faults/suspects.patch) adds the changes for the suspects. Apply them to `c5998a88` in this order, build the engine of `tools/experiments/engine` and run [`run.py`](iteration-101-faults/run.py) with it.
+- [`repairs.patch`](iteration-101-faults/repairs.patch) has the four repairs and the partial one, each behind a switch that is off by default, and their test. [`suspects.patch`](iteration-101-faults/suspects.patch) adds the changes for the suspects. Apply them to `c5998a88` in this order and build the engine of `tools/experiments/engine`. The arm `cal` needs a second engine without `suspects.patch`. [`run.py`](iteration-101-faults/run.py) takes the engine as an argument.
 - [`an.py`](iteration-101-faults/an.py) computes the ratios from the [rows](iteration-101-faults/rows.csv.gz). The archive holds 20 joint and 21 stable cells, so name the group. From the root of the repository, with Python only:
 
 ```sh
@@ -60,10 +60,11 @@ python logs/test/iteration-101-faults/an.py v11 stable logs/test/iteration-101-f
 python logs/test/iteration-101-faults/an.py cal stable logs/test/iteration-101-faults/rows.csv.gz
 ```
 
-- New rows and the runs for ERR-293, with the patched engine as `ENGINE`:
+- New rows and the runs for ERR-293, with `ENGINE` built with both patches and `REPAIRS_ENGINE` with `repairs.patch` only:
 
 ```sh
-python logs/test/iteration-101-faults/run.py ROWS.csv ENGINE 1-12 joint v11 cal v11:fix_err295=1
+python logs/test/iteration-101-faults/run.py ROWS.csv ENGINE 1-12 joint v11 v11:fix_err295=1
+python logs/test/iteration-101-faults/run.py ROWS.csv REPAIRS_ENGINE 1-12 joint cal
 python logs/test/iteration-101-faults/mix.py ENGINE 8
 ```
 

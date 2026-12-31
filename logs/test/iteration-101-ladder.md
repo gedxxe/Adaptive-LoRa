@@ -2,15 +2,15 @@
 
 31 December 2026. Evidence class `MODEL`, and `HOST_SM` for the return test. Development runs on used cells, no verdict rule. On air: NOT MEASURED. The runs were checked by their author only. The writer of this page made the ratios again from the rows.
 
-**Answer.** Most of the loss goes with two choices of the design: a slot that is valid only if the Client hears its Beacon, and a queue that keeps each record until an ACK. If every Client hears every Beacon and the queue has the order of the calendar, the schedule has younger data than the calendar, 0.839 [0.811, 0.869] against 1.802 [1.703, 1.907] for the stock schedule. So the planner itself does not explain the mean loss. Single cells stay older, and smaller faults are not excluded.
+**Answer.** Two modeled changes together reverse the mean loss. If every Client hears every Beacon, and the queue has the order of the calendar with at most nine sends for a record, the schedule has younger data than the calendar, 0.839 [0.811, 0.869] against 1.802 [1.703, 1.907] for the stock schedule. An ACK still removes a record in this arm. So the runs do not show how much of the loss comes from keeping records until an ACK alone, and they do not exclude a part of the planner. Single cells stay older.
 
 **What this is not.** Most arms give a Client or the Gateway knowledge that no device has. They are no candidates for the firmware and change no verdict.
 
 ## Setup
 
-20 joint cells of plan 9, seeds 904001 to 904012, eight records. Geometric mean of the paired age ratios, 95 % Student t interval over the seeds, not adjusted for the number of comparisons. The engine is that of `c5998a88` with [one patch](iteration-101-ladder/engine.patch), each change behind a switch that is off by default. With all switches off it gave the rows of the engine without the patch in 240 of 240 runs. The stock ratio of plan 9, with other seeds, is 1.813.
+20 joint cells of plan 9, seeds 904001 to 904012, eight records. Geometric mean of the paired age ratios, 95 % Student t interval over the seeds, not adjusted for the number of comparisons. The engine is that of `c5998a88` with [one patch](iteration-101-ladder/engine.patch), each change behind a switch that is off by default. With all switches off it gave the rows of the engine without the patch in 240 of 240 runs of the schedule (`stock` against `stock0`). The archive has no such control for the calendar. The stock ratio of plan 9, with other seeds, is 1.813.
 
-"Loss gone" is 1 - ln(arm / calendar) / ln(1.802). The effects overlap and do not add up. "Share" is the share of delivered samples against the calendar, in points.
+"Loss gone" is 1 - ln(arm / calendar) / ln(1.802). The effects do not add up. "Share" is the share of delivered samples against the calendar, in points.
 
 ## The schedule with one change, eight records, 12 seeds
 
@@ -50,7 +50,7 @@ The last row takes 62 % of the loss away.
 | no slot after a missed sync until the next one | `cal_lose` | 2.138 [2.052, 2.227] | 7.26 N05 | -17.4 |
 | SF10 for all Clients, no use of the links | `cal_sf10` | 1.046 [1.034, 1.058] | 1.61 N01 | -3.6 |
 | equal turns, no use of the periods | `cal_equal` | 1.018 [1.012, 1.024] | 1.09 N15 | -3.5 |
-| all four | `cal_all` | 3.821 [3.583, 4.075] | 18.2 N05 | -24.9 |
+| all four | `cal_all` | 3.821 [3.583, 4.075] | 18.2 N05 | -24.8 |
 
 ## First new record after a Gateway restart
 
