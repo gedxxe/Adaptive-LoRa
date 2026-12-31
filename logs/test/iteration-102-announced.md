@@ -1,8 +1,8 @@
 # What the announced sampling times are worth
 
-31 December 2026. Evidence class `MODEL`. Development runs on used networks, no verdict rule. On air: NOT MEASURED. Checked by their author only.
+31 December 2026. Evidence class `MODEL`. Development runs on used networks, no verdict rule. On air: NOT MEASURED. Read by a second agent, which recomputed the tables from the rows and read the patch, without an engine run.
 
-**Answer.** With the announced times v11 has younger data than with the firmware's rules for a Client that announces nothing: 0.964 [0.948, 0.980] in the joint networks with eight records, 0.922 [0.907, 0.937] with the newest sample only, 0.922 [0.910, 0.934] in the basic networks. If the length also comes from the airtime-based rule, the ratios are 0.927 [0.913, 0.941], 0.894 [0.879, 0.909] and 0.918 [0.906, 0.929]. With the airtime-based length in both arms the announcements keep this value, 0.943, 0.931 and 0.917, so most of it lies in the contents of the table and not in the length. Part of the price of `blind` is the open slots that it keeps free.
+**Answer.** With the announced times v11 has younger data than with the firmware's rules for a Client that announces nothing: 0.964 [0.948, 0.980] in the joint networks with eight records, 0.922 [0.907, 0.937] with the newest sample only, 0.922 [0.910, 0.934] in the basic networks. If the length also comes from the airtime-based rule, the ratios are 0.927 [0.913, 0.941], 0.894 [0.879, 0.909] and 0.918 [0.906, 0.929]. With the airtime-based length in both arms the announcements and the rules that go with them keep a gain, 0.943, 0.931 and 0.917. So the choice of the length does not explain it alone. Which of these rules brings it was not separated: the times of the slots, the open slots kept free, the repeats or the handling of losses.
 
 ## Arms
 
@@ -20,8 +20,9 @@ The arms were written down in commit `b2f56a51` before the first run, and none w
 
 - Slots: none stands right after a known sample. Clients with a mean period up to 32 frames get slots at even distances, the others a slot by the index or none.
 - No entry repeats at a known period, and after the first DATA of each Client the compact list is not used.
-- Losses: an empty slot counts only after three expected samples and a Client is silent after four, against one due sample and two. So the SF rises later after losses, probes start later and the rescue rule sees fewer silent Clients. The rule that takes back a span without any answer never acts.
-- The rate is a mean over the intervals of arrival with a smaller weight for new ones.
+- Losses: an empty slot counts only after three expected samples and a Client is silent after four, against one due sample and two. So the SF rises later after losses, probes start later and the rescue rule can change. The rule that takes back a span without any answer never acts.
+- The rate is a mean over the intervals of arrival, with a weight of 0.125 to 0.5 by the distance of the record numbers.
+- Order: the chance of a due sample and the weight for past delivery enter the priority in another way. A Client with a steady rate can get a slot before its rest at SF10 has passed, and the transmit check of the Client still applies. Spare slots for old records follow the changed silence.
 - Open slots: the planner keeps some free for these Clients.
 - Length: in `blind` the rule is that of the firmware, but it counts other needs and slots, so the lengths differ from `v11` as well. In `blind_air` the length reads no sampling time and no estimated period, only the limit, the shortest SF of DATA at present and the size of the last feedback. The last two depend on what happened before. The mean rates still fill the table.
 
@@ -57,7 +58,7 @@ Ratio of the ages. Below 1 the first arm has the younger data.
 | | `blind` | 94.3 % | 2.43 | 3.00 | 25.7 % | 5.8 s/h | 79.9 s/h |
 | | `blind_air` | 94.1 % | 2.42 | 2.88 | 24.8 % | 5.9 s/h | 85.4 s/h |
 
-"Kept free" and "offered" are beside the two reserved slots. "Kept free" is the number that the planner leaves out of the table for irregular Clients, up to 8, more if more samples are expected from them. "Offered" is what fits after the table, whether kept free or left over. Accepted DATA includes the two reserved slots, but not the rescue slot.
+"Kept free" and "offered" are beside the two reserved slots. "Kept free" is the number that the planner leaves out of the table for irregular Clients, up to 8, more if more samples are expected from them. "Offered" is a computed capacity: what fits after the table, also in a pause, when only the rescue slot is received. Accepted DATA counts all decoded DATA that may get an ACK, repeats included, so it is no share of the delivered records. It includes the two reserved slots, but not the rescue slot.
 
 ## Checks
 
