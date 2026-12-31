@@ -110,7 +110,7 @@ test covers. Numbers that are missing belonged to earlier wire versions.
 | R47 | Policy comparisons are planned before the run, paired by seed and reproducible | `tools/v10_study.py`, `tools/v10_joint_study.py`, `tools/v9_study.py`, `tools/experiments/` | `test_v10_study.py`, `test_v10_joint_study.py`, `test_v9_study.py`, `test_experiment_*.py` | |
 | R48 | Pull requests run builds, tests, sanitizers, fuzzing and scans | `.github/workflows/`, `tools/ci/` | `test_ci_tools.py` | Merge rules need the owner. [CI](CI.md#owner-settings) |
 | R49 | A new boot is confirmed by the echo of the tag of its own DATA. Until then the Client spaces its DATA out. | `secure_link.cpp`, `multiclient_link.cpp` | `simultaneous_new_boots_wait_for_omitted_echoes`, `data_to_an_unconfirmed_session_backs_off` | B12 |
-| R50 | The Gateway compares spans that fit the airtime budget. A complete table of up to 8 frames takes priority. Otherwise the Gateway scores slots against the squared time to the next Beacon. | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
+| R50 | The Gateway compares spans whose Beacon the airtime limit allows at its mean rate. A complete table of up to 8 frames takes priority. Otherwise the Gateway scores slots against the squared time to the next Beacon. | `span_schedule.h`, `multiclient_link.cpp` | `no_limit_uses_the_shortest_span`, `test_model_span_frame.py` | B1 |
 
 ## Failure modes
 

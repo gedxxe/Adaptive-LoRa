@@ -21,7 +21,7 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299.
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299. Two tests in the model isolate parts of the design: the length of a span is near parity with a rule from the airtime limit, and the announced sampling times pay 4 to 8 % through the contents of the table ([length](../../logs/test/iteration-102-span.md), [announced times](../../logs/test/iteration-102-announced.md)).
 
 | Part | Gate | Done when |
 |---|---|---|

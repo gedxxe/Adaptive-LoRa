@@ -33,7 +33,7 @@ def architecture():
                "in a span of 2 to 32 frames. The network has two packet types. Every packet is authenticated, and DATA is encrypted.")
     f.zone(20, 14, 440, 402, "Gateway: ESP32-S3, one SX1262")
     left = (("Slot schedule", "Adaptive or Rotation Mode"), ("Data rate rule", "SF7 to SF10 for each Client"),
-            ("Airtime account", "limits the span"), ("Record output", "to the application"))
+            ("Airtime account", "times each Beacon"), ("Record output", "to the application"))
     for n, (name, what) in enumerate(left):
         f.box(44, 52 + n * 88, 236, 68, [name, what], "control" if n < 3 else "green", bold=True)
     f.box(322, 52, 114, 332, ["Secure link", "sign,", "verify,", "decrypt"], "sand", bold=True)

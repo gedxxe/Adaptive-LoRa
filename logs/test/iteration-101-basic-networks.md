@@ -209,7 +209,7 @@ Seeds 902007 to 902012:
 
 Check of the model, three networks and two seeds: removing the threshold shift, the drift, the bursts or the airtime limit changes the age of ALOHA, removing the loss of control packets does not, as expected without control packets. ALOHA packets survive a collision with a lead of 6 dB, DATA of the schedule in a shared slot do not. How much of the result this difference explains was not tested.
 
-**Note of 31 December 2026.** Tested in [iteration 102](iteration-102-aloha.md): with equal collision rules the ratio is 1.886 [1.816, 1.959] without capture for both and 1.962 [1.893, 2.033] with 6 dB for both. The result stays.
+**Note of 31 December 2026.** Tested in [iteration 102](iteration-102-aloha.md): with equal collision rules the ratio is 1.886 [1.816, 1.959] without capture for both and 1.962 [1.893, 2.033] with 6 dB for both. The result stays. "Equal" means the capture threshold: the two collision tests stay different.
 
 Settings (SF, greatest delay in s, sends, gap in s, newest first): N01 (8, 5, 6, 5, 0), N02 (10, 15, 2, 1, 0), N03 (10, 15, 4, 20, 0), N04 (10, 15, 1, 1, 0), N05 (10, 15, 4, 120, 1), N06 (10, 30, 4, 60, 0), N07 (10, 30, 2, 20, 1), N08 (10, 30, 4, 20, 0), N09 (10, 30, 2, 60, 1), N10 (10, 15, 2, 60, 0), N11 (10, 30, 2, 5, 1), N12 (10, 30, 3, 20, 1), N13 (10, 30, 4, 60, 0), N14 (10, 15, 2, 60, 0), N15 (10, 30, 3, 120, 0), N16 (9, 15, 3, 120, 0), N17 (10, 30, 2, 5, 1), N18 (10, 30, 1, 1, 0), N19 (10, 15, 2, 60, 0), N20 (10, 15, 6, 20, 1).
 
