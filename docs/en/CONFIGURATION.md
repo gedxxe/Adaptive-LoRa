@@ -356,6 +356,7 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
 | `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
 | `ADAPTIVE_LORA_WEAK_RETURN` | Environment variable | `FIRST,LAST`: `test_virtual_bench` prints the return times of weak Clients for this range of seeds instead of its tests |
+| `ADAPTIVE_LORA_RANDOM_FAULTS` | Environment variable | `FIRST,LAST`: `test_virtual_bench` runs its test with random resets, outages and packet loss once for each seed of this range instead of its tests |
 | `ADAPTIVE_LORA_HOST_EXPERIMENTS`, `ADAPTIVE_LORA_SANITIZE` | Macro, environment variable | The long experiments and the sanitizer runs of the [nightly job](CI.md#what-each-check-does) |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 

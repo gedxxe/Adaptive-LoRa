@@ -45,6 +45,7 @@ A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the recor
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
 queued records take turns. After a [held sample](#integration) the next four DATA go to the head of the line
 while records are eligible. After a newest queued record goes ahead of the line, the next DATA goes to the line.
+If the newest record is in flight or too large for the limit, its turn goes to the head of the line, not to the second newest.
 A record without an ACK goes to the tail. A record still in flight is skipped. Each of eight records gets an
 attempt within 16 eligible non-rescue DATA, and again within 16 after it returns to the line after a lost ACK.
 
