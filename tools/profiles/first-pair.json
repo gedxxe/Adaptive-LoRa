@@ -1,0 +1,15 @@
+{
+  "profile_version": 2,
+  "network": 1,
+  "gateway": 1,
+  "clients": 1,
+  "frequency_khz": 921500,
+  "tx_power_dbm": -9,
+  "rf_profile": "ID_920_923",
+  "antenna_gain_dbi": 3.0,
+  "feeder_loss_db": 0.0,
+  "band_filter": false,
+  "payload_bytes": 32,
+  "workload": "synthetic",
+  "interval_ms": 10000
+}

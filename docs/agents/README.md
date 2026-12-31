@@ -14,6 +14,53 @@ Look up a term in the [glossary](#glossary), a file, its test or the copies of a
 fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
 [VERIFY](VERIFY.md). Of a long page read only the linked section.
 
+## Continue on another computer
+
+Git carries the code, the documents, the records and the [state of the work](STATE.md). This is enough to continue, for a
+person and for an agent.
+
+1. **No clone yet:** [prepare the computer](../en/BENCH_RUNBOOK.md#prepare-the-computer), also for Windows.
+   **A clone from before:** open a terminal in its folder and look first.
+
+   ```sh
+   git fetch --prune
+   git status -sb
+   ```
+
+   If it lists files or says `ahead`, work from here is not on GitHub. Do not delete it. Commit it on a branch of its own
+   and ask its author. Without such work, also with `behind`, go on:
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   ```
+
+2. [Create the environment](../en/BENCH_RUNBOOK.md#create-the-environment) in the folder of the clone, also if it had
+   one before. In Windows this step also sets the short folder for the toolchain.
+
+3. Check. None of these needs a board or a C++ compiler. The first prints `PASS`, the next three end with `OK`, the
+   build with `SUCCESS`.
+
+   ```sh
+   python tools/check_consistency.py
+   python -m unittest discover -s tools -p "test_capture*.py"
+   python -m unittest discover -s tools -p "test_bench_acceptance.py"
+   python -m unittest discover -s tools -p "test_secure_provision.py"
+   pio run -e heltec_wifi_lora_32_V3_secure
+   ```
+
+4. Read the [state](STATE.md), then follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order).
+
+These do not travel with Git:
+
+| What | On the new computer |
+|---|---|
+| Keys and images, `alora-private` | For new boards create new ones there. A board that has credentials keeps working, but to change them you need the folder of its generation. Copy it on an encrypted drive, never through Git, mail or a cloud folder. |
+| Captures and filled run records, also `alora-private` | Copy those that you still want to analyze |
+| `.pio` with the environment, the toolchain links and the built image | Built again. The installer compares the board with the image in this folder, so upload from the new computer before you change credentials there. |
+| Branches without a push and changes without a commit | Push them from the old computer first |
+| Port names | Ask `pio device list` again |
+
 ## Tasks
 
 | Task | Read | Change and check |
@@ -127,8 +174,7 @@ how many slots go to the one live Client in each mode, and does the board choose
 that the host code chooses? The replay of Gateway logs checks the Adaptive Mode table.
 
 1. The owner confirms RF setup and profile (B8) and handles the boards.
-2. Pair test: [runbook](../en/BENCH_RUNBOOK.md) from "Before powering a board"
-   to "Confirm delivery". An agent can prepare the build and check the profile.
+2. Pair test: [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order), rows B7 to B1. An agent can prepare the build and check the profile.
 3. Conformance test: [design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test).
 4. Copy the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) and write the
    expected serial lines and the pass criterion before the run.

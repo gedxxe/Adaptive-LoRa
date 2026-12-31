@@ -13,13 +13,13 @@ from pathlib import Path
 import re
 
 try:
-    from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
-    from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -557,6 +557,7 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
         if session in final_frame:
             next_beacon[session, final_frame[session]] = int(frame)
         final_frame[session] = frame
+    listening = listening_spans(logs["gateway"], wire, adaptive)
     for key, beacon in beacons.items():
         session, frame_text = key
         frame = int(frame_text)
@@ -572,6 +573,8 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
             start, duration, previous_air = last[session]
             errors["Beacon spacing"] += int(frame - start < max(duration, *(span_spacing(previous_air, r) for r in rules)))
         last[session] = frame, frames, air
+        if key in listening:
+            continue
         count, closed_frames = 0, 0
         for offset in range(frames):
             data_frame = frame + offset
@@ -639,7 +642,11 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
             offset = (frame - int(anchor)) * span.FRAME_US + span.OPEN_END_US - reserved
             width = FRAME_LAUNCH_US + reserved - span.frame.slot_us(ceiling, span.RESCUE_SF)
             windows[session, str(frame), str(rescue_slot)] = (anchor, offset, width)
-    errors["rows outside captured spans"] += sum(int(key[0] in last and key[2] >= last[key[0]][0])
+    # A capture can begin inside a span. After the first Beacon of a session each row needs its Beacon.
+    begins = {}
+    for session, frame in beacons:
+        begins.setdefault(session, int(frame))
+    errors["rows outside captured spans"] += sum(int(key[2] >= begins.get(key[0], float("inf")))
                                                 for key in (*table, *open_rx))
     errors["reported timing faults"] += sum(row.get("result") in TIMING_FAILURES
                                            for stream in logs.values() for row in stream)

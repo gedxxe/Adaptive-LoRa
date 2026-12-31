@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from capture_join import COLUMNS, join, main
+from capture_join import COLUMNS, COUNTED_BEACONS, join, main, slot_count
 
 
 def event(name, node, boot, frame, slot, result, sf=7, snr="N/A"):
@@ -161,6 +161,61 @@ class CaptureJoinTests(unittest.TestCase):
             with contextlib.redirect_stderr(messages), self.assertRaises(SystemExit):
                 main([str(capture), "--out", tmp + "/bad.csv"])
             self.assertFalse(Path(tmp, "bad.csv").exists())
+
+    def test_slot_count_of_the_two_board_test(self):
+        def log(session, skip=(), beacons=COUNTED_BEACONS):
+            lines = ["event=SCHEDULE_CONFIG,registered_count=128,scheduler=adaptive",
+                     f"event=V11_SESSION,result=started,session={session}"]
+            for i in range(beacons):
+                frame = 22 + 2 * i
+                lines.append(f"event=V11_BEACON_TX,result=sent,session={session},frame_id={frame},slots={i % 2 * 2},frames=2")
+                for offset in range(2):
+                    if (i, offset) in skip:
+                        continue
+                    head = f"session={session},beacon_frame={frame},frame_id={frame + offset}"
+                    if i % 2 and not offset:
+                        lines.append(f"event=V11_SLOT,result=unanswered,{head},slot=0,source_id=2")
+                        lines.append(f"event=V11_SLOT,result=unanswered,{head},slot=1,source_id=9")
+                        lines.append(f"event=V11_DATA_RX,result=accepted,{head},slot=217,source_id=2")
+                    lines.append(f"event=V11_OPEN,{head},slots=9")
+            return lines + ["event=STATUS,mode=GATEWAY,log_dropped=0"]
+
+        self.assertEqual([0, 1] * 50, slot_count(log(1), 2))
+        self.assertEqual([0] * 100, slot_count(log(1), 3))
+        # The Gateway of an older network listens in its first span and writes no line for it.
+        self.assertEqual([0, 1] * 50, slot_count(log(4, skip=((0, 0), (0, 1))), 2))
+        for session, skip in ((1, ((0, 0), (0, 1))), (4, ((0, 0),)), (4, ((50, 0), (50, 1))), (4, ((119, 1),))):
+            with self.subTest(session=session, skip=skip), self.assertRaisesRegex(ValueError, "incomplete"):
+                slot_count(log(session, skip=skip), 2)
+        # A lost line is not a slot of another Client, also when every open summary is there.
+        whole = log(1)
+        tables = [i for i, line in enumerate(whole) if "V11_SLOT" in line]
+        beacon = [i for i, line in enumerate(whole) if "V11_BEACON_TX" in line][60]
+        with_line = lambda place, old, new: [line.replace(old, new) if i == place else line for i, line in enumerate(whole)]
+        for name, lines, message in (
+                ("one result lost", whole[:tables[0]] + whole[tables[0] + 1:], "2 table slots"),
+                ("all results lost", [line for i, line in enumerate(whole) if i not in tables], "2 table slots"),
+                ("one result twice", whole[:tables[0]] + whole[tables[0]:tables[0] + 1] + whole[tables[0]:], "2 table slots"),
+                ("slot 0 in two frames", with_line(tables[1], "frame_id=24,slot=1", "frame_id=25,slot=0"), "2 table slots"),
+                ("a frame after the span", with_line(tables[1], "frame_id=24", "frame_id=26"), "2 table slots"),
+                ("Beacon lost", whole[:beacon] + whole[beacon + 1:] + log(1, beacons=121)[-6:], "is missing"),
+                ("dropped lines", whole + ["event=STATUS,mode=GATEWAY,log_dropped=3"], "dropped 3"),
+                ("no status at the end", whole[:-1], "no STATUS")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, message):
+                slot_count(lines, 2)
+        with self.assertRaisesRegex(ValueError, "need 120 Beacons"):
+            slot_count(log(1, beacons=119), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "gateway.log")
+            path.write_bytes("\n".join(log(1) + ["event=V11_\ufffdOPEN,slots=1", ""]).encode())
+            with contextlib.redirect_stderr(io.StringIO()) as message, self.assertRaises(SystemExit):
+                main([tmp, "--slots", "2"])
+            self.assertIn("1 damaged lines", message.getvalue())
+            path.write_text("\n".join(log(1)) + "\n", encoding="utf-8")
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                self.assertEqual(0, main([tmp, "--slots", "2"]))
+            self.assertEqual("Client 2: 0.500 table slots per Beacon, 50.0% of 100 Beacons with a slot\n", printed.getvalue())
 
 
 if __name__ == "__main__":

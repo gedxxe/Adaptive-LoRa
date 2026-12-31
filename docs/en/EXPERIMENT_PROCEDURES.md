@@ -77,7 +77,7 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
 | Fixed | Commit, one generation with `clients=128`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first Beacon. |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
 | Length | At 1 %, allow about 347 s for a full Beacon's initial airtime wait. A span may take up to 240 s. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
-| Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
+| Repeats | Four pairs of runs in the order Near, Far, Near, Far. Adaptive Mode goes first in pairs 1 and 4, so each place has one pair with each order of the modes. |
 | Primary result | Table slots of the live Client for each counted Beacon, one difference for each pair |
 | Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. Its `slot_share` counts table entries per Beacon. A repeating entry can contribute more than one slot to the board result. |
 | Second result | Share of the counted Beacons with at least one slot. |
@@ -99,54 +99,44 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    Finding the old grid may add less than one frame. [Frame grid](SCHEDULED_LINK.md#frame-grid)
 
    ```sh
-   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 29400 --out "$HOME/alora-private/pair1-adaptive"
+   python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 18000 --out "$HOME/alora-private/pair1-adaptive"
    ```
 
-   The 1 % capture allows 347 s for a full Beacon's initial airtime wait, 120 spans
-   of up to 240 s and time for the reset. Verify the span count in the log.
+   In a host run of the complete firmware with this registry the 120th span ended after 9,800 s in Adaptive Mode and after
+   14,600 s in Rotation Mode (`HOST_SM`), so 18,000 s leave a margin. The upper bound is 29,400 s: 347 s for the first
+   Beacon and 120 spans of 240 s. The next step tells whether the capture was long enough.
 
-4. Compute both results from the Gateway log. Use the first 120 Beacons of one session. Check that all 120 spans are complete.
-   The last `V11_OPEN` for each Beacon must have `frame_id` equal to the Beacon's `frame_id + frames - 1`.
+4. Compute both results from the Gateway log.
 
    ```sh
-   python - "$HOME/alora-private/pair1-adaptive/gateway.log" <<'PYTHON'
-   import sys
-   from collections import Counter
-
-   from tools.capture_join import fields
-
-   with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
-       rows = [fields(line) for line in log if "event=V11_" in line]
-   beacons = [row for row in rows if row["event"] == "V11_BEACON_TX" and row["result"] == "sent"]
-   session = beacons[0]["session"] if beacons else None
-   beacons = [row for row in beacons if row["session"] == session][:120]
-   if len(beacons) != 120:
-       sys.exit("Need 120 Beacons from the first Gateway session")
-   last_frame = {}
-   polls = Counter()
-   for row in rows:
-       if row.get("session") != session:
-           continue
-       if row["event"] == "V11_OPEN":
-           last_frame[row["beacon_frame"]] = int(row["frame_id"])
-       if row["event"] in {"V11_DATA_RX", "V11_SLOT"} and row["source_id"] == "2" and int(row["slot"]) < 216:
-           polls[row["beacon_frame"]] += 1
-   for beacon in beacons:
-       frame = beacon["frame_id"]
-       if last_frame.get(frame) != int(frame) + int(beacon["frames"]) - 1:
-           sys.exit("Incomplete span at frame " + frame)
-   counts = [polls[beacon["frame_id"]] for beacon in beacons[20:]]
-   print(len(beacons), "Beacons, slots per Beacon", sum(counts) / len(counts),
-         "share", sum(count > 0 for count in counts) / len(counts))
-   PYTHON
+   python tools/capture_join.py "$HOME/alora-private/pair1-adaptive" --slots 2
    ```
 
-5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools), Gateway ID 1 and `log_dropped=0`. In PowerShell set the variable first with
-   `$env:ADAPTIVE_LORA_REPLAY_LOG = '...'`.
+   It takes the first 120 Beacons of the first session in the log, leaves out the first 20 and prints one line: the mean number of
+   table slots of Client 2 in a Beacon and the share of Beacons with a slot. Save this line with the log. The tool refuses a
+   log with fewer Beacons, without the open summary of a frame, without a result for each table slot that a Beacon announced, with damaged lines, or
+   without a last `STATUS` line that shows `log_dropped=0`. From its second session on, an Adaptive Gateway listens for the old
+   [frame grid](SCHEDULED_LINK.md#frame-grid) in the first span and logs no slot in it. This span counts as complete.
+
+5. Replay each Adaptive Mode run with `test_schedule_replay`. This is not needed during the test: keep `gateway.log`
+   and replay it later, also on another computer. The log holds no key and no payload. It must hold `RF_PROFILE`,
+   `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon, with Gateway ID 1 and `log_dropped=0`.
+   The replay needs the [host tests](CI.md#set-up-the-tools): a C++ compiler and the Mbed TLS sources, in Windows the
+   UCRT64 compiler of MSYS2. On macOS and Linux:
 
    ```sh
    ADAPTIVE_LORA_REPLAY_LOG="$HOME/alora-private/pair1-adaptive/gateway.log" pio test -e native -f test_schedule_replay -v
    ```
+
+   Windows PowerShell:
+
+   ```powershell
+   $env:ADAPTIVE_LORA_REPLAY_LOG = "$HOME/alora-private/pair1-adaptive/gateway.log"
+   pio test -e native -f test_schedule_replay -v
+   ```
+
+   The run agrees when the suite passes and prints `REPLAY,spans=` with the number of spans and `differences=0`. Without the
+   variable the test reads a sample log of the repository.
 
 6. In one more Adaptive Mode run switch the Client off for 40 min and on again.
    The capture goes on [without its port](BENCH_RUNBOOK.md#save-the-results).
@@ -245,8 +235,8 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
 4. Export `timing.csv` ([format](#files-for-the-scorer)).
 
 **Without a logic analyzer** only the values that the firmware measures itself can be checked. Capture 9000 s as in
-[Save the results](BENCH_RUNBOOK.md#save-the-results). In the last `SECURITY_TIMING` line of each log compare `rx_us_max`, `tx_us_max`
-and `selection_us_max` with the table, and `worst_phy_ready_us` with the row of the SF change. On a Client `tx_us_max` is the encryption of DATA and
+[Save the results](BENCH_RUNBOOK.md#save-the-results), then [read the timing lines](BENCH_RUNBOOK.md#read-the-timing-lines). In the last `SECURITY_TIMING` line of each log compare `rx_us_max`, `tx_us_max`
+and `selection_us_max` with the table, and `worst_phy_ready_us` of the Client with the row of the SF change. On the Gateway this value contains the wait for the Beacon and is not usable. On a Client `tx_us_max` is the encryption of DATA and
 stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY` line of the Gateway. The start, the end and the turnaround of a packet stay NOT MEASURED.
 
 | Quantity | Limit |

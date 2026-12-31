@@ -160,6 +160,14 @@ public:
         std::fill(std::begin(echo_), std::end(echo_), false);
     }
 
+    // An Adaptive Gateway with an older session can use the span of its first Beacon to listen for the old frame grid.
+    // Such a span has no slot lines.
+    void listenedOnly() {
+        TEST_ASSERT_EQUAL_UINT(1, turn_);
+        for (unsigned i = 0; i < expected_.slots; ++i) demand_[slots_[i].entry.position].lastTurn = turn_;
+        checked_ = expected_.slots;
+    }
+
     void observe(uint32_t frame, unsigned slot, unsigned p, unsigned sf, bool spare, const SlotResult& r,
                  bool accepts = false, bool backlog = false) {
         namespace ss = span_schedule;

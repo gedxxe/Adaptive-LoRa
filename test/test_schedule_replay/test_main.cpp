@@ -54,7 +54,7 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire) {
     uint32_t begun = 0, session = 0, beacon = 0;
     uint16_t population = 0;
     bool adaptiveSf = true;
-    unsigned spans = 0;
+    unsigned spans = 0, sessionSpans = 0, lines = 0;  // Spans of this session, and slot lines of the last span.
     for (std::string line; std::getline(log, line);) {
         const auto fields = parse(line);
         const auto event = fields.find("event");
@@ -71,7 +71,9 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire) {
             begun = number(fields, "session");
         } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
+            if (next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
             if (next != session) {
+                sessionSpans = 0;
                 TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include the start of the session");
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
                 TEST_ASSERT_NOT_NULL(profile);
@@ -82,7 +84,12 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire) {
             beacon = number(fields, "frame_id");
             rule->start(beacon, number(fields, "frames"), number(fields, "entries"), number(fields, "slots"));
             ++spans;
+            ++sessionSpans;
+            lines = 0;
+        } else if (name == prefix + "OPEN") {
+            ++lines;
         } else if (name == prefix + "SLOT" || name == prefix + "DATA_RX") {
+            ++lines;
             TEST_ASSERT_NOT_NULL(rule);
             TEST_ASSERT_EQUAL_UINT(session, number(fields, "session"));
             TEST_ASSERT_EQUAL_UINT(beacon, number(fields, "beacon_frame"));
@@ -196,7 +203,7 @@ void logged_slot_tables_follow_the_schedule() {
     TEST_ASSERT_GREATER_THAN_UINT(3, frames);
 }
 
-void recorded_v11_answers_build_the_same_span_tables() {
+void answers_build_the_same_span_tables(bool restarted) {
     LinkPair net(3, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
                  0, nullptr, ScheduleMode::ADAPTIVE);
     net.snrDb = -8;
@@ -204,8 +211,13 @@ void recorded_v11_answers_build_the_same_span_tables() {
     recording << "event=RF_PROFILE,profile=US_FCC_15_249\n"
                  "event=SCHEDULE_CONFIG,registered_count=3,scheduler=adaptive,sf_policy=DATA_SNR\n";
     net.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) recording << bytes; };
+    if (restarted) {
+        while (net.now < 4 * uint64_t(span_schedule::kFrameUs)) net.tick();
+        net.restart(0);
+    }
+    const auto end = net.now + 24 * uint64_t(span_schedule::kFrameUs);
     uint16_t records = 0;
-    while (net.now < 24 * uint64_t(span_schedule::kFrameUs)) {
+    while (net.now < end) {
         for (unsigned p = 0; p < 3; ++p) {
             auto& port = *net.client(p).port;
             if (port.pending()) continue;
@@ -220,6 +232,11 @@ void recorded_v11_answers_build_the_same_span_tables() {
     TEST_ASSERT_GREATER_THAN_UINT(5, net.clientDataTx);
     TEST_ASSERT_GREATER_THAN_UINT(3, replaySpans(recording, 1, 11));
 }
+
+void recorded_v11_answers_build_the_same_span_tables() { answers_build_the_same_span_tables(false); }
+
+// From its second session on, an Adaptive Gateway listens for the old frame grid in the first span and writes no slot line.
+void the_span_that_only_listens_does_not_stop_the_replay() { answers_build_the_same_span_tables(true); }
 
 // One Client hears no Beacon any more and sends in the rescue slot. The Gateway goes on counting its misses in the table, and so must the replay.
 void recorded_rescue_data_is_no_answer_to_a_slot() {
@@ -282,6 +299,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(logged_slot_tables_follow_the_schedule);
     RUN_TEST(recorded_v11_answers_build_the_same_span_tables);
+    RUN_TEST(the_span_that_only_listens_does_not_stop_the_replay);
     RUN_TEST(recorded_rescue_data_is_no_answer_to_a_slot);
     RUN_TEST(wire_detection_reads_the_entire_log);
     return UNITY_END();
