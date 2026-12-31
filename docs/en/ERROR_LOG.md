@@ -1208,6 +1208,12 @@ Expected: each Client that waited more than 16 Beacons may send at SF10, so the 
 
 Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. The bound that always holds is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
 
-The check also found a missing premise. The Gateway counts the Beacons since the last turn in 16 bits. If a Client gets only rescue DATA through for 65,536 Beacons, its count starts at 0 again and it loses its place for 16 more. A constructed state of the planner shows this. Whether a network can reach it is not known, and it takes at least 11 days. The report now excludes it.
+**Wrap of the count of Beacons.** The check also found a missing premise, which the report now states. `turn_` and `lastTurn` have 16 bits, and only their difference is used.
+
+- *Reachable session.* Nothing ends a session after 65,536 sent Beacons. With a Beacon every two frames this takes 11.4 days without a restart, at a limit of 1 % at least 51 days.
+- *What happens.* Nothing for a Client that gets table slots or is heard in one or in an open slot, because both renew `lastTurn`, also when the slot stays empty. A Client without either for 65,536 Beacons has a count of 0 again. It is no longer overdue for 17 Beacons and then joins the end of the group. No record is lost and no limit is broken, but the bound does not cover this wait. A constructed state of the planner shows it.
+- *Can a Client get there?* It would have to be blocked by rescue DATA at every Beacon of this time. A Client with this firmware uses the rescue slot only from 480 s to at most 4 h after a Beacon that it heard. After each such Beacon it sends no rescue DATA for 64 frames, and its limit blocks it for at most 16 of them at 1 %, the strictest profile that the firmware accepts, also with 64 B. Two Beacons at least fall into the other 48, and it is first in the order by then. So it gets a slot, unless the Gateway takes back each of these spans as dead, every 4 h for weeks. This was read in the code (`planClientFrame`, `rescueUntilUs`, `DeadSpan`) and not run.
+
+No repair in iteration 100.
 
 Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
