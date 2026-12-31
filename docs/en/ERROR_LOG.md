@@ -1178,7 +1178,7 @@ Severity MEDIUM, test tool. Status CLOSED — VERIFIED (`HOST_SM`). `test/suppor
 
 Expected: the replay accepts a table that the shared planner builds again. Observed: 7 of 20 random networks failed at a limit of 1 %, from 3 Clients up. The Gateway log counts the entries that the Beacon carries beside its list. The replay compared this number with a count that also holds the members of a list of first frames, so it refused each such table. A correct log of the [two-board test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test) would have been refused.
 
-Repair and test: `065102dc`. `recorded_lists_of_first_frames_build_the_same_span_tables` fails without the repair ("Expected 4 Was 7"). `test_schedule_replay` passes 5 of 5 in both modes and under ASan and UBSan. After it 14,600 spans of 20 networks replay with 0 differences.
+Repair and test: `065102dc`. `recorded_lists_of_first_frames_build_the_same_span_tables` fails without the repair ("Expected 7 Was 26" with the random start of `d0c03424`, "Expected 4 Was 7" before). `test_schedule_replay` passes 5 of 5 in both modes and under ASan and UBSan. After it 14,600 spans of 20 networks replay with 0 differences.
 
 Old records: no archived log holds a failed case of `test_schedule_replay`, so no recorded result blames the planner for this. The archived passes from iteration 093 on had no table with such a list, because the old comparison refuses each one. They do not show that the replay handled these lists.
 
@@ -1191,3 +1191,11 @@ Severity LOW. Status OPEN. Slot planner, `prepare()` in `span_schedule.h`, since
 Reach (`ANALYTICAL`, largest rest at SF10): 17 frames with 64 B at 1 %, the strictest profile that the firmware accepts, 57 at 0.35 %, the lowest limit of a recorded study, and 130 at 0.2 %. At 0.12 % it is 439 with 64 B and 284 with 32 B. So neither the firmware nor a recorded study reaches the fault, only a model run near 0.1 %. In 4,500 fuzz cases with about 71,000 tables all ten failures were this fault, at limits near 0.1 %.
 
 Repair for a later iteration: `uint8_t(std::min(kNeverStep, spacing_[...]))`. A changed copy passed 144,885 tables. No test in the repository covers it.
+
+## ERR-308 - The nonce check of the virtual bench could not see most repeats
+
+Severity MEDIUM, test only. Status CLOSED — VERIFIED (`HOST_SM`). `test/test_virtual_bench/test_main.cpp`. Found on 2026-12-31 by reading the check against `secure_link.cpp`. The firmware was right.
+
+Expected: the bench fails if a Client uses one nonce twice under one key. The key comes from Client, session and start number, and the nonce from start number and frame. Observed: the check compared the whole header with slot, spreading factor and length, and left out the start number. Two DATA of one Client in one frame with different slots repeat a nonce and passed. Two tests of `test_span_evidence` had the same weakness.
+
+Repair: `49366237` and `3cfa5c63`. The checks now compare Client, session, frame and start number. With them no run of the bench and none of the [102 runs with random faults](../../logs/test/iteration-100-random-faults.md) repeats a nonce. `test_secure_link` and the guard in the firmware against a second packet in one frame did not depend on this check.
