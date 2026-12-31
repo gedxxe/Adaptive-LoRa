@@ -59,3 +59,8 @@ The text above is unchanged. It leaves out two things.
 
 - **What is archived.** Rows exist for the return test only ([rows](iteration-099-return.csv)). The ages of the candidate (0.752, 0.820, 0.948 and the others of that table), its comparison with the calendar and the table "Other attempts" have no rows in this repository and cannot be computed again from it.
 - **Mean time to the first ACK.** The page reports the time to the first new record. The rows also hold the time to the first ACK, and there the candidate was slower after both faults, over the same 48 pairs: 1.335 [1.232, 1.447] times that of stock after 10 min without a Beacon, and 1.543 [1.464, 1.625] after a restart of the Gateway. The limit of 1.15 was set for the first new record only.
+
+## Second correction, 2026-12-31
+
+- **Rows.** The first correction says that the ages of the candidate cannot be computed again. This held until the mean age of each run was archived the same day in [iteration-099-candidate-model.csv](iteration-099-candidate-model.csv). The six rows of the first table, the comparison with the tuned calendar (1.369 and 1.821) and the two parts alone (0.917 and 0.843) come out of these rows as given above. The table "Other attempts" still has no rows. The [log index](../README.md) says which engine made them and which runs the engine of this repository can repeat.
+- **Seeds of 0.917.** The page names seeds 903002 to 903012. The ratio of the queue part alone, 0.917 [0.902, 0.931], also includes seed 903001, so it has 12 seeds. With the 11 named seeds it is 0.913 [0.899, 0.928]. Both miss the limit of 0.90, and the decision stays.
