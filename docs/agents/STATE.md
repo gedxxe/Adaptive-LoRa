@@ -13,9 +13,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 100 |
-| Last error entry | ERR-305 |
+| Last error entry | ERR-307 |
 | Last decision | ADR-130 |
-| Next numbers | Iteration 101, ERR-306, ADR-131 |
+| Next numbers | Iteration 101, ERR-308, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -88,7 +88,7 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Remedies for the loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
-- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. The effect is small. A repair changes the planner, so it waits for a decision of the owner on the rule.
+- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. After one lost span the Client can get SF10 for its next slot. A repair changes the planner, so it waits for a decision of the owner on the rule.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
 
 ## In flight
@@ -144,11 +144,13 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for logs of wire v8, v10 and v11), TD9 was accepted: the long-run tests are slow.
 
 ### Rule, frozen since plan 9
 
 - **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 ran with this limit. Two forms were refused, a [stricter guard](HISTORY.md#scope-of-iteration-097) and [no shorter step](HISTORY.md#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
+
+- **ERR-307. The rest of a draining Client is cut to 8 bits.** Only a model run near a limit of 0.1 % reaches it. Repair it before a study there.
 
 ### On boards
 
