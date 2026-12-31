@@ -12,14 +12,15 @@
 
 ## 首批测试的顺序
 
-一人、两块新板、一台电脑，使用 `ID_920_923`，1 % 限制。逐行完成。时间为计划值，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
+一人、两块新板、一台电脑，使用 `ID_920_923`，1 % 限制。逐行完成。第一行不需要板卡和许可。时间为计划值，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
 把[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)复制到私有目录，边做边填。编号对应 [STATE](../agents/STATE.md#on-boards) 中的未完成工作。
 
 | 测试 | 操作 | 合格 | 停止 | 保存 | 时间 |
 |---|---|---|---|---|---|
+| 电脑，无需板卡 | [准备电脑](#prepare-the-computer)，直到最后一步 | 构建以 `SUCCESS` 结束，检查输出 `PASS` 和 `OK` | 工具检查失败 | 提交号 | 1 至 2 h，大部分是下载和首次构建 |
 | B7 板卡 | 阅读标签，贴上网关和客户端标签。如有 USB 电表，读取电压，并在 B1 期间读取静止和发射时的电流。 | V3.4，902–928 MHz，天线扣紧 | 其他型号、天线松动、低于 4.75 V | 测试记录 | 10 min |
-| B8 地点 | [上电前](#before-powering-a-board) | 负责人已确认该地点的发射许可和带通滤波器要求，并与区域配置、功率、天线增益一起写下 | 其中一项未确认。此时不要安装凭据：没有凭据的板卡不发射。 | 测试记录 | 10 min |
-| B9 固件和角色 | [准备电脑](#prepare-the-computer)、[烧录固件](#flash-the-firmware)、[配置新网络](#provision-a-new-network)、[检查两块板](#check-both-boards)。仅旧板：[迁移](#migrate-a-board-provisioned-before-030)并添加区域配置 | 每块板输出 `Installed into alora_nvs and read back`，随后出现该节表中的各行 | 安装工具拒绝、`radio=fault`、设置完成的板卡仍为 `tx_allowed=0`、`generation` 不同 | 提交号、镜像哈希、目录 `gen1`（新网络）或两份备份 `old-nvs-…`（迁移） | 1 至 2 h，大部分是首次构建 |
+| B8 地点，在安装凭据之前 | [确认现场](#confirm-the-site) | 负责人已确认该地点的发射许可和带通滤波器要求，并与区域配置、功率、天线增益一起写下 | 其中一项未确认。此时不要安装凭据：没有凭据的板卡不发射。 | 测试记录 | 10 min |
+| B9 固件和角色 | 新板的[上电前](#before-powering-a-board)、[查找端口](#find-the-ports)和[烧录固件](#flash-the-firmware)可在 B8 之前完成。B8 之后：[配置新网络](#provision-a-new-network)、[检查两块板](#check-both-boards)。仅旧板：[迁移](#migrate-a-board-provisioned-before-030)并添加区域配置 | 每块板输出 `Installed into alora_nvs and read back`，随后出现该节表中的各行 | 安装工具拒绝、`radio=fault`、设置完成的板卡仍为 `tx_allowed=0`、`generation` 不同 | 提交号、镜像哈希、目录 `gen1`（新网络）或两份备份 `old-nvs-…`（迁移） | 30 min |
 | B1 首次交付 | [确认交付](#confirm-delivery) | 网关 RESET 后约 290 s 出现首条 `result=sent` 的 `V11_BEACON_TX`，约 75 s 后出现首条 `V11_DATA_RX`，再过 75 s 出现首条 `result=accepted` 的 `V11_ACK` | 网关 RESET 10 min 后仍无 Beacon，或采集结束时仍无 `V11_ACK`：[检查](#if-the-pair-does-not-deliver) | 目录 `run1` | 25 min |
 | B4 室外 | 以 32 B 进行[现场测试](#run-the-field-test)。测试 64 B 时，按[更改功率](#change-the-power)的方法修改 `payload_bytes`，再走同一路线。 | 每个位置有 DATA 和无 DATA 的表内时隙数、RSSI、SNR 和 SF | 出现[停止条件](#stop-conditions) | 目录 `distance1`，每个位置一行 | 每个位置 15 至 30 min，每次更改功率或载荷 30 min |
 | B2 和 B3 时序 | 运行[硬件验收评分](#score-a-hardware-acceptance-run)中的 `steady`，然后[阅读时序行](#read-the-timing-lines) | `serial_schedule` 和 `application_delivery` 为 PASS，各值低于限值 | `late_tx` 大于 0、`not_heard` 多于一次、出现 BOOT 行 | 目录 `run2` | 采集 2 h 30 min，无需人员 |
@@ -28,20 +29,6 @@
 
 B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，报文的开始、结束和收发转换时间以及电流和功率保持 NOT MEASURED。
 
-<a name="before-powering-a-board"></a>
-
-## 上电前
-
-1. 每次都先接天线或 50 Ω 负载再上电，只用一块板时也一样。已配置的板卡可能在启动时发射，接口开路时发射可能损坏功放。
-   通电时不要拆下。
-2. 核对标签为 902–928 MHz 型号，并确认天线在 U.FL 接头上扣紧。配套偶极天线的标称增益约 3 dBi，未经测量。
-3. 由负责人确认这些板卡可以在该地点发射：频率、功率、空口时间和天线。有一个问题尚未解决：印度尼西亚技术标准要求
-   920–923 MHz 网关安装带通滤波器，而第一对板卡的设置为 `"band_filter": false`。本页不决定测试能否在没有滤波器时进行。
-   工具只记录该值，因此 `--check` 输出 `PASS` 不代表许可。[规则原文](RF_PROFILES.md#profiles)。
-   有一项未确认时，可以构建和烧录，但不要安装凭据，也不要给已有凭据的板卡上电。
-4. 两块板至少相距 2 m，从最低功率 −9 dBm 开始。不要用电缆直接连接两块板的天线口。
-5. 每块板由一个 USB 口或 USB 电源供电，5 V 下至少 500 mA。不要接电池或第二个电源。
-
 <a name="prepare-the-computer"></a>
 
 ## 准备电脑
@@ -49,14 +36,18 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 这些步骤可在每台 Windows 自带的 Windows PowerShell 5.1 中运行，也可在 PowerShell 7 中运行。CI 在 Windows 上重复这些步骤，直到打开串口为止
 （[任务](../../.github/workflows/windows.yml)）。已有旧克隆时，从[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
 
-1. 安装 Git 和 64 位 Python 3.11，然后获取源码。固定版本的软件包需要 3.11，仅用标准库的工具从 3.10 起可用（[说明（英文）](../en/CI.md#set-up-the-tools)）。本页不需要 C++ 编译器。
+本节不需要板卡，也不需要现场许可。可在任何有互联网的地方完成到最后一步。
 
-   macOS 和 Linux：
+1. **Windows：先选定短路径目录。** 本页把源码放在 `C:\Adaptive-LoRa`，把工具链放在 `C:\pio`。检查能否写入 `C:\`：
 
-   ```sh
-   git clone https://github.com/gedxxe/Adaptive-LoRa.git
-   cd Adaptive-LoRa
+   ```powershell
+   mkdir C:\pio
    ```
+
+   它会显示新目录。提示目录已存在也可以。显示 `Access to the path` … `is denied`（中文系统显示对路径的访问被拒绝）时，在允许写入的位置建一个路径短、不含空格且不在 OneDrive 中的目录，
+   例如 `D:\lora`，并在本页所有代码块中用 `D:\lora\` 代替 `C:\`。
+
+2. 安装 Git 和 64 位 Python 3.11。固定版本的软件包需要 3.11，仅用标准库的工具从 3.10 起可用（[说明（英文）](../en/CI.md#set-up-the-tools)）。本页不需要 C++ 编译器。
 
    Windows PowerShell。已安装的程序可跳过。对 `winget` 首次显示的条款回答 `Y`：
 
@@ -65,17 +56,37 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    winget install --id Python.Python.3.11 -e
    ```
 
-   关闭并重新打开 PowerShell，使它找到这两个程序。然后：
+   没有 `winget` 或它报错时，用浏览器下载两个安装程序并保留默认选项：[Git for Windows](https://git-scm.com/downloads/win) 的 x64 Setup，
+   以及 [Python 3.11.9](https://www.python.org/downloads/release/python-3119/) 的 “Windows installer (64-bit)”，这是最后一个带安装程序的 3.11 版本。
+   Python 安装时保留 “py launcher”。没有管理员权限时，取消 “Use admin privileges when installing py.exe”。
+
+   关闭并重新打开 PowerShell，使它找到这两个程序。然后检查：
+
+   ```powershell
+   git --version
+   py -3.11 -c "import sys; print(sys.version)"
+   ```
+
+   第一行以 `git version 2.` 开头，第二行以 `3.11.` 开头并含有 `64 bit`。否则不要继续：找不到 `git` 或 `py` 时，重新打开 PowerShell，再不行就重新安装。
+   在 macOS 和 Linux 中用 `git --version` 和 `python3.11 --version` 检查。
+
+3. 获取源码。克隆约下载 130 MB，占用 175 MB 磁盘空间。
+
+   macOS 和 Linux：
+
+   ```sh
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   ```
+
+   Windows PowerShell：
 
    ```powershell
    cd C:\
    git clone https://github.com/gedxxe/Adaptive-LoRa.git
    ```
 
-   本页始终使用目录 `C:\Adaptive-LoRa`。克隆在其他目录中，或 Windows 不允许写入 `C:\` 时，选用一个路径短、不含空格且不在 OneDrive 中的目录，
-   并写入第 2 步的两个代码块。
-
-2. <a name="create-the-environment"></a>为工具创建环境。每次更新克隆后重复此步，因为版本可能已改变。
+4. <a name="create-the-environment"></a>为工具创建环境。每次更新克隆后重复此步，因为版本可能已改变。
 
    macOS 和 Linux：
 
@@ -105,11 +116,11 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    function esppython { & "$env:PLATFORMIO_CORE_DIR/penv/Scripts/python.exe" @args }
    ```
 
-   `C:\pio` 是存放工具链的短目录，由首次构建填充。使用默认目录时，安装会以 `WindowsLongPathError` 停止，因为 Windows 的路径最多 260 个字符。不能写入 `C:\` 时，这里也换成另一个短目录。
+   `C:\pio` 是存放工具链的短目录，由首次构建填充。使用默认目录时，安装会以 `WindowsLongPathError` 停止，因为 Windows 的路径最多 260 个字符。
 
-   以后的命令都在克隆目录中运行。在 macOS 和 Linux 的新终端中重复 `activate` 部分，首次构建后还要重复 [`esppython`](#flash-the-firmware) 那一行。
+   以后的命令都在克隆目录中运行。在 macOS 和 Linux 的新终端中重复 `activate` 部分，首次构建后还要重复 [`esppython`](#first-build) 那一行。
 
-3. 在仓库外建一个私有目录，存放密钥和采集数据，不得提交到 Git。命令中使用 `$HOME/alora-private`，两种 shell 都适用。
+5. 在仓库外建一个私有目录，存放密钥和采集数据，不得提交到 Git。命令中使用 `$HOME/alora-private`，两种 shell 都适用。
 
    ```sh
    mkdir "$HOME/alora-private"
@@ -117,35 +128,13 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    在 Windows 中即 `C:\Users\NAME\alora-private`。不要放在 OneDrive 中。
 
-4. 接上一块板，运行 `pio device list`。拔下后再运行一次，消失的端口就是这块板的端口。给两块板贴上网关和客户端标签，
-   并记下端口。命令中的 `COMx` 换成所指板卡的端口，例如网关为 `COM5`，客户端为 `COM6`。
-   Windows 为同一块板保留编号，但换用其他 USB 插口后编号可能改变。
-
-   | 系统 | 端口 | 没有端口时 |
-   |---|---|---|
-   | Windows | `COM5` 等。`pio device list` 显示 `VID:PID=10C4:EA60`，即板上的 CP2102。 | 查看设备管理器。“CP2102 USB to UART Bridge Controller” 带黄色标记：下载 [CP210x 驱动](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers)中的 “CP210x Universal Windows Driver”，右键单击 `silabser.inf`，选择安装。没有列出：换一根线，许多线只供电。 |
-   | macOS | `/dev/cu.usbserial-…` | 换一根线：许多线只供电 |
-   | Linux | `/dev/ttyUSB0` 等 | 将用户加入端口所属的组，通常是 `dialout` |
-
-5. <a name="if-a-port-is-busy"></a>**端口被占用时。** 一个端口只能由一个程序使用。此时 Windows 显示
-   `could not open port 'COM5': PermissionError(13, 'Access is denied.')`，macOS 和 Linux 显示 `Resource busy` 或
-   `Could not exclusively lock port`。关闭监视器、采集工具，以及编辑器或 Arduino IDE 的串口监视器。都未打开时，拔下板卡再插上。
-   消息中的 `FileNotFoundError` 表示没有板卡使用该端口：运行 `pio device list`。
-
-<a name="flash-the-firmware"></a>
-
-## 烧录固件
-
-网关和客户端使用同一镜像，由凭据决定角色。使用空口 v10 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
-这样的板卡若在 1 % 限制下发射过，先断电 1 h，然后立即上传。[原因](OPERATIONS.md#migrate-or-roll-back-firmware)
-
-1. 不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。
+6. <a name="first-build"></a>不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。到此为止的步骤需要互联网。之后该克隆无需联网也能构建，但新的克隆会再次下载 RadioLib。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
 
-2. 构建会为访问闪存的工具安装另一个 Python，短名称为 `esppython`。在 Windows 中，[新窗口的代码块](#a-new-window)已定义它。
+   构建会为访问闪存的工具安装另一个 Python，短名称为 `esppython`。在 Windows 中，[新窗口的代码块](#a-new-window)已定义它。
    在 macOS 和 Linux 中，在此处和每个新终端中定义：
 
    ```sh
@@ -160,7 +149,71 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    文件不存在时，用 `pio system info` 查看 PlatformIO Core Directory，并填入 `PLATFORMIO_CORE_DIR`。
 
-3. 关闭所有串口监视器，因为这些工具需要端口。只连接要烧录的板卡，并检查它。
+7. 检查。第一条命令输出 `PASS`，其余三条以 `OK` 结束。
+
+   ```sh
+   python tools/check_consistency.py
+   python -m unittest discover -s tools -p "test_capture*.py"
+   python -m unittest discover -s tools -p "test_bench_acceptance.py"
+   python -m unittest discover -s tools -p "test_secure_provision.py"
+   ```
+
+   至此电脑准备完毕。接下来需要板卡和天线。
+
+<a name="before-powering-a-board"></a>
+
+## 上电前
+
+1. 每次都先接天线或 50 Ω 负载再上电，只用一块板时也一样。已配置的板卡可能在启动时发射，接口开路时发射可能损坏功放。
+   通电时不要拆下。
+2. 核对标签为 902–928 MHz 型号，并确认天线在 U.FL 接头上扣紧。配套偶极天线的标称增益约 3 dBi，未经测量。
+3. 已有凭据的板卡一上电就可能发射。给这样的板卡上电之前，先[确认现场](#confirm-the-site)。
+   没有核对过新板的出厂镜像是否发射。先给新板烧录本固件：没有凭据时，它保持射频关闭。
+4. 两块板至少相距 2 m，从最低功率 −9 dBm 开始。不要用电缆直接连接两块板的天线口。
+5. 每块板由一个 USB 口或 USB 电源供电，5 V 下至少 500 mA。不要接电池或第二个电源。
+
+<a name="find-the-ports"></a>
+
+## 查找端口
+
+先完成[上电前](#before-powering-a-board)。在 Windows 的新窗口中先粘贴[新窗口的代码块](#a-new-window)。
+
+1. 接上一块板，运行 `pio device list`。拔下后再运行一次，消失的端口就是这块板的端口。给两块板贴上网关和客户端标签，
+   并记下端口。命令中的 `COMx` 换成所指板卡的端口，例如网关为 `COM5`，客户端为 `COM6`。
+   Windows 为同一块板保留编号，但换用其他 USB 插口后编号可能改变。
+
+   | 系统 | 端口 | 没有端口时 |
+   |---|---|---|
+   | Windows | `COM5` 等。`pio device list` 显示 `VID:PID=10C4:EA60`，即板上的 CP2102。 | 查看设备管理器。“CP2102 USB to UART Bridge Controller” 带黄色标记：下载 [CP210x 驱动](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers)中的 “CP210x Universal Windows Driver”，右键单击 `silabser.inf`，选择安装。没有列出：换一根线，许多线只供电。 |
+   | macOS | `/dev/cu.usbserial-…` | 换一根线：许多线只供电 |
+   | Linux | `/dev/ttyUSB0` 等 | 将用户加入端口所属的组，通常是 `dialout` |
+
+   每块板的条目形式如下，编号因电脑而异：
+
+   ```text
+   COM5
+   ----
+   Hardware ID: USB VID:PID=10C4:EA60 …
+   Description: … (COM5)
+   ```
+
+   两块板都接上时，列表中必须有两个 `VID:PID=10C4:EA60` 条目，端口不同。只有这样才继续。
+
+2. <a name="if-a-port-is-busy"></a>**端口被占用时。** 一个端口只能由一个程序使用。此时 Windows 显示
+   `could not open port 'COM5': PermissionError(13, 'Access is denied.')`，macOS 和 Linux 显示 `Resource busy` 或
+   `Could not exclusively lock port`。关闭监视器、采集工具，以及编辑器或 Arduino IDE 的串口监视器。都未打开时，拔下板卡再插上。
+   消息中的 `FileNotFoundError` 表示没有板卡使用该端口：运行 `pio device list`。
+
+<a name="flash-the-firmware"></a>
+
+## 烧录固件
+
+网关和客户端使用同一镜像，由凭据决定角色。使用空口 v10 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
+这样的板卡若在 1 % 限制下发射过，先断电 1 h，然后立即上传。[原因](OPERATIONS.md#migrate-or-roll-back-firmware)
+
+先[准备电脑](#prepare-the-computer)，包括[首次构建](#first-build)，并[查找端口](#find-the-ports)。
+
+1. 关闭所有串口监视器，因为这些工具需要端口。只连接要烧录的板卡，并检查它。
 
    ```sh
    esppython -m esptool --port COMx flash-id
@@ -179,11 +232,13 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx
    ```
 
-4. 上传。对另一块板重复第 3 和第 4 步。
+2. 上传。对另一块板重复第 1 和第 2 步。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
+
+运行过本项目旧固件的板卡，其旧的核心转储中可能含有密钥。上传后[清除一次](OPERATIONS.md#migrate-or-roll-back-firmware)。新板无需此步。
 
 记录提交号和镜像的 SHA-256。Linux 用 `sha256sum` 代替 `shasum -a 256`。PowerShell：
 
@@ -202,6 +257,18 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
 新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
 
+<a name="confirm-the-site"></a>
+
+## 确认现场
+
+**在此停止，直到本节完成（B8）。** 凭据使板卡能够发射。有一项未确认时，不要安装凭据，也不要给已有凭据的板卡上电。
+
+由负责人确认这些板卡可以在该地点发射：频率、功率、空口时间和天线。有一个问题尚未解决：印度尼西亚技术标准要求
+920–923 MHz 网关安装带通滤波器，而第一对板卡的设置为 `"band_filter": false`。本页不决定测试能否在没有滤波器时进行。
+工具只记录该值，因此 `--check` 输出 `PASS` 不代表许可。[规则原文](RF_PROFILES.md#profiles)。
+
+把确认的区域配置、频率、功率、天线增益、馈线损耗和滤波器写入测试记录。下一节使用这些值。
+
 <a name="provision-a-new-network"></a>
 
 ## 配置新网络
@@ -212,7 +279,7 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
    cp tools/profiles/first-pair.json "$HOME/alora-private/pair.json"
    ```
 
-   它描述一个网关（ID 1）和一个客户端（ID 2），使用最低功率。在 Windows 中用 `notepad "$HOME\alora-private\pair.json"` 修改副本。
+   此文件是示例。把每个值与负责人[确认](#confirm-the-site)的值比较，不同时修改副本，包括 `band_filter`。它描述一个网关（ID 1）和一个客户端（ID 2），使用最低功率。在 Windows 中用 `notepad "$HOME\alora-private\pair.json"` 修改副本。
    在 PowerShell 5.1 中不要用 `>` 写入：这会生成 UTF-16 文件，工具会拒绝它。
 
    ```json
@@ -278,7 +345,7 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
-只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 3 步擦除后重新设置。
+只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 1 步擦除后重新设置。
 镜像含有密钥。
 
 **每块板只能取得自己的镜像。** 两块板使用同一客户端镜像时，会在同一时隙发送。网关只接受其中一块的数据，另一块却可能收到它的 ACK，
@@ -289,7 +356,7 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 
 ## 迁移 0.3.0 之前配置的板卡
 
-新板可跳过。旧固件把角色和凭据存放在默认 `nvs` 分区，Arduino 内核可能格式化该分区（ERR-023）。
+新板可跳过。这些板卡已有凭据：先[确认现场](#confirm-the-site)。旧固件把角色和凭据存放在默认 `nvs` 分区，Arduino 内核可能格式化该分区（ERR-023）。
 上传新固件前，先为每块板各保存一份私有备份。只连接网关：
 
 ```sh
@@ -688,7 +755,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 | 设置 | 网络、频率、功率、载荷上限和代次相同，schema 3，`log_dropped=0` |
 | 交付 | 收到的每个 DATA 都被应用接收，并向客户端确认。启动后的第一个可能需要第二次尝试。客户端没有收到带 ACK 的 Beacon，或在此之前被复位时，会再次发送该记录。重发必须得到确认，且不得再次交给应用。有 DATA 的时隙比例只报告，不评判。 |
 | 重复 | 同一会话、帧、客户端和客户端启动内，重复的 `APP_PAYLOAD` 为 0 |
-| 时隙间隔 | 自适应模式，载荷上限为 32 B 且可搜索完整跨度范围：客户端在 1 % 限制下最多经过 67 个已发 Beacon 就得到时隙，或在开放时隙中被网关收到通过认证的 DATA。无限制时上界为 73 个。没有跨度被撤销时分别为 33 和 35 个。在 1 % 限制下且没有救援 DATA 时为 31 个，没有跨度被撤销时为 21 个。轮换模式中顺序与登记表一致。[界限](SCHEDULED_LINK.md#frame-capacity) |
+| 时隙间隔 | 自适应模式，载荷上限为 32 B 且可搜索完整跨度范围：客户端在 1 % 限制下最多经过 67 个已发 Beacon 就得到时隙，或被网关在任一时隙中收到通过认证的 DATA。无限制时上界为 73 个。没有时隙被撤销时分别为 33 和 35 个。在 1 % 限制下且没有救援 DATA 时为 31 个，没有时隙被撤销时为 21 个。轮换模式中顺序与登记表一致。[界限](SCHEDULED_LINK.md#frame-capacity) |
 | 串口时序和探针 | 无报告的时序故障，跨度的时隙安排和 Beacon 间隔有效。使用共同时钟的探针时，Beacon 启动时间差小于 60 ms |
 | 空口时间 | `ID_920_923` 下任意 3600 s 内计算值不超过 36.000 s。日志中出现 BOOT 后，首个报文须等待其空口时间加 2 s 积累完成：只有一个时隙的 Beacon 为 287 s，SF7 的 32 B DATA 为 233 s（ANALYTICAL）。 |
 | 复位 | 满足下方列表的全部各点 |

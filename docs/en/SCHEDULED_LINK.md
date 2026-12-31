@@ -257,8 +257,8 @@ slots in each frame.
 
 At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
 with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
-each of 128 Clients gets a slot or an authenticated open-slot reception within 67 sent Beacons at 1 % and
-73 without a limit, or 33 and 35 if no span is [taken back](#dead-span). At 1 % it is 31, or 21, while no waiting Client is held back by its own limit after DATA in a rescue slot. The bound counts completed Beacon calendars within one Gateway session. [Proof and assumptions](../research/README.md#bound-on-the-wait)
+each of 128 Clients gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and
+73 without a limit, or 33 and 35 if no slot is [taken back](#dead-span), not even in a part of a span. At 1 % it is 31, or 21, while no waiting Client is held back by its own limit after DATA in a rescue slot. The bound holds only under all premises of Proposition 3, among them one Gateway session, completed Beacon calendars and no wrap of the 16-bit count of Beacons. It counts every sent Beacon, also those whose spans are taken back in full or in part. [Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
 
@@ -333,7 +333,7 @@ for the next Beacon, which costs more than the airtime of the next SF. An empty 
 <a name="dead-span"></a>
 
 **Dead span.** If three announced samples got no answer and no table slot was answered so far in a span, the Gateway acts as if no Client heard the Beacon. This is a heuristic, because silence does not prove it. It forgets the polls of the span so far, except for Clients that it heard in an open slot.
-At most two spans in a row are taken back. The next Beacon comes at the end of the span as usual.
+A later answer in a table slot ends this, but the slots of the frames before it stay taken back. At most two spans in a row are taken back, in full or in part. The next Beacon comes at the end of the span as usual.
 
 Two consecutive due misses raise the next slot by one SF, up to SF10.
 A silent or never-heard Client uses its last SF, with SF10 for every third

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Pure ALOHA in the joint cells of plan 9, tuned for each cell with the ladders of plan 7. Evidence class MODEL, development.
 
-    lockf -k /tmp/heavy4.lock python -m tools.v11_joint_aloha ENGINE ROWS.csv SETTINGS.json
+    python -m tools.v11_joint_aloha ENGINE ROWS.csv SETTINGS.json
 
 Tuning: 80 settings on seeds 902101 to 902104, the best eight on 902101 to 902108, then steps of one value until none helps.
 The winner runs on seeds 902001 to 902012, eight records as in plan 9.

@@ -36,21 +36,11 @@ person and for an agent.
    ```
 
 2. [Create the environment](../en/BENCH_RUNBOOK.md#create-the-environment) in the folder of the clone, also if it had
-   one before. In Windows this step also sets the short folder for the toolchain. Then do the steps after it there:
-   the private folder, the ports and the driver.
+   one before. In Windows make the [short folder](../en/BENCH_RUNBOOK.md#prepare-the-computer) for the toolchain first.
+   Then do the steps after it to the end of the section: the private folder, the first build and the checks.
+   None of them needs a board or a C++ compiler.
 
-3. Check. None of these needs a board or a C++ compiler. The first prints `PASS`, the next three end with `OK`, the
-   build with `SUCCESS`.
-
-   ```sh
-   python tools/check_consistency.py
-   python -m unittest discover -s tools -p "test_capture*.py"
-   python -m unittest discover -s tools -p "test_bench_acceptance.py"
-   python -m unittest discover -s tools -p "test_secure_provision.py"
-   pio run -e heltec_wifi_lora_32_V3_secure
-   ```
-
-4. Read the [state](STATE.md), then follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order).
+3. Read the [state](STATE.md), then follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order).
 
 These do not travel with Git:
 

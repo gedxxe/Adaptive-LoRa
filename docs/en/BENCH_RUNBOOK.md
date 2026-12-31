@@ -16,16 +16,18 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 
 ## The first tests in order
 
-One person, two new boards, one computer, `ID_920_923` at 1 %. Do one row after the other. The times are planning
+One person, two new boards, one computer, `ID_920_923` at 1 %. Do one row after the other. The first row needs no board and
+no permission. The times are planning
 values, and the times after a reset come from host runs of the complete firmware (`HOST_SM`). Copy the
 [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into the private folder and fill it during the work. The numbers
 name the open work in [STATE](../agents/STATE.md#on-boards).
 
 | Test | Do | It is good when | Stop when | Save | Time |
 |---|---|---|---|---|---|
+| Computer, without a board | [Prepare the computer](#prepare-the-computer) to its last step | The build ends with `SUCCESS` and the checks with `PASS` and `OK` | A check of the tools fails | Commit | 1 to 2 h, most of it downloads and the first build |
 | B7 Boards | Read the labels. Label the boards Gateway and Client. With a USB meter, if you have one, read the voltage and, during B1, the current at rest and while sending. | V3.4, 902–928 MHz, antenna fixed | Another variant, a loose antenna, below 4.75 V | Run record | 10 min |
-| B8 Site | [Before powering a board](#before-powering-a-board) | The owner has confirmed permission and band filter for this place and written them down with profile, power and antenna gain | One of them is not confirmed. Then do not install credentials: without them a board does not transmit. | Run record | 10 min |
-| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) and add the profile | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0` on a finished board, `generation` differs | Commit, image hash, folder `gen1` (new network) or the two copies `old-nvs-…` (migration) | 1 to 2 h, most of it the first build |
+| B8 Site, before any credential | [Confirm the site](#confirm-the-site) | The owner has confirmed permission and band filter for this place and written them down with profile, power and antenna gain | One of them is not confirmed. Then do not install credentials: without them a board does not transmit. | Run record | 10 min |
+| B9 Firmware and roles | [Before powering a board](#before-powering-a-board), [Find the ports](#find-the-ports) and [Flash the firmware](#flash-the-firmware) can come before B8 for new boards. After B8: [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) and add the profile | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0` on a finished board, `generation` differs | Commit, image hash, folder `gen1` (new network) or the two copies `old-nvs-…` (migration) | 30 min |
 | B1 First delivery | [Confirm delivery](#confirm-delivery) | About 290 s after the RESET of the Gateway its first `V11_BEACON_TX` with `result=sent`, about 75 s later the first `V11_DATA_RX`, and 75 s after that the first `V11_ACK` with `result=accepted` | No Beacon 10 min after the RESET of the Gateway, or no `V11_ACK` at the end of the capture: [checks](#if-the-pair-does-not-deliver) | Folder `run1` | 25 min |
 | B4 Outdoors | [Run the field test](#run-the-field-test) with 32 B. For 64 B change `payload_bytes` in the way of [Change the power](#change-the-power) and repeat the route. | At each position the counts of table slots with and without DATA, RSSI, SNR and SF | A [stop condition](#stop-conditions) | Folder `distance1`, one line for each position | 15 to 30 min for each position, 30 min for each change of power or payload |
 | B2 and B3 Timing | Run `steady` of [Score a hardware acceptance run](#score-a-hardware-acceptance-run), then [Read the timing lines](#read-the-timing-lines) | `serial_schedule` and `application_delivery` are PASS, and the values are below the limits | `late_tx` above 0, `not_heard` more than once, a BOOT line | Folder `run2` | 2 h 30 min of capture, without a person |
@@ -35,41 +37,27 @@ name the open work in [STATE](../agents/STATE.md#on-boards).
 B2 and B3 need no change on the boards, so they can also run in the night before B4. Without instruments the
 start, the end and the turnaround of a packet, the current and the power stay NOT MEASURED.
 
-## Before powering a board
-
-1. Attach the antenna or a 50 Ω load before power, every time, also on a
-   single board. A provisioned board can transmit at boot, and transmitting
-   into an open connector can damage the power amplifier. Do not remove it
-   while the board has power.
-2. Check the label for the 902–928 MHz variant and check that the antenna
-   sits firmly on its U.FL connector. The supplied dipoles have about 3 dBi
-   nominal gain. The gain is not measured.
-3. The owner confirms that these boards may transmit at the site: frequency, power, airtime and antenna.
-   One question is open: the Indonesian technical standard requires a band filter on a 920–923 MHz Gateway, and
-   the settings of the first pair say `"band_filter": false`. This page does not decide whether a test may run without the
-   filter. The tools only record the value, so `PASS` from `--check` is no permission.
-   [Text of the rule](RF_PROFILES.md#profiles). While a point is not confirmed you can build and flash,
-   but do not install credentials and do not power a board that has them.
-4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
-   setting. Never connect the antenna ports of two boards with a cable.
-5. Power each board from one USB port or USB supply rated for at least
-   500 mA at 5 V. Do not connect a battery or a second supply.
-
 ## Prepare the computer
 
 These steps run in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7. CI repeats them on Windows up
 to the serial port ([job](../../.github/workflows/windows.yml)), without a board. With a clone from before start at
 [Continue on another computer](../agents/README.md#continue-on-another-computer).
 
-1. Install Git and 64-bit Python 3.11, then get the source. The pinned packages need 3.11. Tools that use only the
-   standard library run from 3.10 on ([versions](CI.md#set-up-the-tools)). No C++ compiler is needed for this guide.
+This section needs no board and no permission for the site. You can do it to its end wherever there is Internet.
 
-   macOS and Linux:
+1. **Windows: choose a short folder first.** This page puts the source into `C:\Adaptive-LoRa` and the toolchain into
+   `C:\pio`. Check that you may write to `C:\`:
 
-   ```sh
-   git clone https://github.com/gedxxe/Adaptive-LoRa.git
-   cd Adaptive-LoRa
+   ```powershell
+   mkdir C:\pio
    ```
+
+   It shows the new folder. A message that the folder already exists is fine too. If it says `Access to the path` … `is denied`,
+   make a short folder where you may write, without spaces and outside OneDrive, for example `D:\lora`, and put `D:\lora\` in
+   place of `C:\` in every block of this page.
+
+2. Install Git and 64-bit Python 3.11. The pinned packages need 3.11. Tools that use only the
+   standard library run from 3.10 on ([versions](CI.md#set-up-the-tools)). No C++ compiler is needed for this guide.
 
    Windows PowerShell. Skip a program that you have, and answer `Y` to the terms that `winget` shows once:
 
@@ -78,17 +66,39 @@ to the serial port ([job](../../.github/workflows/windows.yml)), without a board
    winget install --id Python.Python.3.11 -e
    ```
 
-   Close PowerShell and open it again, so that it finds both programs. Then:
+   Without `winget`, or if it fails, download both installers in a browser and keep their default options: the x64 Setup of
+   [Git for Windows](https://git-scm.com/downloads/win), and "Windows installer (64-bit)" of
+   [Python 3.11.9](https://www.python.org/downloads/release/python-3119/), the last 3.11 that has an installer.
+   Leave "py launcher" selected for Python. Without administrator rights clear "Use admin privileges when installing py.exe".
+
+   Close PowerShell and open it again, so that it finds both programs. Then check them:
+
+   ```powershell
+   git --version
+   py -3.11 -c "import sys; print(sys.version)"
+   ```
+
+   The first line begins with `git version 2.`, the second with `3.11.` and contains `64 bit`. Do not go on without both:
+   if `git` or `py` is not found, open PowerShell again, and if that does not help, install the program again.
+   On macOS and Linux check with `git --version` and `python3.11 --version`.
+
+3. Get the source. The clone downloads about 130 MB and takes 175 MB on the disk.
+
+   macOS and Linux:
+
+   ```sh
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   cd Adaptive-LoRa
+   ```
+
+   Windows PowerShell:
 
    ```powershell
    cd C:\
    git clone https://github.com/gedxxe/Adaptive-LoRa.git
    ```
 
-   The page uses the folder `C:\Adaptive-LoRa` everywhere. If your clone is in another folder, or Windows does not let you
-   write to `C:\`, take a short folder without spaces outside OneDrive and write it in the two blocks of step 2.
-
-2. <a name="create-the-environment"></a>Create the environment for the tools. Run this step again after each update of
+4. <a name="create-the-environment"></a>Create the environment for the tools. Run this step again after each update of
    the clone, because the versions can have changed.
 
    macOS and Linux:
@@ -121,12 +131,12 @@ to the serial port ([job](../../.github/workflows/windows.yml)), without a board
    ```
 
    `C:\pio` is a short folder for the toolchain, which the first build fills. In the default folder the installation stops
-   with `WindowsLongPathError`, because Windows allows 260 characters in a path. If you may not write to `C:\`, put another short folder there too.
+   with `WindowsLongPathError`, because Windows allows 260 characters in a path.
 
    Run every later command in the folder of the clone. In a new terminal on macOS and Linux repeat the `activate` part
-   and, after the first build, the [`esppython`](#flash-the-firmware) line.
+   and, after the first build, the [`esppython`](#first-build) line.
 
-3. Make a private folder outside the repository for keys and captures.
+5. Make a private folder outside the repository for keys and captures.
    They must not enter Git. The commands use `$HOME/alora-private`, which
    works in both shells.
 
@@ -136,40 +146,16 @@ to the serial port ([job](../../.github/workflows/windows.yml)), without a board
 
    In Windows this is `C:\Users\NAME\alora-private`. Keep it out of OneDrive.
 
-4. Connect one board and run `pio device list`. Unplug it and run the
-   command again: the port that disappears is the port of this board. Label
-   the boards Gateway and Client and note both ports. Replace `COMx` in the
-   commands with the port of the board you mean, for example `COM5` for the Gateway and `COM6` for the
-   Client. Windows keeps the number for the same board, but it can change with another USB socket.
-
-   | System | Port | If no port appears |
-   |---|---|---|
-   | Windows | `COM5` or similar. `pio device list` shows `VID:PID=10C4:EA60`, the CP2102 of the board. | Look in Device Manager. "CP2102 USB to UART Bridge Controller" with a yellow sign: install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers), "CP210x Universal Windows Driver", with a right click on `silabser.inf`, Install. Not listed: try another cable, many carry power only. |
-   | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
-   | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
-
-5. <a name="if-a-port-is-busy"></a>**If a port is busy.** Only one program can hold a port. Windows then says
-   `could not open port 'COM5': PermissionError(13, 'Access is denied.')`, macOS and Linux say `Resource busy` or
-   `Could not exclusively lock port`. Close the monitor, the capture, and the serial monitor of an editor or of the
-   Arduino IDE. If none is open, unplug the board and plug it in again. `FileNotFoundError` in the message
-   means that no board has this port: run `pio device list`.
-
-## Flash the firmware
-
-Gateway and Client run the same image, so also the same scheduling mode ([reason](CONFIGURATION.md#build-options)). The credentials select the role. Boards
-with an image of wire v10 or older do not understand this one, so flash both. If such a
-board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
-[Why](OPERATIONS.md#migrate-or-roll-back-firmware)
-
-1. Build once, without option flags. The first build downloads the
+6. <a name="first-build"></a>Build once, without option flags. The first build downloads the
    toolchain, which needs 6 GB on the disk, and took 9 min on the Windows computer of CI. A slower line or computer needs
-   longer. It ends with `SUCCESS`.
+   longer. It ends with `SUCCESS`. Do the steps up to here where there is Internet. Afterwards this clone also builds
+   without it, but a new clone downloads RadioLib again.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
 
-2. The build installs a second Python for tools that access the flash, with the short name `esppython`. On Windows the
+   The build installs a second Python for tools that access the flash, with the short name `esppython`. On Windows the
    [block for a new window](#a-new-window) defines it. On macOS and Linux define it here and in each new terminal:
 
    ```sh
@@ -184,7 +170,77 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
 
    If the file does not exist, `pio system info` shows the PlatformIO Core Directory to put in `PLATFORMIO_CORE_DIR`.
 
-3. Close any serial monitor, because these tools need the port. Connect only
+7. Check. The first command prints `PASS`, the other three end with `OK`.
+
+   ```sh
+   python tools/check_consistency.py
+   python -m unittest discover -s tools -p "test_capture*.py"
+   python -m unittest discover -s tools -p "test_bench_acceptance.py"
+   python -m unittest discover -s tools -p "test_secure_provision.py"
+   ```
+
+   The computer is ready. The next steps need the boards and their antennas.
+
+## Before powering a board
+
+1. Attach the antenna or a 50 Ω load before power, every time, also on a
+   single board. A provisioned board can transmit at boot, and transmitting
+   into an open connector can damage the power amplifier. Do not remove it
+   while the board has power.
+2. Check the label for the 902–928 MHz variant and check that the antenna
+   sits firmly on its U.FL connector. The supplied dipoles have about 3 dBi
+   nominal gain. The gain is not measured.
+3. A board that already has credentials can transmit as soon as it has power. [Confirm the site](#confirm-the-site) before
+   you power such a board. Whether the factory image of a new board transmits was not checked. Flash a new board first:
+   without credentials this firmware keeps the radio off.
+4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
+   setting. Never connect the antenna ports of two boards with a cable.
+5. Power each board from one USB port or USB supply rated for at least
+   500 mA at 5 V. Do not connect a battery or a second supply.
+
+## Find the ports
+
+Do [Before powering a board](#before-powering-a-board) first. In a new window on Windows paste the [block for a new window](#a-new-window).
+
+1. Connect one board and run `pio device list`. Unplug it and run the
+   command again: the port that disappears is the port of this board. Label
+   the boards Gateway and Client and note both ports. Replace `COMx` in the
+   commands with the port of the board you mean, for example `COM5` for the Gateway and `COM6` for the
+   Client. Windows keeps the number for the same board, but it can change with another USB socket.
+
+   | System | Port | If no port appears |
+   |---|---|---|
+   | Windows | `COM5` or similar. `pio device list` shows `VID:PID=10C4:EA60`, the CP2102 of the board. | Look in Device Manager. "CP2102 USB to UART Bridge Controller" with a yellow sign: install the [CP210x driver](https://www.silabs.com/software-and-tools/usb-to-uart-bridge-vcp-drivers), "CP210x Universal Windows Driver", with a right click on `silabser.inf`, Install. Not listed: try another cable, many carry power only. |
+   | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
+   | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
+
+   The entry of a board has this form. The numbers differ from computer to computer:
+
+   ```text
+   COM5
+   ----
+   Hardware ID: USB VID:PID=10C4:EA60 …
+   Description: … (COM5)
+   ```
+
+   With both boards connected the list must have two entries with `VID:PID=10C4:EA60` and different ports. Go on only then.
+
+2. <a name="if-a-port-is-busy"></a>**If a port is busy.** Only one program can hold a port. Windows then says
+   `could not open port 'COM5': PermissionError(13, 'Access is denied.')`, macOS and Linux say `Resource busy` or
+   `Could not exclusively lock port`. Close the monitor, the capture, and the serial monitor of an editor or of the
+   Arduino IDE. If none is open, unplug the board and plug it in again. `FileNotFoundError` in the message
+   means that no board has this port: run `pio device list`.
+
+## Flash the firmware
+
+Gateway and Client run the same image, so also the same scheduling mode ([reason](CONFIGURATION.md#build-options)). The credentials select the role. Boards
+with an image of wire v10 or older do not understand this one, so flash both. If such a
+board has sent under a 1 % limit, keep it without power for 1 h and then upload at once.
+[Why](OPERATIONS.md#migrate-or-roll-back-firmware)
+
+First [prepare the computer](#prepare-the-computer), with the [first build](#first-build), and [find the ports](#find-the-ports).
+
+1. Close any serial monitor, because these tools need the port. Connect only
    the board you want to flash and check it.
 
    ```sh
@@ -209,11 +265,14 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
    pio run -e heltec_wifi_lora_32_V3_secure -t erase --upload-port COMx
    ```
 
-4. Upload. Repeat steps 3 and 4 for the other board.
+2. Upload. Repeat steps 1 and 2 for the other board.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
+
+A board that ran older firmware of this project can hold keys in an old core dump. After its upload
+[remove it](OPERATIONS.md#migrate-or-roll-back-firmware) once. New boards do not need this.
 
 Record the commit and the SHA-256 of the image. On Linux use `sha256sum` in place of `shasum -a 256`. In
 PowerShell:
@@ -236,6 +295,20 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
 `result=nvs_missing_or_unreadable` and `PROVISIONING` with
 `result=radio_disabled`. This is normal, and its radio stays off.
 
+## Confirm the site
+
+**Stop here until this section is done (B8).** The credentials let a board transmit. While a point is not confirmed do not
+install credentials, and do not power a board that has them.
+
+The owner confirms that these boards may transmit at the site: frequency, power, airtime and antenna.
+One question is open: the Indonesian technical standard requires a band filter on a 920–923 MHz Gateway, and
+the settings of the first pair say `"band_filter": false`. This page does not decide whether a test may run without the
+filter. The tools only record the value, so `PASS` from `--check` is no permission.
+[Text of the rule](RF_PROFILES.md#profiles).
+
+Write the confirmed profile, frequency, power, antenna gain, feeder loss and filter into the run record. The next section
+uses these values.
+
 ## Provision a new network
 
 1. Copy the settings of the first pair into the private folder.
@@ -244,7 +317,8 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
    cp tools/profiles/first-pair.json "$HOME/alora-private/pair.json"
    ```
 
-   They describe one Gateway (ID 1) and one Client (ID 2) at the lowest power. To change the copy in Windows,
+   The file is an example. Compare each value with those that the owner [confirmed](#confirm-the-site), and change the copy
+   where they differ, also `band_filter`. It describes one Gateway (ID 1) and one Client (ID 2) at the lowest power. To change the copy in Windows,
    open it with `notepad "$HOME\alora-private\pair.json"`. Do not write it with `>` in PowerShell 5.1: that
    makes a UTF-16 file, and the tool refuses it.
 
@@ -322,7 +396,7 @@ credentials needs the steps in
 If the tool refuses the board after an interrupted installation, see
 [If the installer reports ambiguous data](OPERATIONS.md#if-the-installer-reports-ambiguous-data).
 Otherwise stop and keep the board as it is. Only a board that never held
-Adaptive-LoRa credentials may be erased as in step 3 of
+Adaptive-LoRa credentials may be erased as in step 1 of
 [Flash the firmware](#flash-the-firmware) and set up again. The images
 contain keys.
 
@@ -334,7 +408,7 @@ the first board is erased or out of service.
 
 ## Migrate a board provisioned before 0.3.0
 
-Skip this for new boards. Old firmware kept role and credentials in the
+Skip this for new boards. These boards have credentials: [confirm the site](#confirm-the-site) first. Old firmware kept role and credentials in the
 default `nvs` partition, which the Arduino core can format (ERR-023). Save a
 private copy of each board before you upload new firmware, one file for each. Connect only the Gateway:
 
@@ -799,7 +873,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Settings | Same network, frequency, power, payload limit and generation, schema 3, `log_dropped=0` |
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
-| Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated open-slot reception within 67 sent Beacons at 1 % and 73 without a limit, or 33 and 35 if no span is taken back. At 1 % and without rescue DATA it is 31, or 21. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
+| Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and 73 without a limit, or 33 and 35 if no slot is taken back. At 1 % and without rescue DATA it is 31, or 21. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
 | Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |

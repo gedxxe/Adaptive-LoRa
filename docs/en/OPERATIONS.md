@@ -302,7 +302,7 @@ sent before the change. [Delivery mode](CONFIGURATION.md#delivery-mode)
 5. Check the new number before you change any Client. Connect only the
    Gateway, run this command, which writes nothing, and disconnect the
    Gateway again. `esppython` is the
-   [flash tool Python](BENCH_RUNBOOK.md#flash-the-firmware). With the
+   [flash tool Python](BENCH_RUNBOOK.md#first-build). With the
    Rotation Mode image add `--build-dir .pio/build/heltec_rotation` here
    and in step 6.
 

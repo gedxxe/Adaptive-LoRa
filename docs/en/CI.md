@@ -24,7 +24,8 @@ suppression needs its reason on the line above. Record a real failure in the
 
 Run the commands from the repository root after the
 [setup](#set-up-the-tools). Sanitizers and fuzzing need Linux, fuzzing also
-needs clang. The rest also runs on macOS and Windows.
+needs clang. The rest also runs on macOS. On Windows CI repeats only the
+setup page, not the native tests and not all Python tests.
 
 | Check | Local command | Fails on |
 |---|---|---|

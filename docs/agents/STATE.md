@@ -12,25 +12,22 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 100 |
-| Last error entry | ERR-309 |
+| Last iteration | 102 |
+| Last error entry | ERR-310 |
 | Last decision | ADR-130 |
-| Next numbers | Iteration 101, ERR-310, ADR-131 |
+| Next numbers | Iteration 103, ERR-311, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Scope of the current iteration
 
-**Iteration 099 is closed and merged** with pull requests 72 and 73: the last proposed change of the rule was refused, three faults were repaired. **Iteration 100 is open** since 31 December 2026, by order of the owner. It changes no rule, no packet format and no result of plan 9. Each part serves a [gate](HISTORY.md#scope-of-iteration-095).
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. None of them changes the rule.
 
 | Part | Gate | Done when |
 |---|---|---|
-| Audit of firmware, model, tests and numbers | G4 | Each finding has a reproduction and is repaired with a test, or is an open entry of the [error log](../en/ERROR_LOG.md#open). A second reader has tried to refute it. |
-| Documents | G5 | The pages, options, limits and commands agree with the source, in English and Chinese. |
-| Kit for a second computer with Windows | G5 | The steps of the [setup page](../en/BENCH_RUNBOOK.md) run in CI on Windows, and the scorer passes on a virtual capture of each test that it scores. |
-| Paper on wire v11 | G5 | Every number has a line in the [claims](../research/CLAIMS.md), and a reader who wrote none of it finds no open major point. The board results stay empty and say NOT MEASURED. |
+| Documents before the work moves to a second computer with Windows and two boards | G5 | The pages agree with the source, each command of the [setup page](../en/BENCH_RUNBOOK.md) exists with its options, and each open error says what would close it. |
 
-State of the gates: G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host, and the audit checks it again. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and a repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
+State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and independent replication is pending. [Runs](../../logs/test/iteration-095-weak-client-cause.md) Repairs of the five open faults in the model do not take the loss away in the 20 joint cells: 1.013 [0.998, 1.028] of stock v11, 1.826 [1.731, 1.926] of the calendar. [Runs](../../logs/test/iteration-101-faults.md)
 
 ## What is frozen
 
@@ -59,16 +56,18 @@ Plan 9 does not answer these, so the development results stand:
 |---|---|---:|
 | Eight records | Original wire v10 (as in ERR-282), 40 joint cells | 0.397 [0.359, 0.444] |
 | Newest sample only | Wire v10, 21 stable cells | 1.000 [1.000, 1.001] |
+| Newest sample only | Tuned calendar, the same 21 cells | 0.976 [0.974, 0.978] |
+| Eight records | Tuned pure ALOHA, the 20 cells of plan 9 on 12 development seeds | 1.972 [1.901, 2.046] |
 
-Plan 9 has the drain rule. The development rows were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
+Plan 9 has the drain rule. The two rows against wire v10 were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
 
-| Last complete check of `main`, `cf534d5d` | Result |
+| Last complete check of `main`, `081e9197` | Result |
 |---|---|
-| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52805038362) on Linux, 30 December 2026 UTC | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
-| Native suites | 31 suites, 691/691 in each mode. With ASan and UBSan 670/670 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
-| Python tests | 484 run, 483 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
-| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,672 B flash |
-| Nightly tests of the same source (`6cadcadc`) | Passed, after the repair of the host experiment of ERR-303 |
+| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52885143755) on Linux, 31 December 2026 | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
+| Native suites | 31 suites, 699/699 in each mode. With ASan and UBSan 678/678 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
+| Python tests | 487 run, 486 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
+| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,648 B flash |
+| [Nightly tests](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015266) and [setup on Windows](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015152) of the head of pull request 75 | Passed. No board was connected. |
 | 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
 
 ## Rules that stay in force
@@ -95,9 +94,10 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 | Work | State |
 |---|---|
-| `claude/100-audit` | Integration branch of iteration 100. The workers have a branch each, and the supervisor merges them here. |
+| `claude/100-wait-bound`, pull request 76 | The records of iteration 101 and the wait proof of ERR-309. Merge it first. |
+| `claude/102-docs` | The documents of iteration 102, on top of it |
 
-Iterations 091 to 099 and the record of plan 9 are merged with pull requests 63 to 73. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
+Iterations 091 to 100 and the record of plan 9 are merged with pull requests 63 to 75. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
 
 ## Next
 
@@ -134,6 +134,7 @@ others are NOT MEASURED.
 
 | Iteration | Outcome |
 |---|---|
+| <a name="scope-of-iteration-100"></a>[100](HISTORY.md#scope-of-iteration-100) | Audit of firmware, model, tests and numbers: ERR-304 to ERR-306 and ERR-308 are repaired, ERR-307 stays open. The setup page runs in CI on Windows. No rule changed. |
 | <a name="scope-of-iteration-099"></a>[099](HISTORY.md#scope-of-iteration-099) | A Beacon SF for each network and queue turns 1:1 are refused (ADR-129, ADR-130), because the first record after a Gateway restart came later than the limit allows. ERR-298, ERR-301 and ERR-302 are repaired. The report, figures and pages follow wire v11. |
 | <a name="scope-of-iteration-098"></a>[098](HISTORY.md#scope-of-iteration-098) | The drain rule without its shorter step is refused, because queues in a network stay full. Rescue DATA in a dead span is no longer erased (ERR-294). The calendar and the tool of plan 9 are repaired. |
 | <a name="scope-of-iteration-097"></a>[097](HISTORY.md#scope-of-iteration-097) | A queue that an outage filled empties again (ADR-128). ERR-293 stays open. |
@@ -188,7 +189,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   idle and during TX. Without one they stay NOT MEASURED. Use the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
 - **B8. Site authorization.** The owner chooses profile, antenna gain, feeder
   loss and band filter, and confirms that the site may transmit. Required
-  before any radiated test.
+  before credentials are installed and before any radiated test. [Steps](../en/BENCH_RUNBOOK.md#confirm-the-site)
 - **B9. Firmware and roles.** New boards: [flash](../en/BENCH_RUNBOOK.md#flash-the-firmware), [provision](../en/BENCH_RUNBOOK.md#provision-a-new-network) and [check both](../en/BENCH_RUNBOOK.md#check-both-boards).
   Boards provisioned before 0.3.0: `tools/install_secure_nvs.py --from-default-nvs` without and then with `--apply`.
   [Steps](../en/BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)

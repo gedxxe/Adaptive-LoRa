@@ -1,4 +1,4 @@
-"""run.py OUT ENGINE LOCK SEEDS CELLS ARM[:k=v,k=v] ...   cells: joint | stable | list. Two processes under one lock."""
+"""run.py OUT ENGINE SEEDS CELLS ARM[:k=v,k=v] ...   seeds: 1-12, cells: joint | stable | list. D1N=2 runs two processes at once."""
 import sys,os,csv,subprocess,tempfile,json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,9 +27,7 @@ def one(j):
     m=v.metrics((run,pw,cl),None)
     return dict(cell=cell,arm=arm,seed=seed,age=m['age'],worst10=m['worst10'],best50=m['best50'],share=m['delivery_share'],two=m['over_two_periods'])
 if __name__=='__main__':
-    out,eng,lock,seeds,cells,*arms=sys.argv[1:]
-    if os.environ.get('D1L')!='1':
-        os.environ['D1L']='1'; os.execvp('lockf',['lockf','-k',f'/tmp/heavy{lock}.lock',sys.executable,*sys.argv])
+    out,eng,seeds,cells,*arms=sys.argv[1:]
     n0,n1=map(int,seeds.split('-')); cs=v.JOINT if cells=='joint' else v9_study.PLANE if cells=='stable' else MIX if cells=='mix' else cells.split(',')
     done=set()
     if Path(out).exists(): done={(r['cell'],r['arm'],int(r['seed'])) for r in csv.DictReader(open(out))}

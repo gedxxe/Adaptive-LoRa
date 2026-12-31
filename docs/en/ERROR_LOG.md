@@ -48,10 +48,6 @@ No entry below reports a lost accepted record, a nonce used twice or a radio tha
 
 | Number | What is open | What it means for a user | Next step |
 |---|---|---|---|
-| ERR-008 | Blocking calls inside RadioLib and the SDK limit how fast the loop reacts. No failure observed. | None seen. A slow call can make a board miss a slot. The record stays in the queue, and a loop that stops for 5 s resets the board. | B3, B6 |
-| ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | None seen. A serial line that blocks can make a board miss a slot. The record stays in the queue. | B1, B6 |
-| ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Only boards that ran older firmware: somebody who gets such a board could read keys from the old dump. | B6, and erase the region when a board leaves service |
-| ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | The host tests do not prove that a site keeps its airtime limit. Do not deploy on their word alone. | B10 |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | These Clients have data 1.25 times as old in the worst modeled network so far, and the worst of them 1.5 times. No record is lost, and a `LATEST_VALUE` queue does not have the fault. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 | ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A Client can be taken as silent after one lost span. Its next slot then uses SF10, at most 6 times the airtime, and can come one span later. No record is lost. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The next answer ends the state |
 | ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | After a long outage the Gateway can give this Client far more slots than it needs for some hours, and others have less room. No record is lost. | A change of the planner. The exact period gave no gain in the model |
@@ -64,6 +60,9 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 
 | Item | Errors | What the board must show |
 |---|---|---|
+| B3, B6 | ERR-008 | No slot is late because a call into RadioLib or the SDK takes long: `late_tx=0` with the display and the flash queue active. The code guards BUSY for 1 s at a radio command and 3 s during the radio start, and the watchdog resets a loop of 5 s. No limit exists for each SDK call, also not for the locks of the UART driver. |
+| B6 | ERR-108 | After a stopped loop the `coredump` region is still empty. On a board that ran older firmware [remove the old dump](OPERATIONS.md#migrate-or-roll-back-firmware) first: it can hold keys. |
+| B10 | ERR-139 | The real time on air stays within the reserved charge just below, at and above the limit. Until then do not deploy on the word of the host tests. The authorized test of one pair is not blocked. |
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
@@ -149,9 +148,9 @@ of a high SF is part of the results for wire v7 in the
 | ERR-005 | RadioLib native USB CDC warning | superseded |
 | ERR-006 | Metadata probe encoding/options and sandbox startup failures | closed |
 | ERR-007 | Driver header-error filter needs valid-header qualification | bench |
-| ERR-008 | Synchronous operations limit cooperative-loop deadlines | open |
+| ERR-008 | Synchronous operations limit cooperative-loop deadlines. The BUSY guards of the radio and the loop watchdog are configured. The times of the SDK and of the loop need B3 and B6. | bench |
 | ERR-009 | RadioLib default SPI path allocates scratch buffers | bench |
-| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O | open |
+| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O. Closed for a computer that does not read: [the image writes to UART0](BUILD_MEMORY.md#serial-output-err-010), not to the USB driver. The loop time stays in ERR-008. | closed |
 | ERR-011 | Production log-format macros hidden by legacy MinGW header | closed |
 | ERR-012 | Added historical notice used mixed line endings | closed |
 | ERR-013 | Migration equivalence checker renamed a preserved storage literal | closed |
@@ -247,7 +246,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-105 | A replayed Beacon of an older Gateway session elicits a Request | bench |
 | ERR-106 | The ESP32 toolchain rejected `return {}` for a roster | closed |
 | ERR-107 | The build platform was not pinned | closed |
-| ERR-108 | Core dumps can store stack contents in plaintext flash | open |
+| ERR-108 | Core dumps can store stack contents in plaintext flash. The image writes none (ADR-082). An old dump stays until it is erased. | bench |
 | ERR-109 | A latest-value queue delivered a sample one period old | closed |
 | ERR-110 | The freshness estimate starved rarely polled positions | closed |
 | ERR-111 | The experiment engine simulated networks the firmware refuses | closed |
@@ -278,7 +277,7 @@ of a high SF is part of the results for wire v7 in the
 | ERR-136 | Ambiguous capture identity could produce acceptance evidence | bench |
 | ERR-137 | Implicit site RF inputs and duplicate JSON keys | closed |
 | ERR-138 | Windows sanitizer compiler and concurrent package setup | closed |
-| ERR-139 | Packet overrun headroom | open |
+| ERR-139 | Packet overrun headroom. The airtime and 2 s are reserved before a transmission (ADR-094). The real time on air needs instruments. | bench |
 | ERR-140 | MODEL lease aggregate triggered static-analysis warnings | closed |
 | ERR-141 | Digital timing edges could pass the measured-airtime gate | bench |
 | ERR-142 | Deployment model accepted invalid registry and service inputs | closed |
@@ -1206,14 +1205,31 @@ Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`). Pr
 
 Expected: each Client that waited more than 16 Beacons may send at SF10, so the Gateway can serve these Clients in their order. Observed: DATA in a rescue slot renews the last send time of its Client (`MulticlientLink::receiveData`), but `rescueTaken` leaves its last turn as it was (ADR-125). The Client keeps its place in front, and its own limit blocks it for up to 27 frames at 0.5 % and 12 at 1 %. The proof did not count such Clients, so the old values were not proved when rescue DATA arrives.
 
-Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. The bound that always holds is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
+Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. Under the premises of Proposition 3, among them completed Beacon calendars and no wrap of the count of Beacons, the bound that also covers blocked Clients is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
 
 **Wrap of the count of Beacons.** The check also found a missing premise, which the report now states. `turn_` and `lastTurn` have 16 bits, and only their difference is used.
 
 - *Reachable session.* Nothing ends a session after 65,536 sent Beacons. With a Beacon every two frames this takes 11.4 days without a restart, at a limit of 1 % at least 51 days.
 - *What happens.* Nothing for a Client that gets table slots or is heard in one or in an open slot, because both renew `lastTurn`, also when the slot stays empty. A Client without either for 65,536 Beacons has a count of 0 again. It is no longer overdue for 17 Beacons and then joins the end of the group. No record is lost and no limit is broken, but the bound does not cover this wait. A constructed state of the planner shows it.
-- *Can a Client get there?* It would have to be blocked by rescue DATA at every Beacon of this time. A Client with this firmware uses the rescue slot only from 480 s to at most 4 h after a Beacon that it heard. After each such Beacon it sends no rescue DATA for 64 frames, and its limit blocks it for at most 16 of them at 1 %, the strictest profile that the firmware accepts, also with 64 B. Two Beacons at least fall into the other 48, and it is first in the order by then. So it gets a slot, unless the Gateway takes back each of these spans as dead, every 4 h for weeks. This was read in the code (`planClientFrame`, `rescueUntilUs`, `DeadSpan`) and not run.
+- *Can a Client get there?* NOT VERIFIED. The state above was constructed in the planner. No run of the firmware or of the model reached it, and we have no proof that none can. What the code shows: a Client uses the rescue slot only from 480 s to at most 4 h after a Beacon that it heard, and it sends no rescue DATA for 64 frames after each such Beacon. Its own limit blocks it for at most 16 of these frames at 1 %, also with 64 B. This does not show that it gets a slot in the other frames: the pacing gives only a least distance of the Beacons, and a deferred Beacon, a span taken back or a table without the full search can lengthen the wait. This was read in the code (`planClientFrame`, `rescueUntilUs`, `DeadSpan`) and not run.
 
 No repair in iteration 100.
 
 Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
+
+## ERR-310 - The bound on the wait left out spans taken back in part
+
+Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`, search `MODEL`). Proposition 3 of the [report](../research/README.md#bound-on-the-wait). Found on 2026-12-31 by a reader who compared the text with the code. The firmware does what its documents say, and no recorded result changes.
+
+Expected: a span is taken back or it stands, and in a span that stands each slot renews the last turn of its Client. Observed: three due misses in the first frame and an answer in a table slot of a later frame leave a span that ends as standing (`DeadSpan::dead()` is false), while the slots of the first frame stay taken back. Their Clients keep their old rank. The proof charged only spans that were taken back in full.
+
+Verdict:
+
+- The bounds without anything taken back (21, 21, 21, 24 and 35, with blocked Clients 48, 39, 33, 29 and 35 at 0.5, 0.7, 1 and 2 % and without a limit) keep their values, but they need the stronger premise that no slot is taken back. "No span is taken back in full" is not enough: with parts only and no rescue DATA, the search found a wait of 22 Beacons at 0.5, 0.7 and 1 %, against 21.
+- The bounds with slots taken back (31, 31, 31, 40 and 73, with blocked Clients 112, 85, 67, 55 and 73) hold for parts too, with the same values. `DeadSpan::begin` counts a span in the run if any frame of it was taken back (`undone_`), so at most two such spans follow each other. A part that is taken back restores the old rank and never a worse one.
+
+Where ERR-309 and older entries say "spans taken back", read "slots taken back, in full spans or in parts".
+
+Repair: the premise and the proof in the report, the link pages and the bench runbooks. `wait_search` got two modes in which `DeadSpan` of the firmware decides. The proof also has the rounding of Proposition 2 to the lengths of the search now: that bound was for every integer length, and the search skips the odd ones above 16.
+
+Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.py`, and 144,000 tables of `wait_search PPM SF 1200 1 BACK RESCUE` for five limits, SF 0 to 2, BACK 2 and 3 and RESCUE 0 to 3. No wait exceeded its bound with slots taken back.
