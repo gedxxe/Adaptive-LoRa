@@ -1288,6 +1288,8 @@ The logger now packs complete lines by byte count in 10,240 B of queue storage. 
 
 The host checks are `status_during_gateway_startup_includes_health` in `test_runtime` and `test_gateway_burst_can_queue_more_than_sixteen_lines` in `test_serial_logger`. B1 and B3 still need a capture opened at startup and a slot-timing check on boards.
 
+Bench, 1 January 2027, image of `ac66dfca` on one pair: a capture opened about 2 s after the upload reset of both boards ended with `log_dropped=0` on both, with three `HEALTH` lines on each (startup, the requested `status`, the end of the capture). The slot timing of this image is not yet checked.
+
 ## ERR-312 - Missing or refused Gateway evidence could pass bench scoring
 
 Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of the scorer for wire v11.
