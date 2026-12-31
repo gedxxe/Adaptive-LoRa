@@ -1045,7 +1045,7 @@ Severity LOW. Status CLOSED — VERIFIED (`ANALYTICAL`, `MODEL`). Research repor
 
 Proposition 2 gave 603.4 and 625.7 ms as the lowest and highest constant of the Beacon airtime. For wire v11 they are 605.184 and 627.371 ms, over all 2,015 pairs of entries and frames that fit in 237 B. A counterexample to the old upper value: 16 frames with 49 entries and 49 acknowledged slots have 184 B and 943.104 ms, and the old bound allowed 942.4 ms.
 
-Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
+Proposition 3 gave 26 sent Beacons at a limit of 2 %, and 46 with spans taken back. With the header of wire v11 they are 24 and 40. The old values were larger, so nothing exceeded them. (Correction of 31 December 2026: the proof supports 27 and 49 for wire v11, and 28 and 52 for wire v10, [ERR-310](#err-310---the-bound-on-the-wait-left-out-spans-taken-back-in-part).) The values at 0.5, 0.7 and 1 % (21 and 31) and without a limit (35 and 73) stay.
 
 Root: `tools/experiments/bounds/wait_bound.py` had its own number 43, and the constants of Proposition 2 stood only in the text. The hostile search also left out the three bits and used an approximate pacing.
 
@@ -1207,6 +1207,8 @@ Expected: each Client that waited more than 16 Beacons may send at SF10, so the 
 
 Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. Under the premises of Proposition 3, among them completed Beacon calendars and no wrap of the count of Beacons, the bound that also covers blocked Clients is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
 
+Correction of 31 December 2026: at 2 % the values are 32 and 64 with blocked Clients, and 27 and 49 without, not 29, 55, 24 and 40. The other limits stay ([ERR-310](#err-310---the-bound-on-the-wait-left-out-spans-taken-back-in-part)).
+
 **Wrap of the count of Beacons.** The check also found a missing premise, which the report now states. `turn_` and `lastTurn` have 16 bits, and only their difference is used.
 
 - *Reachable session.* Nothing ends a session after 65,536 sent Beacons. With a Beacon every two frames this takes 11.4 days without a restart, at a limit of 1 % at least 51 days.
@@ -1233,3 +1235,11 @@ Where ERR-309 and older entries say "spans taken back", read "slots taken back, 
 Repair: the premise and the proof in the report, the link pages and the bench runbooks. `wait_search` got two modes in which `DeadSpan` of the firmware decides. The proof also has the rounding of Proposition 2 to the lengths of the search now: that bound was for every integer length, and the search skips the odd ones above 16.
 
 Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.py`, and 144,000 tables of `wait_search PPM SF 1200 1 BACK RESCUE` for five limits, SF 0 to 2, BACK 2 and 3 and RESCUE 0 to 3. No wait exceeded its bound with slots taken back.
+
+**Correction of 31 December 2026: the score floor.** A second reader did not accept the proof. It ruled out each table with a score below that of the best required candidate. But a complete table of at most eight frames becomes the best one also with a lower score (`kShortSpan` in `span_schedule.h`). With 16 overdue Clients at SF7, 2 % and an empty feedback, 16 slots in six frames (16/36) replace 15 slots in five (15/25). A later table with a list has to beat only the lower score, so more tables must be counted.
+
+- The floor is now the smaller of the old one and the least score of such a short complete table. At 2 % the bounds are 27 and, with blocked Clients, 32 sent Beacons, or 49 and 64 with slots taken back. They replace 24, 29, 40 and 55 above and in ERR-309. The values at 0.5, 0.7 and 1 % and without a limit stay.
+- The old values at 2 % are not proved, but also not refuted: the short table serves the whole group, and no search found a wait above 22 without whole spans taken back, or above 30 with them.
+- The text now also says when the wait starts and ends, what "blocked", "taken back" and a completed calendar mean, that no count may wrap for any Client, and that the lengths of Proposition 2 go on beyond 32 for the upper bound.
+
+Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. `test_firmware_tables_and_spans_taken_back_in_part` compares the table of the firmware for 1 to 128 overdue Clients, at SF7 and SF10 and all five limits, with the floor. For 16 to 21 Clients at 2 % and SF7 it scores less than the old one.

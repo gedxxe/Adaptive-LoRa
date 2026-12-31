@@ -1,12 +1,12 @@
-# Wire v11 against pure ALOHA with equal collision rules
+# Wire v11 against pure ALOHA with the same capture threshold
 
-31 December 2026. Evidence class `MODEL`. Development runs on used networks, no verdict rule. On air: NOT MEASURED. Checked by their author only.
+31 December 2026. Evidence class `MODEL`. Development runs on used networks, no verdict rule. On air: NOT MEASURED. Read by a second agent, which computed the ratios again from the archived rows. It did not run the engine again.
 
-**Answer.** The [result of iteration 101](iteration-101-basic-networks.md#pure-aloha-in-the-joint-networks) stays with equal collision rules: in the 20 joint networks of plan 9, v11 has 1.89 to 1.96 times the age of pure ALOHA tuned for each network. Against ALOHA with one common setting the ratio is 1.765 [1.702, 1.830]. No fault was found in the ALOHA model that explains the result.
+**Answer.** The [result of iteration 101](iteration-101-basic-networks.md#pure-aloha-in-the-joint-networks) stays when both sides have the same capture threshold, or none: in the 20 joint networks of plan 9, v11 has 1.89 to 1.96 times the age of pure ALOHA tuned for each network. Against ALOHA with one common setting the ratio is 1.765 [1.702, 1.830]. No fault was found in the ALOHA model that explains the result.
 
 ## Setup
 
-Eight records as in plan 9, except in the last row of the table. Seeds 902001 to 902012, paired. Ratio of the ages, geometric mean over the networks, 95 % Student t interval over the seeds, not adjusted for the number of comparisons. The engine is that of `c5998a88` with [one patch](iteration-102-aloha/engine.patch), each change behind a switch that is off by default. The patch also holds the switches of the [ladder](iteration-101-ladder.md). New are `x_capture`, the lead in dB with which a packet survives in an open, reserved or rescue slot of the schedule, and `x_audit`, the most airtime of one Client in an hour of ALOHA.
+Eight records as in plan 9, except in the last row of the table. Seeds 902001 to 902012, paired. The age of a Client is its mean over the powered-on time, divided by its report period, and the age of a network is the mean over its Clients. Ratio of these ages, geometric mean over the networks, 95 % Student t interval over the seeds, not adjusted for the number of comparisons. The engine is that of `c5998a88` with [one patch](iteration-102-aloha/engine.patch), each change behind a switch that is off by default. The patch also holds the switches of the [ladder](iteration-101-ladder.md). New are `x_capture`, the lead in dB with which a packet survives in an open, reserved or rescue slot of the schedule, and `x_audit`, the most airtime of one Client in an hour of ALOHA.
 
 ALOHA without capture has a lead of 100,000 dB, so every overlap is lost. It was tuned again under that rule. The common setting has the lowest mean over the 20 networks on seeds 902101 to 902108.
 
@@ -23,6 +23,8 @@ ALOHA without capture has a lead of 100,000 dB, so every overlap is lost. It was
 - Without capture the age of ALOHA is 1.045 [1.031, 1.060] times as high. For v11 no effect of capture is shown, 0.995 [0.985, 1.005].
 - The common setting is 10, 30, 2, 5, 1 with capture and 10, 30, 2, 20, 1 without (SF, greatest delay in s, sends, gap in s, newest first). With capture its age is 1.117 [1.103, 1.132] times that of the tuned settings.
 
+Delivery and airtime of ALOHA with 6 dB capture and of v11 as it is:
+
 | Arm | Delivered | Client airtime |
 |---|---:|---:|
 | v11 | 45.7 % | 8.9 s/h |
@@ -36,6 +38,8 @@ ALOHA without capture has a lead of 100,000 dB, so every overlap is lost. It was
 |---|---|---|
 | Queue | 13 of the 20 tuned settings have no queue, a new sample replaces the old one. v11 keeps eight records until an ACK | ALOHA in age, v11 in delivery |
 | Capture | A stronger ALOHA packet also wins in the middle of a weaker one, and is compared with each other packet alone | ALOHA |
+| Collision test | ALOHA compares packets that overlap in time. v11 compares the slots: a rescue packet marks both reserved slots under it as crossed, also if it overlaps only one, and the 6 dB hold between SF9 and SF10 too | Not measured |
+| Length and decoding draws | With loss by length on, a 32 B DATA has an exponent of 1 in v11 and 80/81 in ALOHA. Decoding is drawn every 7.5 s in v11 and every 15 s in ALOHA, fading every 15 s in both | ALOHA by length, draws not measured |
 | Gateway | No dead time after a reception in ALOHA, v11 has one | ALOHA |
 | Tuning | One setting for each network against one rule for all | ALOHA |
 | Repeats | Two sends of ALOHA in the same 15 s share the draws of fading and decoding | v11 |
@@ -62,7 +66,7 @@ The headline table, from the root of the repository, with Python only:
 python logs/test/iteration-102-aloha/ratios.py
 ```
 
-`ratios.py all` prints the other ratios, shares and correlations. It also reads the rows of the ladder and of iterations 093 and 101. The [folder](iteration-102-aloha/) has 2,400 runs in `rows.csv.gz`, the tuning runs, the chosen settings, the scripts and the patch. The output of the airtime audit was not kept.
+`ratios.py all` prints the other ratios, shares and correlations. It also reads the rows of the ladder and of iterations 093 and 101. The [folder](iteration-102-aloha/) has 2,400 runs in `rows.csv.gz`, the tuning runs, the chosen settings, the scripts and the patch. The output of the airtime audit was not kept, so the rows prove only the mean airtime, not the 91 %.
 
 New rows need the patch in a checkout of its own, and the engine built as in the [engine guide](../../tools/experiments/engine/README.md):
 
@@ -77,5 +81,5 @@ python logs/test/iteration-102-aloha/run.py ENGINE ../aloha-rows run
 ## Not shown
 
 - The link with weak Clients is a correlation over 20 used networks. Which combination of disturbances is enough was not separated.
-- Capture in the middle of a packet and the missing dead time of the Gateway were not removed alone. The runs without capture bound the first.
+- Capture in the middle of a packet and the missing dead time of the Gateway were not removed alone. The runs without capture bound the first. The two collision tests stay different also without capture, so these runs compare thresholds, not one common channel model.
 - The common setting was chosen on the same 20 networks with other seeds, so it is no test on new networks. The intervals cover the seeds, not the choice of networks.

@@ -21,7 +21,7 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. None of them changes the rule.
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). None of them changes the rule.
 
 | Part | Gate | Done when |
 |---|---|---|

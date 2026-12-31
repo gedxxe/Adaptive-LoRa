@@ -8,6 +8,7 @@
 // or a random one or none (3). So a span can end with an answer although the slots of its early frames were taken back.
 // RESCUE: DATA in rescue slots from Clients that wait too long, one in a frame at most. 1 from those that wait longest,
 // 2 from random ones, 3 as 1 but only in every second frame. Such a Client keeps its place and is blocked by its own limit.
+// wait_search floor PPM SF: table for each number of overdue Clients at one SF, with an empty feedback (ERR-310).
 // wait_search cases: three steady networks in which tables of turns must not starve a Client.
 #include <algorithm>
 #include <cmath>
@@ -31,7 +32,7 @@ struct Network {
     uint32_t sent[N]{}, last[N]{}, frame = 1000;
     unsigned lastB[N]{}, worst = 0, worstF = 0, longest = 0, turnTables = 0, lists = 0, left = 0, least = 999;
     uint8_t slots = 0, start = 0, round = 0;
-    ss::DeadSpan dead;
+    ss::DeadSpan dead{};
     unsigned partial = 0, full = 0, undoneRun = 0, undoneMost = 0;
 
     // Frames between two packets of this airtime, as in the firmware with its room for a fast clock.
@@ -162,9 +163,29 @@ int cases() {
     return good ? 0 : 1;
 }
 
+// Clients overdue by one Beacon and nothing else to place. Prints Clients, frames, slots, frames to the next Beacon, complete.
+int floors(double ppm, uint8_t sf) {
+    const Network net{ppm};
+    const auto gap = [&](uint32_t air) { return std::max<uint32_t>(2, net.spacing(air, multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf))); };
+    const ss::Feedback fb{0, 0, 0, bf::v10::RescueRule::kBits};
+    for (unsigned waiting = 1; waiting <= N; ++waiting) {
+        C c[N]{};
+        const uint32_t sent[N]{};
+        for (auto& d : c) d.flags = C::kKnownDue | C::kAnswer | C::kSample, d.lastPoll = d.lastAnswer = d.lastSample = 999, d.nextDue = 2000;
+        ss::Table t;
+        ss::Builder(c, sent, uint16_t(waiting), kCeiling, true, [&](uint8_t) { return sf; },
+                    [&](uint8_t s) { return net.spacing(bf::dataAir(kCeiling, s), bf::dataAir(kCeiling, 10)); }, [](uint8_t) { return false; }, gap)
+            .build(t, 1000, ss::kWaitBeacons + 1, fb);
+        if (!t.frames) return 1;
+        printf("%u %u %u %u %d\n", waiting, t.frames, t.slots, std::max<unsigned>(t.frames, gap(ss::beaconAir(t.bits(), t.frames, fb))), t.complete);
+    }
+    return 0;
+}
+
 int main(int n, char** a) {
+    if (n == 4 && !strcmp(a[1], "floor")) return floors(atof(a[2]), uint8_t(atoi(a[3])));
     if (n == 2 && !strcmp(a[1], "cases")) return cases();
-    if (n < 5) return puts("usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]] | wait_search cases"), 2;
+    if (n < 5) return puts("usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]] | wait_search floor PPM SF | wait_search cases"), 2;
     const int mode = atoi(a[2]);
     const unsigned beacons = unsigned(atoi(a[3]));
     const int back = n > 5 ? atoi(a[5]) : 0;

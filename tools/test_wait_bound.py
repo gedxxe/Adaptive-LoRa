@@ -48,7 +48,7 @@ class WaitBoundTest(unittest.TestCase):
         self.assertIn(46 + 216 + 8 * 31 + 32 + 72, wait_bound.FEEDBACK_BITS)
 
     def test_budget_reserves_the_maximum_encoded_beacon(self):
-        self.assertEqual(wait_bound.Capacity(64, 7, 28, 2, 2), wait_bound.capacity(2, 0, 46, False))
+        self.assertEqual(wait_bound.Capacity(64, 7, 28, 2, 2, 2), wait_bound.capacity(2, 0, 46, False))
         self.assertIsNone(wait_bound.capacity(18, 5000, 469, False))
         self.assertEqual(wait_bound.Capacity(53, 53, 53, 38, 38), wait_bound.capacity(32, 5000, 469, True))
 
@@ -109,15 +109,36 @@ class WaitBoundTest(unittest.TestCase):
         self.assertGreater(longer, 0)
         self.assertGreater(missing, 0)
 
-    @unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
-    def test_spans_taken_back_in_part(self):
-        # ERR-310: DeadSpan of the firmware leaves spans that end with an answer although early slots are taken back.
+    def test_a_short_complete_table_lowers_the_floor(self):
+        # Six Clients: the first table scores 5/4. The second one serves them all and replaces it with 6/9, so the
+        # last one, which reaches 4/4, can win and leave two Clients out.
+        first = wait_bound.Capacity(5, 5, 5, 2, 2, 2)
+        short = wait_bound.Capacity(9, 6, 9, 3, 3, 3)
+        later = wait_bound.Capacity(4, 4, 4, 2, 2, 2)
+        options = (first, short, later)
+        self.assertEqual(wait_bound.score(5, 2), wait_bound.prefix_score(options, 6))
+        self.assertEqual(wait_bound.score(6, 3), wait_bound.required_score(options, 6))
+        self.assertEqual(4, wait_bound.guaranteed_service(options, 6))
+        with patch.object(wait_bound, "SHORT_SPAN", 0):
+            self.assertEqual(5, wait_bound.guaranteed_service(options, 6))
+        header = (Path(__file__).resolve().parents[1] / "src/common/protocol/span_schedule.h").read_text(encoding="utf-8")
+        self.assertIn(f"kShortSpan = {wait_bound.SHORT_SPAN};", header)
+
+    @staticmethod
+    def build_search(folder):
         root = Path(__file__).resolve().parents[1]
         protocol = [f"src/common/protocol/{name}.cpp" for name in ("freshness_scheduler", "multiclient_protocol", "frame_codec")]
+        binary = Path(folder) / "wait_search"
+        subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", "-o", str(binary),
+                        "tools/experiments/bounds/wait_search.cpp", *protocol], cwd=root, check=True, capture_output=True)
+        return binary
+
+    @unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
+    def test_firmware_tables_and_spans_taken_back_in_part(self):
+        # ERR-310: DeadSpan of the firmware leaves spans that end with an answer although early slots are taken back.
         with tempfile.TemporaryDirectory() as folder:
-            binary = Path(folder) / "wait_search"
-            subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", "-o", str(binary),
-                            "tools/experiments/bounds/wait_search.cpp", *protocol], cwd=root, check=True, capture_output=True)
+            binary = self.build_search(folder)
+            self.check_floor(binary)
             for ppm, bound in ((10000, 31), (0, 73)):
                 with self.subTest(limit_ppm=ppm):
                     text = subprocess.run([str(binary), str(ppm), "2", "600", "1", "2"], check=True, capture_output=True, text=True).stdout
@@ -126,10 +147,28 @@ class WaitBoundTest(unittest.TestCase):
                     self.assertEqual((0, 2), (full, run))
                     self.assertLessEqual(int(re.search(r"longest wait (\d+)", text)[1]), bound)
 
+    def check_floor(self, binary):
+        # The chosen table never scores less than the floor of the proof. The score of the first pass alone is no floor.
+        below = {}
+        for ppm in wait_bound.LIMITS_PPM:
+            options = [wait_bound.capacity(frames, ppm, wait_bound.HEADER_BITS, False) for frames in wait_bound.SPANS]
+            options = [o for o in (*options, wait_bound.capacity(32, ppm, wait_bound.HEADER_BITS, True)) if o is not None]
+            for sf in (7, 10):
+                text = subprocess.run([str(binary), "floor", str(ppm), str(sf)], check=True, capture_output=True, text=True).stdout
+                rows = [tuple(map(int, line.split())) for line in text.splitlines()]
+                self.assertEqual(wait_bound.CLIENTS, len(rows))
+                for waiting, frames, slots, gap, complete in rows:
+                    reached = wait_bound.score(slots, gap)
+                    self.assertGreaterEqual(reached, wait_bound.required_score(options, waiting), (ppm, sf, waiting))
+                    if reached < wait_bound.prefix_score(options, waiting):
+                        self.assertTrue(complete and frames <= wait_bound.SHORT_SPAN)
+                        below[ppm, sf, waiting] = (frames, slots, gap)
+        self.assertEqual((6, 16, 6), below[20000, 7, 16])
+
     def test_report_limits(self):
         root = Path(__file__).resolve().parents[1]
         report = (root / "docs/research/README.md").read_text(encoding="utf-8")
-        for ppm, free, rescue in zip(wait_bound.LIMITS_PPM, (21, 21, 21, 24, 35), (48, 39, 33, 29, 35), strict=True):
+        for ppm, free, rescue in zip(wait_bound.LIMITS_PPM, (21, 21, 21, 27, 35), (48, 39, 33, 32, 35), strict=True):
             with self.subTest(limit_ppm=ppm):
                 label = f"{ppm / 10000:g} %" if ppm else "No limit"
                 self.assertEqual(free, wait_bound.wait_bound(ppm))
