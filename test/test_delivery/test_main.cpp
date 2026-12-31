@@ -818,6 +818,8 @@ void err_301_a_size_refusal_keeps_the_line_turn() {
     TEST_ASSERT_GREATER_THAN_UINT(kRecordHeaderBytes + 4, refused.size);
     constexpr uint8_t ceiling = kRecordHeaderBytes + 4;
     PayloadPortTestAccess::end(port, refused.token, PayloadResult::NOT_ADMITTED, ceiling);
+    // It keeps its place: with room for it, it is still the first of the line.
+    TEST_ASSERT_EQUAL_UINT8(1, PayloadPortTestAccess::candidate(port, false, 32).bytes[kRecordHeaderBytes]);
     const auto next = PayloadPortTestAccess::candidate(port, false, ceiling);
     TEST_ASSERT_TRUE(bool(next));
     TEST_ASSERT_EQUAL_UINT8(2, next.bytes[kRecordHeaderBytes]);
