@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|
 | B7 板卡 | 阅读标签，贴上网关和客户端标签。如有 USB 电表，读取电压，并在 B1 期间读取静止和发射时的电流。 | V3.4，902–928 MHz，天线扣紧 | 其他型号、天线松动、低于 4.75 V | 测试记录 | 10 min |
 | B8 地点 | [上电前](#before-powering-a-board) | 负责人已确认该地点的发射许可和带通滤波器要求，并与区域配置、功率、天线增益一起写下 | 其中一项未确认。此时不要安装凭据：没有凭据的板卡不发射。 | 测试记录 | 10 min |
-| B9 固件和角色 | [准备电脑](#prepare-the-computer)、[烧录固件](#flash-the-firmware)、[配置新网络](#provision-a-new-network)、[检查两块板](#check-both-boards)。仅旧板：[迁移](#migrate-a-board-provisioned-before-030)并添加区域配置 | 每块板输出 `Installed into alora_nvs and read back`，随后出现该节表中的各行 | 安装工具拒绝、`radio=fault`、设置完成的板卡仍为 `tx_allowed=0`、`generation` 不同 | 提交号、镜像哈希、目录 `gen1` | 1 至 2 h，大部分是首次构建 |
+| B9 固件和角色 | [准备电脑](#prepare-the-computer)、[烧录固件](#flash-the-firmware)、[配置新网络](#provision-a-new-network)、[检查两块板](#check-both-boards)。仅旧板：[迁移](#migrate-a-board-provisioned-before-030)并添加区域配置 | 每块板输出 `Installed into alora_nvs and read back`，随后出现该节表中的各行 | 安装工具拒绝、`radio=fault`、设置完成的板卡仍为 `tx_allowed=0`、`generation` 不同 | 提交号、镜像哈希、目录 `gen1`（新网络）或两份备份 `old-nvs-…`（迁移） | 1 至 2 h，大部分是首次构建 |
 | B1 首次交付 | [确认交付](#confirm-delivery) | 网关 RESET 后约 290 s 出现首条 `result=sent` 的 `V11_BEACON_TX`，约 75 s 后出现首条 `V11_DATA_RX`，再过 75 s 出现首条 `result=accepted` 的 `V11_ACK` | 网关 RESET 10 min 后仍无 Beacon，或采集结束时仍无 `V11_ACK`：[检查](#if-the-pair-does-not-deliver) | 目录 `run1` | 25 min |
 | B4 室外 | 以 32 B 进行[现场测试](#run-the-field-test)。测试 64 B 时，按[更改功率](#change-the-power)的方法修改 `payload_bytes`，再走同一路线。 | 每个位置有 DATA 和无 DATA 的表内时隙数、RSSI、SNR 和 SF | 出现[停止条件](#stop-conditions) | 目录 `distance1`，每个位置一行 | 每个位置 15 至 30 min，每次更改功率或载荷 30 min |
 | B2 和 B3 时序 | 运行[硬件验收评分](#score-a-hardware-acceptance-run)中的 `steady`，然后[阅读时序行](#read-the-timing-lines) | `serial_schedule` 和 `application_delivery` 为 PASS，各值低于限值 | `late_tx` 大于 0、`not_heard` 多于一次、出现 BOOT 行 | 目录 `run2` | 采集 2 h 30 min，无需人员 |
@@ -395,12 +395,26 @@ pio device monitor --port COMx --baud 115200
    当 `GATEWAY_PORT` 为 `COM5`、`CLIENT_PORT` 为 `COM6` 时，第一条命令以
    `python tools/capture_bench.py --gateway COM5 --client COM6` 开头。正常运行在结束前没有输出，结束时显示 `Capture COMPLETE`。`Capture ERROR` 会给出原因。
 
+   采集期间要查看 Beacon 和 DATA，打开第二个窗口。Ctrl+C 只结束此查看。Windows PowerShell：
+
+   ```powershell
+   Get-Content "$HOME/alora-private/run1/gateway.log" -Wait | Select-String 'V11_BEACON_TX|V11_DATA_RX'
+   ```
+
+   macOS 和 Linux：
+
+   ```sh
+   tail -f "$HOME/alora-private/run1/gateway.log" | grep --line-buffered -E 'V11_BEACON_TX|V11_DATA_RX'
+   ```
+
 3. 客户端收到首条确认后，屏幕显示 `ACKED DATA` 和该 DATA 的 SF。
 4. 阅读两份日志。`gateway.log` 中连续三行 `V11_DATA_RX` 的 `session` 相同，`source_id=2`，`result=accepted`，
    且 `client.log` 对其中每一行都有一行 `V11_ACK`，`result=accepted`，`frame_id` 相同，`sequence` 等于时隙号时，这对板卡工作正常。网关行的 `client_boot` 等于 `V11_ACK` 行的 `boot_id`。
    `frame_id` 计数 7.5 s 格点，而不是已发送的 Beacon。没有这样的行时，见[不能交付时](#if-the-pair-does-not-deliver)。
 5. 对照 `gateway.log` 中最后一条 `event=DELIVERY`。采集工具在结束时请求这条日志。
    `app_accepted` 必须等于它之前该 `session` 中 `fresh=1` 的 `V11_DATA_RX` 行数。
+
+保留 `run1`。每块板的 `.chunks.jsonl` 文件记录日志各段的时间，因此可以之后计算从 BOOT 行到首条 `STATUS` 行的时间。
 
 这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
 
@@ -692,7 +706,7 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 
 工具对每项输出 PASS、FAIL、BLOCKED 或 NOT MEASURED。退出码 0 表示没有失败项，1 表示有 FAIL 或 BLOCKED，
 2 表示无法读取文件。没有仪器文件时，
-`tx_slots`、`span_launch_windows`、`measured_airtime`、功率、供电和故障测试保持 NOT MEASURED。评分器也将计划复位的恢复标为 NOT MEASURED。采集开头出现 BOOT 行，表示打开串口使板卡复位，
+`tx_slots`、`span_launch_windows`、`measured_airtime`、功率、供电和故障测试保持 NOT MEASURED。评分器也将计划复位的恢复标为 NOT MEASURED。它不逐条核对 `V11_DATA_RX` 与对应的 `V11_ACK`：对复位前后的样本需人工核对。日志中第一个 Beacon 的行丢失时，没有检查会失败。采集开头出现 BOOT 行，表示打开串口使板卡复位，
 复位检查随之失败：换用不会使板卡复位的连接重测，或报告失败及其原因。
 [仪器文件（英文）](../en/EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
 

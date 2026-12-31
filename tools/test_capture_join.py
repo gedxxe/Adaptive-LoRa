@@ -168,7 +168,7 @@ class CaptureJoinTests(unittest.TestCase):
                      f"event=V11_SESSION,result=started,session={session}"]
             for i in range(beacons):
                 frame = 22 + 2 * i
-                lines.append(f"event=V11_BEACON_TX,result=sent,session={session},frame_id={frame},slots={i % 2 * 2},frames=2")
+                lines.append(f"event=V11_BEACON_TX,result=sent,session={session},frame_id={frame},slots={i % 2 * 2},frames=2,airtime_us=600000")
                 for offset in range(2):
                     if (i, offset) in skip:
                         continue
@@ -199,6 +199,10 @@ class CaptureJoinTests(unittest.TestCase):
                 ("slot 0 in two frames", with_line(tables[1], "frame_id=24,slot=1", "frame_id=25,slot=0"), "2 table slots"),
                 ("a frame after the span", with_line(tables[1], "frame_id=24", "frame_id=26"), "2 table slots"),
                 ("Beacon lost", whole[:beacon] + whole[beacon + 1:] + log(1, beacons=121)[-6:], "is missing"),
+                ("no frames", with_line(beacon, "frames=2", "frames=0"), "outside the limits"),
+                ("too many slots", with_line(beacon, "slots=0", "slots=217"), "outside the limits"),
+                ("Beacon lost with its span", [line for line in log(1, beacons=121) if "frame=142," not in line
+                                               and "frame_id=142," not in line], "room for one more"),
                 ("dropped lines", whole + ["event=STATUS,mode=GATEWAY,log_dropped=3"], "dropped 3"),
                 ("no status at the end", whole[:-1], "no STATUS")):
             with self.subTest(name), self.assertRaisesRegex(ValueError, message):

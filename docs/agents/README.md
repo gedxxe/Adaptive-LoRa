@@ -36,7 +36,8 @@ person and for an agent.
    ```
 
 2. [Create the environment](../en/BENCH_RUNBOOK.md#create-the-environment) in the folder of the clone, also if it had
-   one before. In Windows this step also sets the short folder for the toolchain.
+   one before. In Windows this step also sets the short folder for the toolchain. Then do the steps after it there:
+   the private folder, the ports and the driver.
 
 3. Check. None of these needs a board or a C++ compiler. The first prints `PASS`, the next three end with `OK`, the
    build with `SUCCESS`.
