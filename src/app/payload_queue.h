@@ -156,6 +156,8 @@ private:
     SubmitResult frame(const uint8_t* bytes, size_t length, StoredRecord& record);
     // Who sends next. The newest sample, held or queued, goes first. After a held one the next four DATA, and after a
     // queued one the next, take the first record of the line. A record without an ACK goes to the end of the line.
+    // If the newest record cannot go, because it is on its way or larger than the limit, its DATA goes to the first of the
+    // line too, not to the second newest (ADR-126).
     // So the line has at least every second DATA: while samples come without end, each of 8 records goes out within 16
     // DATA, and again within 16 after a lost ACK. A record that is on its way gives its turn to the next one.
     // DATA in a rescue slot do not count: there the newest sample always goes first. So the records have no bound while

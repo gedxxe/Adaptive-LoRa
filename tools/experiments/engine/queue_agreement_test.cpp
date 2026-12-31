@@ -170,6 +170,17 @@ int main() {
         assert(trace.compare(true, 32).first.serial == 1);
         assert(trace.compare(false, 64).first.serial == 2);
     }
+    {
+        // With three records the turn of a newest one that is too large goes to the line, not to the second newest.
+        experiment::QueueAgreement trace;
+        trace.generate(32);
+        trace.generate(32);
+        trace.generate(48);
+        trace.refuseTableSize(32);
+        assert(trace.compare(false, 32).first.serial == 1);
+        assert(trace.compare(true, 32).first.serial == 1);
+        assert(trace.compare(false, 64).first.serial == 3);
+    }
     for (const bool rescue : {false, true}) {
         experiment::QueueAgreement trace{32};
         trace.generate(32);
