@@ -55,7 +55,8 @@ standards body and compared with this page again on 2026-12-26. The
 Indonesian decree is a scan, and its table was read from the page images. On
 2026-12-26 the EUR-Lex page did not open. Its band 48 row and its one-hour
 duty-cycle definition were compared with the text of the amending
-Implementing Decision (EU) 2025/105.
+Implementing Decision (EU) 2025/105. On 2026-12-31 every document of the table opened, also the EUR-Lex page, and
+the limits agree with it.
 
 | Profile | Limit | Document and clause |
 |---|---|---|
