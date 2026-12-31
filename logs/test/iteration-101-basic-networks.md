@@ -185,6 +185,7 @@ Seeds 902001 to 902012:
 | wrong0 | 15.6 | 59.2 | 1.851 [1.744, 1.965] | 1.000 [1.000, 1.000] |
 | wrong20 | 15.8 | 57.0 | 1.819 [1.715, 1.928] | 1.018 [1.014, 1.021] |
 | wrong50 | 16.0 | 52.7 | 1.753 [1.653, 1.859] | 1.056 [1.046, 1.066] |
+| aloha | 11.5 | 34.4 | 1.972 [1.901, 2.046] | 0.939 [0.874, 1.009] |
 
 Seeds 902007 to 902012:
 
@@ -198,6 +199,17 @@ Seeds 902007 to 902012:
 | wrong0 | 17.0 | 58.5 | 1.856 [1.652, 2.085] | 1.000 [1.000, 1.000] |
 | wrong20 | 17.2 | 56.0 | 1.817 [1.621, 2.037] | 1.021 [1.015, 1.027] |
 | wrong50 | 17.3 | 52.5 | 1.764 [1.585, 1.964] | 1.052 [1.032, 1.072] |
+| aloha | 12.5 | 34.0 | 1.969 [1.830, 2.120] | 0.942 [0.799, 1.112] |
+
+## Pure ALOHA in the joint networks
+
+`aloha` is pure ALOHA without control packets, tuned for each network on seeds 902101 to 902108 and run on seeds 902001 to 902012. The schedule has one setting for all networks. This run was added after the results of plan 9 were known, so it is development evidence.
+
+**The schedule loses.** v11 has 1.972 [1.901, 2.046] times the age of tuned ALOHA. It is older in 19 of 20 networks and about equal in N16 (0.994). ALOHA against the tuned calendar is 0.939 [0.874, 1.009], not distinguishable over the seeds, and differs by network from 0.341 (N20) to 1.985 (N15). ALOHA delivers 34.4 % of the samples, the schedule 45.7 % and the calendar 59.2 %.
+
+Check of the model, three networks and two seeds: removing the threshold shift, the drift, the bursts or the airtime limit changes the age of ALOHA, removing the loss of control packets does not, as expected without control packets. ALOHA packets survive a collision with a lead of 6 dB, DATA of the schedule in a shared slot do not. How much of the result this difference explains was not tested.
+
+Settings (SF, greatest delay in s, sends, gap in s, newest first): N01 (8, 5, 6, 5, 0), N02 (10, 15, 2, 1, 0), N03 (10, 15, 4, 20, 0), N04 (10, 15, 1, 1, 0), N05 (10, 15, 4, 120, 1), N06 (10, 30, 4, 60, 0), N07 (10, 30, 2, 20, 1), N08 (10, 30, 4, 20, 0), N09 (10, 30, 2, 60, 1), N10 (10, 15, 2, 60, 0), N11 (10, 30, 2, 5, 1), N12 (10, 30, 3, 20, 1), N13 (10, 30, 4, 60, 0), N14 (10, 15, 2, 60, 0), N15 (10, 30, 3, 120, 0), N16 (9, 15, 3, 120, 0), N17 (10, 30, 2, 5, 1), N18 (10, 30, 1, 1, 0), N19 (10, 15, 2, 60, 0), N20 (10, 15, 6, 20, 1).
 
 ## What is not shown
 
@@ -207,4 +219,4 @@ Seeds 902007 to 902012:
 
 ## Files
 
-[Rows of the plane and variations](iteration-101-basic-rows.csv.gz), 4,920. [Rows of the joint networks](iteration-101-joint-rows.csv.gz), 1,920. Runs: `tools/v11_basic_runs.py`. Tables: `python -m tools.v11_basic_tables` with numpy and scipy.
+[Rows of the plane and variations](iteration-101-basic-rows.csv.gz), 4,920. [Rows of the joint networks](iteration-101-joint-rows.csv.gz), 2,160. Runs: `tools/v11_basic_runs.py` and `tools/v11_joint_aloha.py`. Tables: `python -m tools.v11_basic_tables` with numpy and scipy.
