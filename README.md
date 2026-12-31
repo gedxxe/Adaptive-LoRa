@@ -42,7 +42,7 @@ Each part of this design is known by itself. Earlier work computes a schedule pe
 ([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) or acknowledges a group of packets at once
 ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
 In the works that we checked, none combines all of the following: a LoRa Gateway with one half-duplex transceiver sends one Beacon that grants slots for several frames, sets the number of these frames before each Beacon from its own airtime limit and the needs that it knows, among them the next samples that the Clients announced, and acknowledges in the same packet DATA received since the last Beacon. This was a targeted search, not a systematic review, and some close works could be read only as an abstract.
-In disturbed networks that the rule had not seen, this combination loses to a fixed calendar tuned for each network ([results](#main-result)).
+In disturbed networks that the rule had not seen, this combination loses to static TDMA tuned for each network ([results](#main-result)).
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
 The report also derives what a transmit-time limit costs in slots, in waiting time and in age. With 128 Clients, a payload ceiling of 32 B and a limit of 1 %, a Client is assigned a slot or heard in any slot within 67 sent Beacons, and within 31 while no waiting Client is held back by its own limit after a rescue packet. This holds for a fixed list of Clients, one Gateway session, completed spans, at least two frames between Beacons, Clients that need at most 33 frames between their own packets, and a full search. It does not guarantee delivery (`ANALYTICAL`, [all conditions](docs/research/README.md#bound-on-the-wait)).
@@ -53,30 +53,40 @@ Firmware and model compile the same code for packet sizes, slot tables, SF and a
 
 ## Results
 
-A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the geometric mean of the ratios of data age, wire v11 to the calendar, is 1.81. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
+The main comparison is with *static TDMA*. There every Client owns fixed slots, which are chosen before operation, tuned for each network and never changed. Other pages, the logs and the code call this baseline the *calendar*.
 
-These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. For each network and seed the mean age with wire v11 is divided by the mean age with the other design. The table gives the geometric mean of these ratios, in which each network has the same weight, so a value above 1 means that wire v11 has the older data. Averaged over the 20 networks, the ages themselves are 24.9 reporting periods with wire v11 and 16.5 with the calendar. Their ratio is only 1.51, because it gives more weight to the networks in which the calendar has old data.
+In short, from the simulations below (`MODEL`):
+
+- **Many disturbances at once:** static TDMA wins. The data of wire v11 are 1.81 times as old. This also holds where the Gateway may send for 1 % of the time or more.
+- **Stable networks:** the two are close. Wire v11 has the younger data in larger networks with enough airtime, and static TDMA in small ones.
+- **Against wire v10**, the previous format: with many disturbances, the data of wire v11 are about half as old.
+
+The *age* of the data is the time since the newest received reading was taken, divided by the reporting period of its Client. An *age ratio* is the mean age with wire v11 divided by the mean age with the other design, so a value above 1 means that wire v11 has the older data. The tables give the geometric mean of these ratios over networks and seeds, in which each network has the same weight.
+
+### Networks with many disturbances
+
+This is the unseen study, plan 9. Its networks, seeds and verdict rule were fixed before the run, and the rule of wire v11 had not seen these networks.
 
 | Reference | Limit of the Gateway | Age ratio, 95 % interval | Data of wire v11 |
 |---|---|---:|---|
 | **Eight stored readings (default)** | | | |
-| Calendar | All 20 networks | **1.813 [1.742, 1.886]** | older |
-| Calendar | Below 1 % | 1.930 [1.732, 2.150] | older |
-| Calendar | 1 % or more | 1.703 [1.545, 1.876] | older |
+| Static TDMA | All 20 networks | **1.813 [1.742, 1.886]** | older |
+| Static TDMA | Below 1 % | 1.930 [1.732, 2.150] | older |
+| Static TDMA | 1 % or more | 1.703 [1.545, 1.876] | older |
 | Wire v10 | All 20 networks | 0.519 [0.486, 0.554] | younger |
 | **Only the newest reading** | | | |
-| Calendar | All 20 networks | 1.451 [1.360, 1.549] | older |
-| Calendar | Below 1 % | 1.585 [1.449, 1.733] | older |
-| Calendar | 1 % or more | 1.329 [1.247, 1.416] | older |
+| Static TDMA | All 20 networks | 1.451 [1.360, 1.549] | older |
+| Static TDMA | Below 1 % | 1.585 [1.449, 1.733] | older |
+| Static TDMA | 1 % or more | 1.329 [1.247, 1.416] | older |
 | Wire v10 | All 20 networks | 0.574 [0.541, 0.608] | younger |
 
-The "limit" is the share of time in which the Gateway may send. Each Client has the same limit. The 20 modeled networks have 40 to 128 Clients. Links drift, receivers need a stronger signal, interference comes in bursts and extra Beacons are lost, all at the same time. Each network ran with 24 random seeds for each design. The first row is the headline. Its interval says how well the ratio of these 20 networks is known, and over the choice of networks it is [1.412, 2.327]. The other rows have simultaneous intervals. Wire v10 has the queue rule and the planner repairs of v11 here, so its rows compare the packet formats.
+The "limit" is the share of time in which the Gateway may send. Each Client has the same limit. The 20 modeled networks have 40 to 128 Clients. Links drift, receivers need a stronger signal, interference comes in bursts and extra Beacons are lost, all at the same time. Each network ran with 24 random seeds for each design. The first row is the headline. Its interval says how well the ratio of these 20 networks is known, and over the choice of networks it is [1.412, 2.327]. The other rows have simultaneous intervals. Averaged over the 20 networks, the ages themselves are 24.9 reporting periods with wire v11 and 16.5 with static TDMA. Their ratio is only 1.51, because it gives more weight to the networks in which static TDMA has old data. Wire v10 has the queue rule and the planner repairs of v11 here, so its rows compare the packet formats.
 
-With the default queue wire v11 is younger than the calendar in none of the 20 networks, older in 18 and undecided in two. With equal weight for each network and seed, it delivers 45.3 % of the readings against 58.7 %, and the mean age of the delivered readings on arrival is 481 s against 64 s. The calendar is not only ahead with the worst Clients: in the half with the youngest data, the data of wire v11 are 1.924 [1.816, 2.038] times as old. With only the newest reading, wire v11 is younger in two networks, older in 14 and undecided in four.
+With the default queue wire v11 has younger data than static TDMA in none of the 20 networks, older data in 18, and two are undecided. With equal weight for each network and seed, it delivers 45.3 % of the readings against 58.7 %, and the mean age of the delivered readings on arrival is 481 s against 64 s. Static TDMA is not only ahead with the worst Clients: in the half with the youngest data, the data of wire v11 are 1.924 [1.816, 2.038] times as old. With only the newest reading, wire v11 is younger in two networks, older in 14 and undecided in four.
 
-What the calendar has that the schedule does not: every Client owns permanent slots, tuned for each network. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. With its default queue in flash the schedule keeps an accepted reading until it is acknowledged. On these networks the tuning is not the main reason for the lead: in later development runs one common setting, selected on the same 20 networks, did nearly as well, with data 1.028 [1.009, 1.048] times as old as with the tuned settings ([runs](logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)).
+Static TDMA has advantages that the schedule does not have. It knows the initial links and the reporting periods beforehand, while the schedule has one setting for all networks and learns both. It acknowledges nothing, repeats packets blindly, and may drop a reading once it has been sent. With its default queue in flash the schedule keeps an accepted reading until it is acknowledged. On these networks the tuning is not the main reason for the lead: in later development runs one common setting, selected on the same 20 networks, did nearly as well, with data 1.028 [1.009, 1.048] times as old as with the tuned settings ([runs](logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks)).
 
-The loss grows with the share of Clients on weak links: from 1.11 to 2.06 in one network and from 0.96 to 1.15 in another, as this share goes from none to all and the calendar is tuned again at each step. A Client that misses the Beacon cannot use a slot of the table, while the calendar goes on for up to 2 h after one synchronization. The study did not isolate the cause. Later development runs identify contributions from the SF9 Beacon and rescue-slot collisions. The runs counted open-slot collisions, whose contribution is unknown ([runs](logs/test/iteration-095-weak-client-cause.md)). [All 28 cells, seven metrics and the limits](logs/test/iteration-095-plan-9.md)
+The loss grows with the share of Clients on weak links: from 1.11 to 2.06 in one network and from 0.96 to 1.15 in another, as this share goes from none to all and static TDMA is tuned again at each step. A Client that misses the Beacon cannot use a slot of the table, while a Client with static TDMA keeps its slots for up to 2 h after one synchronization. The study did not isolate the cause. Later development runs identify contributions from the SF9 Beacon and rescue-slot collisions. The runs counted open-slot collisions, whose contribution is unknown ([runs](logs/test/iteration-095-weak-client-cause.md)). [All 28 cells, seven metrics and the limits](logs/test/iteration-095-plan-9.md)
 
 ### What the unseen study does not answer
 
@@ -89,7 +99,13 @@ The rows below come from development runs, on networks for which the rule was al
 
 The first row contains the gain of the new queue rule as well as that of the packet format. The share of generated readings that arrive is 1.053 [1.031, 1.078] times as high there. The gain is uneven: at limits of 1 % or more, the half of the Clients with the youngest data has data 1.126 [1.010, 1.301] times as old as that half with the original v10. This interval is a bootstrap over nine network profiles. A Student t interval over the same profiles is [0.959, 1.323], so the increase is not established. Each design is ranked separately, so the halves can be different Clients. [Conditions](docs/research/README.md#iteration-096-model-results)
 
-In 21 stable networks, with none of these disturbances, the data of wire v11 are 0.976 [0.974, 0.978] times as old as those of the calendar. The value of v10 rounds to the same. With each Client reporting every 60 s with probability 0.2 and else every 900 s, the data of v11 are 3 to 9 % younger in the mean at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. A calendar tuned once more leaves 2 to 8 %, and a second simulator shows no difference at 0.7 % ([test](logs/test/iteration-102-calendar-retuned.md)). The calendar is better with 16 Clients, and with 128 Clients at 0.5 % or when all of them report every minute. It is also better with random sampling times, 1.015 [1.013, 1.017], and slightly with weak links, 1.012 [1.003, 1.020], each over eight networks. With lost Beacons and blockage the two cannot be told apart, 0.998 [0.996, 1.001]. With links that drift and no other disturbance the data of v11 are younger, 0.844 [0.821, 0.867]. Even where the mean favors the schedule, very old readings can be rarer with the calendar: in 91 of the 123 cases it had less time with data older than two reporting periods. [All cases](docs/research/README.md#wire-v11-in-the-networks-of-plan-7)
+In 21 stable networks, with none of these disturbances, the data of wire v11 are 0.976 [0.974, 0.978] times as old as those of static TDMA. The value of v10 rounds to the same. Which design is better depends on the network:
+
+- **Wire v11 is better** in larger networks with enough airtime. With each Client reporting every 60 s with probability 0.2 and else every 900 s, its data are 3 to 9 % younger in the mean at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. Static TDMA tuned once more leaves 2 to 8 %, and a second simulator shows no difference at 0.7 % ([test](logs/test/iteration-102-calendar-retuned.md)). With links that drift and no other disturbance the ratio is 0.844 [0.821, 0.867].
+- **Static TDMA is better** with 16 Clients, and with 128 Clients at 0.5 % or when all of them report every minute. It is also better with random sampling times, 1.015 [1.013, 1.017], and slightly with weak links, 1.012 [1.003, 1.020], each over eight networks.
+- **No difference** can be shown with lost Beacons and blockage, 0.998 [0.996, 1.001].
+
+Even where the mean favors the schedule, very old readings can be rarer with static TDMA: in 91 of the 123 cases it had less time with data older than two reporting periods. [All cases](docs/research/README.md#wire-v11-in-the-networks-of-plan-7)
 
 In follow-up simulations on 12 development seeds, pure ALOHA, tuned separately for each of the 20 disturbed networks, kept younger data on average and delivered fewer readings. The data of v11 are 1.972 [1.901, 2.046] times as old, and v11 delivers 45.7 % of the readings against 34.4 %. The model assumes that an ALOHA packet survives a collision if it is 6 dB stronger, and a packet of the schedule in a shared slot does not. How much this contributes was not isolated.
 
@@ -101,7 +117,7 @@ After an outage a full queue used to stay full if the reporting period was so sh
 
 ### Earlier formats
 
-In wire v9 one Beacon first covered many frames. Wire v10 added the list, the rescue slot and a milder reaction to losses. With [one disturbance at a time](docs/research/README.md#plan-7-results-on-the-development-grid) it had younger data than the calendar in 73 of 123 cases and older data in 40, with 10 open. Under [joint disturbances](docs/research/README.md#joint-disturbances-plan-8) it lost, with an age ratio of 1.664 [1.469, 1.884], and that loss led to wire v11 (all `MODEL`).
+In wire v9 one Beacon first covered many frames. Wire v10 added the list, the rescue slot and a milder reaction to losses. With [one disturbance at a time](docs/research/README.md#plan-7-results-on-the-development-grid) it had younger data than static TDMA in 73 of 123 cases and older data in 40, with 10 open. Under [joint disturbances](docs/research/README.md#joint-disturbances-plan-8) it lost, with an age ratio of 1.664 [1.469, 1.884], and that loss led to wire v11 (all `MODEL`).
 
 <a name="limits"></a>
 
@@ -109,7 +125,7 @@ In wire v9 one Beacon first covered many frames. Wire v10 added the list, the re
 
 Nothing is proven on air. The time budgets for signature, encryption and radio changes are design values that a board has to confirm. Next come the [test with two boards](docs/en/BENCH_RUNBOOK.md), a trial with more Clients and an [industrial trial](docs/research/README.md#11-from-the-model-to-an-industrial-trial).
 
-Some Clients pay for others. In a modeled network of 96 Clients with mixed SF, a limit of 1 % and 10 % of Beacons and DATA lost, half report every 60 s and half every 300 s. With the repair above, the data of the slower half are 1.156 [1.088, 1.227] times as old as without it, and 1.101 [1.059, 1.144] times on fresh seeds (`MODEL`). In a network built to show a large effect, with 70 % at 60 s and the others at 600 s, it was 1.252 [1.086, 1.443]. This fault is [open](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). In a crowded network a queue can also stay full.
+Some Clients pay for others. In a modeled network of 96 Clients with mixed SF, a limit of 1 % and 10 % of Beacons and DATA lost, half report every 60 s and half every 300 s. With the repair above, the data of the slower half are 1.156 [1.088, 1.227] times as old as without it, and 1.101 [1.059, 1.144] times on fresh seeds (`MODEL`). In a network built to show a large effect, with 70 % at 60 s and the others at 600 s, it was 1.252 [1.086, 1.443]. This is an [accepted limit](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). In a crowded network a queue can also stay full.
 
 Recovery can be slow. At a very tight limit of 0.35 %, single Clients can remain silent for hours after a fault or a Gateway restart (`HOST_SM`). A restarted Gateway listens for Clients that still use the old rescue slots, but with one such Client it heard nothing in 44.8 % of the restarts if the slot comes in every frame, and in 76.0 % if it comes in every third (`HOST_SM`). Its Beacons and their packets can then collide for a time. [Operating limits](docs/en/OPERATIONS.md#limits-that-remain)
 
