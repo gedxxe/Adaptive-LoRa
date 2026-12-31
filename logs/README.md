@@ -61,6 +61,7 @@ These files support retained results:
 | 101 | [Wire v11 in the basic networks, and calendars with another guard or wrong periods](test/iteration-101-basic-networks.md), `MODEL`, with the [rows of plane and variations](test/iteration-101-basic-rows.csv.gz), the [rows of the joint networks](test/iteration-101-joint-rows.csv.gz) and the [patch](test/iteration-101-wrong-periods.patch) |
 | 101 | [The loss persists with four faults of the schedule repaired and one repaired in part](test/iteration-101-faults.md), and with 20 other changes behind switches in the model, `MODEL`. [Rows, scripts and patches](test/iteration-101-faults/) |
 | 101 | [Where the loss against the tuned calendar comes from](test/iteration-101-ladder.md): the schedule with ideal knowledge step by step, and the calendar with handicaps, `MODEL`, with a return test of the refused candidate, `HOST_SM`. [Rows, scripts and patch](test/iteration-101-ladder/). Fourteen arms have only one to four seeds |
+| 102 | [Wire v11 against pure ALOHA with equal collision rules](test/iteration-102-aloha.md) and with one common ALOHA setting, `MODEL`. [Rows, scripts and patch](test/iteration-102-aloha/) |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
 
