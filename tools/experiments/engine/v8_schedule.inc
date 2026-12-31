@@ -573,7 +573,7 @@ private:
                 const auto waits = [&](const Sample& x) {
                     return x.serial != sample.serial && open(client, x) && fits(client, x, ceiling ? ceiling : e_.s.ceiling);
                 };
-                if (!node.held.serial && !node.behind.empty() && node.behind.back().serial == sample.serial &&
+                if (!open(client, node.held) && !node.behind.empty() && node.behind.back().serial == sample.serial &&
                     (waits(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), waits)))
                     node.oldestTurns = std::max<uint8_t>(node.oldestTurns, 1);
             }
