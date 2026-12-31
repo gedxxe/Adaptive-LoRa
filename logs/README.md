@@ -57,6 +57,7 @@ These files support retained results:
 | 100 | [The state in which four Clients got no slot](test/iteration-100-wait-trap.md) without the rule that refuses such a table (`MODEL`) |
 | 100 | [Random faults in the complete firmware](test/iteration-100-random-faults.md) (`HOST_SM`), 72 runs in Adaptive Mode and 30 in Rotation Mode, one row for each seed |
 | 100 | [The exponent of the score](test/iteration-100-score-exponent.md): the span that the planner chooses with eight exponents at eight limits (`MODEL`) |
+| 100 | Checks at `c5998a88`: [image](build/iteration-100-build.log), native tests in [Adaptive](test/iteration-100-native.log) and [Rotation Mode](test/iteration-100-native-rotation.log), [Python tests](test/iteration-100-python.log) |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
 
