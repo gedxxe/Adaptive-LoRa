@@ -567,7 +567,16 @@ private:
             if (sample.serial != oldest(node, client, ceiling ? ceiling : e_.s.ceiling).serial)
                 node.oldestTurns = sample.serial != node.held.serial ? std::max<uint8_t>(node.oldestTurns, 1) :
                     e_.s.heldTurns ? e_.s.heldTurns : PayloadQueue::kTurnsAfterHeld;
-            else if (node.oldestTurns) --node.oldestTurns;
+            else {
+                if (node.oldestTurns) --node.oldestTurns;
+                // The first of the line is also the newest sample: it uses the turn of the newest one (ERR-300).
+                const auto waits = [&](const Sample& x) {
+                    return x.serial != sample.serial && open(client, x) && fits(client, x, ceiling ? ceiling : e_.s.ceiling);
+                };
+                if (!node.held.serial && !node.behind.empty() && node.behind.back().serial == sample.serial &&
+                    (waits(node.pending) || std::any_of(node.behind.begin(), node.behind.end(), waits)))
+                    node.oldestTurns = std::max<uint8_t>(node.oldestTurns, 1);
+            }
         }
         if (e_.s.wireV9) client.span.push_back(client.attempt);
     }

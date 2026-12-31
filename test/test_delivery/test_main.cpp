@@ -537,10 +537,9 @@ void a_held_sample_takes_turns_with_the_queue_and_is_never_stored() {
     const auto held = start(port);
     TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(submitByte(queue, 6)));
     PayloadPortTestAccess::end(port, held, PayloadResult::MISSING);
-    // The line until record 6 was its first and used its turn, then record 6 as the newest, then the line.
-    constexpr unsigned lineTurns = PayloadQueue::kTurnsAfterHeld + PayloadQueue::kTurnsAfterHeld % 2;
-    for (unsigned i = 0; i < lineTurns + 2; ++i) {
-        TEST_ASSERT_EQUAL_UINT8((i < lineTurns ? i % 2 : i == lineTurns) ? 6 : 1, portFirst(port, kRecordHeaderBytes));
+    // Record 6 at the head of the line is also the newest one and uses both turns, so it never goes twice in a row (ERR-300).
+    for (unsigned i = 0; i < PayloadQueue::kTurnsAfterHeld + 4; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(i % 2 ? 6 : 1, portFirst(port, kRecordHeaderBytes));
         attempt(port, PayloadResult::MISSING);
     }
     TEST_ASSERT_TRUE(hold(7));
@@ -785,7 +784,7 @@ void a_settled_newest_record_does_not_hide_an_older_ready_record() {
     }
 }
 
-void err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready() {
+void err_300_the_newest_queued_record_at_the_head_uses_its_turn() {
     MemoryRecordStore store;
     PayloadQueue queue;
     PayloadPort port;
@@ -794,7 +793,8 @@ void err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready() {
     queue.serviceSpan(port, 0, true);
     submitByte(queue, 1);
     submitByte(queue, 2);
-    for (const uint8_t expected : {2, 1, 2, 2}) {
+    // The third DATA carries record 2 as the head of the line. It is also the newest one, so record 1 goes next.
+    for (const uint8_t expected : {2, 1, 2, 1, 2, 1}) {
         TEST_ASSERT_EQUAL_UINT8(expected, portFirst(port, kRecordHeaderBytes));
         attempt(port, PayloadResult::MISSING);
     }
@@ -1602,7 +1602,12 @@ struct ModelQueue {
     }
     void sent(Item& item, uint32_t token, bool rescue) {
         if (rescue) {}
-        else if (&item == first()) oldestTurns -= oldestTurns != 0;
+        else if (&item == first()) {
+            oldestTurns -= oldestTurns != 0;
+            // The newest sample has had its turn, also as the head of the line. Another ready record goes next.
+            const auto ready = std::count_if(items.begin(), items.end(), [](const Item& x) { return !x.token; });
+            if (held.empty() && &item == &items.back() && ready > 1) oldestTurns = std::max(oldestTurns, 1u);
+        }
         else if (!held.empty() && &item == &held.back()) oldestTurns = PayloadQueue::kTurnsAfterHeld;
         else oldestTurns = std::max(oldestTurns, 1u);
         item.token = token;
@@ -2735,7 +2740,7 @@ int main() {
     RUN_TEST(the_oldest_of_64_open_attempts_is_given_up);
     RUN_TEST(a_refused_size_does_not_block_the_held_sample);
     RUN_TEST(a_settled_newest_record_does_not_hide_an_older_ready_record);
-    RUN_TEST(err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready);
+    RUN_TEST(err_300_the_newest_queued_record_at_the_head_uses_its_turn);
     RUN_TEST(err_301_a_size_refusal_keeps_the_line_turn);
     RUN_TEST(a_newest_record_that_cannot_go_gives_its_turn_to_the_line);
     RUN_TEST(adr_130_a_power_cut_restores_the_turn_and_store_order);
