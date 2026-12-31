@@ -144,6 +144,18 @@ ACM Digital Library were not searched, and no patent database. A systematic revi
 protocol before the search, search these four databases, and let two people
 select the papers.
 
+On 31 December 2026 all 89 references of the report were checked again. Every DOI resolved, and title, authors, venue, year, volume and pages agreed with Crossref or DataCite.
+Four entries lacked a DOI, pages or authors (86 to 89) and were completed. One sentence about work 86 was wrong and is corrected. The search was repeated with Consensus, a general web search
+and OpenAlex (title and abstract: LoRa or LoRaWAN with TDMA, time-slotted, age of information or polling, from January 2026, 51 records; with TDMA, slot allocation, slot scheduling or superframe and gateway, 2023 to 2025, 14 records):
+
+- "TDMA scheduling LoRa network single-channel gateway one radio beacon slot allocation", "adaptive multi-frame TDMA schedule LoRa gateway duty-cycle budget group acknowledgment next transmission announcement"
+- "age of information LoRa LoRaWAN scheduling duty cycle gateway downlink", "scheduled access versus fixed schedule without feedback age of information control overhead duty cycle limited network"
+- "polling protocol LoRa star network gateway polls sensor nodes sequentially half-duplex experiment", "LoRa TDMA protocol implementation gateway node testbed adaptive slot SX1262 SX1276"
+
+It added works 90 to 92. No design with all parts of the [first contribution](../research/README.md#what-is-new) was found. Two journal papers of 2026 have titles close to the topic, but neither text nor abstract could be opened, so they are not cited:
+G. Suman et al., a duty-cycle aware MAC protocol with bit mapping, *Ad Hoc Networks*, vol. 193 ([DOI](https://doi.org/10.1016/j.adhoc.2026.104366)), and M. A. Farmahini Farahani and M. Kargahi, software-defined time-slotted scheduling, *Pervasive and Mobile Computing*, vol. 122 ([DOI](https://doi.org/10.1016/j.pmcj.2026.102250)).
+They must be read before a submission.
+
 ### Reading still needed
 
 The numbers are those of the [report](../research/README.md#references). Before a
@@ -152,9 +164,9 @@ submission every work must be read in the published version.
 | Read so far | Works |
 |---|---|
 | In full | 5, 18, 85 |
-| Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77, 84 |
+| Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77, 84, 86 to 90 |
 | In part | 1, 4, 19, 26, 79 (one clause) and 80 (sections 4.1 to 4.3) |
-| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83 |
+| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83, 91, 92 |
 | 39 to 67 | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, work 85 as the accepted manuscript, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
