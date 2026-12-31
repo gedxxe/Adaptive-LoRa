@@ -200,8 +200,8 @@ missed can, if somebody replays it late (ADR-117).
 ## Diagnose a fault
 
 1. Send `status`. In `mode=PROVISIONING` read `validity` in `CONFIG`.
-   `RF_PROFILE` shows `reason=rf_profile_missing` for every missing or refused
-   role record, so do not use it for the cause. `nvs_missing_or_unreadable` is
+   `RF_PROFILE` shows the same reason. Images before iteration 100 show
+   `rf_profile_missing` there for every cause. `nvs_missing_or_unreadable` is
    normal on a new board: install its image. A `validity` of
    `rf_profile_missing` with `stored_schema=1` or `2` needs [a regional profile](#add-a-regional-rf-profile-to-an-older-record).
    `security_missing` or `security_invalid_record` needs the board's own

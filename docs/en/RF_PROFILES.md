@@ -76,8 +76,7 @@ digital-modulation route of § 15.247(a)(2) requires a measured 6 dB bandwidth o
 `validateConfig` ends with `checkRfCompliance`
 ([source](../../src/common/config/rf_compliance.cpp)). The first failed
 check names the reason in `CONFIG_INVALID` and in `validity` of `CONFIG`.
-`RF_PROFILE` then describes the built-in defaults and always shows
-`reason=rf_profile_missing`.
+`RF_PROFILE` then describes the built-in defaults, with the same reason.
 `validateConfig` checks the record's frequency and power against the board
 first, so a value outside the board range reports `invalid_frequency` or
 `invalid_tx_power` before any profile check.
@@ -223,7 +222,7 @@ replace with a measurement.
 
 | Term | Value | Derivation | Status |
 |---|---:|---|---|
-| Signing allowance | 200 ms | 121.595 ms measured P-256 signing (ERR-075) plus 50 %, rounded up to 40 ms | One measurement on one board |
+| Signing allowance | 200 ms | 121.595 ms measured P-256 signing (ERR-075) plus 50 %, rounded up to a multiple of 40 ms | One measurement on one board |
 | Verification allowance | 300 ms | More than twice the signing time | Provisional, NOT MEASURED |
 | Encryption or decryption of DATA | 40 ms per side | AES-CCM on at most 113 B | Provisional |
 | Hand-over to the application | 20 ms | Assumed | Provisional |

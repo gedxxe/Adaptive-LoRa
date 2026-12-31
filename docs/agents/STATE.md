@@ -12,10 +12,10 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 099 |
-| Last error entry | ERR-303 |
+| Last iteration | 100 |
+| Last error entry | ERR-304 |
 | Last decision | ADR-130 |
-| Next numbers | Iteration 100, ERR-304, ADR-131 |
+| Next numbers | Iteration 101, ERR-305, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -105,19 +105,13 @@ The wire v11 rule is frozen. The next evidence is from boards.
 
 Work on boards starts when the owner asks for it.
 
-1. Follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order): one pair with the wire-v11 image, the profile
-   `ID_920_923` and the supplied dipole antennas, first at close range (B7, B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 to v10 do not
-   understand this image. A board that sent with older firmware stays off for 1 h first.
-   [Route](README.md#prepare-a-test-with-two-boards)
-2. Security and slot timing on the same pair (B2, B3). They decide whether the
-   time budgets of the calendar hold. They need no change on the boards and can also run before B4. The three restart runs follow.
-3. Slots of one live Client among 128
-   registered ones, in both modes, and conformance of the schedule (B14).
-   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
-4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
+1. The [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) of the runbook, with one pair. That table
+   has the order, the pass criteria and the files to save. Open evidence there: the boards, their site and their roles (B7, B8, B9), the first delivery (B1),
+   range (B4), security and slot timing, which decide whether the time budgets of the calendar hold (B2, B3), and conformance of the schedule (B14).
+   Boards with wire v7 to v10 do not understand this image. A board that sent with older firmware stays off for 1 h first.
+2. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
-5. CI settings of the owner (H23).
+3. CI settings of the owner (H23).
 
 ## Milestones
 

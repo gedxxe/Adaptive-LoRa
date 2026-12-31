@@ -63,7 +63,7 @@ Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备�
 
 `validateConfig` 最后调用 `checkRfCompliance`（[源码](../../src/common/config/rf_compliance.cpp)）。
 第一个未通过的检查在 `CONFIG_INVALID` 和 `CONFIG` 的 `validity` 中给出原因。
-此时 `RF_PROFILE` 描述内置默认值，始终显示 `reason=rf_profile_missing`。
+此时 `RF_PROFILE` 描述内置默认值，并显示与 `validity` 相同的原因。
 `validateConfig` 先按板卡检查记录的频率和功率，因此超出板卡范围的值在配置检查之前就报告
 `invalid_frequency` 或 `invalid_tx_power`。
 

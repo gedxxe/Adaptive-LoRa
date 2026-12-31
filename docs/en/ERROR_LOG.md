@@ -52,7 +52,6 @@ No entry below reports a lost accepted record, a nonce used twice or a radio tha
 | ERR-010 | The logger checks free space but cannot prove that the serial driver never waits. | None seen. A serial line that blocks can make a board miss a slot. The record stays in the queue. | B1, B6 |
 | ERR-108 | New core dumps are suppressed (ADR-082). A board flashed earlier can still hold an old dump with stack contents. | Only boards that ran older firmware: somebody who gets such a board could read keys from the old dump. | B6, and erase the region when a board leaves service |
 | ERR-139 | The software reserves the maximum transmit charge. The real time on air below, at and above the limit is not measured. It blocks a deployment, not the authorized test of one pair. | The host tests do not prove that a site keeps its airtime limit. Do not deploy on their word alone. | B10 |
-| ERR-167 | `RF_PROFILE` gives `rf_profile_missing` for a record that was refused for another reason. The radio stays off. | The line names a wrong reason. The radio stays off, so nothing unsafe is sent. | Repair in `FirmwareRuntime::showRfProfile`: print the load error as the reason, with a test in `test_runtime`. Until then read `validity` in the `CONFIG` line |
 | ERR-293 | In some mixed networks near full load the Clients with the longer report period get older data, because others empty their queues. | These Clients have data up to 1.16 times as old in the model. No record is lost, and a `LATEST_VALUE` queue does not have the fault. | A planner rule that drains without this loss, with limits that count the neighbours apart |
 | ERR-295 | After a Client that missed the Beacon sends in a reserved SF9 slot, each later miss of that span counts as a loss, not one for each Beacon. | A Client on a weak link can get a higher SF than it needs, which costs airtime. No record is lost. | The owner decides whether the frozen planner changes. One place for a repair is `slotEmpty()`. `DeadSpan` leaves out this Client too. The effect is small |
 | ERR-299 | The Gateway learns a wrong report rate for a Client when an older record of the queue arrives before the newest one. | The Gateway expects more samples of this Client than it makes. No record is lost. | A change of the planner. The exact period gave no gain in the model |
@@ -383,7 +382,7 @@ of a high SF is part of the results for wire v7 in the
 
 ## ERR-167 — RF_PROFILE reports a missing profile for a refused record
 
-Severity LOW, diagnostics. Status OPEN.
+Severity LOW, diagnostics. Status CLOSED — VERIFIED on the host.
 Iteration 088, `FirmwareRuntime::showRfProfile`, firmware 0.3.0-alpha.1.
 
 When the firmware refuses a role record, the configuration in memory keeps
@@ -394,6 +393,10 @@ sources, not with the whole runtime: a Gateway record for `ID_920_923` at
 22 dBm and 6.0 dBi gives `validity=rf_eirp_exceeds_limit` in the `CONFIG`
 line and `rf_profile_missing` in the `RF_PROFILE` line. The radio stays off in
 both cases. No fix in this iteration, because the firmware stays unchanged.
+
+Iteration 100, `fda95d13`. `RF_PROFILE` now prints the load error as its reason, the same text as `validity` in
+`CONFIG`. The radio state did not change. Test: `a_refused_record_gives_its_own_reason_in_the_rf_profile_line` in
+`test_runtime`. Not checked on a board.
 
 ## ERR-170 — The Gateway spent its hourly airtime in the first minutes
 
@@ -1143,3 +1146,13 @@ Behind it stood an older fault. Each start used the same stream number, so the G
 No study used these rows, and no document quotes them. The experiment engine already took the boot number as the stream. The firmware needed no change.
 
 Why nobody saw it earlier: these experiments run in the nightly job, and a pull request runs that job only if it changes a file that the job names. `client_restart_invariants` now runs in the ordinary native suite. It restarts two Clients in both modes and fails with the old code. It also asks that each of them delivers a new sample after the restart.
+
+## ERR-304 - The results pages called a geometric mean of ratios a ratio of mean ages
+
+Severity LOW, documents. Status CLOSED — VERIFIED by recomputation. Found on 2026-12-31 by two readers independently, with own programs on the archived rows. No number of a record changed.
+
+Both README pages, the state page and the abstract of the report described 1.813 of Plan 9 as the mean age with wire v11 divided by the mean age with the calendar. It is the geometric mean of the paired ratios for each network and seed, in which each network has the same weight. The ratio of the arithmetic mean ages, 24.93 and 16.49 report periods, is 1.51. Against wire v10 the two values are 0.519 and 0.502. The verdict of Plan 9 uses the geometric mean by its plan and does not change.
+
+The same check found intervals that are too narrow. The records of iterations 095 to 097 use percentile bootstraps over 9 to 20 profiles or seeds. With a t interval three quoted ones hold 1: 1.126 [1.010, 1.301] becomes [0.959, 1.323], 0.941 [0.885, 0.998] at a limit of 2 % becomes [0.881, 1.006] and 1.154 [1.007, 1.298] becomes [0.992, 1.342]. They are development results, and the report no longer states a difference on them. The t intervals were computed after the results were known.
+
+Repaired in `91036c9a`, `8df5f922` and the documents of iteration 100. The logs [iteration-095-plan-9](../../logs/test/iteration-095-plan-9.md), [iteration-097-grid-move](../../logs/test/iteration-097-grid-move.md) and [iteration-099-candidate](../../logs/test/iteration-099-candidate.md) have a dated correction at their end.

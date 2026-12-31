@@ -70,3 +70,7 @@ python -m tools.grid_move_record --check
 | P | 1123 | 6.3 | 23 of 3755 | 33 |
 | N | 536 | 0.0 | 0 of 3762 | 0 |
 <!-- queue-judgement-end -->
+
+## Correction, 2026-12-31
+
+The text above is unchanged. "N is worse" and "Without a move all Clients wait 25.5 s [0.7, 57.2] longer" rest on a percentile bootstrap over 16 seeds, which is too narrow for so few. With a t interval over the same 16 paired differences the added wait is 25.5 s [-8.7, 59.7], and for the blind Clients 40.4 s [-8.5, 89.4], so it is not shown that N is worse ([ERR-304](../../docs/en/ERROR_LOG.md)). The decision to keep P does not need it: a repair had to meet the two limits, and no rule met them.

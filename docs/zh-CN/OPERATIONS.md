@@ -164,8 +164,8 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 
 ## 诊断故障
 
-1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity`。角色记录缺失或被拒绝时，`RF_PROFILE` 总是显示
-   `reason=rf_profile_missing`，不能用来判断原因。`nvs_missing_or_unreadable` 对新板属于正常：安装它的镜像。
+1. 发送 `status`。`mode=PROVISIONING` 时，查看 `CONFIG` 中的 `validity`。`RF_PROFILE` 显示与 `validity` 相同的原因。
+   迭代 100 之前的镜像在此处对所有原因都显示 `rf_profile_missing`。`nvs_missing_or_unreadable` 对新板属于正常：安装它的镜像。
    `validity` 为 `rf_profile_missing` 且 `stored_schema=1` 或 `2` 时，需要[区域射频配置](#add-a-regional-rf-profile-to-an-older-record)。
    `security_missing` 或 `security_invalid_record` 时，需要该板自己的镜像。
    `delivery_store_unavailable` 表示存有旧凭据的样本、读取出错或存储已损坏。先不要擦除：

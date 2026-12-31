@@ -170,7 +170,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 
 处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
 `scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，各行显示内置默认值，而不是记录内容。
-此时无论原因为何，`RF_PROFILE` 都报告 `reason=rf_profile_missing`，因此应以 `validity` 为准。
+此时 `RF_PROFILE` 显示与 `validity` 相同的原因。
 
 <a name="changing-a-setting"></a>
 

@@ -176,8 +176,7 @@ packet airtimes. The period is one frame. Right after boot `available_us` is 0 a
 A board in provisioning reports `scope=needs_rf_profile` for a record without a
 profile. For every other error it reports `scope=inactive_defaults` with the reason in
 `validity`. If the role record is missing or refused, the lines show the built-in
-defaults instead of the record. `RF_PROFILE` then reports `reason=rf_profile_missing`
-whatever the cause is, so read `validity`.
+defaults instead of the record. `RF_PROFILE` then gives the same reason as `validity`.
 
 ## Changing a setting
 

@@ -250,3 +250,17 @@ The worker ran the checks on macOS arm64. Python 3.11.18 passed 484/484 after re
 Consistency, inventory, claims, figures and four record checks passed. The worker rendered and inspected four algorithm PNGs and the eight updated SVGs. A separate reviewer checked the earlier report and figures and found the issues corrected here. The final corrections were checked by their author only.
 
 The firmware image and remaining native suites were not run. Board recovery, timing, range and other on-air behavior are NOT MEASURED. G5 stays open for review and board evidence.
+
+## Iteration 100 audit, documents and paper
+
+2026-12-31, open. Integration branch `claude/100-audit` from `main` at `cf534d5d2bf98aed992919ed200b0e6c7cd4dc68`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged. No rule, packet format or result of Plan 9 changed. [Scope](../agents/STATE.md#scope-of-the-current-iteration)
+
+**Firmware.** `RF_PROFILE` gives the load error of a refused role record (ERR-167, `fda95d13`), with a test in `test_runtime`. No board ran it.
+
+**Numbers.** Programs that use no code of the repository computed the tables of Plans 7, 8 and 9 and the judged rows of iterations 095 to 099 again from the raw rows. The values agree. The description of the headline did not: it is a geometric mean of paired ratios, and three development intervals hold 1 with a t interval (ERR-304, `91036c9a`, `8df5f922`). Without archived rows and not computed again: 1.237, 1.448, 1.064 and 1.252 of iteration 096, and the ages of the candidate of iteration 099.
+
+**Documents.** Error entries ERR-164 to ERR-272 that are closed and iterations 089 to 094 moved to their index, with the full text at `cf534d5d`. The [first tests on boards](BENCH_RUNBOOK.md#the-first-tests-in-order) have one order, and the [handoff page](../agents/README.md#continue-on-another-computer) says how to continue on another computer. The workflow [`windows.yml`](../../.github/workflows/windows.yml) runs the setup page on Windows up to the serial port.
+
+**Checks of the documents.** `check_consistency.py`, `inventory.py`, `claims --check`, `figures.draw --check` and the record checks passed on macOS arm64. The complete check of `main` is in the [state](../agents/STATE.md#present-numbers).
+
+**Open.** The paper, the merge and its CI run. Everything on air is NOT MEASURED.

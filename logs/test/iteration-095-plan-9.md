@@ -358,3 +358,11 @@ Open cells with a ratio above 1. Newest only against v10: none; newest only agai
 
 Runs: 4032. Undefined values: 0. Failed attempts: 0. Comparisons: 1 primary and 867 adjusted.
 <!-- queue-judgement-end -->
+
+## Correction, 2026-12-31
+
+The text above is unchanged. Three of its statements need a correction ([ERR-304](../../docs/en/ERROR_LOG.md)). No number of the tables and no verdict changes.
+
+- **Estimand.** The ratios are geometric means of the paired ratios of each network and seed. "1.8126 times as old" is not the ratio of the mean ages, which is 24.93 / 16.49 = 1.51.
+- **N01 against wire v10, newest sample only.** The summary gives 1.009 [1.007, 1.011], which is the unadjusted interval. The adjusted interval of the table is 1.009 [1.005, 1.014].
+- **"For joint disturbances in general."** The interval over the scenarios, [1.4119, 2.3269], describes the 20 designed networks and the generator that made them. It does not say how other networks with joint disturbances behave, and nothing about networks on air.
