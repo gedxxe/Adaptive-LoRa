@@ -12,7 +12,7 @@ RAM 66,768 of 327,680 B. Flash 497,648 of 3,342,336 B.
 
 ## Stack of the main loop
 
-For each function the analysis adds its own frame and the deepest path of direct calls below it. It does not follow calls through a pointer, it cuts recursion, and it leaves out interrupts. So the values are a lower bound of the need. The stack of the loop task has 8,192 B.
+For each function the analysis adds its own frame and the deepest path of direct calls below it. It does not follow calls through a pointer, it cuts recursion, and it leaves out interrupts. So the value is neither an upper nor a lower bound: these calls can add to it, and the deepest static path may never run. The measured margin on a board decides. The stack of the loop task has 8,192 B.
 
 ```sh
 python stack.py .pio/build/heltec_wifi_lora_32_V3_secure/firmware.elf xtensa-esp32s3-elf-objdump 'FirmwareRuntime::(loop|setup|status)\(\)$' 'MulticlientLink::(gateway|receiveBeacon|launchData)\('
@@ -68,7 +68,7 @@ Millions of instructions, seeds 1 to 4, 10,000 random states and 10,000 steps of
 | 4 | no | 1.73 | 5.03 | 10.74 |
 | 4 | yes | 3.89 | 16.09 | 36.26 |
 
-The search finds a different maximum for each seed, from 27.70 to 47.00 with the list. A costlier state can exist.
+The search does not repeat from its seed, because it keeps a change when the counted cost is higher and this count has noise. A second reader ran the same program again: 50.67 and 51.08 with the list for seeds 1 and 3, 13.84 and 12.39 without. The largest count of both runs is 51.08 million instructions. The mean and the worst random state agree within 2 %. A costlier state can exist.
 
 ## Programs
 
