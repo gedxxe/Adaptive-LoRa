@@ -54,6 +54,8 @@ These files support retained results:
 | 099 | [The refused candidate](test/iteration-099-candidate.md) with the [return test](test/iteration-099-return.csv) and the [mean age of each run](test/iteration-099-candidate-model.csv) (`MODEL`), set, cell and seed. The adaptive columns come from the engine of local commit `d5609b90` with added observation counters, the calendars from the engine of plan 9 (`90630206`). `age_beacon_sf` uses the first, unweighted choice of the SF, `candidate_beacon_sf` is the choice of the candidate. Seed 903001 has only stock and the queue part: the ratio 0.917 of the queue part alone includes it, all other ratios do not, and with the same 11 seeds it is 0.913 [0.899, 0.928]. The engine of this repository at `8df5f922` gave the same `age_stock` and the same `age_candidate` at SF9 in all 2,332 runs with seeds 903002 to 903012. It has no option for a Beacon at SF10, so the other 418 candidate runs cannot be repeated with it. |
 | 099 | Checks of the report branch: [Python tests](test/iteration-099-report-python.log), [three native suites in both modes](test/iteration-099-report-native.log) |
 | 100 | [Stack and planner cost for 128 Clients](test/iteration-100-resources.md), static analysis and instruction counts on the host |
+| 100 | [The state in which four Clients got no slot](test/iteration-100-wait-trap.md) without the rule that refuses such a table (`MODEL`) |
+| 100 | [Random faults in the complete firmware](test/iteration-100-random-faults.md) (`HOST_SM`), 72 runs in Adaptive Mode and 30 in Rotation Mode, one row for each seed |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
 
