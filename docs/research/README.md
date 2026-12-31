@@ -637,7 +637,7 @@ An entry with $`j`$ slots costs $`16+j`$ bits instead of $`11j`$, but in a table
 | 0.7 % | 5.5 (61, 22) | 8.2 (53, 26) | 11.6 (32, 22) |
 | 1 % | 8.5 (64, 15) | 11.8 (53, 18) | 17.1 (32, 15) |
 
-More slots for each entry help little: the Client's own limit allows a slot at SF7 only every 5, 4 or 3 frames at the three limits. With equal $`j`$ the most is 8.4 with $`j=6`$ at 0.5 %, and 12.0 and 17.9 with $`j=5`$ at 0.7 and 1 %.
+More slots for each entry help little: the Client's own limit allows a slot at SF7 only every 5, 4 or 3 frames at the three limits. With equal $`j`$ the most is 8.4 with $`j=6`$ at 0.5 %, 11.6 with $`j=4`$ at 0.7 % and 17.9 with $`j=5`$ at 1 %.
 
 **With a list.** A slot in the list costs one bit, its later acknowledgment, beside the fixed part $`U`$ of (1). The table shows the most slots in 15 s at SF7 and 32 B with $`n=o=e=0`$, in brackets the slots and frames that reach it. These are upper values from the airtime, the time of the frames and the number of members. A given set of Clients can get less.
 
