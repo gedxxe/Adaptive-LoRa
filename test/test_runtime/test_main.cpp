@@ -720,6 +720,16 @@ void schema_1_and_2_records_keep_the_radio_off_until_reprovisioned() {
     }
 }
 
+// ERR-167: RF_PROFILE names the reason why the record was refused, like CONFIG.
+void a_refused_record_gives_its_own_reason_in_the_rf_profile_line() {
+    Device device;  // The namespace opens and holds no role record.
+    device.runtime.setup();
+    device.loops(64);
+    TEST_ASSERT_TRUE(device.logged("validity=nvs_missing_or_length"));
+    TEST_ASSERT_TRUE(device.logged("tx_allowed=0,reason=nvs_missing_or_length"));
+    TEST_ASSERT_EQUAL_UINT(0, device.radio.traceLength);
+}
+
 // A Gateway's duty bucket starts empty. Its first Beacon needs enough
 // credit for the nominal packet and its watchdog reserve.
 void duty_cycle_profile_defers_the_first_beacon_after_a_reset() {
@@ -1559,6 +1569,7 @@ int main() {
     RUN_TEST(legacy_frequency_mismatch_starts_the_radio_and_leaves_the_client_silent);
     RUN_TEST(bound_credentials_run_only_with_the_generation_profile);
     RUN_TEST(schema_1_and_2_records_keep_the_radio_off_until_reprovisioned);
+    RUN_TEST(a_refused_record_gives_its_own_reason_in_the_rf_profile_line);
     RUN_TEST(duty_cycle_profile_defers_the_first_beacon_after_a_reset);
     RUN_TEST(a_row_of_failed_retunes_gives_one_log_line);
     RUN_TEST(radio_supervisor_waits_for_the_observed_beacon_pace);
