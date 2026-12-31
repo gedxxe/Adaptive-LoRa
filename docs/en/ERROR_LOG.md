@@ -1199,3 +1199,15 @@ Severity MEDIUM, test only. Status CLOSED — VERIFIED (`HOST_SM`). `test/test_v
 Expected: the bench fails if a Client uses one nonce twice under one key. The key comes from Client, session and boot number, and the nonce from boot number and frame. Observed: the check compared the whole header with slot, spreading factor and length, and left out the boot number. Two DATA of one Client in one frame with different slots repeat a nonce and passed. Two tests of `test_span_evidence` had the same weakness.
 
 Repair: `49366237` and `3cfa5c63`. The checks now compare Client, session, frame and boot number. With them no run of the bench and none of the [102 runs with random faults](../../logs/test/iteration-100-random-faults.md) repeats a nonce. The firmware refuses a second DATA in one frame itself, and `wire_round_trip_and_authenticated_data_fields` in `test_wire_v9_security` tests this without the bench.
+
+## ERR-309 - The bound on the wait left out DATA in rescue slots
+
+Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`). Proposition 3 of the [report](../research/README.md#bound-on-the-wait) and `tools/experiments/bounds/wait_bound.py`. Found on 2026-12-31 by a second reader of the proof. The firmware does what its documents say, and no recorded result changes.
+
+Expected: each Client that waited more than 16 Beacons may send at SF10, so the Gateway can serve these Clients in their order. Observed: DATA in a rescue slot renews the last send time of its Client (`MulticlientLink::receiveData`), but `rescueTaken` leaves its last turn as it was (ADR-125). The Client keeps its place in front, and its own limit blocks it for up to 27 frames at 0.5 % and 12 at 1 %. The proof did not count such Clients, so the old values were not proved when rescue DATA arrives.
+
+Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. The bound that always holds is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
+
+The check also found a missing premise. The Gateway counts the Beacons since the last turn in 16 bits. If a Client gets only rescue DATA through for 65,536 Beacons, its count starts at 0 again and it loses its place for 16 more. A constructed state of the planner shows this. Whether a network can reach it is not known, and it takes at least 11 days. The report now excludes it.
+
+Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.

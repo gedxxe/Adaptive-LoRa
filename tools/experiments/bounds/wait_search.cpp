@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Search for the longest wait for a table slot (Proposition 3 of the report): 128 Clients with hostile announcements run
-// through the slot tables of the firmware. Usage: wait_search PPM SFMODE BEACONS SEED [BACK]. PPM 0 means no limit,
+// through the slot tables of the firmware. Usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]]. PPM 0 means no limit,
 // SFMODE 0 SF10 for all, 1 random, 2 SF10 for the Clients that wait and SF7 for the others.
 // BACK 1: two of three spans are taken back, as after a Beacon that nobody heard.
+// RESCUE: DATA in rescue slots from Clients that wait too long, one in a frame at most. 1 from those that wait longest,
+// 2 from random ones, 3 as 1 but only in every second frame. Such a Client keeps its place and is blocked by its own limit.
 // wait_search cases: three steady networks in which tables of turns must not starve a Client.
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,9 @@ constexpr uint8_t kCeiling = 32;
 
 struct Network {
     const double ppm;
+    const int rescue = 0;
+    std::mt19937 choice{7};
+    unsigned rescues = 0;
     C c[N]{};
     uint32_t sent[N]{}, last[N]{}, frame = 1000;
     unsigned lastB[N]{}, worst = 0, worstF = 0, longest = 0, turnTables = 0, lists = 0, left = 0, least = 999;
@@ -66,8 +71,22 @@ struct Network {
         slots = uint8_t(count);
         const auto pace = std::max<uint32_t>(t.frames, gap(ss::beaconAir(t.bits(), t.frames, fb)));
         longest = std::max(longest, unsigned(pace));
+        if (rescue) receiveRescue(b, pace);
         frame += pace;
         return true;
+    }
+    // As in MulticlientLink::receiveData(): sent changes, lastTurn does not.
+    void receiveRescue(unsigned b, uint32_t pace) {
+        unsigned order[N], n = 0;
+        for (unsigned p = 0; p < N; ++p) if (uint16_t(b + 1 - c[p].lastTurn) > ss::kWaitBeacons) order[n++] = p;
+        std::sort(order, order + n, [&](unsigned x, unsigned y) { return c[x].lastTurn != c[y].lastTurn ? c[x].lastTurn < c[y].lastTurn : x < y; });
+        if (rescue == 2) std::shuffle(order, order + n, choice);
+        for (unsigned k = 0; k < n && k < pace; k += rescue == 3 ? 2 : 1) {
+            const auto p = order[k];
+            worst = std::max(worst, b - lastB[p]);
+            lastB[p] = b, last[p] = sent[p] = frame + pace - 1 - k;
+            ++rescues;
+        }
     }
     unsigned end(unsigned beacons) {
         for (const auto b : lastB) worst = std::max(worst, beacons - b);
@@ -106,13 +125,13 @@ int cases() {
 
 int main(int n, char** a) {
     if (n == 2 && !strcmp(a[1], "cases")) return cases();
-    if (n < 5) return puts("usage: wait_search PPM SFMODE BEACONS SEED [BACK] | wait_search cases"), 2;
+    if (n < 5) return puts("usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]] | wait_search cases"), 2;
     const int mode = atoi(a[2]);
     const unsigned beacons = unsigned(atoi(a[3]));
     const bool back = n > 5 && atoi(a[5]);
     std::mt19937 g(unsigned(atoi(a[4])));
     auto u = [&] { return std::uniform_real_distribution<double>(0, 1)(g); };
-    Network net{atof(a[1])};
+    Network net{atof(a[1]), n > 6 ? atoi(a[6]) : 0};
     uint8_t sf[N];
     bool backlog[N];
     for (unsigned b = 1; b <= beacons; ++b) {
@@ -148,7 +167,7 @@ int main(int n, char** a) {
         }
     }
     net.end(beacons);
-    printf("ppm=%s sf=%d back=%d: longest wait %u Beacons, %u frames (%.0f min); longest gap %u; lists %u, of turns %u; "
+    printf("ppm=%s sf=%d back=%d rescue=%d (%u DATA): longest wait %u Beacons, %u frames (%.0f min); longest gap %u; lists %u, of turns %u; "
            "left overdue Clients out %u times, fewest served then %d\n",
-           a[1], mode, back, net.worst, net.worstF, net.worstF * .125, net.longest, net.lists, net.turnTables, net.left, net.left ? int(net.least) : -1);
+           a[1], mode, back, net.rescue, net.rescues, net.worst, net.worstF, net.worstF * .125, net.longest, net.lists, net.turnTables, net.left, net.left ? int(net.least) : -1);
 }

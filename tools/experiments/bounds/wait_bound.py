@@ -6,6 +6,8 @@
 
 The enumeration covers all feedback sizes while the overdue group is nonempty, also after a span with a list. It holds
 for the Builder that refuses a table of turns that leaves out an overdue Client, and for spans that are not taken back.
+H assumes that every overdue Client may send at SF10. DATA in a rescue slot breaks this: its Client keeps its place in the
+order, but its own pacing blocks it for a while (ERR-309). H_r covers this case.
 See Proposition 3 in docs/research/README.md for the proof and assumptions.
 """
 from dataclasses import dataclass
@@ -35,13 +37,19 @@ BURST_US = AIRTIME[-1] + span.RESERVE_US
 
 
 @cache
-def pacing_frames(air_us, ppm):
+def pacing_frames(air_us, ppm, burst_us=BURST_US):
     """Pacer::spacingFrames with the firmware's fast-clock allowance."""
     if not ppm:
         return 1
     window = WINDOW_US + (WINDOW_US + 9999) // 10000
     limit_us = ppm * WINDOW_US // 1_000_000
-    return 1 + (air_us * window - 1) // ((limit_us - BURST_US) * span.FRAME_US)
+    return 1 + (air_us * window - 1) // ((limit_us - burst_us) * span.FRAME_US)
+
+
+def client_spacing(ppm):
+    """Frames between two SF10 DATA of one Client whose limit is that of the Gateway."""
+    air = span.data_us(PAYLOAD, 10)
+    return pacing_frames(air, ppm, air + span.RESERVE_US)
 
 
 @cache
@@ -90,7 +98,11 @@ def capacity(frames, ppm, feedback, pause):
 
 
 def guaranteed_service(options, waiting):
-    """Lower bound on the number served in order when this many wait."""
+    """Least number of entries of the group in a table that leaves out one of its Clients that may send.
+
+    waiting counts the Clients of the group that may send. Entries of blocked Clients in a later frame count too.
+    CLIENTS if no table can leave one out.
+    """
     best_required_score = 0.0
     for option in options:
         best_required_score = max(best_required_score, score(min(waiting, option.minimum), option.greatest_gap))
@@ -98,7 +110,7 @@ def guaranteed_service(options, waiting):
         if waiting <= option.maximum:
             break
 
-    served = waiting
+    served = CLIENTS
     for option in options:
         if option.minimum == option.entries and score(option.entries, option.full_gap) < best_required_score:
             # If it omitted a Client, it is full of single slots of the group. With fewer than 64 entries less than 10 bits
@@ -110,31 +122,42 @@ def guaranteed_service(options, waiting):
 
 
 def rank_service(ppm):
-    """For each position, the guaranteed number of earliest Clients served."""
-    service = list(range(CLIENTS + 1))
+    """guaranteed_service() for each number of waiting Clients, the least over all sizes of the feedback."""
+    service = [CLIENTS] * (CLIENTS + 1)
     for feedback in FEEDBACK_BITS:
         options = [capacity(frames, ppm, feedback, False) for frames in SPANS]
         options.append(capacity(span.MAX_FRAMES, ppm, feedback, True))
         options = tuple(option for option in options if option is not None)
         for waiting in range(1, CLIENTS + 1):
             service[waiting] = min(service[waiting], guaranteed_service(options, waiting))
-    # The total group can be larger than this Client's position.
-    for rank in range(CLIENTS - 1, 0, -1):
-        service[rank] = min(service[rank], service[rank + 1])
     return service
 
 
-def wait_bound(ppm):
-    """Grace Beacons plus the worst number of Beacons in the overdue group."""
+def wait_bound(ppm, blocked=0):
+    """Grace Beacons plus the worst number of Beacons in the overdue group, of which at most this many may not send."""
     service = rank_service(ppm)
     # worst[rank] bounds every position up to rank, including after extra progress.
     worst = [0]
     for rank in range(1, CLIENTS + 1):
-        worst.append(max(worst[-1], 1 + worst[rank - service[rank]]))
+        # Clients behind this one can be in the group too. It is served, or service[waiting] Clients ahead of it are.
+        worst.append(max([worst[-1], 1] + [1 + worst[rank - service[waiting]]
+                                           for waiting in range(max(1, rank - blocked), CLIENTS + 1) if service[waiting] < rank]))
     return GRACE + worst[-1]
+
+
+def rescue_wait_bound(ppm):
+    """H_r: a frame has at most one rescue slot, and its DATA blocks the Client in the next client_spacing() - 1 frames."""
+    return wait_bound(ppm, client_spacing(ppm) - 1)
+
+
+def undone_bound(bound):
+    """The same with at most two spans taken back before each one that stands."""
+    return GRACE + 3 * (bound - GRACE)
 
 
 if __name__ == "__main__":
     for ppm in LIMITS_PPM:
         label = f"{ppm / 10000:g}%" if ppm else "no limit"
-        print(f"{label}: {wait_bound(ppm)} sent Beacons")
+        free, rescue = wait_bound(ppm), rescue_wait_bound(ppm)
+        print(f"{label}: H {free}, H_r {rescue} sent Beacons; with spans taken back {undone_bound(free)} and "
+              f"{undone_bound(rescue)}; SF10 spacing {client_spacing(ppm)} frames")
