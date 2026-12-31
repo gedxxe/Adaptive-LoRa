@@ -1283,7 +1283,7 @@ Expected: a limited Gateway needs a logged airtime window, and every RF profile 
 
 Repair: `tools/bench_acceptance.py` reports NOT MEASURED for missing Gateway window status when no violation is known. It requires TX permission on every RF profile line. Decimal arithmetic errors use the input error path, with exit code 2 and no input value in the diagnostic.
 
-Check: `test_span_gateway_without_airtime_status_cannot_pass_accounting`, `test_physical_configuration_refuses_inconsistent_rf_and_generation`, and `test_cli_rejects_decimal_overflow_without_echoing_csv_values` failed before the repair. The scorer suite passes on synthetic data. Rescoring a measured capture is pending.
+Check: `test_span_gateway_without_airtime_status_cannot_pass_accounting`, `test_physical_configuration_refuses_inconsistent_rf_and_generation`, and `test_cli_rejects_decimal_overflow_without_echoing_csv_values` failed before the repair. The scorer suite passes on synthetic data. The two measured captures of the first board pair score as before.
 
 ## ERR-313 - Capture join could use evidence from another boot or session
 
@@ -1291,6 +1291,6 @@ Severity MEDIUM, capture join. Status CLOSED - VERIFIED (`HOST`). Iteration 104.
 
 Expected: a reception and a transmission match the row's boot and Gateway session. Observed: a wire v8 reception could survive a Gateway BOOT or match a slot for another Client boot. A transmission from another boot could populate `client_tx` as `yes`. In a span capture, a Client TX logged before any accepted Beacon could match a reception in a later Gateway session with the same frame, slot, node and Client boot. A zero rescue interval also raised an uncaught division by zero.
 
-Repair: `tools/capture_join.py` clears the pending wire v8 reception at Gateway BOOT, matches its Client boot, and attributes Client TX to a specific boot. Span TX with no session evidence retains an unknown session and outcome. Invalid wire v11 rescue intervals are refused with exit code 2 and no input value in the diagnostic.
+Repair: `tools/capture_join.py` clears the pending wire v8 reception at Gateway BOOT, matches its Client boot, and attributes Client TX to a specific boot. Span TX with no session evidence takes the session only when the capture has one Gateway session and no Gateway BOOT; otherwise it keeps an unknown session and outcome. Invalid wire v11 rescue intervals are refused with exit code 2 and no input value in the diagnostic.
 
-Check: the boot, session and rescue interval regressions in `tools/test_capture_join.py` failed before the repair. The join suite passes on synthetic data. Rescoring a measured capture is pending.
+Check: the boot, session and rescue interval regressions in `tools/test_capture_join.py` failed before the repair. The join suite passes on synthetic data. On the two measured captures of the first board pair the joined CSV is byte-identical to the one of the old join.
