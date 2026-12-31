@@ -56,7 +56,7 @@
   \Line{1}{Clients with older records, in turn, in each frame with room}
   \Line{1}{silent Clients by falling $k-p_i$, first frame with room\quad(\textit{not before a pause})}
   \Line{0}{sign and send $\Call{Beacon}(k,F,\mathcal S,\mathbf a,\mathcal E,\texttt{often},\texttt{shift})$ at SF\BeaconSF{} with the tags that still fit}
-  \Line{0}{\For each table and open slot in the span, and open slots in a pause\Do}
+  \Line{0}{\For each table and open slot in the span, and each rescue slot in the span or in a pause\Do}
   \Line{1}{\If DATA authenticates\Then save send time, run Algorithm 3 and deliver}
   \Line{2}{advance history only on a fresh accepted record, excluding backfill}
   \Line{2}{ordinary DATA answers the poll; if ACK-eligible use its hint, else 1 if confirmed or 0}
