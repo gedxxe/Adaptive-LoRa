@@ -255,7 +255,7 @@ def main(argv=None):
                     except serial.SerialException as exc:
                         present = wait_for_port(exc)
                 if present and reason["value"] == "COMPLETE" and not args.no_status:
-                    # One at a time: both answers together would overflow the 16-line log queue.
+                    # One at a time: firmware before ERR-311 had a 16-line log queue that both answers together overflowed.
                     # status comes last, so its log_dropped covers the health lines too.
                     for command in ("health", "status"):
                         request(command)

@@ -1278,7 +1278,7 @@ Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. 
 
 ## ERR-311 - The Gateway can drop part of a startup status reply
 
-Severity LOW, diagnostics. Status FIXED — UNVERIFIED on boards. Iteration 104, `SerialLogger`, firmware 0.4.0-alpha.1, wire v11. Found in an operator report from a bench capture.
+Severity LOW, diagnostics. Status FIXED — UNVERIFIED on boards. Iteration 103, `SerialLogger`, firmware 0.4.0-alpha.1, wire v11. Found in an operator report from a bench capture.
 
 A startup capture should include the complete boot report and the reply to `status`. In the host test, Gateway setup queues 14 lines. The first loop adds `V11_SESSION`, and a `status` request before the first Beacon adds 11 more lines. If four lines have drained when the request is read, 22 lines compete for 16 slots. Six lines are dropped. This is the likely cause of the capture gap. The exact loss in the bench run is unconfirmed.
 
@@ -1290,7 +1290,7 @@ The host checks are `status_during_gateway_startup_includes_health` in `test_run
 
 ## ERR-312 - Missing or refused Gateway evidence could pass bench scoring
 
-Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of the scorer for wire v11.
+Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of the scorer for wire v11.
 
 Expected: a limited Gateway needs a logged airtime window, and every RF profile status in a physical capture permits TX. Observed: removing all Gateway `AIRTIME` lines left `accounted_airtime` at PASS. A second `RF_PROFILE` with `tx_allowed=0` also passed configuration after an earlier `tx_allowed=1`. The Gateway completion lines omit uptime, and the firmware sets `tx_allowed=0` when the record load failed or the radio is unhealthy. A finite number outside the Decimal arithmetic range in an instrument summary or delivery ledger also raised an uncaught overflow.
 
@@ -1300,7 +1300,7 @@ Check: `test_span_gateway_without_airtime_status_cannot_pass_accounting`, `test_
 
 ## ERR-313 - Capture join could use evidence from another boot or session
 
-Severity MEDIUM, capture join. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of wire v8 and span capture joins.
+Severity MEDIUM, capture join. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of wire v8 and span capture joins.
 
 Expected: a reception and a transmission match the row's boot and Gateway session. Observed: a wire v8 reception could survive a Gateway BOOT or match a slot for another Client boot. A transmission from another boot could populate `client_tx` as `yes`. In a span capture, a Client TX logged before any accepted Beacon could match a reception in a later Gateway session with the same frame, slot, node and Client boot. A zero rescue interval also raised an uncaught division by zero.
 
@@ -1310,7 +1310,7 @@ Check: the boot, session and rescue interval regressions in `tools/test_capture_
 
 ## ERR-314 - One wrong read of a snapshot checksum kept a Client off the air
 
-Severity MEDIUM, delivery store. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of the firmware.
+Severity MEDIUM, delivery store. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of the firmware.
 
 Expected: a single wrong read at the start neither keeps the radio off nor hides the newest snapshot (ERR-271). Observed: ERR-271 read the commit word again, but not the contents. A read that returned one wrong bit in the checksum of the newest committed snapshot marked its sector damaged. With no older snapshot `begin` failed; with an older one the scan refused to fall back past the newest. The Client then stayed in provisioning with `delivery_store_unavailable` until the next reset.
 
