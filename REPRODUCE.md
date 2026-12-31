@@ -36,7 +36,7 @@ At the commit that the paper names, in the root of the repository:
 | Joint disturbances, present design | `python -m tools.plan9_record --check` | Ends without an error. The headline is 1.8126 [1.7420, 1.8859] over seeds and [1.4119, 2.3269] over networks. The command first compares the SHA-256 of the archived files |
 | Basic networks and variations, present design | `uv run --no-project --with numpy==2.1.3 --with scipy==1.14.1 python -m tools.v11_basic_tables`, or `python -m tools.v11_basic_tables` where NumPy and SciPy are installed | Schedule against calendar 0.976 [0.974, 0.978] in the 21 basic networks. Simultaneous count over 123 networks: younger data in 76, older in 35, not distinguishable in 12 |
 | The same networks with the earlier design (Plan 7, historical, not the result of the paper) | `python -m tools.v10_tables` | All tables and tests of Plan 7, with its count of 69, 35 and 19 |
-| Bounds on the wait (Proposition 3) | `python -m tools.experiments.bounds.wait_bound` | H 21, 21, 21, 24, 35 and H_r 48, 39, 33, 29, 35 sent Beacons at limits of 0.5, 0.7, 1, 2 % and without a limit |
+| Bounds on the wait (Proposition 3) | `python -m tools.experiments.bounds.wait_bound` | H 21, 21, 21, 27, 35 and H_r 48, 39, 33, 32, 35 sent Beacons at limits of 0.5, 0.7, 1, 2 % and without a limit |
 
 The command for the basic networks reads `logs/test/iteration-101-basic-rows.csv.gz` for the present design and `logs/test/iteration-093-wire-v10-runs.csv.gz` for the baselines. The rows of Plan 8 with the earlier design are in `logs/test/iteration-094-joint-runs.csv.gz`, and those of the runs on the causes in `logs/test/iteration-095-weak-client-cause.csv` and `iteration-095-common-calendar.csv`.
 

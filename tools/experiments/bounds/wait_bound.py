@@ -20,6 +20,7 @@ from tools import model_span_frame as span
 from tools.model_multiclient import Phy, airtime_us
 
 PAYLOAD, CLIENTS, GRACE = 32, 128, 16
+SHORT_SPAN = 8  # kShortSpan: a complete table of at most so many frames ends the search, also with a lower score.
 SPANS = (*range(2, 17), *range(18, 33, 2))
 LIMITS_PPM = (5000, 7000, 10000, 20000, 0)
 WINDOW_US = 3_600_000_000
@@ -82,6 +83,7 @@ class Capacity:
     maximum: int
     greatest_gap: int
     full_gap: int
+    frames: int = span.MAX_FRAMES
 
 
 def capacity(frames, ppm, feedback, pause):
@@ -101,7 +103,29 @@ def capacity(frames, ppm, feedback, pause):
         min(entries, time_capacity(frames, 7, largest)),
         max(frames, pacing_frames(largest, ppm)),
         max(frames, pacing_frames(full, ppm)),
+        frames,
     )
+
+
+def prefix_score(options, waiting):
+    """Score that the best table has at least after the first pass, if no short complete table replaces a better one."""
+    best = 0.0
+    for option in options:
+        best = max(best, score(min(waiting, option.minimum), option.greatest_gap))
+        # No earlier table can be complete. This candidate may end the first pass.
+        if waiting <= option.maximum:
+            break
+    return best
+
+
+def required_score(options, waiting):
+    """Least score of the best table when the search ends. waiting Clients of the group may send.
+
+    A complete table of at most SHORT_SPAN frames becomes the best one also if its score is lower (ERR-310). It serves the
+    group, so it has a slot for each waiting Client. A later table with a list has to beat only this lower score.
+    """
+    return min([prefix_score(options, waiting)] + [score(waiting, option.greatest_gap) for option in options
+                                                   if option.frames <= SHORT_SPAN and waiting <= option.maximum])
 
 
 def guaranteed_service(options, waiting):
@@ -111,13 +135,7 @@ def guaranteed_service(options, waiting):
     serves each Client that may send. Entries of blocked Clients in a later frame count too.
     CLIENTS if no table can leave one out.
     """
-    best_required_score = 0.0
-    for option in options:
-        best_required_score = max(best_required_score, score(min(waiting, option.minimum), option.greatest_gap))
-        # No earlier table can be complete. This candidate may end the first pass.
-        if waiting <= option.maximum:
-            break
-
+    best_required_score = required_score(options, waiting)
     served = CLIENTS
     for option in options:
         if option.minimum == option.entries and score(option.entries, option.full_gap) < best_required_score:

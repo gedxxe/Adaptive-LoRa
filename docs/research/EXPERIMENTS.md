@@ -88,7 +88,7 @@ Use the [record check](../../logs/test/iteration-096-default-queue.md#reproducti
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | H 21, 21, 21, 24 and 35 and H_r 48, 39, 33, 29 and 35 sent Beacons for the listed limits, with the header of wire v11 |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | H 21, 21, 21, 27 and 35 and H_r 48, 39, 33, 32 and 35 sent Beacons for the listed limits, with the header of wire v11 |
 | Tables of the results of wire v10, the earlier design | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells (69, 35 and 19 with simultaneous intervals) |
 | The same cells with wire v11, the present design | `uv run --no-project --with numpy==2.1.3 --with scipy==1.14.1 python -m tools.v11_basic_tables` | Seconds | 0.976 [0.974, 0.978] against the calendar in the 21 basic cells, simultaneous count 76, 35 and 12. [Record](../../logs/test/iteration-101-basic-networks.md) |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |

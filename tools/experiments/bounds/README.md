@@ -30,7 +30,7 @@ python -m tools.experiments.bounds.age_bound .pio/engine/age_bound .pio/engine/s
 
 The bound covers periodic samples and records of 32 B. `wait_search` takes the limit in ppm (0 for none), the SF pattern
 (0 to 2), the number of Beacons and a seed. A fifth argument of 1 takes back two of three spans, as after a Beacon that
-nobody heard. With 2 or 3 the `DeadSpan` of the firmware decides, and a later answer can leave a span that is taken back only in part. The reported waits and bounds count every sent Beacon, also those whose spans are taken back in full or in part. A sixth argument (1 to 3) adds DATA in rescue slots. `wait_search cases` runs three steady networks in which a
+nobody heard. With 2 or 3 the `DeadSpan` of the firmware decides, and a later answer can leave a span that is taken back only in part. The reported waits and bounds count every sent Beacon, also those whose spans are taken back in full or in part. A sixth argument (1 to 3) adds DATA in rescue slots. `wait_search floor PPM SF` prints the table that the Builder chooses for 1 to 128 overdue Clients at one SF; the test compares its score with the floor of the proof. `wait_search cases` runs three steady networks in which a
 turn list once kept some Clients without a slot for all 300 Beacons. It fails if a wait is longer than 35 Beacons.
 
 `score_exponent` needs the copy of the header that `sed` writes. The firmware keeps the square. An argument from 0 to 5 runs one case, and without one all six run in about a minute. It fails if the exponent has no effect. [Result](../../../logs/test/iteration-100-score-exponent.md).
