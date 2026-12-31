@@ -1,0 +1,390 @@
+diff --git a/src/common/protocol/demand_schedule.h b/src/common/protocol/demand_schedule.h
+index e81e4166..88a9be91 100644
+--- a/src/common/protocol/demand_schedule.h
++++ b/src/common/protocol/demand_schedule.h
+@@ -24,6 +24,7 @@ struct Client {
+     uint8_t delivery = 230, unanswered = 0, duePolls = 0, flags = 0;
+ 
+     static constexpr uint8_t kKnownDue = 1, kSample = 2, kAnswer = 4, kPeriod = 8, kIrregular = 16;
++    static constexpr uint8_t kLateOne = 32, kLate = 96;  // Records in a row that lagged behind their announced time (ERR-299).
+     bool answered() const { return flags & kAnswer; }
+     bool delivered() const { return flags & kSample; }
+     bool knownDue() const { return flags & kKnownDue; }
+@@ -84,12 +85,21 @@ inline bool olderRecord(const Client& client, uint32_t frame, uint16_t record) {
+ // announced: the Client told the frame of its next sample. These times do not carry the delay of the slot, so
+ // their distance gives the period.
+ inline void sample(Client& client, uint32_t generated, uint16_t record, bool sameStream, bool announced = false,
+-                   bool interval = false) {
++                   bool interval = false, bool skipLate = false) {
+     if (client.delivered() && !later(generated, client.lastSample) && generated != client.lastSample) return;
+     const uint16_t count = uint16_t(record - client.record);
+     const bool next = client.delivered() && sameStream && count && count < 0x8000;
+     announced = announced && client.knownDue();
+     const uint32_t elapsed = announced && client.lastDue ? client.nextDue - client.lastDue : generated - client.lastSample;
++    // The announced time belongs to the newest sample. An older record of the queue has a lower number than that time asks for.
++    // It must not become the reference of the next interval. The third one in a row counts: the period can have changed.
++    if (skipLate && next && announced && client.lastDue && (client.flags & Client::kPeriod) && elapsed < 0x80000000u) {
++        if (float(count) < client.rate * float(elapsed) - 0.75f && (client.flags & Client::kLate) < 2 * Client::kLateOne) {
++            client.flags = uint8_t(client.flags + Client::kLateOne);
++            return;
++        }
++        client.flags = uint8_t(client.flags & ~Client::kLate);
++    }
+     if (next && elapsed && elapsed < 0x80000000u) {
+         const float seen = std::clamp(float(count) / elapsed, 1.0f / 65536, 16.0f);
+         const bool first = announced && client.lastDue && !(client.flags & Client::kPeriod);
+diff --git a/src/common/protocol/span_schedule.h b/src/common/protocol/span_schedule.h
+index e17892bd..f2579d34 100644
+--- a/src/common/protocol/span_schedule.h
++++ b/src/common/protocol/span_schedule.h
+@@ -3,6 +3,7 @@
+ #pragma once
+ 
+ #include "demand_schedule.h"
++#include <bitset>
+ #include <iterator>
+ 
+ // Wire v11: one Beacon gives the slots of a span, the frames until the next Beacon. A frame is 7.5 s and a
+@@ -118,13 +119,14 @@ inline void rescueTaken(ds::Client& client, uint32_t frame, uint8_t next) {
+     }
+ }
+ // begin: frame of the Beacon. A Client that did not hear it misses all its slots, so for announced samples they count once.
+-inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin) {
+-    const bool answeredSince = client.answered() && client.lastAnswer - begin <= frame - begin;
++// openAnswer: the answer since then came in an open slot. A Client with a later table slot sends there only if it missed the Beacon (ERR-295).
++inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin, bool openAnswer = false) {
++    const bool answeredSince = !openAnswer && client.answered() && client.lastAnswer - begin <= frame - begin;
+     if (client.knownDue() && client.lastTurn == turn && !answeredSince) client.lastPoll = frame;
+     else ds::poll(client, frame, turn, false, true, 0, kCertain);
+ }
+-inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, bool sameStream) {
+-    ds::sample(client, frame, record, sameStream, true, true);
++inline void recordTaken(ds::Client& client, uint32_t frame, uint16_t record, bool sameStream, bool skipLate = false) {
++    ds::sample(client, frame, record, sameStream, true, true, skipLate);
+ }
+ 
+ // A Beacon that no Client heard leaves a span without an answer. Its empty slots say nothing about a Client or its link,
+@@ -342,6 +344,8 @@ struct Rules {
+     float fill = 0.9f;    // Steady slots take at most this share of the slots of a span. 0: no limit.
+     bool drain = true;    // A Client with older records and a period below two rests gets its slots one rest apart (ERR-291),
+                           // unless the table is crowded.
++    bool wideStep = false;   // ERR-307: the rest of a draining Client is not cut to 8 bits.
++    bool spareDrain = false; // ERR-293: choose the table without the drain, then shorten the steps where room is left.
+ };
+ 
+ // Beside ds::Client the Gateway knows sent, the frame of the last DATA of each Client or 0. The functions:
+@@ -356,7 +360,7 @@ public:
+           backlog_(backlog), gap_(gap), rules_(rules) {}
+ 
+     void build(Table& table, uint32_t frame, uint16_t turn, Feedback back) {
+-        drain_ = rules_.drain;
++        drain_ = rules_.drain && !rules_.spareDrain;
+         // In a crowded table more slots for the older records of some Clients would leave others without one.
+         if (!select(table, frame, turn, back) && drain_) {
+             drain_ = false;
+@@ -477,6 +481,7 @@ private:
+         if (!ready) this->known(table, best.frames, back, best.pause);
+         if (!turns_) {
+             others(table);
++            if (rules_.drain && rules_.spareDrain) shorten(table);
+             older(table);
+             if (!best.pause) probe(table);
+         }
+@@ -522,7 +527,7 @@ private:
+             if (useHint_ && c.knownDue() && !c.silent()) announced_[p / 64] |= uint64_t{1} << (p % 64);
+             if (servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax) steady_[p / 64] |= uint64_t{1} << (p % 64);
+             step_[p] = uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
+-            if (drains(p)) step_[p] = uint8_t(spacing_[dataSf_[p] - phy::dataSf]);
++            if (drains(p)) step_[p] = uint8_t(rules_.wideStep ? std::min(kNeverStep, spacing_[dataSf_[p] - phy::dataSf]) : spacing_[dataSf_[p] - phy::dataSf]);
+             const auto tier = priority(p, 0).tier;
+             first_[p] = tier == 3 ? kOverdue : tier == 2 ? 0 : announced(p)
+                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;
+@@ -815,6 +820,52 @@ private:
+         for (uint16_t i = 0; i < n; ++i) if (full(table) || !placeFirst(table, order_[i])) table.complete = false;
+     }
+ 
++    // A Client with older records and a period below two rests gets its slots one rest apart, if the frames have room beside the
++    // slots of all others. No other slot moves to another frame, and the number of frames stays (ERR-293).
++    void shorten(Table& table) {
++        for (uint16_t k = 0; k < count_; ++k) {
++            const auto p = uint8_t((k + turn_) % count_);
++            const auto rest = spacing_[dataSf_[p] - phy::dataSf];
++            if (!backlog_(p) || !announced(p) || steady(p) || rest >= table.frames || std::ceil(cycle(p) - 0.1f) >= float(2 * rest)) continue;
++            uint8_t i = 0, mine = 0, at = 0;
++            for (; i < table.n; ++i) if (table.entries[i].position == p) ++mine, at = i;
++            if (mine != 1) continue;
++            const Slot old = table.entries[at];
++            if (old.offset + rest >= table.frames || (old.every && old.every <= rest)) continue;
++            // The bits of the entry before and after. A group keeps its head as long as it has another member.
++            if (old.group && table.members < 2) continue;
++            const unsigned listBits = table.listBits - (old.group ? 2 + width(table.cycle) : 0);
++            const unsigned repeats = table.repeats + (old.group || !old.every);
++            const unsigned after = tableBits(listed(table) + old.group, repeats) + listBits;
++            if (after > most_ || (old.group && listed(table) >= bf::v10::kListEntries)) continue;
++            uint32_t frames = 0;
++            unsigned slots = 0;
++            bool fit = true;
++            for (unsigned g = old.offset; g < table.frames; g += rest) frames |= uint32_t{1} << g;
++            for (uint8_t g = 0; g < table.frames && fit; ++g) {
++                const bool is = frames >> g & 1, was = has_[p] >> g & 1;
++                slots += is;
++                if (is && !was) fit = number_[g] < kFrameSlots && room(g, slotUs(p, g));
++            }
++            const unsigned all = table.slots + slots - unsigned(std::bitset<32>(has_[p]).count());
++            if (!fit || all > cap_) continue;
++            for (uint8_t g = 0; g < table.frames; ++g) {
++                const bool is = frames >> g & 1, was = has_[p] >> g & 1;
++                if (is && !was) used_[g] += slotUs(p, g), ++number_[g];
++                if (was && !is) used_[g] -= slotUs(p, g), --number_[g];
++            }
++            has_[p] = frames;
++            table.slots = uint8_t(all);
++            table.repeats = uint8_t(repeats);
++            table.listBits = uint16_t(listBits);
++            if (old.group) {
++                --table.members;
++                in_[p / 64] &= ~(uint64_t{1} << (p % 64));
++            }
++            table.entries[at] = {p, old.sf, old.offset, uint8_t(rest)};
++        }
++    }
++
+     void older(Table& table) {
+         for (uint8_t f = 0; f < table.frames; ++f)
+             for (uint16_t i = 0; i < count_ && !full(table); ++i) {
+diff --git a/tools/experiments/engine/fault_switches_test.cpp b/tools/experiments/engine/fault_switches_test.cpp
+new file mode 100644
+index 00000000..ac1f603f
+--- /dev/null
++++ b/tools/experiments/engine/fault_switches_test.cpp
+@@ -0,0 +1,115 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
++// Each repair switch of iteration 101 removes its fault, and the fault is there without it. Exit code 0: all checks hold.
++#define main engine_main
++#include "lora_experiment.cpp"
++#undef main
++namespace experiment {
++// ERR-300: records 1 and 2, each attempt without an ACK. The order of the attempts as one number.
++struct QueueAgreement {
++    static unsigned order(bool repair) {
++        Scenario s;
++        s.periodA = 60;
++        s.clients = 1;
++        s.queueDepth = 8;
++        s.ceiling = 64;
++        s.hours = 24;
++        s.newestFirst = s.holdNewest = s.countRefused = s.wireV9 = true;
++        s.fixHeadTurn = repair;
++        CsvFile disabled{"", "", "", false};
++        Environment env{s, kSfPolicies[0], 904001, disabled};
++        V8Scheduled engine{env, Access::ADAPTIVE};
++        auto& node = env.nodes[0];
++        auto& client = engine.clients_[0];
++        for (uint64_t serial : {1, 2}) {
++            Sample sample;
++            sample.serial = serial;
++            sample.bytes = 32;
++            node.store(s, sample);
++        }
++        unsigned order = 0;
++        for (int i = 0; i < 4; ++i) {
++            const auto sample = engine.choose(node, client);
++            order = 10 * order + unsigned(sample.serial);
++            client.attempt = {uint64_t(i + 1), sample.serial, uint32_t(i + 1), 0, true, true};
++            engine.rememberAttempt(node, client, sample, false);
++            V8Scheduled::endSpan(node, client);
++        }
++        return order;
++    }
++};
++}
++namespace {
++namespace ds = adaptive_lora::demand_schedule;
++namespace ss = adaptive_lora::span_schedule;
++int failed = 0;
++void check(const char* name, bool ok) {
++    std::printf("%s %s\n", ok ? "ok  " : "FAIL", name);
++    failed += !ok;
++}
++// ERR-295: misses of table slots after DATA in a reserved slot of the same span.
++unsigned lossesAfterOpenAnswer(bool repair) {
++    ds::Client c;
++    c.rate = 1;
++    ss::slotAnswered(c, 100, 7, 1, true);
++    ss::slotAnswered(c, 105, 8, 1, true);  // In a reserved slot of the span that began at frame 104.
++    for (uint32_t f = 107; f < 111; ++f) ss::slotEmpty(c, f, 8, 104, repair);
++    return c.duePolls;
++}
++// ERR-299: period of 40 frames. The newest record is lost, and its announcement comes with an older one. Then `missed` samples stay away.
++float learnedRate(bool repair, unsigned missed) {
++    ds::Client c;
++    uint16_t record = 1;
++    uint32_t frame = 1;
++    const auto take = [&](uint16_t number) {
++        ss::slotAnswered(c, frame, 1, uint8_t(40), true);
++        ss::recordTaken(c, frame, number, true, repair);
++    };
++    for (; record < 20; ++record, frame += 40) take(record);
++    const uint16_t older = record;
++    record = uint16_t(record + missed), frame += missed * 40;
++    take(older);
++    ++record, frame += 40;
++    take(record);
++    return c.rate * 40;
++}
++// ERR-307: rest of 258 frames. The last Client sent a moment ago and gets no slot, so the Builder also tries tables with repeats.
++unsigned slotsOfDrainingClients(bool repair) {
++    constexpr uint16_t kClients = 5;
++    static ds::Client clients[kClients];
++    for (auto& c : clients) {
++        c = {};
++        ss::slotAnswered(c, 1, 1, 40, true);
++        c.rate = 1.0f / 300;
++        c.nextDue = 300;
++        c.flags |= ds::Client::kSample;
++    }
++    static const uint32_t sent[kClients]{0, 0, 0, 0, 299};
++    ss::Rules rules;
++    rules.wideStep = repair;
++    rules.minFrames = rules.maxFrames = 8;
++    rules.group = 0;
++    ss::Table table;
++    ss::Builder(clients, sent, kClients, 32, true, [](uint8_t) { return uint8_t(10); }, [](uint8_t) { return 258u; },
++                [](uint8_t) { return true; }, [](uint32_t) { return 2u; }, rules).build(table, 300, 2, {});
++    unsigned steps = 0;
++    for (uint8_t i = 0; i < table.n; ++i) steps += table.entries[i].every;
++    return steps;
++}
++}  // namespace
++int main() {
++    check("ERR-295 is there without the switch", lossesAfterOpenAnswer(false) > 1);
++    check("ERR-295 counts at most one loss with it", lossesAfterOpenAnswer(true) <= 1);
++    std::printf("rate x period after 8 and 20 missed samples: %.2f %.2f, repaired %.2f %.2f\n", learnedRate(false, 8), learnedRate(false, 20),
++                learnedRate(true, 8), learnedRate(true, 20));
++    check("ERR-299 is there without the switch", learnedRate(false, 20) > 2);
++    check("ERR-299 keeps the rate with it", learnedRate(true, 20) < 1.25f && learnedRate(true, 20) > 0.8f);
++    const auto stock = experiment::QueueAgreement::order(false), repaired = experiment::QueueAgreement::order(true);
++    std::printf("order of the records: %u, repaired %u\n", stock, repaired);
++    check("ERR-300 is there without the switch", stock == 2122);
++    check("ERR-300 lets the older record go with it", repaired == 2121);
++    check("ERR-307 is there without the switch", slotsOfDrainingClients(false) > 0);
++    std::printf("sum of the steps with a rest of 258 frames: %u, repaired %u\n", slotsOfDrainingClients(false), slotsOfDrainingClients(true));
++    check("ERR-307 gives no repeat below the rest with the switch", slotsOfDrainingClients(true) == 0);
++    return failed != 0;
++}
+diff --git a/tools/experiments/engine/scenario.h b/tools/experiments/engine/scenario.h
+index d73f4276..52b58c71 100644
+--- a/tools/experiments/engine/scenario.h
++++ b/tools/experiments/engine/scenario.h
+@@ -110,6 +110,7 @@ struct Scenario {
+     span_schedule::Rules v9Rules{};
+     // The five parts of the rule of study 7, off in study 6.
+     bool partMargin = false, partDeadSpan = false, partList = false, partIrregular = false, partRescue = false, lateRescue = false, toldRescue = false;
++    bool fixOpenAnswer = false, fixLateRecord = false, fixHeadTurn = false;  // Repairs of ERR-295, ERR-299 and ERR-300.
+     bool firmwareLaunch = false;  // Launch, hold and lost attempts as in the firmware of wire v10 and v11.
+     float v8ThresholdError = 0;
+     bool v8OuterLoop = true;
+@@ -550,6 +551,13 @@ Scenario parseScenario(const std::string& path) {
+         s.v9Rules.tight = s.partList;
+         if (!s.partIrregular) s.v9Rules.steady = s.v9Rules.time = s.v9Rules.fill = s.v9Rules.open = 0;
+         s.v9Rules.drain = integer(file.take("drain", "0"), "drain", 0, 1) != 0;
++        // Repairs of open faults, off by default (iteration 101).
++        const auto repair = [&](const char* key) { return integer(file.take(key, "0"), key, 0, 1) != 0; };
++        s.v9Rules.spareDrain = repair("fix_err293");
++        s.fixOpenAnswer = repair("fix_err295");
++        s.fixLateRecord = repair("fix_err299");
++        s.fixHeadTurn = repair("fix_err300");
++        s.v9Rules.wideStep = repair("fix_err307");
+         if (s.queueDepth) s.newestFirst = true;  // The only order of the wire v9 queue.
+     }
+     s.liveMetrics = integer(file.take("live_metrics", "0"), "live_metrics", 0, 1) != 0;
+diff --git a/tools/experiments/engine/v8_schedule.inc b/tools/experiments/engine/v8_schedule.inc
+index 16744a77..48a7ff49 100644
+--- a/tools/experiments/engine/v8_schedule.inc
++++ b/tools/experiments/engine/v8_schedule.inc
+@@ -557,6 +557,11 @@ private:
+         return last;
+     }
+ 
++    static uint64_t newestStored(const Node& node) {
++        uint64_t newest = node.pending.serial;
++        for (const auto& x : node.behind) newest = std::max(newest, x.serial);
++        return newest;
++    }
+     void rememberAttempt(Node& node, Client& client, const Sample& sample, bool rescue, uint8_t ceiling = 0) {
+         if (e_.s.wireV9 && client.span.size() == bf::v10::kMaxClientAttempts) {
+             // A full feedback list expires the oldest attempt before marking this record sent.
+@@ -568,6 +573,9 @@ private:
+                 node.oldestTurns = sample.serial != node.held.serial ? std::max<uint8_t>(node.oldestTurns, 1) :
+                     e_.s.heldTurns ? e_.s.heldTurns : PayloadQueue::kTurnsAfterHeld;
+             else if (node.oldestTurns) --node.oldestTurns;
++            // The head of the line can also be the newest record. Then it had the turn of the newest one, too (ERR-300).
++            if (e_.s.fixHeadTurn && !node.held.serial && !node.behind.empty() && sample.serial == newestStored(node))
++                node.oldestTurns = std::max<uint8_t>(node.oldestTurns, 1);
+         }
+         if (e_.s.wireV9) client.span.push_back(client.attempt);
+     }
+@@ -717,6 +725,8 @@ private:
+             ds::linkAnswer(peer.link, float(snr), entry.sf, noAnswer ? 0 : demand_[p].duePolls, sameBoot, spare_, linkParams_);
+         // The functions of span_schedule hold the constants of the new rule. A part that is off keeps the line of study 6.
+         if (noAnswer) ss::rescueTaken(demand_[p], frame, next);
++        if (!noAnswer) openAnswer_[p] = slot >= kTableSlots;
++        if (noAnswer) {}
+         else if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
+         else ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
+         if (e_.sf.adaptive && !e_.sf.outerLoop) {
+@@ -745,7 +755,7 @@ private:
+         // The Gateway knows when it received a record, not when the application made it.
+         const bool sameStream = hasRecord && peer.rateStream == sample.stream;
+         if (!e_.s.newestFirst || !sameStream || uint16_t(record - demand_[p].record) < 0x8000) {
+-            if (e_.s.partList) ss::recordTaken(demand_[p], frame, record, sameStream);
++            if (e_.s.partList) ss::recordTaken(demand_[p], frame, record, sameStream, e_.s.fixLateRecord);
+             else ds::sample(demand_[p], frame, record, sameStream, e_.s.wireV9);
+         }
+         peer.rateStream = hasRecord ? sample.stream : 0;
+@@ -868,6 +878,7 @@ private:
+         feedback_.frame = frame;
+         feedback_.count = uint8_t(next.slots.size());
+         span_ = std::move(next);
++        openAnswer_ = {};
+         if (e_.s.partDeadSpan) deadSpan_.begin(demand_.data(), sent_.data(), count, frame);
+     }
+ 
+@@ -902,7 +913,7 @@ private:
+             if (answered) deadSpan_.answer();
+             else if (!slot.extra) {
+                 deadSpan_.empty(state, frame);
+-                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame);
++                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame, e_.s.fixOpenAnswer && openAnswer_[p]);
+                 else ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.partList ? ss::kCertain : 1);
+             }
+             auto& node = e_.nodes[p];
+@@ -1211,6 +1222,7 @@ private:
+     std::vector<Group> fixedGroups_;
+     Feedback feedback_;
+     std::array<uint32_t, kPopulationLimit> sent_{};  // Frame of the last slot in which a Client probably sent.
++    std::array<bool, kPopulationLimit> openAnswer_{};  // The last DATA of this span came in an open slot.
+     std::array<uint32_t, kPopulationLimit> rescuedAt_{};  // Frame of the last DATA in a rescue slot, or 0.
+     ds::Pacer pacer_;
+     Span span_;
+diff --git a/tools/test_experiment_engine.py b/tools/test_experiment_engine.py
+index 241d5dbb..7c60e34a 100644
+--- a/tools/test_experiment_engine.py
++++ b/tools/test_experiment_engine.py
+@@ -100,6 +100,15 @@ class ExperimentEngine(unittest.TestCase):
+                 run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
+                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+ 
++    def test_each_repair_switch_removes_its_fault(self):
++        binary = self.work / "fault_switches"
++        command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc", "-Itools/experiments/engine",
++                   "tools/experiments/engine/fault_switches_test.cpp", *SOURCES[1:], "-o", str(binary)]
++        build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
++        self.assertEqual(build.returncode, 0, build.stderr)
++        run = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=15)
++        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
++
+     def test_dense_calendar_launches_within_the_guard_that_it_pays(self):
+         binary = self.work / "calendar_launch"
+         command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
