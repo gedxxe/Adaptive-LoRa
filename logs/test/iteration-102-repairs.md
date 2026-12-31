@@ -22,7 +22,7 @@ Written before the first run: "mean age ratio over the 20 joint cells (24 seeds 
 | Each basic network at most 1.02 | Met: the largest upper end is 1.002 |
 | Share not lower by more than 0.5 points | Met as a mean, -0.10. **Missed in N07 if read for each network**, -1.14 [-1.75, -0.53]. In the basic networks met in each one, at worst -0.05 in the plane and -0.12 in all 123. |
 | Wait bound program unchanged | Met: the bounds are the same at all five limits. |
-| No accepted record lost, no slot conflict | See [host runs](#host-runs) |
+| No accepted record lost, no slot conflict | Met in 72 [host runs](#host-runs) with random faults |
 
 The limit for the share did not say whether it is for the mean or for each network. **The reading as a mean was chosen after the joint result was known.** The reading of the basic networks, each one for age and for share, was fixed before they ran.
 
@@ -221,7 +221,11 @@ No packet, no field and no value that both sides compute changes, so the images 
 
 ## Host runs
 
-The complete native suites and the runs with random faults of the firmware are in progress. Their result comes here.
+72 runs of the complete firmware with random faults, seeds 903201 to 903272, Adaptive Mode, 4 h each (`HOST_SM`), with the [method of iteration 100](iteration-100-random-faults.md#method). All passed. No accepted record was lost, no DATA lay outside its slot and no Client used a nonce twice. In sum 89,330 DATA, 78,928 records at the application, 528 still in flash at the end and 106 repeats. Two sessions met in seven packets after a restart of the Gateway, as before (ERR-292). One packet was late at a radio restart, seed 903271, which the test allows. [Rows](iteration-102-repairs/random-faults.csv)
+
+The [comparison of the bench with the engine](../../tools/compare_bench_model.py) gives an age ratio of 0.992 to 1.009 in ten of its eleven networks with four seeds each. In the eleventh, `8-60s-loss`, it is 0.914 on four seeds. On 16 seeds it is 0.99 before and after the repairs, so that difference is the spread of few seeds.
+
+The logs of the complete checks are in the [index](../README.md).
 
 ## Again
 

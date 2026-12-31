@@ -1,0 +1,20 @@
+Tests before the repairs. The first two runs have the tests of 43c0f89d and 41a9fc3d on the source of ae038426, the third has the second test of ERR-300 on 41a9fc3d,
+the last is the full bench on 71398303 with the old limit of a_full_queue_does_not_hide_the_newest_sample.
+
+== red-span
+test/test_span_evidence/test_main.cpp:163: err_299_an_older_record_does_not_multiply_the_rate: Expected 1 Was 2.833333	[FAILED]
+test/test_span_evidence/test_main.cpp:200: err_307_a_long_rest_is_not_cut: Expected 0 Was 2	[FAILED]
+test/test_span_evidence/test_main.cpp:241: err_295_misses_after_data_in_an_open_slot_count_at_most_once: Expected 0 Was 8	[FAILED]
+============ 74 test cases: 3 failed, 70 succeeded in 00:05:55.685 ============
+
+== red-delivery
+test/test_delivery/test_main.cpp:799: err_300_the_newest_queued_record_at_the_head_uses_its_turn: Expected 1 Was 2	[FAILED]
+============ 94 test cases: 1 failed, 92 succeeded in 00:00:39.600 ============
+
+== red300b
+test/test_delivery/test_main.cpp:829: err_300_a_held_sample_on_its_way_leaves_the_turn_rule_alone: Expected 1 Was 6	[FAILED]
+============ 95 test cases: 1 failed, 93 succeeded in 00:01:09.680 ============
+
+== red-native-1
+test/test_virtual_bench/test_main.cpp:1072: a_full_queue_does_not_hide_the_newest_sample: Expected TRUE Was FALSE	[FAILED]
+============ 27 test cases: 1 failed, 25 succeeded in 00:13:31.504 ============
