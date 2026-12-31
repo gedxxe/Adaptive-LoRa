@@ -480,6 +480,31 @@ void overdue_clients_keep_64_entries_and_refuse_the_list() {
     TEST_ASSERT_TRUE(v10::validCalendar(beacon));
 }
 
+// Members take turns only beside every Client that waited too long. At SF10 two frames have room for fewer of them than
+// this, so the span with turns is longer.
+void turns_leave_out_no_client_that_waited_too_long() {
+    constexpr unsigned kCount = 16;
+    static ds::Client clients[kCount];
+    static uint32_t sent[kCount];
+    static ss::Table table;
+    for (unsigned overdue = 8; overdue < kCount; ++overdue) {
+        for (unsigned p = 0; p < kCount; ++p) {
+            clients[p] = {};
+            clients[p].flags = ds::Client::kSample | ds::Client::kAnswer;
+            clients[p].delivery = 255;
+            clients[p].rate = 1.0f / 8;
+            clients[p].lastPoll = clients[p].lastAnswer = clients[p].lastSample = 995;
+            clients[p].lastTurn = p < overdue ? 1 : 39;  // Turn 40: the first ones waited 39 Beacons.
+        }
+        ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(10); }, [](uint8_t) { return 1u; },
+                    [](uint8_t) { return false; }, [](uint32_t) { return 1u; }).build(table, 1000, 40, {});
+        TEST_ASSERT_TRUE(table.turns);
+        std::set<unsigned> served;
+        for (unsigned i = 0; i < table.n; ++i) served.insert(table.entries[i].position);
+        for (unsigned p = 0; p < overdue; ++p) TEST_ASSERT_EQUAL_UINT(1, served.count(p));
+    }
+}
+
 // The board selects the slots without heap memory (ERR-238): a table of 64 entries over 32 frames, and one with a list.
 void the_selection_takes_no_heap_memory() {
     static ds::Client clients[128];
@@ -2454,6 +2479,7 @@ int main() {
     RUN_TEST(a_very_long_gap_still_counts_in_full);
     RUN_TEST(open_slots_leave_room_for_steady_ones);
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
+    RUN_TEST(turns_leave_out_no_client_that_waited_too_long);
     RUN_TEST(the_selection_takes_no_heap_memory);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);
