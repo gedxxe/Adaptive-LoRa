@@ -1,11 +1,13 @@
-"""an.py REF FILES...  ratio of each arm to REF, geometric mean, t interval over seeds."""
-import sys,csv,math,statistics as st
+"""an.py REF GROUP FILES... [-v]  ratio of each arm to REF, geometric mean, t interval over seeds. GROUP: joint | stable. Reads .csv and .csv.gz."""
+import sys,csv,gzip,math,statistics as st
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
 from tools.experiments.stats import t_quantile
-ref,*fs=sys.argv[1:]; D={}
+ref,group,*fs=[a for a in sys.argv[1:] if a!='-v']; D={}
+if group not in ('joint','stable'): raise SystemExit(__doc__)
 for f in fs:
-    for r in csv.DictReader(open(f)): D[r['arm'],r['cell'],int(r['seed'])]=(float(r['age']),float(r['share']),float(r['worst10']))
+    for r in csv.DictReader((gzip.open if f.endswith('.gz') else open)(f,'rt')):
+        if (r['cell'][0]=='N')==(group=='joint'): D[r['arm'],r['cell'],int(r['seed'])]=(float(r['age']),float(r['share']),float(r['worst10']))
 for a in dict.fromkeys(k[0] for k in D):
     if a==ref: continue
     ks=[k for k in D if k[0]==a and (ref,*k[1:]) in D]

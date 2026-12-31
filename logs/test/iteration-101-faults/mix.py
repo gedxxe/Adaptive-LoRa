@@ -1,12 +1,12 @@
-import sys,os,csv,subprocess,tempfile,math,statistics as st
+"""mix.py ENGINE SEEDS   the mixed networks of ERR-293, one process, seeds 904001 onward."""
+import sys,csv,subprocess,tempfile,math,statistics as st
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent)); from run import *; from tools.experiments.stats import t_quantile
-if os.environ.get('D1L')!='1': os.environ['D1L']='1'; os.execvp('lockf',['lockf','-k','/tmp/heavy1.lock',sys.executable,*sys.argv])
 N={'96, 60/300':(96,60,300),'64, 30/300':(64,30,300),'64, 45/300':(64,45,300)}
 A={'drain off':{'drain':0},'drain (stock)':{},'fix_err293':{'fix_err293':1}}
-eng=str(Path(__file__).parent/'bin/huntq'); D={}
+eng,count=str(Path(sys.argv[1]).resolve()),int(sys.argv[2]); D={}
 for n,(c,a,b) in N.items():
-  for s in range(904001,904001+int(sys.argv[1])):
+  for s in range(904001,904001+count):
     for k,x in A.items():
       o=v9_study.CELLS['64-1']|p7.RULE|{'clients':c,'period_mix':f'two_class:{a}:{b}:0.5','control_loss':.1,'data_loss':.1,'hours':24,'queue_depth':8,'count_refused':1,'newest_first':1,'hold_newest':1,'frame_format':'v10','rescue':3,'drain':1}|x
       with tempfile.TemporaryDirectory(prefix='d1-') as d:
@@ -15,7 +15,7 @@ for n,(c,a,b) in N.items():
         cl=engine_csv(Path(d)/'power_clients.csv'); q={l.split()[0]:float(l.split()[1]) for l in r.stderr.splitlines()}
       g=lambda p:st.fmean(float(y['powered_age_s'])/float(y['period_s']) for y in cl if float(y['period_s'])==p)
       D[n,k,s]=(g(a),g(b),100*q.get('q.fast.over1',0)/q['q.fast.n'],100*q.get('q.fast.full',0)/q['q.fast.n'],100*q.get('q.slow.over1',0)/q['q.slow.n'])
-S=range(904001,904001+int(sys.argv[1]))
+S=range(904001,904001+count)
 for n in N:
   for k in A:
     out=[]

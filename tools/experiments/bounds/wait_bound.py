@@ -7,7 +7,8 @@
 The enumeration covers all feedback sizes while the overdue group is nonempty, also after a span with a list. It holds
 for the Builder that refuses a table of turns that leaves out an overdue Client, and for spans that are not taken back.
 H assumes that every overdue Client may send at SF10. DATA in a rescue slot breaks this: its Client keeps its place in the
-order, but its own pacing blocks it for a while (ERR-309). H_r covers this case.
+order, but its own pacing blocks it for a while (ERR-309). H_r covers this case. Both hold only under all premises of the
+proposition, among them completed Beacon calendars and no wrap of the 16-bit count of Beacons.
 See Proposition 3 in docs/research/README.md for the proof and assumptions.
 """
 from dataclasses import dataclass
@@ -100,7 +101,8 @@ def capacity(frames, ppm, feedback, pause):
 def guaranteed_service(options, waiting):
     """Least number of entries of the group in a table that leaves out one of its Clients that may send.
 
-    waiting counts the Clients of the group that may send. Entries of blocked Clients in a later frame count too.
+    waiting counts the Clients of the group that may send. A table that leaves out blocked Clients only is not meant: it
+    serves each Client that may send. Entries of blocked Clients in a later frame count too.
     CLIENTS if no table can leave one out.
     """
     best_required_score = 0.0
@@ -113,7 +115,7 @@ def guaranteed_service(options, waiting):
     served = CLIENTS
     for option in options:
         if option.minimum == option.entries and score(option.entries, option.full_gap) < best_required_score:
-            # If it omitted a Client, it is full of single slots of the group. With fewer than 64 entries less than 10 bits
+            # If it omitted a Client that may send, it is full of single slots of the group. With fewer than 64 entries less than 10 bits
             # are left, and a Beacon with a list has at most 62 entries. So there is no repeat and no list that could
             # raise the score, and the table loses to a required candidate.
             continue

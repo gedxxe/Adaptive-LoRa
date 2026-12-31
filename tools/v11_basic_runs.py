@@ -3,9 +3,9 @@
 """Development runs of iteration 101: wire v11 in the cells of plan 7, and calendars with another guard or wrong periods in the
 joint cells of plan 9. Evidence class MODEL.
 
-    lockf -k /tmp/heavy4.lock python -m tools.v11_basic_runs basic ENGINE ROWS.csv
-    lockf -k /tmp/heavy4.lock python -m tools.v11_basic_runs joint ENGINE ROWS.csv v11,tuned,common32,common200,tuned200
-    lockf -k /tmp/heavy4.lock python -m tools.v11_basic_runs joint PATCHED_ENGINE ROWS.csv wrong0,wrong20,wrong50
+    python -m tools.v11_basic_runs basic ENGINE ROWS.csv
+    python -m tools.v11_basic_runs joint ENGINE ROWS.csv v11,tuned,common32,common200,tuned200
+    python -m tools.v11_basic_runs joint PATCHED_ENGINE ROWS.csv wrong0,wrong20,wrong50
 
 A stopped run goes on with the same command. Two engines run at once.
 """
