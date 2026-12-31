@@ -5,7 +5,7 @@ import argparse
 from collections import Counter, defaultdict, deque
 import csv
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from functools import lru_cache
 import hashlib
 import json
@@ -206,7 +206,7 @@ def physical_rf_check(events, active, rf, gateway):
     if (len(settings) != 1 or not effective
             or any((row["frequency_khz"], row["tx_power_dbm"]) not in settings
                    or row["bandwidth_khz"] != "125" for row in effective)
-            or not any(row.get("tx_allowed") == "1" for row in rf)):
+            or not rf or any(row.get("tx_allowed") != "1" for row in rf)):
         return False
     frequency, power = map(int, next(iter(settings)))
     for row in rf:
@@ -691,6 +691,7 @@ def span_launch_windows(starts, windows):
 def span_airtime_checks(logs, transmissions, envelopes, profile_name):
     errors, coverage, summary = 0, True, []
     active, measured_errors = False, 0
+    missing_gateway_status = False
     for name, packets in transmissions.items():
         gateway = name == "gateway"
         intervals = envelopes.get(name, [])
@@ -701,7 +702,9 @@ def span_airtime_checks(logs, transmissions, envelopes, profile_name):
             active = True
             window, limit = rule
             if index == 0 or rules[0] is None:
-                for status in select_events(logs[name], "AIRTIME"):
+                statuses = select_events(logs[name], "AIRTIME")
+                missing_gateway_status |= gateway and not statuses
+                for status in statuses:
                     errors += int(int(status["window_limit_us"]) != limit or int(status["window_used_us"]) > limit)
             # Gateway completion log lines have no uptime. Beacon frame spacing is
             # checked separately; use DATA dispatch times within each Client boot.
@@ -724,7 +727,10 @@ def span_airtime_checks(logs, transmissions, envelopes, profile_name):
     physical = (check("measured_airtime", not measured_errors, f"{measured_errors} budget violations")
                 if measured_errors or (active and coverage)
                 else missing("measured_airtime", "continuous per-board RF envelopes across a full profile window required"))
-    return check("accounted_airtime", not errors, f"{errors} budget violations; " + ", ".join(summary)), physical
+    accounted = (missing("accounted_airtime", "Gateway AIRTIME status required for the profile window")
+                 if missing_gateway_status and not errors
+                 else check("accounted_airtime", not errors, f"{errors} budget violations; " + ", ".join(summary)))
+    return accounted, physical
 
 
 def span_delivery_checks(events, joined, nodes, wire):
@@ -1242,7 +1248,7 @@ def main(argv=None):
     except MixedWireVersions as exc:
         print(f"FAIL          input                 {exc}")
         return 2
-    except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, InvalidOperation) as exc:
+    except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error, DecimalException) as exc:
         # Raw captures can contain leaked material. Do not print the input line or value.
         print(f"FAIL          input                 Invalid or incomplete evidence ({type(exc).__name__})")
         return 2

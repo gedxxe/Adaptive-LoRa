@@ -120,6 +120,65 @@ class CaptureJoinTests(unittest.TestCase):
         self.assertEqual(("1", "2"), (first["segment"], second["segment"]))
         self.assertEqual("application_refused", second["app_result"])
 
+    def test_v8_slot_rejects_reception_from_before_gateway_boot(self):
+        previous = slot(11, 5, 0, 2, 21)
+        later = slot(12, 5, 0, 2, 21)
+        boot = event("BOOT", 1, 0, 0, 0, "reset")
+        with self.assertRaisesRegex(ValueError, "V8_SLOT without its V8_DATA_RX"):
+            join("reset", [previous[0], boot, later[1]], [])
+        [row] = join("reset", [previous[0], boot, *later], [])
+        self.assertEqual(("12", "received"), (row["session"], row["outcome"]))
+
+    def test_v8_slot_rejects_reception_from_another_client_boot(self):
+        gateway = [slot(11, 5, 0, 2, 21)[0], slot(11, 5, 0, 2, 22)[1]]
+        with self.assertRaisesRegex(ValueError, "V8_SLOT without its V8_DATA_RX"):
+            join("mismatch", gateway, [])
+
+    def test_v8_client_tx_requires_the_received_boot(self):
+        gateway = slot(11, 5, 0, 2, 22)
+        client = [beacon(2, 11, 5), event("V8_DATA_TX", 2, 21, 5, 0, "started"),
+                  event("V8_ACK", 2, 21, 5, 0, "accepted")]
+        [row] = join("mismatch", gateway, [client])
+        self.assertEqual(("22", "no", "no_data"), (row["client_boot"], row["client_tx"], row["client_ack"]))
+        client.append(event("V8_DATA_TX", 2, 22, 5, 0, "started"))
+        [row] = join("mismatch", gateway, [client])
+        self.assertEqual(("22", "yes", "none"), (row["client_boot"], row["client_tx"], row["client_ack"]))
+        [row] = join("ambiguous", slot(11, 5, 0, 2, 22, "silent"), [client])
+        self.assertEqual(("unknown", "unknown", "unknown"), (row["client_boot"], row["client_tx"], row["client_ack"]))
+
+    def test_span_tx_without_session_cannot_join_a_reused_gateway_frame(self):
+        gateway = ["event=V11_BEACON_TX,result=sent,session=11,frame_id=5,slots=1",
+                   event("BOOT", 1, 0, 0, 0, "reset"),
+                   "event=V11_BEACON_TX,result=sent,session=12,frame_id=5,slots=1",
+                   "event=V11_DATA_RX,result=accepted,session=12,beacon_frame=5,frame_id=5,slot=0,source_id=2,client_boot=21"]
+        tx = event("V11_DATA_TX", 2, 21, 5, 0, "started")
+        ack = event("V11_ACK", 2, 21, 5, 0, "accepted")
+        [row] = join("reset", gateway, [[tx, ack]])
+        self.assertEqual(("unknown", "unknown", "unknown"), (row["session"], row["outcome"], row["segment"]))
+        self.assertEqual("unknown", row["client_ack"])
+        for client in ([event("V11_BEACON_RX", 2, 12, 5, 0, "accepted", 9), tx], [tx + ",session=12"]):
+            [row] = join("reset", gateway, [client])
+            self.assertEqual(("12", "received", "2"), (row["session"], row["outcome"], row["segment"]))
+
+    def test_cli_rejects_invalid_rescue_interval_without_echoing_the_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            capture = Path(tmp)
+            for value, attempt in (("0", True), ("0", False), ("-1", False), ("malformed", False)):
+                with self.subTest(value=value, attempt=attempt):
+                    (capture / "gateway.log").write_text(
+                        f"event=V11_BEACON_TX,result=sent,session=11,frame_id=5,slots=1,rescue_every={value}\n"
+                        "event=V11_OPEN,session=11,beacon_frame=5,frame_id=5,slots=2,authenticated=0\n", encoding="ascii")
+                    tx = event("V11_DATA_TX", 2, 21, 5, 216, "started", 10) + ",session=11\n"
+                    (capture / "client.log").write_text(tx if attempt else "", encoding="ascii")
+                    out, stderr = capture / "joined.csv", io.StringIO()
+                    with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+                        main([tmp, "--out", str(out)])
+                    self.assertEqual(2, raised.exception.code)
+                    self.assertIn("invalid Beacon rescue interval", stderr.getvalue())
+                    self.assertNotIn(f"rescue_every={value}", stderr.getvalue())
+                    self.assertNotIn("Traceback", stderr.getvalue())
+                    self.assertFalse(out.exists())
+
     def test_malformed_logs_are_refused(self):
         good = slot(11, 5, 0, 2, 21)
         for name, lines in (("incomplete", ["event=V8_SLOT,frame_id=5"]), ("duplicate V8_SLOT", good + good),

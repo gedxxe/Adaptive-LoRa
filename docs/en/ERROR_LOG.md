@@ -1274,3 +1274,23 @@ Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.p
 - The text now also says when the wait starts and ends, what "blocked", "taken back" and a completed calendar mean, that no count may wrap for any Client, and that the lengths of Proposition 2 go on beyond 32 for the upper bound.
 
 Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. `test_firmware_tables_and_spans_taken_back_in_part` compares the table of the firmware for 1 to 128 overdue Clients, at SF7 and SF10 and all five limits, with the floor. For 16 to 21 Clients at 2 % and SF7 it scores less than the old one.
+
+## ERR-312 - Missing or refused Gateway evidence could pass bench scoring
+
+Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of the scorer for wire v11.
+
+Expected: a limited Gateway needs a logged airtime window, and every RF profile status in a physical capture permits TX. Observed: removing all Gateway `AIRTIME` lines left `accounted_airtime` at PASS. A second `RF_PROFILE` with `tx_allowed=0` also passed configuration after an earlier `tx_allowed=1`. The Gateway completion lines omit uptime, and the firmware sets `tx_allowed=0` when the record load failed or the radio is unhealthy. A finite number outside the Decimal arithmetic range in an instrument summary or delivery ledger also raised an uncaught overflow.
+
+Repair: `tools/bench_acceptance.py` reports NOT MEASURED for missing Gateway window status when no violation is known. It requires TX permission on every RF profile line. Decimal arithmetic errors use the input error path, with exit code 2 and no input value in the diagnostic.
+
+Check: `test_span_gateway_without_airtime_status_cannot_pass_accounting`, `test_physical_configuration_refuses_inconsistent_rf_and_generation`, and `test_cli_rejects_decimal_overflow_without_echoing_csv_values` failed before the repair. The scorer suite passes on synthetic data. Rescoring a measured capture is pending.
+
+## ERR-313 - Capture join could use evidence from another boot or session
+
+Severity MEDIUM, capture join. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of wire v8 and span capture joins.
+
+Expected: a reception and a transmission match the row's boot and Gateway session. Observed: a wire v8 reception could survive a Gateway BOOT or match a slot for another Client boot. A transmission from another boot could populate `client_tx` as `yes`. In a span capture, a Client TX logged before any accepted Beacon could match a reception in a later Gateway session with the same frame, slot, node and Client boot. A zero rescue interval also raised an uncaught division by zero.
+
+Repair: `tools/capture_join.py` clears the pending wire v8 reception at Gateway BOOT, matches its Client boot, and attributes Client TX to a specific boot. Span TX with no session evidence retains an unknown session and outcome. Invalid wire v11 rescue intervals are refused with exit code 2 and no input value in the diagnostic.
+
+Check: the boot, session and rescue interval regressions in `tools/test_capture_join.py` failed before the repair. The join suite passes on synthetic data. Rescoring a measured capture is pending.
