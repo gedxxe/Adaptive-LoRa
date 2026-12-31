@@ -11,7 +11,7 @@ A fixed calendar that is tuned for each network has younger data than the schedu
 
 Wire v10 had lost the same comparison in 40 other scenarios (Plan 8). The prespecified age ratio is 1.637 [1.380, 1.941] in ten cells with packet-length-dependent reception and 64 or 128 Clients, and 1.664 [1.469, 1.884] across all 40.
 
-In the earlier simulation of 123 cells (Plan 7) we compare wire v10 with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (each Client at 60 s with probability 0.2, otherwise at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
+In the earlier simulation of 123 cells (Plan 7) we compare wire v10 with a fixed calendar, tuned for each cell, that knows links and periods. In the stable periodic mix (each Client at 60 s with probability 0.2, otherwise at 900 s) the data are 3 to 9 % younger in the mean with 64 Clients at 1 % or more and with 128 at the tested limits from 0.7 %. The calendar is younger there with 16 Clients and with 128 at 0.5 %, and with all 128 at 60 s, random samples, weak links or lost Beacons with blockage (16 Clients or limits up to 0.7 %), and thresholds 3 dB higher (three of four cells, one open). Over all cells the schedule is younger in 73, the calendar in 40, and 10 are open (69, 35 and 19 with simultaneous intervals). In 93 cells the calendar has less time with data over two periods old. Wire v11 has 0.976 [0.974, 0.978] over the 21 cells of this mix, and v10 rounds to the same value. Over the mix, ideal carrier sense and a calendar that knows the sampling times have 4 to 5 % younger data.
 
 Plan 7 repeats its development cells on 40 new seeds. Plans 8 and 9 test new combinations on 24 paired seeds per scenario. Performance on air is NOT MEASURED.
 
@@ -375,10 +375,10 @@ time budgets are taken from the firmware and are NOT MEASURED on a board.
 
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. The model treats simultaneous transmissions in one open slot as a collision with no reception. The table never takes the last two slots of a frame. A Client that missed the Beacon
-does not know the table. It uses only these two, after the end of the last span that it knows. In frames whose number is a multiple of 3, or in each frame if the Beacon sets `often`, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
+does not know the table. It uses only these two, after the end of the last span that it knows, if its boot is confirmed, that span was longer than two frames, and the launch window ends at most 480 s after the start of that Beacon. In frames whose number is a multiple of 3, or in each frame if the Beacon sets `often`, one [rescue slot](#open-slots-and-the-rescue-slot) at SF10 takes their place, for Clients that have heard no Beacon for more than 480 s.
 
 A lost packet is known only at the next Beacon. The Client keeps the record
-until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears, as long as it has at most [64 open attempts](../en/SCHEDULED_LINK.md#open-slots).
+until a Beacon acknowledges it, and sends it at most once between two Beacons that it hears, as long as it tracks the attempt. It tracks the last [64 attempts](../en/SCHEDULED_LINK.md#open-slots), in table and shared slots together.
 
 ### Capacity
 
@@ -536,7 +536,7 @@ of 32 frames with a pause after it. If a selection takes longer than the 400 ms 
 
 A Client whose last DATA announced no next sample is *irregular*. An empty slot says little about it, so three things differ.
 
-- **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 instead of 2. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
+- **Evidence.** An empty slot counts as a loss only for each 3 expected samples, and the Client is silent after 4 expected samples instead of 2, in both cases only with at least two unanswered polls. The rate comes from the mean interval, not from the mean of single rates, which is far too high for random samples.
 - **Steady slots.** With a mean period of at most 32 frames it gets a repeating entry with one slot for each $`g_{\mathrm{s}}`$ expected samples, $`\kappa_i=g_{\mathrm{s}}/\hat\lambda_i`$ rounded and limited to 1 to 31. $`g_{\mathrm{s}}`$ is 0.15, or more
   if these slots would take over 60 % of the free time of a frame or 90 % of 128 slots. Most of them stay empty, and the Client checks its own limit before it sends.
 - **Open slots.** The slower ones use open slots. The Gateway places an entry of an irregular Client only where 2.5 open slots for each sample expected there in a frame stay free, at most 8 and never so many that the longest steady slot has no room in a frame without a Beacon. Other entries and overdue Clients do not keep this room.
@@ -545,7 +545,7 @@ A Client whose last DATA announced no next sample is *irregular*. An empty slot 
 
 A Client uses the open part when it has a sample and no slot in the rest of the span. It
 waits a random number of frames below $`2^{\min(j,3)}`$ after $`j`$ spans in a row with unacknowledged attempts in open slots and then picks one of the open slots at
-random. A record goes out at most once between accepted Beacons while the Client tracks the attempt. The first 31 packets eligible for open feedback with frame offsets 0 to 31 from the Gateway Beacon are acknowledged.
+random. A record goes out at most once between accepted Beacons while the Client tracks the attempt. The first 31 packets eligible for open feedback with frame offsets 0 to 31 from the Gateway Beacon are encoded in the next Beacon. An attempt of an unconfirmed boot also needs its matching echo to count as acknowledged.
 
 A Client that missed the Beacon does not know the table. It may use the last two open slots up to 480 s after the last Beacon that it heard, and then the rescue slot. Each use needs a waiting record and airtime of its own.
 
@@ -559,7 +559,7 @@ The table is the rule of wire v11. Wire v10 in Plans 7 and 8 had the rescue slot
 **Why.** The Clients at the edge of the SF9 Beacon carried the whole excess age with drifting links ([Section 10](#10-discussion)). They can still be heard at SF10. One SF10 slot takes the place of the two
 reserved SF9 slots. The Client starts by its own clock, counted from its last Beacon, and aims at the middle of this room. The room covers a clock difference of 100 ppm for 2,400 s ([Section 6](#rescue-slot)). The Gateway listens in the whole room, also in a pause. The Gateway passes valid DATA to the application. The list of open acknowledgments ends at frame offset 31 from the Gateway Beacon.
 
-**Why the Beacon tells the rule.** The model and the host tests count two colliding packets in one rescue slot as both lost. Collisions on air are NOT MEASURED. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes every third frame by default. It switches to every frame at 10 % silent among known Clients. It switches back below 5 % or when no Clients are known. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean. For more than 32 silent Clients it stays at 1/16. The Gateway counts recent answers and uses the last transmitted rule during pauses. A Client that has measured its clock over at least 900 s may go on for up to 4 h. [Rescue rule](../en/SCHEDULED_LINK.md#rescue-slot) · [Clock estimate](../en/SCHEDULED_LINK.md#measured-clock)
+**Why the Beacon tells the rule.** The model and the host tests count two colliding packets in one rescue slot as both lost. Collisions on air are NOT MEASURED. With wire v10 the slot had no random choice, so two Clients without a Beacon that both had a new record in every rescue frame lost all of them: 0 of 72 packets in a host test ([log](../../logs/test/iteration-093-development.md)). A slot in each frame with a chance helps many silent Clients, but takes SF9 slots from the others where nobody is silent. So three bits of the Beacon carry the rule. The slot comes every third frame by default. It switches to every frame at 10 % silent among known Clients. It switches back below 5 % or when no Clients are known. Known are the Clients that answered or were received in a rescue slot in the last 4 h. The chance is the largest of 1/2, 1/4, 1/8 and 1/16 with which at most two silent Clients send in one slot in the mean. For more than 32 silent Clients it stays at 1/16. The Gateway counts recent answers and uses the last transmitted rule during pauses. A Client that has measured its clock over at least 900 s may go on for up to 4 h. [Rescue rule](../en/SCHEDULED_LINK.md#rescue-slot) · [Clock estimate](../en/SCHEDULED_LINK.md#measured-clock)
 
 ### Data rate
 
@@ -811,9 +811,9 @@ Algorithm 2 abstracts rest checks, the retry limit and queue policy, boot rotati
 
 The Gateway can acknowledge a record that its application accepted, persisted, recognized as a repeat or chose to discard. If the Client misses the acknowledgment, it can retry a record still in its queue. The Gateway can recognize a repeat within its retained sequence windows. Refused samples leave gaps in those windows. The application can also check the measurement ID across retries. Delivery under loss on air is NOT MEASURED.
 
-The default queue gives stored records four DATA turns after a held sample and at least one after a newer stored record. When an attempt ends without an ACK, a retained record goes to the tail. Rescue uses no turn. It takes an eligible held sample first, otherwise the current latest if eligible, with the queue head as fallback. A stored record refused for its size keeps its place and its turn. After such a refusal the Client passes over all stored records too large for this limit. Several records can wait for one Beacon, and each acknowledgment belongs to one attempt in a table or open slot. [Queue rule](../en/DECISIONS.md#adr-126---give-stored-records-turns)
+While stored records are eligible, the default queue gives them four DATA turns after a held sample and at least one after a newer stored record. When an attempt ends without an ACK, a retained record goes to the tail. Rescue uses no turn. It takes an eligible held sample first, otherwise the current latest if eligible, with the queue head as fallback. A stored record refused for its size keeps its place and its turn. After such a refusal the Client passes over all stored records too large for this limit. Several records can wait for one Beacon, and each acknowledgment belongs to one attempt in a table or open slot. [Queue rule](../en/DECISIONS.md#adr-126---give-stored-records-turns)
 
-The stock firmware keeps eight records in flash. It removes acknowledged records in one write. On overflow it refuses the new sample and the stock sampler holds that sample in RAM until its ACK, replacement or reset. The one-place `LATEST_VALUE` queue replaces the old value and spends no DATA turns on a store backlog. After an outage the number of the newest record is far ahead of the older ones, so the
+The stock firmware keeps eight records in flash. It removes acknowledged records in one write. On overflow it refuses the new sample. Only the stock sampler then holds that sample in RAM by itself, until its ACK, replacement or reset. An application has to do this for its own samples. The one-place `LATEST_VALUE` queue replaces the old value and spends no DATA turns on a store backlog. After an outage the number of the newest record is far ahead of the older ones, so the
 Gateway keeps four windows of record numbers for each Client to recognize their repeats.
 
 - **Beacon.** An ECDSA P-256 signature covers the generation, the session
@@ -1036,7 +1036,7 @@ The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), wh
 
 **Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The calendar goes on for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it. Later development runs on four of these used cells (`MODEL`, seeds 902001 to 902012) show that the Beacon at SF9 is one cause and not the only one: with a Beacon at SF10 the age in N15 is 0.540 [0.500, 0.584] times that of stock v11, still 4.026 [3.665, 4.422] times that of the calendar. Rescue-slot collisions also contribute. If one contender of a rescue slot always gets through, the ratio is 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15. Open-slot collisions were counted as a possible contributor. Their share is unknown. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
 
-There is no stable network in Plan 9, so the comparisons under stable load remain those of Plan 7 with wire v10. On air: NOT MEASURED. [All cells, metrics and absolute means](../../logs/test/iteration-095-plan-9.md)
+There is no stable network in Plan 9. Wire v11 ran later in the networks of [Plan 7](#wire-v11-in-the-networks-of-plan-7). On air: NOT MEASURED. [All cells, metrics and absolute means](../../logs/test/iteration-095-plan-9.md)
 
 ### Wire v11 development results
 
@@ -1086,6 +1086,42 @@ On air: NOT MEASURED. [Both candidates and all ten limits](../../logs/test/itera
 The point estimate of every tested wire v11 planner variant stays above 1. Choosing the youngest of eight variants in each cell on its own development seeds, which favours the choice, still gives 1.154 [1.007, 1.298], and [0.992, 1.342] with the t interval. This result covers the tested planners. A grant that survives a missed Beacon would require another wire design. In a separate sweep with all 40 cells at each transmit-time limit for both roles, three development seeds and lighter calendar tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %, where a Student t interval holds 1. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit. Plan 9 did not confirm a crossover: of its six cells at limits of 1.4 to 3 %, with only the newest sample, the calendar is younger in five and N13 is open.
 
 In the iteration 096 host restart tests (`HOST_SM`, 24 seeds), listening through the first span reduces overlap from 15.6 to 10.4 % with one blind Client and from 12.5 to 5.7 % with two when the rescue slot comes every frame. With one blind Client and a slot every third frame it goes from 19.8 to 18.8 %, a difference of −1.0 [−2.6, 0.0] points. See ADR-124 for the restart delay and the shorter hold that was refused. On air: NOT MEASURED.
+
+<a name="wire-v11-in-the-networks-of-plan-7"></a>
+
+### Wire v11 in the networks of Plan 7, and tuned ALOHA under joint disturbances
+
+These runs of iteration 101 came after Plan 9 and use networks and seeds that were known before (`MODEL`), so they are no unseen test. The intervals are Student t over the seeds and not adjusted. [Record with all cells](../../logs/test/iteration-101-basic-networks.md)
+
+**Networks of Plan 7.** The 123 cells, seeds 9900 to 9939 and queue rules are those of Plan 7. Over the plane both point estimates round to 0.976.
+
+| Cells | Number | v11 / dense calendar | v10 / dense calendar |
+|---|---:|---|---|
+| Plane, all | 21 | 0.976 [0.974, 0.978] | 0.976 [0.974, 0.977] |
+| Plane, 16 Clients | 7 | 1.022 [1.018, 1.026] | 1.021 [1.017, 1.025] |
+| Plane, 64 Clients | 7 | 0.974 [0.972, 0.975] | 0.973 [0.972, 0.975] |
+| Plane, 128 Clients from 0.7 % | 6 | 0.914 [0.912, 0.917] | 0.914 [0.911, 0.917] |
+| Plane, 128 Clients at 0.5 % | 1 | 1.065 [1.055, 1.075] | 1.063 [1.053, 1.072] |
+| Random samples | 8 | 1.015 [1.013, 1.017] | 1.011 [1.009, 1.013] |
+| Drifting links | 8 | 0.844 [0.821, 0.867] | 1.020 [0.976, 1.067] |
+| Weak links | 8 | 1.012 [1.003, 1.020] | 1.005 [0.998, 1.013] |
+| Lost Beacons with blockage | 8 | 0.998 [0.996, 1.001] | 1.001 [0.999, 1.004] |
+| All | 123 | 0.979 [0.977, 0.981] | 0.991 [0.987, 0.996] |
+
+With simultaneous intervals v11 is younger than the calendar in 76 cells, older in 35, and 12 are open. In 91 of the 123 cells the calendar has less time with data older than two periods. The gain with drifting links holds for a queue of the newest record and a drift without another disturbance.
+
+**Joint networks of Plan 9**, eight records, development seeds 902001 to 902012, not the seeds of Plan 9. The calendar of Plan 9 is tuned with a guard of 32 or 200 µs for each second of hold. Pure ALOHA has no control packet and is tuned for each network.
+
+| Reference | v11 / reference | Share delivered |
+|---|---|---:|
+| Tuned calendar | 1.851 [1.744, 1.965] | 59.2 % |
+| Calendar with a guard of 200 µs, the best such setting of the search | 1.634 [1.544, 1.730] | 54.5 % |
+| Tuned calendar in which each Client has, independently with probability 0.5, the wrong one of the two periods | 1.753 [1.653, 1.859] | 52.7 % |
+| Tuned pure ALOHA | 1.972 [1.901, 2.046] | 34.4 % |
+
+Wire v11 delivers 45.7 %. So tuned ALOHA has the younger data here with fewer records delivered. Its age is 0.939 [0.874, 1.009] times that of the tuned calendar, not distinguishable over the seeds. In the model an ALOHA packet survives a collision with a lead of 6 dB and DATA of the schedule in a shared slot does not. How much of the result this explains was not tested.
+
+**Open faults of the schedule.** With ERR-293, 295, 299, 300 and 307 repaired in the model, the age is 1.013 [0.998, 1.028] times that of stock v11 and 1.826 [1.731, 1.926] times that of the calendar (seeds 904001 to 904012). In these cells the modeled repairs do not take the loss away. [Record](../../logs/test/iteration-101-faults.md)
 
 ### Joint disturbances (Plan 8)
 
@@ -1425,7 +1461,7 @@ removal restored the gain. The calendar kept its settings from the disturbed
 profiles, which favors the schedule relative to retuning the calendar for the
 easier cases. [Exploratory record](../../logs/test/iteration-094-joint-ablation.md)
 
-**Choice of access.** In the modeled networks with joint disturbances a calendar tuned for the network is on average the better choice for young data, below a transmit-time limit of 1 % and from 1 % on. This needs a list of the links and periods beforehand, and no record has a delivery promise. On these networks the tuning for each of them is not the main reason for its lead. In later development runs (`MODEL`, seeds 902007 to 902012) a calendar with one setting for all 20 networks, selected on the same networks, had data 1.028 [1.009, 1.048] times as old as the tuned one, and 0.554 [0.491, 0.626] times as old as wire v11. [Runs](../../logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks) For the stable periodic mix, tested in Plan 7 with wire v10, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here.
+**Choice of access.** In the modeled networks with joint disturbances a calendar tuned for the network is on average the better choice for young data, below a transmit-time limit of 1 % and from 1 % on. This needs a list of the links and periods beforehand, and no record has a delivery promise. On these networks the tuning for each of them is not the main reason for its lead. In later development runs (`MODEL`, seeds 902007 to 902012) a calendar with one setting for all 20 networks, selected on the same networks, had data 1.028 [1.009, 1.048] times as old as the tuned one, and 0.554 [0.491, 0.626] times as old as wire v11. [Runs](../../logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks) In later runs on 12 development seeds pure ALOHA, tuned for each network, also had younger data than wire v11 there in the mean, with fewer records delivered ([runs](#wire-v11-in-the-networks-of-plan-7)). For the stable periodic mix, tested in Plan 7 with wire v10 and later with v11, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here.
 
 **Feedback and age.** Metin et al. [25] measured fresher data over LoRa without gateway feedback. Their slots with feedback were longer, so that the gateway could answer within its limit. Munari and Badia [47] quantify the age cost of feedback when it uses scarce transmission opportunities. DCCTA [22] compares airtime-limited acknowledgments with an ACK-free cooldown in slotted ALOHA with sampling on demand. In our model the answer depends on the network: with joint disturbances a missed Beacon loses all grants in its span, and no tested v11 planner removed the gap to the tuned calendar. [Iteration 096 model results](#iteration-096-model-results)
 
@@ -1517,7 +1553,7 @@ With joint disturbances the tuned dense calendar has the younger data, also in n
 
 Wire v10 had lost in Plan 8 as well, with a prespecified age ratio of 1.637 [1.380, 1.941].
 
-In Plan 7, in the stable periodic mix with 64 Clients at a limit of at least 1 % and with 128 at the tested limits from 0.7 % on, the data of wire v10 are 3 to 9 % younger in the mean than those of a tuned calendar that knows the links and periods. The calendar has the younger data in this mix with 16 Clients and with 128 at 0.5 %, and with random samples, with all 128 Clients at 60 s, or with little link margin ([Section 9](#where-the-result-ends)). Over the 123 cells the schedule is younger in 73, the calendar in 40, and 10 are open, and in 93 the calendar has less time with data older than two periods.
+In Plan 7, in the stable periodic mix with 64 Clients at a limit of at least 1 % and with 128 at the tested limits from 0.7 % on, the data of wire v10 are 3 to 9 % younger in the mean than those of a tuned calendar that knows the links and periods. The calendar has the younger data in this mix with 16 Clients and with 128 at 0.5 %, and with random samples, with all 128 Clients at 60 s, or with little link margin ([Section 9](#where-the-result-ends)). Over the 123 cells the schedule is younger in 73, the calendar in 40, and 10 are open, and in 93 the calendar has less time with data older than two periods. Later runs of wire v11 in these cells gave nearly the same ratio in the stable periodic mix and younger data with drifting links. In the joint networks of Plan 9 they showed that pure ALOHA, tuned for each network, also has younger data than wire v11 ([Section 9](#wire-v11-in-the-networks-of-plan-7)).
 
 A calendar that also knows the sampling times is younger than the schedule, and so is ALOHA with ideal carrier sense. The five parts of wire v10 change little in the stable periodic cells and help in the cells that they were made for. The rule was developed on seeds 1 to 20, and seeds 9900 to 9939 repeat the result in the same cells. Plan 8 tested new combinations of conditions with the same scheduling rule. Its scenarios then served to develop wire v11, so Plan 9 used new ones.
 

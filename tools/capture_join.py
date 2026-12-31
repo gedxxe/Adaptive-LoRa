@@ -2,8 +2,8 @@
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Join one capture directory into CSV rows for DATA.
 
-Wire v9 and v10 produce one row per logged Client TX start. Open slot IDs
-are 128 through 159 in v9 and 216 through 247 in v10. An unknown outcome lacks Gateway evidence for that attempt.
+Wire v9, v10 and v11 produce one row per logged Client TX start. Open slot IDs
+are 128 through 159 in v9 and 216 through 247 since v10. An unknown outcome lacks Gateway evidence for that attempt.
 Wire v8 produces one row per Gateway table slot for historical captures.
 """
 import argparse

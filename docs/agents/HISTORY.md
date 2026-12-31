@@ -1,6 +1,27 @@
 # Closed iterations
 
-The scopes of iterations 095 to 099, with their limits and results, and the summaries of iterations 090 to 099. They were moved from [STATE](STATE.md) without a change of a sentence, 095 to 098 on 30 December and 099 on 31 December 2026, because they show which limits were fixed before the runs. "Present", "next" and "open" are meant as of the day of writing. Do not edit these texts. A correction is a new dated line that names what it corrects. For the present state read [STATE](STATE.md).
+The scopes of iterations 095 to 100, with their limits and results, and the summaries of iterations 090 to 099. They were moved from [STATE](STATE.md) without a change of a sentence, 095 to 098 on 30 December, 099 and 100 on 31 December 2026, because they show which limits were fixed before the runs. "Present", "next" and "open" are meant as of the day of writing. Do not edit these texts. A correction is a new dated line that names what it corrects. For the present state read [STATE](STATE.md).
+
+## Scope of iteration 100
+
+**Iteration 099 is closed and merged** with pull requests 72 and 73: the last proposed change of the rule was refused, three faults were repaired. **Iteration 100 is open** since 31 December 2026, by order of the owner. It changes no rule, no packet format and no result of plan 9. Each part serves a [gate](HISTORY.md#scope-of-iteration-095).
+
+| Part | Gate | Done when |
+|---|---|---|
+| Audit of firmware, model, tests and numbers | G4 | Each finding has a reproduction and is repaired with a test, or is an open entry of the [error log](../en/ERROR_LOG.md#open). A second reader has tried to refute it. |
+| Documents | G5 | The pages, options, limits and commands agree with the source, in English and Chinese. |
+| Kit for a second computer with Windows | G5 | The steps of the [setup page](../en/BENCH_RUNBOOK.md) run in CI on Windows, and the scorer passes on a virtual capture of each test that it scores. |
+| Paper on wire v11 | G5 | Every number has a line in the [claims](../research/CLAIMS.md), and a reader who wrote none of it finds no open major point. The board results stay empty and say NOT MEASURED. |
+
+State of the gates: G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host, and the audit checks it again. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and a repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
+
+The work in flight as it stood before the merge:
+
+| Work | State |
+|---|---|
+| `claude/100-audit` | Integration branch of iteration 100. The workers have a branch each, and the supervisor merges them here. |
+
+Added on 31 December 2026: the audit, the documents and the kit are merged with pull requests 74 and 75. The paper goes on outside this repository, and its board results stay empty.
 
 ## Scope of iteration 099
 
