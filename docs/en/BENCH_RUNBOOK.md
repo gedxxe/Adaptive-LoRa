@@ -856,13 +856,15 @@ already run, so that their first BOOT is not in it. The four runs take
 | Run | Action | `case` | `--seconds` with `ID_920_923` |
 |---|---|---|---|
 | Close range | None | `steady` | 9000 |
-| Gateway restart | Press RESET after two confirmed samples: `APP OK` on the Client display has risen by two | `reset-gateway` | 10000 |
-| Client restart | Same on the Client | `reset-client` | 10000 |
-| Both restart | Same on both at once | `reset-both` | 10000 |
+| Gateway restart | Press RESET after two confirmed samples (`APP OK` on the Client display has risen by two), or add `--reset gateway@600` to the capture command | `reset-gateway` | 10000 |
+| Client restart | Same on the Client, or add `--reset client@600` | `reset-client` | 10000 |
+| Both restart | Same on both at once, or add `--reset gateway@600 --reset client@600` | `reset-both` | 10000 |
+
+The 600 s delay gives at least two confirmed samples only when both boards have already delivered before capture, and the operator still checks the list for a reset run.
 
 The commands are those of [Save the results](#save-the-results), with a new folder, the duration of the table and the
 file of the case after `--metadata`: `steady.json`, `reset-gateway.json`, `reset-client.json` or `reset-both.json`, which
-you copied in [Confirm delivery](#confirm-delivery). `reset_client_id` names the Client whose button you press.
+you copied in [Confirm delivery](#confirm-delivery). `reset_client_id` names the Client to reset.
 For the Rotation Mode image write `"scheduler": "rotation"` in the copy. 10,000 s is a planning value. If delivery has not returned at the end,
 report the run as unfinished. For four or eight Clients extend the capture
 until every Client had two slots in one Gateway session after the wait. A

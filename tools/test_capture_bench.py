@@ -33,6 +33,13 @@ class SerialException(OSError):
 
 
 class Port:
+    def __setattr__(self, name, value):
+        if name in ("dtr", "rts") and self.port is not None:
+            self.owner.modem_changes.append((self.port, name, value, time.monotonic_ns()))
+            if name == "rts" and value and self.port == self.owner.fail_reset:
+                raise SerialException("Simulated RTS assertion failure")
+        super().__setattr__(name, value)
+
     def __init__(self, owner, **kwargs):
         self.owner = owner
         self.kwargs = kwargs
@@ -58,6 +65,8 @@ class Port:
         return len(data) - 1 if self.owner.short_write else len(data)
 
     def read(self, size):
+        if self.owner.observe_reads:
+            self.owner.read_times.append((self.port, time.monotonic_ns()))
         self.owner.read_sizes.append(size)
         self.owner.entered.set()
         if self.owner.block:
@@ -86,6 +95,9 @@ class Backend:
     def __init__(self):
         self.data = b"event=STATUS,log_dropped=0\n"
         self.opened, self.lines, self.read_sizes = [], [], []
+        self.modem_changes, self.read_times = [], []
+        self.observe_reads = False
+        self.fail_reset = None
         self.short_write = self.disconnect = self.block = False
         self.entered, self.release = threading.Event(), threading.Event()
         self.progress = threading.Condition()
@@ -115,7 +127,9 @@ class CaptureTests(unittest.TestCase):
                     super().set()
                     backend.progress.notify_all()
 
-            def wait(self, _seconds):
+            def wait(self, seconds):
+                if backend.observe_reads:
+                    return super().wait(seconds)
                 if backend.block or test.interrupt:
                     if not backend.entered.wait(FIXTURE_WATCHDOG_SECONDS):
                         raise AssertionError("Fake reader did not start")
@@ -131,7 +145,8 @@ class CaptureTests(unittest.TestCase):
 
         self.patches = [patch.object(capture, "serial", types.SimpleNamespace(
                             Serial=backend.Serial, SerialException=SerialException, VERSION="fake")),
-                        patch.object(capture, "threading", types.SimpleNamespace(Event=StopEvent, Thread=threading.Thread)),
+                        patch.object(capture, "threading", types.SimpleNamespace(
+                            Event=StopEvent, Thread=threading.Thread, Lock=threading.Lock)),
                         patch.object(capture, "FINAL_STATUS_SECONDS", 0.01),
                         patch.object(capture, "REOPEN_SECONDS", 0.001),
                         patch.object(capture, "JOIN_SECONDS", FIXTURE_WATCHDOG_SECONDS)]
@@ -144,11 +159,11 @@ class CaptureTests(unittest.TestCase):
         for port in self.backend.opened:
             self.assertTrue(port.closed.wait(FIXTURE_WATCHDOG_SECONDS), "Fake port did not close")
 
-    def run_capture(self, args=None):
+    def run_capture(self, args=None, seconds=1, stderr=None):
         args = args if args is not None else ["--board", "FAKE_BOARD"]
         self.backend.expected_ports = sum(arg in ("--board", "--gateway", "--client") for arg in args)
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return capture.main(args + ["--seconds", "1", "--out", str(self.out)])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr or io.StringIO()):
+            return capture.main(args + ["--seconds", str(seconds), "--out", str(self.out)])
 
     def record(self):
         return json.loads((self.out / "capture.json").read_text())
@@ -159,6 +174,8 @@ class CaptureTests(unittest.TestCase):
         record = self.record()
         self.assertEqual("COMPLETE", record["state"])
         self.assertEqual({"gateway", "client"}, set(record["streams"]))
+        self.assertNotIn("reset_pulses", record)
+        self.assertEqual([], self.backend.modem_changes)
         self.assertEqual([(False, False), (False, False)], self.backend.lines)
         for port in self.backend.opened:
             self.assertEqual([b"status\n", b"health\n", b"status\n"], port.writes)
@@ -174,11 +191,72 @@ class CaptureTests(unittest.TestCase):
             self.assertGreaterEqual(rows[0]["monotonic_ns"], record["started_monotonic_ns"])
             self.assertEqual(0, state["trailing_bytes"])
 
+    def test_reset_pair_shares_pulse_window_and_keeps_reading(self):
+        self.backend.observe_reads = True
+        args = ["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT",
+                "--reset", "gateway@1", "--reset", "client@1"]
+        self.assertEqual(0, self.run_capture(args, seconds=2))
+        record = self.record()
+        pulses = record["reset_pulses"]
+        self.assertEqual(["gateway", "client"], [pulse["role"] for pulse in pulses])
+        for pulse, port in zip(pulses, ("FAKE_GW", "FAKE_CLIENT")):
+            changes = [(line, value, ns) for name, line, value, ns in self.backend.modem_changes if name == port]
+            self.assertEqual([("dtr", False), ("rts", True), ("rts", False)],
+                             [(line, value) for line, value, _ in changes])
+            asserted, released = changes[1][2], changes[2][2]
+            self.assertLessEqual(record["started_monotonic_ns"] + 1_000_000_000, asserted)
+            self.assertGreaterEqual(released - asserted, 100_000_000)
+            self.assertLess(released, record["measurement_stop_monotonic_ns"])
+            self.assertEqual(1, pulse["scheduled_seconds"])
+            self.assertEqual("rts_en_pulse", pulse["method"])
+            self.assertLessEqual(asserted, pulse["started_monotonic_ns"])
+            self.assertLessEqual(pulse["started_monotonic_ns"] + 100_000_000, released)
+            self.assertLessEqual(released, pulse["ended_monotonic_ns"])
+            self.assertTrue(any(name == port and asserted < ns < released for name, ns in self.backend.read_times))
+            self.assertEqual(self.backend.data, (self.out / f"{pulse['role']}.log").read_bytes())
+        last_start = max(pulse["started_monotonic_ns"] for pulse in pulses)
+        first_end = min(pulse["ended_monotonic_ns"] for pulse in pulses)
+        self.assertGreaterEqual(first_end - last_start, 100_000_000)
+
+    def test_reset_releases_first_port_if_second_assertion_fails(self):
+        self.backend.observe_reads = True
+        self.backend.fail_reset = "FAKE_CLIENT"
+        args = ["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT",
+                "--reset", "gateway@1", "--reset", "client@1"]
+        self.assertEqual(1, self.run_capture(args, seconds=2))
+        self.assertTrue(all(not port.rts for port in self.backend.opened))
+        record = self.record()
+        self.assertEqual("ERROR", record["state"])
+        self.assertIn("Simulated RTS assertion failure", " ".join(record["errors"]))
+
+    def test_reset_argument_errors_happen_before_open(self):
+        for options, message in (
+            (["--reset", "gateway"], "ROLE@SECONDS"),
+            (["--reset", "gateway@1.5"], "integer"),
+            (["--reset", "board@1"], "Unknown reset role"),
+            (["--reset", "client@0"], "between 1 and 2"),
+            (["--reset", "client@3"], "between 1 and 2"),
+            (["--reset", "client@1", "--reset", "client@2"], "Duplicate reset role"),
+            (["--reset", "client@1", "--no-status"], "cannot be used with --no-status"),
+        ):
+            with self.subTest(options=options):
+                stderr = io.StringIO()
+                with self.assertRaises(SystemExit) as result:
+                    self.run_capture(["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT"] + options,
+                                     seconds=3, stderr=stderr)
+                self.assertEqual(2, result.exception.code)
+                self.assertIn(message, stderr.getvalue())
+                self.assertFalse(self.out.exists())
+                self.assertEqual([], self.backend.opened)
+
     def test_final_health_lines_do_not_disturb_the_scorer(self):
         fixture = Path(__file__).parent / "fixtures" / "bench" / "host-adaptive"
         run = self.directory / fixture.name
         shutil.copytree(fixture, run)
         record = json.loads((run / "capture.json").read_text(encoding="utf-8"))
+        started = record.setdefault("started_monotonic_ns", 0) + 600_000_000_000
+        record["reset_pulses"] = [{"role": "gateway", "scheduled_seconds": 600, "method": "rts_en_pulse",
+                                   "started_monotonic_ns": started, "ended_monotonic_ns": started + 100_000_000}]
         for role, state in record["streams"].items():
             side = "gateway" if role == "gateway" else "client"
             raw = (run / state["raw_file"]).read_bytes() + DELIVERY_LINE.replace("SIDE", side).encode()
