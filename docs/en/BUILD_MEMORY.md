@@ -271,6 +271,6 @@ The firmware image and remaining native suites were not run. Board recovery, tim
 
 **References.** The references and the RF sources were checked again at their source on 31 December 2026. References 90 to 93 are new, 86 to 89 are complete, and the [reading list](../references/README.md) gives the status of each. The sentence on Light was wrong (ERR-305, `a27e8571`). Reference 93 (doi 10.1016/j.adhoc.2026.104366) was read in full. The author then obtained ten more works, among them 9, 19, 25, 70, 73, 75 and 91, and none has all parts of the first contribution. Of the work with doi 10.1016/j.pmcj.2026.102250 only the preprint was read, and the published version has to be compared before a submission. Works 41 and 68 still have to be fetched by a person.
 
-**Checks of the documents.** `check_consistency.py`, `inventory.py`, `claims --check`, `figures.draw --check` and the record checks passed on macOS arm64. The complete check of `main` is in the [state](../agents/STATE.md#present-numbers).
+**Checks of the documents.** `check_consistency.py`, `inventory.py`, `claims --check`, `figures.draw --check` and the record checks passed on macOS arm64. The complete check of `main` is in the [state](../agents/STATE.md#present-numbers). At `c5998a88` the default image was built on macOS arm64 (66,768 B static RAM, 497,648 B flash), all 31 native suites passed with 699/699 in each mode, and 487/487 Python tests passed ([logs](../../logs/README.md)). The commit after it changes documents, logs and the log path of one figure.
 
-**Open.** The paper, the merge and its CI run. Everything on air is NOT MEASURED.
+**Open.** The paper. Everything on air is NOT MEASURED.
