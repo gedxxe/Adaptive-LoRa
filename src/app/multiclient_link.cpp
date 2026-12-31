@@ -105,7 +105,8 @@ bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t mi
 }
 
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
-    return !anchored_ || beaconsMissing(now, 2, 0);
+    // The Gateway sends the Beacons and never anchors, so it never searches (ERR-316).
+    return config_.role == DeviceRole::CLIENT && (!anchored_ || beaconsMissing(now, 2, 0));
 }
 
 bool MulticlientLink::idleForDelivery(uint64_t now) const {

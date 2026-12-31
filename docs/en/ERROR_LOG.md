@@ -1329,3 +1329,12 @@ Expected: the first span of a Gateway session above 1 listens for the old frame 
 Repair: `listening_spans` in `tools/capture_join.py` also takes a `V11_LINK_STATUS` with `frame=0` before the first Beacon of a session as the start of that session.
 
 Check: `test_a_capture_opened_after_the_session_line_still_finds_the_listening_span` failed before the repair. The measured steady capture passes `serial_schedule` now; the two earlier captures score as before.
+## ERR-316 - The Gateway display showed SEARCH for ever
+
+Severity LOW, display. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found by the owner on a Gateway during the reset runs.
+
+Expected: SEARCH on the display means that a Client looks for a Beacon. Observed: the second row of the Gateway read `GATEWAY 1 SEARCH` at all times. `MulticlientLink::searchingForBeacon` returns true without an anchor, and only a Client anchors to a received Beacon. The serial status already wrote `beacon=n/a` for a Gateway; the display snapshot took the value without the role. The radio and the schedule were not affected.
+
+Repair: `searchingForBeacon` is false on a Gateway.
+
+Check: `a_gateway_never_searches_for_a_beacon` in `test_wire_v9_span` failed before the repair.
