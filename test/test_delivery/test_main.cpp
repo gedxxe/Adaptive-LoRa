@@ -818,6 +818,8 @@ void err_301_a_size_refusal_keeps_the_line_turn() {
     TEST_ASSERT_GREATER_THAN_UINT(kRecordHeaderBytes + 4, refused.size);
     constexpr uint8_t ceiling = kRecordHeaderBytes + 4;
     PayloadPortTestAccess::end(port, refused.token, PayloadResult::NOT_ADMITTED, ceiling);
+    // It keeps its place: with room for it, it is still the first of the line.
+    TEST_ASSERT_EQUAL_UINT8(1, PayloadPortTestAccess::candidate(port, false, 32).bytes[kRecordHeaderBytes]);
     const auto next = PayloadPortTestAccess::candidate(port, false, ceiling);
     TEST_ASSERT_TRUE(bool(next));
     TEST_ASSERT_EQUAL_UINT8(2, next.bytes[kRecordHeaderBytes]);
@@ -826,6 +828,33 @@ void err_301_a_size_refusal_keeps_the_line_turn() {
     if (PayloadQueue::kTurnsAfterHeld == 1)
         TEST_ASSERT_EQUAL_UINT8(held, PayloadPortTestAccess::candidate(port, false, ceiling).bytes[kRecordHeaderBytes]);
     TEST_ASSERT_EQUAL_UINT(2, store.records.size());
+}
+
+// The turn of the newest record belongs to that record alone. If it is too large for the limit or on its way, the first of the
+// line goes, not the second newest. Three records are needed: with two, both rules choose the same one.
+void a_newest_record_that_cannot_go_gives_its_turn_to_the_line() {
+    constexpr uint8_t ceiling = kRecordHeaderBytes + 4;
+    for (const bool rescue : {false, true}) for (const bool large : {false, true}) {
+        MemoryRecordStore store;
+        PayloadQueue queue;
+        PayloadPort port;
+        auto config = settings(QueuePolicy::STORE_AND_FORWARD, 3, OverflowRule::REJECT_NEW, 0, true);
+        config.retainNotAdmitted = true;
+        TEST_ASSERT_TRUE(queue.begin(config, 32, 17, &store));
+        queue.serviceSpan(port, 0, true);
+        submitByte(queue, 1, 1);
+        submitByte(queue, 2, 1);
+        submitByte(queue, 3, large ? 16 : 1);
+        const auto newest = PayloadPortTestAccess::candidate(port, rescue, ceiling);
+        TEST_ASSERT_EQUAL_UINT8(3, newest.bytes[kRecordHeaderBytes]);
+        if (large) PayloadPortTestAccess::end(port, newest.token, PayloadResult::NOT_ADMITTED, ceiling);
+        else PayloadPortTestAccess::start(port, newest.token, rescue, ceiling);
+        const auto next = PayloadPortTestAccess::candidate(port, rescue, ceiling);
+        TEST_ASSERT_TRUE(next && next.backlog);
+        TEST_ASSERT_EQUAL_UINT8(1, next.bytes[kRecordHeaderBytes]);
+        TEST_ASSERT_EQUAL_UINT(3, store.records.size());
+        if (large) TEST_ASSERT_EQUAL_UINT8(3, PayloadPortTestAccess::candidate(port, rescue, 32).bytes[kRecordHeaderBytes]);
+    }
 }
 
 void adr_130_a_power_cut_restores_the_turn_and_store_order() {
@@ -2708,6 +2737,7 @@ int main() {
     RUN_TEST(a_settled_newest_record_does_not_hide_an_older_ready_record);
     RUN_TEST(err_300_the_latest_queued_record_can_repeat_with_an_older_record_ready);
     RUN_TEST(err_301_a_size_refusal_keeps_the_line_turn);
+    RUN_TEST(a_newest_record_that_cannot_go_gives_its_turn_to_the_line);
     RUN_TEST(adr_130_a_power_cut_restores_the_turn_and_store_order);
     RUN_TEST(err_302_the_queued_token_stops_before_the_held_namespace);
     RUN_TEST(err_302_the_line_keeps_rotating_without_wrapping_tokens);

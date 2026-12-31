@@ -727,6 +727,15 @@ void only_a_sent_beacon_moves_the_turns() {
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, sent);
 }
 
+// What makes key and nonce of a DATA packet different within one generation: Client, session, frame and boot. The slot, the SF
+// and the length are not among them, so two DATA of one Client in one frame are a repeat also in two slots.
+std::vector<uint8_t> dataNonce(const CapturedPacket& packet) {
+    std::vector<uint8_t> nonce(packet.bytes + 8, packet.bytes + 10);
+    nonce.insert(nonce.end(), packet.bytes + 12, packet.bytes + 20);
+    nonce.insert(nonce.end(), packet.bytes + kHeaderSize, packet.bytes + kHeaderSize + 4);
+    return nonce;
+}
+
 // The Gateway restarts inside a span of 8 frames, which is longer than its wait without a transmit-time limit. The Clients
 // keep the table that they have until it ends, whatever the new session announces, and then all of them follow the new one.
 void restartInsideALongSpan(bool turns) {
@@ -795,7 +804,7 @@ void restartInsideALongSpan(bool turns) {
             ++old;
             TEST_ASSERT_EQUAL_UINT32(frame + (pair.historyStarts[i] - start) / v10::kFrameUs, get32(sent.bytes + 16));
         }
-        headers.insert(std::vector<uint8_t>(sent.bytes, sent.bytes + kHeaderSize));
+        headers.insert(dataNonce(sent));
     }
     size_t back = 0;
     for (const auto& client : sessions) back += client.second.size() == 2;
@@ -2166,7 +2175,7 @@ void one_old_beacon_costs_a_bounded_number_of_rescue_packets() {
     for (auto i = before; i < pair.history.size(); ++i) {
         const auto& packet = pair.history[i];
         TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
-        TEST_ASSERT_TRUE(nonces.insert({packet.bytes, packet.bytes + kHeaderSize}).second);
+        TEST_ASSERT_TRUE(nonces.insert(dataNonce(packet)).second);
         if (packet.bytes[20] != v10::kRescueSlot) continue;
         ++rescues;
         TEST_ASSERT_TRUE(v10::rescueFrame(get32(packet.bytes + 16), {}));

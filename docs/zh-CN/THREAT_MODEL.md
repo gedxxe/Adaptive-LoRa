@@ -56,7 +56,7 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 | DATA | AES-128-CCM，128 位标签；用 HKDF（RFC 5869）和标签 `Adaptive-LoRa/v11/data` 派生密钥 | 密钥取决于客户端密钥、代次、纪元和启动号。Nonce 为启动号和 DATA 所在帧的帧号。报头、时隙、SF、长度、标志、启动号和采样提示均经认证。 |
 
 - **启动号。** 共 32 位。每次复位后首次 DATA 前，闪存中的高 20 位计数加一。每次时间基准丢失，RAM 中的低 12 位加一。低位用尽时高位加一。未初始化的计数从下半范围内的随机值开始。写入或读回校验失败时客户端不发送。
-- **Nonce。** 每个客户端在同一帧只加密一次 DATA，尝试失败也消耗该帧号，表内和开放时隙均如此。后续帧的重发用新帧号重新加密。纪元改变会换密钥，也会提高启动号。在假设 S2 下，即使网关的 `alora_nvs` 被替换且会话号重复，也会生成新随机纪元。若客户端的 `alora_nvs` 被擦除，启动计数器从随机值开始，与某个旧值相同的概率为 1/524,287。要重复同一 nonce，还须网关纪元和帧号相同。
+- **Nonce。** 每个客户端在同一帧只加密一次 DATA，尝试失败也消耗该帧号，表内和开放时隙均如此。后续帧的重发用新帧号重新加密。纪元改变会换密钥，也会提高启动号。在假设 S2 下，即使网关的 `alora_nvs` 被替换且会话号重复，也会生成新随机纪元。若客户端的 `alora_nvs` 被擦除，启动计数器从随机值开始，与某个旧值相同的概率为 1/524,287。要重复同一 nonce，还须网关纪元和帧号相同。例外：把 `alora_nvs` 的旧副本写回客户端后，启动号会重复。若客户端又收到同一会话中录下的 Beacon，就可能用已用过的密钥和 nonce 加密另一份明文。启动号也是记录流编号，仍记得它的网关会把新记录当作重复，只确认而不交付。安装工具在同一代次内拒绝较低的计数，但无法发现直接写闪存（RR6）。新代次使用新密钥。
 - **首个 DATA。** 客户端发送前没有在线网关的证明（ADR-111）。网关回显标签前 8 B 才能确认启动号。确认前，单独的 ACK 位不会移除记录。尝试间隔逐次加倍，最多 16 帧。
 - **较低启动号。** 在同一会话内，网关拒绝同一客户端使用低于其上次值的启动号。若报文认证有效，网关将其计数并记录为可能存在使用同一镜像的第二块板。客户端无法发现这种情况（ERR-256）。
 - **计数器。** 帧号达到 `UINT32_MAX` 后开启新会话。会话号达到此值后须更换凭据才可启动。客户端闪存计数器从首次启动起至少允许 524,000 次复位（ERR-171）。
@@ -102,7 +102,7 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 | SR1 | 客户端只接受本代次网关签名且时隙安排有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v10_span_envelope_and_open_data_authenticate`。 |
 | SR2 | 网关只接受发件客户端密钥下加密且经认证的 DATA | `inspectSpanData`、`openSpanData`。见 `test_wire_v9_security` 及 CCM、HKDF 已知答案测试。 |
 | SR3 | 确认只作用于客户端自上次 Beacon 后的对应发送 | `SpanAttempts::acknowledged`、`ack_binds_span_count_slot_session_and_confirmation_at_tx`。 |
-| SR4 | 同一 CCM 密钥和 nonce 对只覆盖一个明文，首次使用前保存启动号 | `allocateClientBoot`、`newBoot`、`sealSpanData`。测试计数器写入后断电及启动号耗尽。 |
+| SR4 | 同一 CCM 密钥和 nonce 对只覆盖一个明文，首次使用前保存启动号 | `allocateClientBoot`、`newBoot`、`sealSpanData`。测试计数器写入后断电、读回错误（`a_counter_that_reads_back_wrong_is_never_used`）及启动号耗尽。 |
 | SR5 | 会话内重放被拒绝，或时隙偏差受 TH2 限制 | `receiveBeacon`、`receiveData`。见 `test_wire_v9_pair` 和 `test_delivery`。 |
 | SR6 | 客户端保存确认下限后，复位也会拒绝更早的网关会话 | `confirmSession`、`inspectSpan`。见 `client_session_floor_survives_a_reset`。 |
 | SR7 | 计数器不因回绕而复用 | 帧号用尽后启动新会话，会话号用尽后拒绝启动。见 `gateway_renews_epoch_before_frame_wrap`。 |
@@ -143,7 +143,7 @@ Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存�
 | RR3 | 尚未确认任何会话的客户端可在退避限制内响应重放 Beacon。应在第一个网关会话前安装客户端。 |
 | RR4 | 客户端复位会清除 RAM 中的帧号上限。已存会话下限所指会话的 Beacon 仍可设置临时时间基准，在救援时隙中仅此一个 Beacon 就可引出 DATA。确认仍须匹配自身标签回显。 |
 | RR5 | Beacon 时序校验按 100 ppm 漂移设计。未测量（NOT MEASURED）。[P4](../en/EXPERIMENT_PROCEDURES.md#p4-measure-relative-clock-drift) |
-| RR6 | 硬件无回滚保护，直接写闪存可恢复旧凭据。处理同 RR1。 |
+| RR6 | 硬件无回滚保护，直接写闪存可恢复旧凭据，或恢复旧启动号，从而重复使用 nonce。处理同 RR1。 |
 | RR7 | 单向 Beacon 不能证明传输延迟。中继隐藏原 Beacon 并逐个多延迟一点，可使客户端的时间基准每个 7.5 s 的帧移动 0.75 ms 而不被拒绝。主机测试中，连续转发的 120 个 Beacon 的最后一个迟到 256 ms，使客户端错过时隙。转发停止后，客户端拒绝真实的 Beacon，直到射频在缺失三个预期 Beacon 且至少 60 s 后重启。该测试使用 120 s，Beacon 每 15 s 一次，失联持续 135 s。延迟的 Beacon 跨度达到 900 s 时，时钟测量也会出错。转发停止后，客户端接受的第一个真实 Beacon 会使该测量作废（ERR-274），主机运行中此后的救援报文全部在时隙内。仍有三种情况未解决。其后没有真实 Beacon 时，错误时钟最长持续 4 h：一个 Beacon 迟到 414 ms 后，135 个救援报文全部在时隙外，最多偏离 1.6 s；31 个延迟 Beacon 后最多偏离 2.3 s。空口 v10 中为 2,400 s 和 0.8 s。中继把延迟逐步减到零时，真实 Beacon 与错误时钟相符（运行中为 38 ppm），85 个报文中有 35 个提前，最多 545 ms。客户端没有测量或基线较短，且在一个迟到 Beacon 之后 900 s 至 1 h 才收到下一个时，该迟到 Beacon 也可能成为测量的起点。 |
 | RR8 | 调度所需的 ID、长度、时间、SF 和采样提示在空口可见。 |
 | RR9 | 原型没有签名固件，也没有空口更新固件或凭据。 |
