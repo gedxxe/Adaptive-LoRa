@@ -89,7 +89,9 @@ The rows below come from development runs, on networks for which the rule was al
 
 The first row contains the gain of the new queue rule as well as that of the packet format. The share of generated readings that arrive is 1.053 [1.031, 1.078] times as high there. The gain is uneven: at limits of 1 % or more, the half of the Clients with the youngest data has data 1.126 [1.010, 1.301] times as old as that half with the original v10. This interval is a bootstrap over nine network profiles. A Student t interval over the same profiles is [0.959, 1.323], so the increase is not established. Each design is ranked separately, so the halves can be different Clients. [Conditions](docs/research/README.md#iteration-096-model-results)
 
-In stable networks, with none of these disturbances, only wire v10 was compared with the calendar. With each Client reporting every 60 s with probability 0.2 and else every 900 s, the data of v10 were 3 to 9 % younger in the mean than those of the calendar. This holds at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. The calendar was better with 16 Clients, and with 128 Clients at 0.5 % or when all of them reported every minute. It also won with random sampling times, and at tight limits with weak links or with lost Beacons and blockage ([all cases](docs/research/README.md#where-the-result-ends)). Even where the mean favors the schedule, very old readings can be rarer with the calendar: over all 123 cases of that study it had less time with data older than two reporting periods in 93.
+In 21 stable networks, with none of these disturbances, the data of wire v11 are 0.976 [0.974, 0.978] times as old as those of the calendar. The value of v10 rounds to the same. With each Client reporting every 60 s with probability 0.2 and else every 900 s, the data of v11 are 3 to 9 % younger in the mean at the tested limits of 1 % or more with 64 Clients, and of 0.7 % or more with 128. The calendar is better with 16 Clients, and with 128 Clients at 0.5 % or when all of them report every minute. It is also better with random sampling times, 1.015 [1.013, 1.017], and slightly with weak links, 1.012 [1.003, 1.020], each over eight networks. With lost Beacons and blockage the two cannot be told apart, 0.998 [0.996, 1.001]. With links that drift and no other disturbance the data of v11 are younger, 0.844 [0.821, 0.867]. Even where the mean favors the schedule, very old readings can be rarer with the calendar: in 91 of the 123 cases it had less time with data older than two reporting periods. [All cases](docs/research/README.md#wire-v11-in-the-networks-of-plan-7)
+
+In follow-up simulations on 12 development seeds, pure ALOHA, tuned separately for each of the 20 disturbed networks, kept younger data on average and delivered fewer readings. The data of v11 are 1.972 [1.901, 2.046] times as old, and v11 delivers 45.7 % of the readings against 34.4 %. The model assumes that an ALOHA packet survives a collision if it is 6 dB stronger, and a packet of the schedule in a shared slot does not. How much this contributes was not isolated.
 
 The turns for stored readings have a price. Compared with wire v11 before this rule, and with the same queue of eight, the data are 1.237 times as old in the mean with four Clients at a limit of 1 % and 20 % of the Beacons lost, and 1.448 times in the worst case. In the 21 stable cases the mean is 1.064 and the worst 1.252 (`MODEL`, development seeds). Before this version was run, limits of 1.03 and 1.01 had been set for these means, and it missed both. Without the turns a full queue left its old readings waiting, which kept the newest ones young.
 
@@ -129,8 +131,8 @@ and two USB-C data cables. In outline, with every step in the [setup guide](docs
    `heltec_wifi_lora_32_V3_secure` to both boards.
 3. Provision one board as the Gateway and one as a Client from the same credential generation, reset both, and check that the first DATA packets arrive and are acknowledged.
 
-The results can be repeated without a board. The last command below prints the tables of the
-unseen study from its recorded runs, with the headline 1.8126 [1.7420, 1.8859] at the top. It takes a few seconds and needs Python 3.10 or newer and no packages.
+The results can be repeated without a board. The last command below computes the tables of the
+unseen study again from its archived rows, with the headline 1.8126 [1.7420, 1.8859] at the top. It takes a few seconds and needs Python 3.10 or newer and no packages. The clone downloads about 130 MB. If `python` is not found, write `python3` on macOS and Linux and `py` on Windows.
 
 ```sh
 git clone https://github.com/gedxxe/Adaptive-LoRa.git
@@ -138,7 +140,7 @@ cd Adaptive-LoRa
 python -m tools.plan9_record --check
 ```
 
-The commands for the other results are on the [reproduction page](docs/research/EXPERIMENTS.md).
+[REPRODUCE.md](REPRODUCE.md) gives the commands for the other results of the paper. Those for all studies of this project are on the [reproduction page](docs/research/EXPERIMENTS.md).
 
 <a name="mode-comparison"></a>
 

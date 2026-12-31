@@ -230,7 +230,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
    ```
 
 5. 更改任何客户端之前，先检查新的数值。只连接网关，运行以下命令（不写入），然后断开网关。`esppython` 是
-   [闪存工具的 Python](BENCH_RUNBOOK.md#flash-the-firmware)。使用轮换模式镜像时，
+   [闪存工具的 Python](BENCH_RUNBOOK.md#first-build)。使用轮换模式镜像时，
    此处和第 6 步都加 `--build-dir .pio/build/heltec_rotation`。
 
    ```sh
