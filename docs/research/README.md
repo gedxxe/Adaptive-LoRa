@@ -484,6 +484,7 @@ V=\frac{S}{G^{2}} .\qquad(7)
 In overload a Client waits for its turn in proportion to $`G/S`$, and what goes wrong, such as a lost packet or an unannounced sample, costs time in
 proportion to $`G`$. The product is $`G^2/S`$. Against short spans speaks the fixed part of a Beacon, about 0.6 s at SF9. Up to one minute this reason is the stronger one: a
 table that leaves samples out lets the queue grow. The square was chosen among several powers on development seeds.
+If all 128 Clients wait with a sample at SF7, every power from 1.25 to 2.5 gives the same span at each of six limits from 0.5 % to 3 %. In other states [the span can differ](../../logs/test/iteration-100-score-exponent.md).
 If the search remains incomplete, the Gateway also tries $`F=32`$ using the packet size cap. Its score includes any pause imposed by pacing. This can win below about 0.6 %.
 
 ### Who gets a slot
