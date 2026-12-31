@@ -5,7 +5,6 @@
 #include <esp_timer.h>
 #include <string>
 #include <cstring>
-#include <cstdio>
 #include "common/diagnostics/serial_logger.h"
 using namespace adaptive_lora;
 namespace {
@@ -15,28 +14,56 @@ void finish(SerialLogger& log) {
 }
 void test_queue_bound_and_fifo() {
     SerialLogger log;
+    const std::string line(kLogLineBytes - 2, 'x');
     std::string expected;
-    for (unsigned i = 0; i < 16; ++i) {
-        char line[24]; std::snprintf(line, sizeof(line), "line-%u", i);
-        log.text(line); expected += std::string(line) + "\n";
+    while (expected.size() + line.size() + 1 <= kLogQueueBytes) {
+        log.text(line.c_str());
+        expected += line + "\n";
     }
     TEST_ASSERT_EQUAL_UINT32(0, log.dropped());
-    log.text("overflow"); TEST_ASSERT_EQUAL_UINT32(1, log.dropped());
+    Serial.capacity = kLogWriteChunk;
+    log.drain();
+    TEST_ASSERT_EQUAL_UINT(1, Serial.calls);
+    TEST_ASSERT_EQUAL_UINT(kLogWriteChunk, Serial.output.size());
+    // Fill the ring exactly. This final line crosses its end.
+    const std::string wrapped(kLogQueueBytes - expected.size() + Serial.output.size() - 1, 'y');
+    log.text(wrapped.c_str());
+    expected += wrapped + "\n";
+    TEST_ASSERT_EQUAL_UINT32(0, log.dropped());
+    log.text("overflow");
+    TEST_ASSERT_EQUAL_UINT32(1, log.dropped());
     finish(log);
     TEST_ASSERT_EQUAL_STRING(expected.c_str(), Serial.output.c_str());
-    TEST_ASSERT_TRUE(Serial.output.find("overflow") == std::string::npos);
-    unsigned lines = 0;
-    for (char ch : Serial.output) if (ch == '\n') ++lines;
-    TEST_ASSERT_EQUAL_UINT(16, lines);
-    log.text("after"); finish(log);
-    TEST_ASSERT_TRUE(Serial.output.find("after\n") != std::string::npos);
+    log.text("after");
+    finish(log);
+    TEST_ASSERT_EQUAL_STRING((expected + "after\n").c_str(), Serial.output.c_str());
 }
 void test_backpressure_retains_queued_line_without_write() {
-    SerialLogger log; log.text("blocked"); Serial.capacity = 0;
+    SerialLogger log;
+    log.text("blocked");
+    log.text("still blocked");
+    Serial.capacity = 0;
     for (unsigned n = 0; n < 100; ++n) log.drain();
     TEST_ASSERT_EQUAL_UINT(0, Serial.calls); TEST_ASSERT_FALSE(log.empty());
-    Serial.capacity = 64; finish(log);
-    TEST_ASSERT_EQUAL_STRING("blocked\n", Serial.output.c_str());
+    Serial.capacity = 64;
+    log.drain();
+    TEST_ASSERT_EQUAL_UINT(1, Serial.calls);
+    TEST_ASSERT_TRUE(log.empty());
+    TEST_ASSERT_EQUAL_STRING("blocked\nstill blocked\n", Serial.output.c_str());
+}
+void test_gateway_burst_can_queue_more_than_sixteen_lines() {
+    SerialLogger log;
+    Serial.capacity = 0;
+    std::string expected;
+    for (unsigned i = 0; i < 22; ++i) {
+        const auto line = "event=TEST_BURST,sequence=" + std::to_string(i) + "," + std::string(200, 'x');
+        log.text(line.c_str());
+        expected += line + "\n";
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, log.dropped());
+    Serial.capacity = 64;
+    finish(log);
+    TEST_ASSERT_EQUAL_STRING(expected.c_str(), Serial.output.c_str());
 }
 void test_short_writes_preserve_bytes_and_128_byte_budget() {
     SerialLogger log; char line[301]; std::memset(line, 'x', 300); line[300] = '\0';
@@ -95,6 +122,7 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_queue_bound_and_fifo);
     RUN_TEST(test_backpressure_retains_queued_line_without_write);
+    RUN_TEST(test_gateway_burst_can_queue_more_than_sixteen_lines);
     RUN_TEST(test_short_writes_preserve_bytes_and_128_byte_budget);
     RUN_TEST(test_zero_byte_write_does_not_discard_line);
     RUN_TEST(test_oversized_text_counted_without_partial_line);

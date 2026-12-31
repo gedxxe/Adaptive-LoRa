@@ -14,7 +14,8 @@ import unittest
 
 from bench_acceptance import (LINK_LOST_BEACONS, TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, last_beacon_us, main, peak_airtime, physical_airtime_evidence, reliability_checks,
-                              privacy, probe_checks, revisit_check, slot_checks, span_delivery_checks, span_launch_windows, span_schedule_check, span_spacing, tx_events)
+                              privacy, probe_checks, revisit_check, slot_checks, span_airtime_checks, span_delivery_checks,
+                              span_launch_windows, span_schedule_check, span_spacing, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -196,6 +197,20 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text("".join(damaged), encoding="utf-8", newline="")
             self.assertEqual("FAIL", evaluate_run(use_timing=False)["serial_schedule"])
 
+    def test_a_capture_opened_after_the_session_line_still_finds_the_listening_span(self):
+        # The port opened between the V11_SESSION line and the first Beacon: a link status with frame 0 shows it (ERR-315).
+        evaluate_run = self.fixtures("host-v11-reset")
+        path = self.run / "gateway.log"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        begun = next(i for i, line in enumerate(lines) if "V11_SESSION,result=started" in line)
+        status = max(i for i in range(begun) if "V11_LINK_STATUS" in lines[i])
+        self.assertIn(",frame=0,", lines[status])
+        port_late = lines[:status] + lines[status + 1:begun] + lines[begun + 1:]  # Neither line in the capture.
+        session_line_only = lines[:begun] + lines[begun + 1:]
+        for log, expected in ((port_late, "FAIL"), (session_line_only, "PASS")):
+            path.write_text("".join(log), encoding="utf-8", newline="")
+            self.assertEqual(expected, evaluate_run(use_timing=False)["serial_schedule"])
+
     def test_a_missing_beacon_line_in_the_middle_fails_the_schedule(self):
         evaluate_run = self.fixtures("host-v11-reset")
         path = self.run / "gateway.log"
@@ -296,6 +311,20 @@ class AcceptanceTests(unittest.TestCase):
                         .replace("duty_ppm=1000000,duty_window_s=0", "duty_ppm=10000,duty_window_s=3600"))
         self.modify("gateway.log", lambda s: re.sub(r"toa_us=\d+", "toa_us=36000001", s, count=1))
         self.assertEqual("FAIL", evaluate_run()["accounted_airtime"])
+
+    def test_span_gateway_without_airtime_status_cannot_pass_accounting(self):
+        logs = {"gateway": [], "client": []}
+        tx = {"gateway": [dict(toa_us="100000")], "client": [dict(toa_us="100000", uptime_us="0", boot_id="1")]}
+        profile = "ID_920_923"
+        self.assertEqual("NOT MEASURED", span_airtime_checks(logs, tx, {}, profile)[0].status)
+        logs["gateway"].append(dict(event="AIRTIME", window_limit_us="36000000", window_used_us="100000"))
+        self.assertEqual("PASS", span_airtime_checks(logs, tx, {}, profile)[0].status)
+        logs["gateway"][0]["window_used_us"] = "36000001"
+        self.assertEqual("FAIL", span_airtime_checks(logs, tx, {}, profile)[0].status)
+        logs["gateway"].clear()
+        tx["client"][0]["toa_us"] = "36000001"
+        self.assertEqual("FAIL", span_airtime_checks(logs, tx, {}, profile)[0].status)
+        self.assertEqual("PASS", span_airtime_checks(logs, tx, {}, "US_FCC_15_249")[0].status)
 
     def test_physical_airtime_requires_matching_acquisition_markers(self):
         path = Path(self.temp.name) / "timebase.csv"
@@ -482,6 +511,9 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual("PASS", config_check({"gateway": gateway, "client": stream("CLIENT", "2")},
                                               meta, [2], profile).status)
         client = stream("CLIENT", "2")
+        client.append(dict(client[-1], tx_allowed="0", reason="radio_fault"))
+        self.assertEqual("FAIL", config_check({"gateway": gateway, "client": client}, meta, [2], profile).status)
+        client = stream("CLIENT", "2")
         for row in client:
             if "tx_power_dbm" in row:
                 row["tx_power_dbm"] = "13"
@@ -594,3 +626,26 @@ class AcceptanceTests(unittest.TestCase):
         self.assertIn("normalized age 22.500", result.detail)
         path.write_text(rows.replace("30,2,", "30,1,"), encoding="utf-8")
         self.assertEqual("FAIL", age_check(path, [2], {"case": "mixed"}).status)
+
+    def test_cli_rejects_decimal_overflow_without_echoing_csv_values(self):
+        evaluate_run = self.fixtures()
+        self.manifest["operator_metadata"]["case"] = "mixed"
+        evaluate_run()
+        huge = "9.12e9999999"
+        summary = Path(self.temp.name) / "summary.csv"
+        client_summaries = "".join(f"{name},4.9,500,50,100,14,14.5,0,0,10000,20000,3000,0\n"
+                                   for name in self.manifest["streams"] if name != "gateway")
+        for option, contents in (
+                ("--instruments", "stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm_max,"
+                 "antenna_gain_dbi,feeder_loss_db,retune_us_max,turnaround_us_max,rearm_us_max,relative_drift_ppm\n"
+                 f"gateway,4.9,500,50,100,14,{huge},0,0,10000,20000,3000,0\n" + client_summaries),
+                ("--deliveries", "node_id,period_s,sample_id,rx_s,generated_s\n"
+                 f"2,30,1,900,-{huge}\n2,30,2,2250,2250\n")):
+            with self.subTest(option=option):
+                summary.write_text(contents, encoding="ascii")
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(2, main([str(self.run), str(self.joined), option, str(summary)]))
+                self.assertIn("Invalid or incomplete evidence (Overflow)", stdout.getvalue())
+                self.assertNotIn(huge, stdout.getvalue())
+                self.assertEqual("", stderr.getvalue())

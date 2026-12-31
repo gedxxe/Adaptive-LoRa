@@ -63,6 +63,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
+| B1, B3 | ERR-311 | A startup capture includes both `HEALTH` lines and ends with `log_dropped=0`. Serial drain timing is NOT MEASURED. |
 | B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
 | B6 | ERR-254 | A Gateway whose `alora_ses/gateway` entry has a wrong data CRC, so that the read erases it, logs `V11_SESSION` with `result=unavailable`, also after a reset. A damaged entry header is not covered. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
@@ -1274,3 +1275,57 @@ Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.p
 - The text now also says when the wait starts and ends, what "blocked", "taken back" and a completed calendar mean, that no count may wrap for any Client, and that the lengths of Proposition 2 go on beyond 32 for the upper bound.
 
 Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. `test_firmware_tables_and_spans_taken_back_in_part` compares the table of the firmware for 1 to 128 overdue Clients, at SF7 and SF10 and all five limits, with the floor. For 16 to 21 Clients at 2 % and SF7 it scores less than the old one.
+
+## ERR-311 - The Gateway can drop part of a startup status reply
+
+Severity LOW, diagnostics. Status FIXED — UNVERIFIED on boards. Iteration 103, `SerialLogger`, firmware 0.4.0-alpha.1, wire v11. Found in an operator report from a bench capture.
+
+A startup capture should include the complete boot report and the reply to `status`. In the host test, Gateway setup queues 14 lines. The first loop adds `V11_SESSION`, and a `status` request before the first Beacon adds 11 more lines. If four lines have drained when the request is read, 22 lines compete for 16 slots. Six lines are dropped. This is the likely cause of the capture gap. The exact loss in the bench run is unconfirmed.
+
+Every queued line reserved 640 B regardless of its length. The console queues the whole `status` reply before the serial drain, so the response can overlap startup lines waiting for the UART.
+
+The logger now packs complete lines by byte count in 10,240 B of queue storage. Each drain makes at most one write of at most 128 B and uses the reported TX space. The logger rejects a whole line if its text exceeds 638 B or there is insufficient queue space.
+
+The host checks are `status_during_gateway_startup_includes_health` in `test_runtime` and `test_gateway_burst_can_queue_more_than_sixteen_lines` in `test_serial_logger`. B1 and B3 still need a capture opened at startup and a slot-timing check on boards.
+
+Bench, 1 January 2027, image of `ac66dfca` on one pair: a capture opened about 2 s after the upload reset of both boards ended with `log_dropped=0` on both, with three `HEALTH` lines on each (startup, the requested `status`, the end of the capture). The slot timing of this image is not yet checked.
+
+## ERR-312 - Missing or refused Gateway evidence could pass bench scoring
+
+Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of the scorer for wire v11.
+
+Expected: a limited Gateway needs a logged airtime window, and every RF profile status in a physical capture permits TX. Observed: removing all Gateway `AIRTIME` lines left `accounted_airtime` at PASS. A second `RF_PROFILE` with `tx_allowed=0` also passed configuration after an earlier `tx_allowed=1`. The Gateway completion lines omit uptime, and the firmware sets `tx_allowed=0` when the record load failed or the radio is unhealthy. A finite number outside the Decimal arithmetic range in an instrument summary or delivery ledger also raised an uncaught overflow.
+
+Repair: `tools/bench_acceptance.py` reports NOT MEASURED for missing Gateway window status when no violation is known. It requires TX permission on every RF profile line. Decimal arithmetic errors use the input error path, with exit code 2 and no input value in the diagnostic.
+
+Check: `test_span_gateway_without_airtime_status_cannot_pass_accounting`, `test_physical_configuration_refuses_inconsistent_rf_and_generation`, and `test_cli_rejects_decimal_overflow_without_echoing_csv_values` failed before the repair. The scorer suite passes on synthetic data. The two measured captures of the first board pair score as before.
+
+## ERR-313 - Capture join could use evidence from another boot or session
+
+Severity MEDIUM, capture join. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of wire v8 and span capture joins.
+
+Expected: a reception and a transmission match the row's boot and Gateway session. Observed: a wire v8 reception could survive a Gateway BOOT or match a slot for another Client boot. A transmission from another boot could populate `client_tx` as `yes`. In a span capture, a Client TX logged before any accepted Beacon could match a reception in a later Gateway session with the same frame, slot, node and Client boot. A zero rescue interval also raised an uncaught division by zero.
+
+Repair: `tools/capture_join.py` clears the pending wire v8 reception at Gateway BOOT, matches its Client boot, and attributes Client TX to a specific boot. Span TX with no session evidence takes the session only when the capture has one Gateway session and no Gateway BOOT; otherwise it keeps an unknown session and outcome. Invalid wire v11 rescue intervals are refused with exit code 2 and no input value in the diagnostic.
+
+Check: the boot, session and rescue interval regressions in `tools/test_capture_join.py` failed before the repair. The join suite passes on synthetic data. On the two measured captures of the first board pair the joined CSV is byte-identical to the one of the old join.
+
+## ERR-314 - One wrong read of a snapshot checksum kept a Client off the air
+
+Severity MEDIUM, delivery store. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in an audit of the firmware.
+
+Expected: a single wrong read at the start neither keeps the radio off nor hides the newest snapshot (ERR-271). Observed: ERR-271 read the commit word again, but not the contents. A read that returned one wrong bit in the checksum of the newest committed snapshot marked its sector damaged. With no older snapshot `begin` failed; with an older one the scan refused to fall back past the newest. The Client then stayed in provisioning with `delivery_store_unavailable` until the next reset.
+
+Repair: `FlashRecordStore::begin` reads a committed sector with wrong contents up to two more times and counts it as damaged only if no read gives a committed, valid snapshot. A clean start still reads 65 times.
+
+Check: `a_bad_checksum_read_does_not_hide_the_newest_snapshot` in `test/test_delivery` failed before the repair, with one and with two snapshots.
+
+## ERR-315 - The scorer failed a capture that opened between the session start and the first Beacon
+
+Severity LOW, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in a steady capture of the first board pair.
+
+Expected: the first span of a Gateway session above 1 listens for the old frame grid and has no slot line (ADR-124), so the scorer leaves it out. Observed: the scorer found that span only by the `V11_SESSION` line. A capture that opened after that line and before the first Beacon failed `serial_schedule` with one missing open summary for each frame of the first span.
+
+Repair: `listening_spans` in `tools/capture_join.py` also takes a `V11_LINK_STATUS` with `frame=0` before the first Beacon of a session as the start of that session.
+
+Check: `test_a_capture_opened_after_the_session_line_still_finds_the_listening_span` failed before the repair. The measured steady capture passes `serial_schedule` now; the two earlier captures score as before.

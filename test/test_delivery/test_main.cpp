@@ -2590,7 +2590,8 @@ class SpoiledReads final : public DeliveryFlash {
 public:
     explicit SpoiledReads(DeliveryFlash& flash) : flash_(flash) {}
     unsigned reads = 0, failFrom = 0, failures = 0;  // The first read is number 1.
-    uint32_t wrongSector = UINT32_MAX, wrongBits = 0;  // One read of this sector gets wrong bits in its commit word.
+    uint32_t wrongSector = UINT32_MAX, wrongBits = 0;
+    size_t wrongWordFromEnd = 4;  // By default, spoil the commit word of one read.
     bool open() override { return flash_.open(); }
     bool erase(uint32_t at) override { return flash_.erase(at); }
     bool write(uint32_t at, const uint8_t* data, size_t size) override { return flash_.write(at, data, size); }
@@ -2599,7 +2600,8 @@ public:
         if (failFrom && reads >= failFrom && reads < failFrom + failures) return false;
         if (!flash_.read(at, data, size)) return false;
         if (at == wrongSector * kDeliverySectorSize && wrongBits) {
-            put32(data + size - 4, get32(data + size - 4) ^ wrongBits);
+            auto* word = data + size - wrongWordFromEnd;
+            put32(word, get32(word) ^ wrongBits);
             wrongBits = 0;
         }
         return true;
@@ -2640,6 +2642,34 @@ void a_bad_read_at_the_start_is_tried_again() {
             spoiled.failures = failures;
             TEST_ASSERT_EQUAL(failures < 3, starts(spoiled));
         }
+    }
+}
+
+void a_bad_checksum_read_does_not_hide_the_newest_snapshot() {
+    for (const unsigned snapshots : {1u, 2u}) {
+        MemoryDeliveryFlash flash;
+        FlashRecordStore store(flash);
+        TEST_ASSERT_TRUE(store.begin(1, 2, 1, 123));
+        StoredRecord record;
+        record.stream = 9;
+        record.size = 1;
+        for (unsigned i = 1; i <= snapshots; ++i) {
+            record.sequence = uint16_t(i);
+            record.bytes[0] = uint8_t(i);
+            TEST_ASSERT_TRUE(i == 1 ? store.append(record) : store.update(1, &record));
+        }
+
+        SpoiledReads spoiled(flash);
+        spoiled.wrongSector = snapshots - 1;
+        spoiled.wrongBits = 1;
+        spoiled.wrongWordFromEnd = 8;  // The checksum immediately precedes the commit word.
+        FlashRecordStore rebooted(spoiled);
+        TEST_ASSERT_TRUE(rebooted.begin(1, 2, 1, 123));
+
+        StoredRecord loaded;
+        TEST_ASSERT_EQUAL_UINT(1, rebooted.load(&loaded, 1));
+        TEST_ASSERT_EQUAL_UINT16(record.sequence, loaded.sequence);
+        TEST_ASSERT_EQUAL_UINT8(record.bytes[0], loaded.bytes[0]);
     }
 }
 
@@ -2834,6 +2864,7 @@ int main() {
     RUN_TEST(flash_unreadable_commit_blocks_further_mutation);
     RUN_TEST(an_unreadable_commit_is_settled_when_the_flash_reads_again);
     RUN_TEST(a_bad_read_at_the_start_is_tried_again);
+    RUN_TEST(a_bad_checksum_read_does_not_hide_the_newest_snapshot);
     RUN_TEST(a_cut_commit_word_is_not_taken_for_a_wrong_read);
     RUN_TEST(durable_head_survives_peer_refusal);
     RUN_TEST(resource_report_host_only);

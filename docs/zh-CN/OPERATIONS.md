@@ -66,7 +66,7 @@ python tools/app_ingest.py capture.stream --out received-records
 | 每个样本的载荷 | 由配置决定，最多 64 B，含 6 B 记录头 | 角色记录 |
 | 客户端队列中的样本 | 1–8 | `kPayloadQueueDepth` |
 | 重复判定窗口 | 网关 RAM 中每个客户端有四个窗口，每个窗口记录一个流中的 64 个序号。[限度](SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) | `kRecordWindow` |
-| 串口日志队列 | 16 行，每行 640 B。满时丢弃整行并计数。 | `kLogQueueLines` |
+| 串口日志队列 | 10,240 B，含换行符。单行正文超过 638 B 或剩余空间不足时，丢弃整行并计数。 | `kLogQueueBytes`、`kLogLineBytes` |
 | 循环看门狗 | 5 s，随后复位 | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
 | 客户端 `LINK_LOST` | 按观察到的间隔错过三个 Beacon，且未收到经验证的 Beacon 的时间至少为 60 s 和最近一个跨度长度的三倍 | `kLinkLostBeacons`、`kLinkLostPeriods` |
 | 网关报告客户端不可达 | 连续 8 个时隙无有效 DATA，且其中至少 8 个有预期样本，或该客户端已被视为沉默。网关在每个跨度结束时检查。 | `kUnreachableTurns` |

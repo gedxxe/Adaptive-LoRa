@@ -382,6 +382,7 @@ private:
     void boot(size_t i, uint64_t t) {
         auto& board = *boards_[i];
         board.runtime.reset();
+        partial_.erase(i);
         air_.erase(std::remove_if(air_.begin(), air_.end(), [i](const Packet& p) { return p.sender == i; }), air_.end());
         board.store.reset(new FlashRecordStore(board.flash));
         board.radio = Radio{};
@@ -618,7 +619,14 @@ private:
         last = {now.accepted, now.authenticated};
     }
 
-    void scanLog(const std::string& output, size_t board) {
+    // One drain writes at most 128 B and can end inside a line (ERR-311), so scan whole lines only.
+    void scanLog(const std::string& chunk, size_t board) {
+        auto& text = partial_[board];
+        text += chunk;
+        const auto end = text.rfind('\n');
+        if (end == std::string::npos) return;
+        const std::string output = text.substr(0, end + 1);
+        text.erase(0, end + 1);
         for (const char* word : {"security_launch_late", "radio_launch_late", "completion_missing", "seal_failed"})
             if (output.find(word) != std::string::npos) ++lateOrDropped;
         for (size_t at = 0; (at = output.find("event=RADIO_RESTART", at)) != std::string::npos; ++at) {
@@ -640,6 +648,7 @@ private:
     std::map<uint16_t, std::set<uint32_t>> seen_;
     std::map<uint16_t, std::vector<uint64_t>> arrivals_, acks_;
     std::map<size_t, Census> census_;
+    std::map<size_t, std::string> partial_;  // Log text after the last newline of each board.
     std::map<uint16_t, std::pair<uint32_t, uint32_t>> counted_;  // ACKs and Beacons that the link of a Client has counted.
     std::set<std::array<uint32_t, 4>> nonces_;
     std::map<std::pair<uint32_t, uint32_t>, std::pair<uint64_t, v10::Beacon>> beacons_;  // Start and content by session and frame.
