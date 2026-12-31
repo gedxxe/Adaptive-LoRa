@@ -168,6 +168,22 @@ class CaptureTests(unittest.TestCase):
     def record(self):
         return json.loads((self.out / "capture.json").read_text())
 
+    def test_duration_over_seven_days_is_rejected_before_open(self):
+        for seconds in (604801, int(threading.TIMEOUT_MAX) + 1):
+            with self.subTest(seconds=seconds):
+                self.out = self.directory / str(seconds)
+                stderr = io.StringIO()
+                with self.assertRaises(SystemExit) as result:
+                    self.run_capture(seconds=seconds, stderr=stderr)
+                self.assertEqual(2, result.exception.code)
+                self.assertIn("604800", stderr.getvalue())
+                self.assertFalse(self.out.exists())
+                self.assertEqual([], self.backend.opened)
+
+    def test_duration_of_seven_days_is_accepted(self):
+        self.assertEqual(0, self.run_capture(seconds=604800))
+        self.assertEqual(604800, self.record()["requested_seconds"])
+
     def test_pair_raw_timestamps_hashes_and_preopen_modem_lines(self):
         self.backend.data = b"event=STATUS,protocol=10,log_dropped=0\nevent=V11_DATA_TX,schedule_version=7,sequence=246\n"
         self.assertEqual(0, self.run_capture(["--gateway", "FAKE_GW", "--client", "FAKE_CLIENT"]))

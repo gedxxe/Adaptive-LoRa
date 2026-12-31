@@ -30,6 +30,7 @@ FINAL_STATUS_SECONDS = 1.0
 JOIN_SECONDS = 5.0
 REOPEN_SECONDS = 0.5
 MAX_CLIENT_PORTS = 8
+MAX_CAPTURE_SECONDS = 604_800
 RESET_HOLD_SECONDS = 0.1
 NS_PER_SECOND = 1_000_000_000
 
@@ -67,15 +68,16 @@ def main(argv=None):
     parser.add_argument("--gateway", help="Gateway COM/device port (requires --client)")
     parser.add_argument("--client", action="append", help="Client port, repeatable (requires --gateway)")
     parser.add_argument("--board", help="Single MCU port; mutually exclusive with group capture")
-    parser.add_argument("--seconds", type=int, default=1200)
+    parser.add_argument("--seconds", type=int, default=1200,
+                        help=f"Capture duration in seconds (1 to {MAX_CAPTURE_SECONDS})")
     parser.add_argument("--out", type=Path, required=True, help="New run directory")
     parser.add_argument("--metadata", type=Path, help="Operator JSON object, at most 64 KiB")
     parser.add_argument("--no-status", action="store_true", help="Passive capture; send no commands")
     parser.add_argument("--reset", action="append", default=[], metavar="ROLE@SECONDS",
                         help="Pulse reset on a capture role at the given second, repeatable")
     args = parser.parse_args(argv)
-    if args.seconds < 1:
-        parser.error("Use a positive duration")
+    if not 1 <= args.seconds <= MAX_CAPTURE_SECONDS:
+        parser.error(f"Use a duration between 1 and {MAX_CAPTURE_SECONDS} seconds")
     if args.board and not (args.gateway or args.client):
         ports = {"board": args.board}
     elif not args.board and args.gateway and args.client:
