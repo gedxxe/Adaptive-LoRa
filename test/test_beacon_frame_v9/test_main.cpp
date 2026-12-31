@@ -212,23 +212,25 @@ void a_list_has_at_most_216_slots_and_62_entries_beside_it() {
     TEST_ASSERT_TRUE(v10::valid(beacon));
 }
 
-// Each field is right, but the slots of the first frame leave no room for the reserved ones.
+// Each field is right, but the slots of one frame leave no room for the reserved ones.
 void a_table_without_room_for_the_reserved_slots_is_never_encoded() {
-    v10::Beacon beacon;
-    beacon.ceiling = 32;
-    beacon.frames = 2;
-    uint8_t out[kRadioPacketLimit];
-    unsigned most = 0;
-    for (uint8_t p = 0; p < 20; ++p) {
-        beacon.entries[beacon.n++] = {p, 10, 32};
-        ++beacon.count[0];
-        TEST_ASSERT_TRUE(v10::valid(beacon));
-        const bool room = v10::validCalendar(beacon);
-        TEST_ASSERT_EQUAL(room, v10::encode(beacon, out, sizeof(out)) != 0);
-        if (room) most = beacon.n;
+    for (const unsigned frame : {0, 1}) {
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        beacon.frames = 2;
+        uint8_t out[kRadioPacketLimit];
+        unsigned most = 0;
+        for (uint8_t p = 0; p < 20; ++p) {
+            beacon.entries[beacon.n++] = {p, 10, 32};
+            ++beacon.count[frame];
+            TEST_ASSERT_TRUE(v10::valid(beacon));
+            const bool room = v10::validCalendar(beacon);
+            TEST_ASSERT_EQUAL(room, v10::encode(beacon, out, sizeof(out)) != 0);
+            if (room) most = beacon.n;
+        }
+        TEST_ASSERT_GREATER_THAN_UINT(0, most);
+        TEST_ASSERT_LESS_THAN_UINT(20, most);
     }
-    TEST_ASSERT_GREATER_THAN_UINT(0, most);
-    TEST_ASSERT_LESS_THAN_UINT(20, most);
 }
 
 void random_lists_round_trip_and_match_the_size_of_the_builder() {
