@@ -48,7 +48,9 @@ def gateway_rows(lines):
     """V8_SLOT rows, each with the V8_DATA_RX that its slot accepted."""
     rows, seen, segments, received = [], set(), {}, None
     for line in lines:
-        if "event=V8_DATA_RX," in line:
+        if "event=BOOT," in line:
+            received = None
+        elif "event=V8_DATA_RX," in line:
             received = fields(line)
         elif "event=V8_SLOT," in line:
             f = fields(line)
@@ -62,7 +64,7 @@ def gateway_rows(lines):
             f["rx"] = {}
             if f["outcome"] == "received":
                 if (received is None or received["frame_id"] != f["frame_id"] or received["sequence"] != f["slot"]
-                        or received["source_id"] != f["source_id"]):
+                        or received["source_id"] != f["source_id"] or received.get("boot_id") != f["client_boot"]):
                     raise ValueError("V8_SLOT without its V8_DATA_RX")
                 f["rx"] = received
             received = None
@@ -104,12 +106,14 @@ def join_v8(run_id, gateway_lines, client_logs):
         node, key = row["source_id"], (row["session"], row["frame_id"], row["slot"], row["source_id"])
         boots = sent.get(key, set())
         boot = row["client_boot"] if row["outcome"] == "received" else next(iter(boots)) if len(boots) == 1 else "unknown"
+        client_sent = boot in boots
+        client_unknown = node not in nodes or (boot == "unknown" and len(boots) > 1)
         output.append({
             "run_id": run_id, "session": row["session"], "frame_id": row["frame_id"], "slot": row["slot"],
             "slots": row["slots"], "node_id": node, "client_boot": boot, "data_sf": row["sf"],
             "outcome": row["outcome"], "app_result": row["rx"].get("result", "none"),
-            "client_tx": "unknown" if node not in nodes else "yes" if boots else "no",
-            "client_ack": acks.get((*key, boot), "none" if boots else "unknown" if node not in nodes else "no_data"),
+            "client_tx": "unknown" if client_unknown else "yes" if client_sent else "no",
+            "client_ack": acks.get((*key, boot), "none" if client_sent else "unknown" if client_unknown else "no_data"),
             "fresh": row["fresh"], "next_sample": row["next"], "spare": row["spare"],
             "rssi_dbm": row["rx"].get("rssi_dbm", "N/A"), "snr_db": "N/A" if row["snr"] == "nan" else row["snr"],
             "segment": str(segments[row["session"]]),
@@ -123,6 +127,8 @@ def span_gateway_events(events, wire):
     for row in events:
         event = row.get("event")
         if event == f"V{wire}_BEACON_TX" and row.get("result") == "sent":
+            if wire >= 11:
+                rescue_interval(row)
             values = beacons
             key = (row["session"], row["frame_id"])
         elif event == f"V{wire}_DATA_RX":
@@ -166,9 +172,23 @@ def span_client_events(lines, wire):
     return sent, acks
 
 
+class InvalidRescueInterval(ValueError):
+    pass
+
+
+def rescue_interval(beacon):
+    try:
+        every = int(beacon.get("rescue_every", RESCUE_EVERY))
+    except ValueError:
+        raise InvalidRescueInterval("invalid Beacon rescue interval") from None
+    if every <= 0:
+        raise InvalidRescueInterval("invalid Beacon rescue interval")
+    return every
+
+
 def rescue_frame(wire, beacon, frame):
     """Whether an Adaptive Gateway has the rescue slot in this frame, by its last Beacon."""
-    return wire == 10 and frame % 7 == 0 or wire >= 11 and frame % int(beacon.get("rescue_every", RESCUE_EVERY)) == 0
+    return wire == 10 and frame % 7 == 0 or wire >= 11 and frame % rescue_interval(beacon) == 0
 
 
 def span_open_slot_logged(wire, slot, count, rescue=False):
@@ -187,21 +207,22 @@ def join_span(run_id, gateway_lines, client_logs, wire):
     adaptive = any(row.get("scheduler") == "adaptive" for row in gateway_events
                    if row.get("event") == "SCHEDULE_CONFIG")
     open_base = SPAN_OPEN_BASE[wire]
-    # An exact authenticated identity can resolve a capture that starts after a Client heard its Beacon.
-    observed = defaultdict(list)
     open_rx = Counter()
-    for session, *identity in rx:
-        observed[tuple(identity)].append(session)
-        frame, slot, _, _ = identity
+    for session, frame, slot, _, _ in rx:
         if int(slot) >= open_base:
             open_rx[session, frame] += 1
+    # Frame IDs can repeat after a Gateway restart. Without a Gateway BOOT in the capture there is one
+    # session, so a DATA_TX logged before the Client heard a Beacon can only belong to it.
+    sessions = {session for session, *_ in rx} | {session for session, _ in beacons}
+    only_session = (next(iter(sessions)) if len(sessions) == 1
+                    and not any("event=BOOT," in line for line in gateway_lines) else None)
     output, seen = [], set()
     for lines in client_logs:
         sent, acks = span_client_events(lines, wire)
         for original, tx in sent.items():
             session, frame, slot, node, boot = original
-            if session is None and len(observed[original[1:]]) == 1:
-                session, = observed[original[1:]]
+            if session is None:
+                session = only_session
             key = (session, frame, slot, node, boot)
             if key in seen:
                 raise ValueError(f"duplicate V{wire}_DATA_TX across Client logs")
@@ -220,7 +241,7 @@ def join_span(run_id, gateway_lines, client_logs, wire):
                 "slots": (opened if is_open else beacon).get("slots", "unknown"), "node_id": node,
                 "client_boot": boot, "data_sf": tx["sf"], "outcome": outcome,
                 "app_result": reception.get("result", "none"), "client_tx": "yes",
-                "client_ack": acks.get(original, {}).get("result", "unknown"),
+                "client_ack": acks.get(original, {}).get("result", "unknown") if session is not None else "unknown",
                 "fresh": reception.get("fresh", "unknown"), "next_sample": reception.get("next", "unknown"),
                 "spare": "0" if is_open else table.get("spare", "unknown"),
                 "rssi_dbm": reception.get("rssi_dbm", "N/A").replace("nan", "N/A"),
@@ -375,6 +396,8 @@ def main(argv=None):
     try:
         logs = [log_lines(path.read_bytes()) for path in (gateway, *clients)]
         rows = join(args.capture.name, logs[0][0], [lines for lines, _, _ in logs[1:]])
+    except InvalidRescueInterval as error:
+        parser.error(str(error))
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f"Cannot join capture: {error}\n")
     try:
