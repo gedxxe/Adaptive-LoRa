@@ -20,21 +20,24 @@ Git carries the code, the documents, the records and the [state of the work](STA
 person and for an agent.
 
 1. **No clone yet:** [prepare the computer](../en/BENCH_RUNBOOK.md#prepare-the-computer), also for Windows.
-   **A clone from before:** open a terminal in its folder and run one line after the other.
+   **A clone from before:** open a terminal in its folder and look first.
 
    ```sh
-   git fetch
+   git fetch --prune
    git status -sb
+   ```
+
+   If it lists files or says `ahead`, work from here is not on GitHub. Do not delete it. Commit it on a branch of its own
+   and ask its author. Without such work, also with `behind`, go on:
+
+   ```sh
+   git switch main
    git pull --ff-only
    ```
 
-   `git status -sb` must begin with `## main...origin/main` and list no file. On another branch run `git switch main`
-   first. If it lists files or `ahead`, work from here is not on GitHub: do not delete it, commit it on a branch of its own.
-2. Activate the environment as in the runbook and install the packages again, because their versions can have changed.
-
-   ```sh
-   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
-   ```
+2. [Create the environment](../en/BENCH_RUNBOOK.md#create-the-environment) in the folder of the clone, also if it had
+   one before. In Windows this step also sets the short folder for the toolchain. Then do the steps after it there:
+   the private folder, the ports and the driver.
 
 3. Check. None of these needs a board or a C++ compiler. The first prints `PASS`, the next three end with `OK`, the
    build with `SUCCESS`.

@@ -77,7 +77,7 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
 | Fixed | Commit, one generation with `clients=128`, 921.5 MHz, power, 32 B, antenna height and direction, supply. The Client makes a sample every 10 s (`interval_ms` 10,000), so its queue is full before the first Beacon. |
 | Placement | Near: 3 to 5 m in view. Far: a place where the DATA SNR is at least 10 dB lower and the Client still receives most Beacons. |
 | Length | At 1 %, allow about 347 s for a full Beacon's initial airtime wait. A span may take up to 240 s. Keep 120 complete spans from one session. Exclude the first 20 from the result. |
-| Repeats | Four pairs of runs, two Near and two Far. Adaptive Mode goes first in pairs 1 and 4. |
+| Repeats | Four pairs of runs in the order Near, Far, Near, Far. Adaptive Mode goes first in pairs 1 and 4, so each place has one pair with each order of the modes. |
 | Primary result | Table slots of the live Client for each counted Beacon, one difference for each pair |
 | Prediction (`HOST_SM`) | Record the `ONE_LIVE` results of `test_wire_v9_pair` for the same registry size and duty limit on the candidate commit. Its `slot_share` counts table entries per Beacon. A repeating entry can contribute more than one slot to the board result. |
 | Second result | Share of the counted Beacons with at least one slot. |
@@ -112,18 +112,31 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    python tools/capture_join.py "$HOME/alora-private/pair1-adaptive" --slots 2
    ```
 
-   It takes the first 120 Beacons of the first session in the log, leaves out the first 20 and prints the table slots of
-   Client 2 for each Beacon and the share of Beacons with a slot. It refuses a log with fewer Beacons or with an
-   incomplete span. From its second session on, an Adaptive Gateway listens for the old
+   It takes the first 120 Beacons of the first session in the log, leaves out the first 20 and prints one line: the mean number of
+   table slots of Client 2 in a Beacon and the share of Beacons with a slot. Save this line with the log. The tool refuses a
+   log with fewer Beacons, without the open summary of a frame, without a result for each table slot that a Beacon announced, with damaged lines,
+   with a gap in which one more Beacon has room, or without a last `STATUS` line that shows `log_dropped=0`. From its second session on, an Adaptive Gateway listens for the old
    [frame grid](SCHEDULED_LINK.md#frame-grid) in the first span and logs no slot in it. This span counts as complete.
 
-5. Replay an Adaptive Mode run with `test_schedule_replay`. Keep `RF_PROFILE`, `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon. It needs the [host tests](CI.md#set-up-the-tools) with a C++ compiler, Gateway ID 1 and `log_dropped=0`. A Windows computer that has only the tools of the runbook has no compiler: copy `gateway.log` to a computer with macOS or Linux and replay it there. It holds no key and no payload.
-   With the compiler, set the variable in PowerShell first with
-   `$env:ADAPTIVE_LORA_REPLAY_LOG = '...'`.
+5. Replay each Adaptive Mode run with `test_schedule_replay`. This is not needed during the test: keep `gateway.log`
+   and replay it later, also on another computer. The log holds no key and no payload. It must hold `RF_PROFILE`,
+   `SCHEDULE_CONFIG`, the session-start line and all slot results from the first Beacon, with Gateway ID 1 and `log_dropped=0`.
+   The replay needs the [host tests](CI.md#set-up-the-tools): a C++ compiler and the Mbed TLS sources, in Windows the
+   UCRT64 compiler of MSYS2. On macOS and Linux:
 
    ```sh
    ADAPTIVE_LORA_REPLAY_LOG="$HOME/alora-private/pair1-adaptive/gateway.log" pio test -e native -f test_schedule_replay -v
    ```
+
+   Windows PowerShell:
+
+   ```powershell
+   $env:ADAPTIVE_LORA_REPLAY_LOG = "$HOME/alora-private/pair1-adaptive/gateway.log"
+   pio test -e native -f test_schedule_replay -v
+   ```
+
+   The run agrees when the suite passes and prints `REPLAY,spans=` with the number of spans and `differences=0`. Without the
+   variable the test reads a sample log of the repository.
 
 6. In one more Adaptive Mode run switch the Client off for 40 min and on again.
    The capture goes on [without its port](BENCH_RUNBOOK.md#save-the-results).

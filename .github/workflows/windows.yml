@@ -66,13 +66,12 @@ jobs:
               '3.11 -e' = '3.11 -e --accept-package-agreements --accept-source-agreements --disable-interactivity' })
           py --list
           py -3.11 --version
-          # A new window reads the setting from the registry. The next steps of a job do not.
-          "PLATFORMIO_CORE_DIR=$([Environment]::GetEnvironmentVariable('PLATFORMIO_CORE_DIR', 'User'))" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
       # The runner has the checkout in its own folder, so the lines that clone and change the folder are left out.
       - name: Environment and packages
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'py -3.11 -m venv' @{ 'cd $HOME' = ''; 'git clone https://github.com/gedxxe/Adaptive-LoRa.git' = ''; 'cd Adaptive-LoRa' = '' })
+          . (Get-Block 'py -3.11 -m venv' @{ 'cd C:\Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           (Get-Command python).Source
           (Get-Command pio).Source
           . (Get-Block 'mkdir "$HOME/alora-private"')
@@ -80,16 +79,16 @@ jobs:
       - name: Build
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           . (Get-Block 'pio run -e heltec_wifi_lora_32_V3_secure')
-          . (Get-Block 'function esppython {')
+          . (Get-Block 'esppython -m esptool version')
           if (-not (esppython -m esptool version | Select-String '5.3.0' -SimpleMatch)) { throw 'The page names esptool 5.3.0' }
           . (Get-Block 'Get-FileHash .pio')
           "{0:N0} MB of tools" -f ((Get-ChildItem $env:PLATFORMIO_CORE_DIR -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
       - name: Credentials
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           . (Get-Block 'cp tools/profiles/first-pair.json')
           . (Get-Block 'python tools/secure_provision.py --check')
           Get-ChildItem "$HOME/alora-private/gen1" | Format-Table Name, Length
@@ -102,7 +101,7 @@ jobs:
       - name: Capture without a board
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           . (Get-Block 'powercfg /change')
           . (Get-Block 'cp tools/profiles/runs/')
           $ErrorActionPreference = 'Continue'
@@ -113,7 +112,7 @@ jobs:
       - name: Host tests of the board tools
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           python tools/check_consistency.py
           if ($LASTEXITCODE -ne 0) { throw 'check_consistency.py failed' }
           foreach ($name in 'secure_provision', 'capture_bench', 'capture_join', 'bench_acceptance', 'compare_bench_model') {
@@ -124,7 +123,7 @@ jobs:
       - name: Virtual capture
         run: |
           . tools/ci/runbook.ps1
-          . (Get-Block 'function esppython { &' @{ 'cd $HOME/Adaptive-LoRa' = '' })
+          . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           cp -Recurse tools/fixtures/bench/host-v11-reset "$HOME/alora-private"
           . (Get-Block 'python tools/bench_acceptance.py' @{
               'python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 9000 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run2"' = ''

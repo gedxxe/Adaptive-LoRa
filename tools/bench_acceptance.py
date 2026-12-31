@@ -642,7 +642,11 @@ def span_schedule_check(logs, transmissions, nodes, rules, windows=None, *, wire
             offset = (frame - int(anchor)) * span.FRAME_US + span.OPEN_END_US - reserved
             width = FRAME_LAUNCH_US + reserved - span.frame.slot_us(ceiling, span.RESCUE_SF)
             windows[session, str(frame), str(rescue_slot)] = (anchor, offset, width)
-    errors["rows outside captured spans"] += sum(int(key[0] in last and key[2] >= last[key[0]][0])
+    # A capture can begin inside a span. After the first Beacon of a session each row needs its Beacon.
+    begins = {}
+    for session, frame in beacons:
+        begins.setdefault(session, int(frame))
+    errors["rows outside captured spans"] += sum(int(key[2] >= begins.get(key[0], float("inf")))
                                                 for key in (*table, *open_rx))
     errors["reported timing faults"] += sum(row.get("result") in TIMING_FAILURES
                                            for stream in logs.values() for row in stream)
