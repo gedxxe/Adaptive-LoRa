@@ -615,7 +615,8 @@ def check_copies(root):
 
     # The tools find a line by its event name. A name that the firmware does not print finds nothing, without an error.
     prefix = f"V{WIRE_SETTINGS['kWireVersion']}_"
-    printed = set(re.findall(rf"\b{prefix}([A-Z_]+)", read("src/app/multiclient_link.cpp")))
+    printed = {name for source in ("src/app/multiclient_link.cpp", "src/app/firmware_runtime.cpp")
+               for name in re.findall(rf"\b{prefix}([A-Z_]+)", read(source))}
     for tool in ("tools/capture_join.py", "tools/bench_acceptance.py"):
         for name in sorted(set(re.findall(rf"(?:\bV\{{wire\}}_|\b{prefix})([A-Z_]+)", read(tool))) - printed):
             errors.append(f"{tool}: the firmware prints no event {prefix}{name}")
