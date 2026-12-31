@@ -60,7 +60,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 
 | Item | Errors | What the board must show |
 |---|---|---|
-| B3, B6 | ERR-008 | No slot is late because a call into RadioLib or the SDK takes long: `late_tx=0` with the display and the flash queue active. The limits in the code are 1 s for a radio command, 3 s for one wait for BUSY during the radio start and 5 s for the loop. |
+| B3, B6 | ERR-008 | No slot is late because a call into RadioLib or the SDK takes long: `late_tx=0` with the display and the flash queue active. The code guards BUSY for 1 s at a radio command and 3 s during the radio start, and the watchdog resets a loop of 5 s. No limit exists for each SDK call, also not for the locks of the UART driver. |
 | B6 | ERR-108 | After a stopped loop the `coredump` region is still empty. On a board that ran older firmware [remove the old dump](OPERATIONS.md#migrate-or-roll-back-firmware) first: it can hold keys. |
 | B10 | ERR-139 | The real time on air stays within the reserved charge just below, at and above the limit. Until then do not deploy on the word of the host tests. The authorized test of one pair is not blocked. |
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
@@ -148,9 +148,9 @@ of a high SF is part of the results for wire v7 in the
 | ERR-005 | RadioLib native USB CDC warning | superseded |
 | ERR-006 | Metadata probe encoding/options and sandbox startup failures | closed |
 | ERR-007 | Driver header-error filter needs valid-header qualification | bench |
-| ERR-008 | Synchronous operations limit cooperative-loop deadlines. Each wait has a limit on the host. The real times need a board. | bench |
+| ERR-008 | Synchronous operations limit cooperative-loop deadlines. The BUSY guards of the radio and the loop watchdog are configured. The times of the SDK and of the loop need B3 and B6. | bench |
 | ERR-009 | RadioLib default SPI path allocates scratch buffers | bench |
-| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O. The image writes to UART0, not to the USB driver, and [the wait has a limit](BUILD_MEMORY.md#serial-output-err-010). | closed |
+| ERR-010 | Logger capacity check does not prove nonblocking SDK I/O. Closed for a computer that does not read: [the image writes to UART0](BUILD_MEMORY.md#serial-output-err-010), not to the USB driver. The loop time stays in ERR-008. | closed |
 | ERR-011 | Production log-format macros hidden by legacy MinGW header | closed |
 | ERR-012 | Added historical notice used mixed line endings | closed |
 | ERR-013 | Migration equivalence checker renamed a preserved storage literal | closed |

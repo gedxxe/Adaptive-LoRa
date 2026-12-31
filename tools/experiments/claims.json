@@ -149,7 +149,7 @@
     {
       "id": "V11-joint-ALOHA",
       "text": "In the 20 networks of Plan 9 pure ALOHA, tuned for each network, has younger data than wire v11: the ratio of v11 to ALOHA is 1.972 [1.901, 2.046]. ALOHA delivers 34.4 % of the samples and v11 45.7 %.",
-      "scope": "Iteration 101, added after the results of Plan 9, 12 development seeds, eight records. ALOHA packets survive a collision with a lead of 6 dB, DATA of the schedule in a shared slot do not.",
+      "scope": "Iteration 101, added after the results of Plan 9, 12 development seeds, eight records. ALOHA packets survive a collision with a lead of 6 dB, DATA of the schedule in a shared slot do not. The contribution of this assumption was not isolated.",
       "evidence": "MODEL",
       "physical": false,
       "artifacts": [

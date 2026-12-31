@@ -279,11 +279,13 @@ The firmware image and remaining native suites were not run. Board recovery, tim
 
 2026-12-31. Branches `claude/100-wait-bound`, `claude/101-stable` and `claude/101-faults` from `claude/100-audit`. Firmware, wire, PHY and NVS schema unchanged. All results are `MODEL` on networks and seeds that were used before, checked by their author only.
 
-**Basic networks.** Wire v11 ran in the 123 networks of Plan 7, in which only v10 had run against the calendar. In the 21 networks of the plane the age is 0.976 [0.974, 0.978] times that of the tuned calendar, as with v10. With drifting links it is 0.844 [0.821, 0.867], where v10 had 1.020 [0.976, 1.067]. [Record](../../logs/test/iteration-101-basic-networks.md)
+**Basic networks.** Wire v11 ran in the 123 networks of Plan 7, in which only v10 had run against the calendar. In the 21 networks of the plane the age is 0.976 [0.974, 0.978] times that of the tuned calendar. The value of v10, 0.976 [0.974, 0.977], rounds to the same. With drifting links it is 0.844 [0.821, 0.867], where v10 had 1.020 [0.976, 1.067]. [Record](../../logs/test/iteration-101-basic-networks.md)
 
-**Joint networks.** In the 20 networks of Plan 9, on 12 development seeds, calendars with a guard of 200 us for each second and with wrong periods stay younger than v11. Pure ALOHA, tuned for each network, is younger too: v11 has 1.972 [1.901, 2.046] times its age and delivers 45.7 % of the samples against 34.4 %. Same record.
+**Joint networks.** In the 20 networks of Plan 9, on 12 development seeds, calendars with a guard of 200 us for each second and with wrong periods stay younger than v11 in the mean. Pure ALOHA, tuned for each network, is younger too: v11 has 1.972 [1.901, 2.046] times its age and delivers 45.7 % of the samples against 34.4 %. Same record.
 
-**Open faults.** With ERR-293, 295, 299, 300 and 307 repaired in the model the age is 1.013 [0.998, 1.028] times that of stock v11, so they do not explain the loss. [Record, rows and patches](../../logs/test/iteration-101-faults.md)
+**Open faults.** With ERR-293, 295, 299, 300 and 307 repaired in the model the age is 1.013 [0.998, 1.028] times that of stock v11 in the 20 joint networks, so these repairs do not take the loss away there. [Record, rows and patches](../../logs/test/iteration-101-faults.md)
+
+**Causes.** With every Beacon heard and the queue order of the calendar with at most nine sends, both given to the model, the ratio to the calendar is 0.839 [0.811, 0.869] against 1.802 [1.703, 1.907] for stock v11. These arms have knowledge that no device has. [Record](../../logs/test/iteration-101-ladder.md)
 
 **Analysis.** The bound on the wait now also holds with DATA in rescue slots (ERR-309, `e3c8f19a`, `769e8c5c`). The [exponent of the score](../../logs/test/iteration-100-score-exponent.md) was varied from 1 to 3.
 
@@ -295,16 +297,20 @@ The firmware image and remaining native suites were not run. Board recovery, tim
 
 **Fresh clone.** Simulated on macOS arm64 with `core.autocrlf=true`: 567 files, no CRLF, no two names that differ only in case, no name that Windows reserves, longest path 73 characters, 173 MB on the disk. The consistency, inventory, claims, figure and Plan 9 checks pass in it. Every tool option, script and build environment that a current page names exists. The command blocks of the English and Chinese setup pages are equal. No PowerShell ran here. The [Windows job](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015152) ran them on the head of pull request 75.
 
+**Setup page.** Its order is now computer, boards, ports, upload, site permission (B8), credentials, so a new computer is ready before the first stop. It has a way without `winget`, a test for the short folder before the clone, and the expected output of the version and port checks. The installers without `winget`, the driver and a board on Windows were not tried.
+
 **Without a network.** With the network denied, a build of the default image after one changed file passed in 7 s. The first build in a new clone stopped at the download of RadioLib, although the toolchain was installed.
 
-**Report.** Parameters, frame layout, timing, queue, SF rule and open slots of the [report](../research/README.md) were compared with `src/` one by one. No difference was found.
+**Report.** Parameters, frame layout, timing, queue, SF rule and open slots of the [report](../research/README.md) were compared with `src/` one by one. No value differed. A second reader found five places that left out a condition: retry after a missed Beacon, silence, open feedback, the Clients that count for the rescue rule, and the queue turns. They are added.
 
 **Open errors.** ERR-008, ERR-010, ERR-108 and ERR-139 were open without a repair to make. Each was read again in the code:
 
-- ERR-008: every wait has a limit. RadioLib waits at most 1 s for BUSY before and after a command, `RadioHal` limits the radio start (ERR-269), SET_TX of a slot checks BUSY and its deadline without a wait (ADR-095), flash writes stay in quiet windows, and the watchdog ends a loop of 5 s. The real times need B3 and B6.
+- ERR-008: the radio guards and the watchdog are configured, but not every SDK call has a limit. RadioLib waits at most 1 s for BUSY before and after a command, `RadioHal` limits the radio start (ERR-269), SET_TX of a slot checks BUSY and its deadline without a wait (ADR-095), flash writes stay in quiet windows, and the watchdog resets a loop of 5 s, outside the radio start. The times of the SDK and of the loop need B3 and B6.
 - ERR-108: `src/main.cpp` replaces the two core dump functions of the SDK, and `src/app/no_core_dump.ld` stops a link without them. Left are the erase of old dumps and the crash check of B6.
 - ERR-139: `RadioDriver::transmit` reserves the airtime and 2 s in the account before a radio command and never charges more than that afterwards (ADR-094). Left is the measurement of B10.
 
 ### Serial output (ERR-010)
 
-Closed. The entry was written for the USB driver of the ESP32-S3. The present image has `ARDUINO_USB_CDC_ON_BOOT=0`, so `Serial` is UART0 behind the CP2102, without a transmit ring buffer and without flow control. `SerialLogger::drain()` runs in the loop only and writes at most the free bytes of the hardware FIFO, and never more than 128 B. ESP-IDF 5.5.5 (`uart_tx_all`) waits only for space in this FIFO, which the UART empties whether or not a computer reads. So the longest wait is 128 B at 115,200 baud, 11.1 ms (`ANALYTICAL`, from the source). The time of a loop pass on a board stays part of B3.
+Closed for one fault only: a computer that does not read cannot stop the loop. The entry was written for the USB driver of the ESP32-S3. The present image has `ARDUINO_USB_CDC_ON_BOOT=0`, so `Serial` is UART0 behind the CP2102, without a transmit ring buffer and without flow control. `SerialLogger::drain()` runs in the loop only and writes at most the free bytes of the hardware FIFO, and never more than 128 B. These take 11.1 ms on the wire at 115,200 baud (`ANALYTICAL`), and the UART sends them whether or not a computer reads.
+
+This is the time on the wire and not the longest wait. `uart_tx_all` of ESP-IDF 5.5.5 also takes a mutex and the semaphore of the FIFO without a time limit, and the console of the SDK uses UART0 too. How long this takes on a board, and the time of a loop pass, stay in ERR-008 with B3.

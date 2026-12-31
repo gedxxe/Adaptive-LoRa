@@ -21,13 +21,13 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-**Iteration 100 is closed and merged** with pull requests 74 and 75: audit of firmware, model, tests and numbers, the documents, and the setup on Windows in CI. **Iteration 101 is recorded**: model runs of wire v11 in the basic networks and of the open faults. They change no rule. **Iteration 102 is open** since 31 December 2026.
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. None of them changes the rule.
 
 | Part | Gate | Done when |
 |---|---|---|
 | Documents before the work moves to a second computer with Windows and two boards | G5 | The pages agree with the source, each command of the [setup page](../en/BENCH_RUNBOOK.md) exists with its options, and each open error says what would close it. |
 
-State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and a repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) The five open faults of the schedule do not explain the loss. [Runs](../../logs/test/iteration-101-faults.md)
+State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and independent replication is pending. [Runs](../../logs/test/iteration-095-weak-client-cause.md) Repairs of the five open faults in the model do not take the loss away in the 20 joint cells: 1.013 [0.998, 1.028] of stock v11, 1.826 [1.731, 1.926] of the calendar. [Runs](../../logs/test/iteration-101-faults.md)
 
 ## What is frozen
 
@@ -59,7 +59,7 @@ Plan 9 does not answer these, so the development results stand:
 | Newest sample only | Tuned calendar, the same 21 cells | 0.976 [0.974, 0.978] |
 | Eight records | Tuned pure ALOHA, the 20 cells of plan 9 on 12 development seeds | 1.972 [1.901, 2.046] |
 
-Plan 9 has the drain rule. The development rows were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
+Plan 9 has the drain rule. The two rows against wire v10 were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
 
 | Last complete check of `main`, `081e9197` | Result |
 |---|---|
@@ -94,7 +94,8 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 | Work | State |
 |---|---|
-| `claude/102-docs` | Documents of iteration 102, with the records of iteration 101 and the wait proof of ERR-309. Not merged yet. |
+| `claude/100-wait-bound`, pull request 76 | The records of iteration 101 and the wait proof of ERR-309. Merge it first. |
+| `claude/102-docs` | The documents of iteration 102, on top of it |
 
 Iterations 091 to 100 and the record of plan 9 are merged with pull requests 63 to 75. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
 
@@ -188,7 +189,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   idle and during TX. Without one they stay NOT MEASURED. Use the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
 - **B8. Site authorization.** The owner chooses profile, antenna gain, feeder
   loss and band filter, and confirms that the site may transmit. Required
-  before any radiated test.
+  before credentials are installed and before any radiated test. [Steps](../en/BENCH_RUNBOOK.md#confirm-the-site)
 - **B9. Firmware and roles.** New boards: [flash](../en/BENCH_RUNBOOK.md#flash-the-firmware), [provision](../en/BENCH_RUNBOOK.md#provision-a-new-network) and [check both](../en/BENCH_RUNBOOK.md#check-both-boards).
   Boards provisioned before 0.3.0: `tools/install_secure_nvs.py --from-default-nvs` without and then with `--apply`.
   [Steps](../en/BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
