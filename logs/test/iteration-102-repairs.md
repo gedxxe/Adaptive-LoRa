@@ -179,6 +179,33 @@ A true rise is learned more slowly. Records after the change until the estimate 
 
 `a_held_sample_takes_turns_with_the_queue_and_is_never_stored` had recorded the fault of ERR-300 as the expected order. Its last part and the reference model of the queue now state the repaired order. `queue_agreement_test.cpp` compares the engine with the payload queue and passes.
 
+## Two older tests
+
+`a_full_queue_does_not_hide_the_newest_sample` in `test_virtual_bench` and `test_held_sample_makes_the_data_of_a_full_queue_younger` in `test_experiment_engine.py` failed with the repairs. Both limit the age with a held sample against the age without one, with samples much faster than slots, and both used seed 1 only.
+
+Firmware (`HOST_SM`), eight Clients, a sample each 10 s, one hour, 10 % of the Beacons lost, age in report periods:
+
+| Seeds 1 to 24 | Held / skipped | Held | Skipped |
+|---|---|---:|---:|
+| Before | 1.064 [1.025, 1.105] | 6.91 | 6.50 |
+| After | 1.127 [1.091, 1.164] | 6.50 | 5.77 |
+| After / before | | 0.941 [0.922, 0.961] | 0.889 [0.864, 0.913] |
+
+The data are younger in both cases, and the delivered share with a held sample rises from 0.342 to 0.352. The ratio rises: holding a sample costs 13 % age against skipping it, 6 % before. ERR-295 causes this. With that repair alone the mean ratio is 1.128, with ERR-299 alone 1.070. The old limit of 1.06 held for the chosen seed: 12 of the 24 seeds were over it before the repairs.
+
+The new limits use seeds 1 to 4. **They were set after the result**, so that the test fails when its fault is put back. Fault A sends every stored record before the held sample. Fault B lets the line keep its turn.
+
+| Seeds 1 to 4 | Limit | Before | After | Fault A | Fault B |
+|---|---:|---:|---:|---:|---:|
+| Bench, held / skipped | 1.25 | 1.056 | 1.159 | **1.342** | 0.911 |
+| Bench, held age, periods | 7.3 | 6.83 | 6.50 | **7.53** | **17.54** |
+| Bench, longest wait, DATA | 4 | 4 | 4 | **10 to 13** | **9 to 13** |
+| Bench, share of held DATA, at least | 0.1 | 0.16 to 0.17 | 0.16 to 0.17 | **0** | **0.008** |
+| Engine with v10, held / without | 1.2 | 1.107 | 1.026 | **1.46** | **2.81** |
+| Engine with v11, held / without | 1.2 | 0.955 | 1.041 | **1.60** | **2.93** |
+
+Bold values are over the limit. In the engine with v11 the held age falls from 80.7 to 71.1 s over 24 seeds, and the age without a held sample from 82.0 to 69.6 s (`MODEL`). Rotation Mode keeps its limit of 1.14 on seed 1.
+
 ## Premises of Proposition 3
 
 The [bound on the wait](../../docs/research/README.md#bound-on-the-wait) keeps its premises. This was read in the source.

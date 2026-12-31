@@ -603,31 +603,35 @@ class ExperimentEngine(unittest.TestCase):
         self.assertLessEqual(int(repeated["delivered_distinct"]), 12)
 
     # The calendar sends the held sample before every record. The adaptive schedule gives the records four of five DATA,
-    # so with samples faster than slots all the time its data gets hardly younger: 1.075 with v10 and 0.893 with v11 (0.8
-    # was demanded before). It does with
-    # half of the Beacons lost, where the queue would else hide the newest sample for long.
+    # so with samples faster than slots all the time its data gets no younger. The ratio on seeds 1 to 4 is 1.03 with v10 and
+    # 1.04 with v11. The limit of 1.2 was set after the repair of ERR-295 (ADR-131). With every stored record before the held
+    # sample the ratio is 1.46 and 1.60, and 2.8 and 2.9 with a line that never gives up its turn.
+    # The data does get younger with half of the Beacons lost, where the queue would else hide the newest sample for long.
     def test_held_sample_makes_the_data_of_a_full_queue_younger(self):
         full = {"clients": 4, "hours": 4, "period_mix": "fixed:5", "rf": "homogeneous:20", "control_loss": 0.2,
                 "queue_depth": 8, "newest_first": 1, "count_refused": 1, "profile": "MODEL_DUTY", "paced_duty": 1,
                 "tx_watchdog_reserve": 1}
         for access, extra in (("ADAPTIVE", {"frame_format": "v10", "rescue": 1}), ("ADAPTIVE", {"frame_format": "v10", "rescue": 3}),
                               ("FIXED_TDMA", {"frame_format": "v8"})):
-            options = {"access": access, "sf": "OUTER_LOOP" if access == "ADAPTIVE" else "FIXED_SF7"}
+            adaptive = access == "ADAPTIVE"
+            options = {"access": access, "sf": "OUTER_LOOP" if adaptive else "FIXED_SF7"}
+
+            def total(scenario, key="aoi_mean_s"):
+                return sum(float(self.run_model(full | extra | scenario, seed=seed, **options)[0][key])
+                           for seed in (range(1, 5) if adaptive else (1,)))
+
             with self.subTest(access=access, extra=extra):
-                without, held = (self.run_model(full | extra | {"hold_newest": n}, **options)[0] for n in (0, 1))
-                latest, _, _ = self.run_model(full | extra | {"queue_depth": 0, "newest_first": 0, "count_refused": 0}, **options)
-                self.assertLess(float(held["aoi_mean_s"]), (0.8 if access == "FIXED_TDMA" else 1.09 if extra["rescue"] == 1 else 0.91) * float(without["aoi_mean_s"]))
-                if access == "ADAPTIVE":
-                    outage = full | extra | {"period_mix": "fixed:10", "control_loss": 0.5}
-                    ages = [float(self.run_model(outage | {"hold_newest": n}, **options)[0]["aoi_mean_s"]) for n in (0, 1)]
-                    self.assertLess(ages[1], 0.8 * ages[0])
+                without, held = (total({"hold_newest": n}) for n in (0, 1))
+                self.assertLess(held, (1.2 if adaptive else 0.8) * without)
+                if adaptive:
+                    outage = {"period_mix": "fixed:10", "control_loss": 0.5}
+                    self.assertLess(total(outage | {"hold_newest": 1}), 0.8 * total(outage | {"hold_newest": 0}))
                 else:  # Its queue makes no promise, so the newest sample has every slot.
-                    self.assertLess(float(held["aoi_mean_s"]), 1.1 * float(latest["aoi_mean_s"]))
-                self.assertGreaterEqual(int(held["delivered_distinct"]), 0.98 * int(without["delivered_distinct"]))
+                    self.assertLess(held, 1.1 * total({"queue_depth": 0, "newest_first": 0, "count_refused": 0}))
+                self.assertGreaterEqual(total({"hold_newest": 1}, "delivered_distinct"), 0.98 * total({"hold_newest": 0}, "delivered_distinct"))
                 # A queue that never fills holds nothing.
-                rare = full | extra | {"period_mix": "fixed:900", "control_loss": 0}
-                without, held = (self.run_model(rare | {"hold_newest": n}, **options)[0] for n in (0, 1))
-                self.assertEqual(without["aoi_mean_s"], held["aoi_mean_s"])
+                rare = {"period_mix": "fixed:900", "control_loss": 0}
+                self.assertEqual(total(rare | {"hold_newest": 0}), total(rare | {"hold_newest": 1}))
 
     # ERR-291: with a period of 4 frames and a rest of 3 a queue that filled stayed full. Lost DATA fill it.
     def test_drain_makes_the_data_of_a_queue_that_stayed_full_younger(self):

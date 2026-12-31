@@ -1042,12 +1042,17 @@ void a_client_with_a_dead_flash_goes_on_sending() {
         if (n < 16 || n > 17) TEST_ASSERT_EQUAL_UINT_MESSAGE(1, got.count(n), std::to_string(n).c_str());
 }
 
-// More samples than slots, all the time. The rule promises turns here, and no younger data: held, the age is 7.28 report
-// periods, skipped 6.97, and 6.17 before the records had their line. With four of five DATA for the records, the held
-// sample waits too long. An older form of this test demanded 0.6 of the age. That took every slot from the records.
+// More samples than slots, all the time. The rule promises turns here, and no younger data. Holding a sample costs age against
+// skipping it: 1.159 on seeds 1 to 4 and 1.127 on 24 seeds, and 1.056 and 1.064 before the repair of ERR-295, which made the
+// data younger in both cases. The limits were set after that result (ADR-131). They catch the fault that this test is for,
+// put back in two ways. With every stored record before the held sample the ratio is 1.342 and the wait 10 to 13 DATA. With
+// a line that never gives up its turn the held age is 17.5 report periods and not 6.5. The first limit, 1.06 on seed 1
+// alone, was exceeded on 12 of 24 seeds before the repair.
 void a_full_queue_does_not_hide_the_newest_sample() {
+    const bool adaptive = kScheduleMode == ScheduleMode::ADAPTIVE;
+    const unsigned seeds = adaptive ? 4 : 1;
     double age[2]{}, delivery[2]{};
-    for (const bool hold : {false, true}) {
+    for (unsigned seed = 1; seed <= seeds; ++seed) for (const bool hold : {false, true}) {
         Settings s;
         s.registered = s.live = 8;
         s.seconds = 3600;
@@ -1055,21 +1060,23 @@ void a_full_queue_does_not_hide_the_newest_sample() {
         s.beaconLoss = 0.1;
         s.durable = true;
         s.hold = hold;
+        s.seed = seed;
         Bench bench(s);
         bench.run();
         bench.report(hold ? "full_queue_held" : "full_queue_skipped");
         TEST_ASSERT_EQUAL_UINT(0, bench.lateOrDropped);
         TEST_ASSERT_GREATER_THAN_UINT(1000, bench.refused);
-        age[hold] = bench.age();
-        delivery[hold] = bench.delivery();
+        age[hold] += bench.age() / seeds;
+        delivery[hold] += bench.delivery() / seeds;
         TEST_ASSERT_EQUAL_UINT(0, bench.rescues);  // They use no turn.
         std::printf("held DATA %u of %u, longest wait %u DATA\n", bench.heldData, bench.data, bench.longestWait);
         TEST_ASSERT_EQUAL_UINT(0, bench.heldTwice);
         TEST_ASSERT_TRUE(bench.longestWait <= PayloadQueue::kTurnsAfterHeld);
         TEST_ASSERT_TRUE(hold ? bench.heldData >= 0.1 * bench.data : !bench.heldData);
     }
-    // 1.045, and 1.126 in Rotation Mode, which has fewer slots.
-    TEST_ASSERT_TRUE(age[1] < (kScheduleMode == ScheduleMode::ADAPTIVE ? 1.06 : 1.14) * age[0]);
+    // Rotation Mode has fewer slots: 1.126 on seed 1.
+    TEST_ASSERT_TRUE(age[1] < (adaptive ? 1.25 : 1.14) * age[0]);
+    if (adaptive) TEST_ASSERT_TRUE(age[1] < 7.3);  // 6.50, and 6.83 on the same seeds before the repair of ERR-295.
     TEST_ASSERT_TRUE(delivery[1] > 0.95 * delivery[0]);
 }
 
