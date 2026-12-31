@@ -196,6 +196,15 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text("".join(damaged), encoding="utf-8", newline="")
             self.assertEqual("FAIL", evaluate_run(use_timing=False)["serial_schedule"])
 
+    def test_a_missing_beacon_line_in_the_middle_fails_the_schedule(self):
+        evaluate_run = self.fixtures("host-v11-reset")
+        path = self.run / "gateway.log"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        sent = [i for i, line in enumerate(lines) if "V11_BEACON_TX,result=sent" in line]
+        for place in (sent[1], sent[len(sent) // 2], sent[-2]):
+            path.write_text("".join(lines[:place] + lines[place + 1:]), encoding="utf-8", newline="")
+            self.assertEqual("FAIL", evaluate_run(use_timing=False)["serial_schedule"], place)
+
     def test_a_repeat_counts_only_after_an_earlier_delivery(self):
         evaluate_run = self.fixtures("host-repeat")
         original = (self.run / "gateway.log").read_text(encoding="utf-8")

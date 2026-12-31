@@ -24,13 +24,13 @@ name the open work in [STATE](../agents/STATE.md#on-boards).
 | Test | Do | It is good when | Stop when | Save | Time |
 |---|---|---|---|---|---|
 | B7 Boards | Read the labels. Label the boards Gateway and Client. With a USB meter, if you have one, read the voltage and, during B1, the current at rest and while sending. | V3.4, 902–928 MHz, antenna fixed | Another variant, a loose antenna, below 4.75 V | Run record | 10 min |
-| B8 Site | [Before powering a board](#before-powering-a-board) | Profile, power, antenna gain and permission are written down | No permission for the band at this place | Run record | 10 min |
-| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0`, `generation` differs | Commit, image hash, folder `gen1` | 1 to 2 h, most of it the first build |
-| B1 First delivery | [Confirm delivery](#confirm-delivery) | About 290 s after the RESET of the Gateway its first `V11_BEACON_TX` with `result=sent`, about 75 s later the first `V11_DATA_RX`, and 75 s after that the first `V11_ACK` with `result=accepted` | No Beacon 10 min after the reset, or no `V11_ACK` after 20 min: [checks](#if-the-pair-does-not-deliver) | Folder `run1` | 25 min |
+| B8 Site | [Before powering a board](#before-powering-a-board) | The owner has confirmed permission and band filter for this place and written them down with profile, power and antenna gain | One of them is not confirmed. Then do not install credentials: without them a board does not transmit. | Run record | 10 min |
+| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) and add the profile | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0` on a finished board, `generation` differs | Commit, image hash, folder `gen1` | 1 to 2 h, most of it the first build |
+| B1 First delivery | [Confirm delivery](#confirm-delivery) | About 290 s after the RESET of the Gateway its first `V11_BEACON_TX` with `result=sent`, about 75 s later the first `V11_DATA_RX`, and 75 s after that the first `V11_ACK` with `result=accepted` | No Beacon 10 min after the RESET of the Gateway, or no `V11_ACK` at the end of the capture: [checks](#if-the-pair-does-not-deliver) | Folder `run1` | 25 min |
 | B4 Outdoors | [Run the field test](#run-the-field-test) with 32 B. For 64 B change `payload_bytes` in the way of [Change the power](#change-the-power) and repeat the route. | At each position the counts of table slots with and without DATA, RSSI, SNR and SF | A [stop condition](#stop-conditions) | Folder `distance1`, one line for each position | 15 to 30 min for each position, 30 min for each change of power or payload |
-| B2 and B3 Timing | Run `steady` of [Score a hardware acceptance run](#score-a-hardware-acceptance-run), then [Read the timing lines](#read-the-timing-lines) | `serial_schedule` and `application_delivery` are PASS, and the values are below the limits | `late_tx` above 0, `not_heard` more than once, a BOOT line | Folder `run2` | 2 h 45 min, without a person |
-| Restarts | The three `reset` runs of the same section | PASS as before, and the list for a reset run holds | A board does not deliver again until the end | One folder for each run | 2 h 50 min each |
-| B14 Schedule | [Two-board conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test) | `capture_join.py --slots 2` prints a result, and the replay finds 0 differences | A run is invalid twice | One folder for each run | 5 h for each of eight runs |
+| B2 and B3 Timing | Run `steady` of [Score a hardware acceptance run](#score-a-hardware-acceptance-run), then [Read the timing lines](#read-the-timing-lines) | `serial_schedule` and `application_delivery` are PASS, and the values are below the limits | `late_tx` above 0, `not_heard` more than once, a BOOT line | Folder `run2` | 2 h 30 min of capture, without a person |
+| Restarts | The three `reset` runs of the same section. `reset-gateway` is also the restart of B1. | PASS as before, and the list for a reset run holds | A board does not deliver again until the end | One folder for each run | 2 h 47 min of capture each |
+| B14 Schedule | [Two-board conformance test](EXPERIMENT_PROCEDURES.md#two-board-conformance-test) | `capture_join.py --slots 2` prints a result. The replay follows later and must find 0 differences | A run is invalid twice | One folder for each run | 5 h for each of eight runs |
 
 B2 and B3 need no change on the boards, so they can also run in the night before B4. Without instruments the
 start, the end and the turnaround of a packet, the current and the power stay NOT MEASURED.
@@ -44,10 +44,12 @@ start, the end and the turnaround of a packet, the current and the power stay NO
 2. Check the label for the 902–928 MHz variant and check that the antenna
    sits firmly on its U.FL connector. The supplied dipoles have about 3 dBi
    nominal gain. The gain is not measured.
-3. Confirm that you may transmit at the site: frequency, power and airtime.
-   The Indonesian technical standard names a band filter on a 920–923 MHz
-   Gateway, and the firmware and tools do not check for one.
-   [RF profiles](RF_PROFILES.md#profiles)
+3. The owner confirms that these boards may transmit at the site: frequency, power, airtime and antenna.
+   One question is open: the Indonesian technical standard requires a band filter on a 920–923 MHz Gateway, and
+   the settings of the first pair say `"band_filter": false`. This page does not decide whether a test may run without the
+   filter. The tools only record the value, so `PASS` from `--check` is no permission.
+   [Text of the rule](RF_PROFILES.md#profiles). While a point is not confirmed you can build and flash,
+   but do not install credentials and do not power a board that has them.
 4. Keep the boards at least 2 m apart and start at −9 dBm, the lowest
    setting. Never connect the antenna ports of two boards with a cable.
 5. Power each board from one USB port or USB supply rated for at least
@@ -56,62 +58,75 @@ start, the end and the turnaround of a packet, the current and the power stay NO
 ## Prepare the computer
 
 These steps run in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7. CI repeats them on Windows up
-to the serial port ([job](../../.github/workflows/windows.yml)). With a clone from before start at
+to the serial port ([job](../../.github/workflows/windows.yml)), without a board. With a clone from before start at
 [Continue on another computer](../agents/README.md#continue-on-another-computer).
 
-1. Install Git and 64-bit Python 3.11. Then get the source and the tools.
-   The pinned packages need 3.11. Tools that use only the standard library
-   run from 3.10 on ([versions](CI.md#set-up-the-tools)).
-   No C++ compiler is needed for this guide.
+1. Install Git and 64-bit Python 3.11, then get the source. The pinned packages need 3.11. Tools that use only the
+   standard library run from 3.10 on ([versions](CI.md#set-up-the-tools)). No C++ compiler is needed for this guide.
 
    macOS and Linux:
 
    ```sh
    git clone https://github.com/gedxxe/Adaptive-LoRa.git
    cd Adaptive-LoRa
+   ```
+
+   Windows PowerShell. Skip a program that you have, and answer `Y` to the terms that `winget` shows once:
+
+   ```powershell
+   winget install --id Git.Git -e
+   winget install --id Python.Python.3.11 -e
+   ```
+
+   Close PowerShell and open it again, so that it finds both programs. Then:
+
+   ```powershell
+   cd C:\
+   git clone https://github.com/gedxxe/Adaptive-LoRa.git
+   ```
+
+   The page uses the folder `C:\Adaptive-LoRa` everywhere. If your clone is in another folder, or Windows does not let you
+   write to `C:\`, take a short folder without spaces outside OneDrive and write it in the two blocks of step 2.
+
+2. <a name="create-the-environment"></a>Create the environment for the tools. Run this step again after each update of
+   the clone, because the versions can have changed.
+
+   macOS and Linux:
+
+   ```sh
    python3.11 -m venv .pio/host-venv && . .pio/host-venv/bin/activate
    python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
    If your Linux has no `python3.11` package, as Ubuntu 24.04, install
-   [uv](https://docs.astral.sh/uv/getting-started/installation/) and replace the third line by
+   [uv](https://docs.astral.sh/uv/getting-started/installation/) and replace the first line by
    `uv venv --seed --python 3.11 .pio/host-venv && . .pio/host-venv/bin/activate`.
 
    Windows PowerShell:
 
    ```powershell
-   winget install --id Git.Git -e
-   winget install --id Python.Python.3.11 -e
-   setx PLATFORMIO_CORE_DIR C:\pio
-   ```
-
-   Skip the first or second line if you have the program. The third one gives PlatformIO a short folder for its toolchain.
-   In the default folder the installation stops with `WindowsLongPathError`, because Windows allows 260 characters in a path.
-   Answer `Y` to the terms that `winget` shows once. Then close PowerShell and open it again, so that the three
-   lines take effect. The project folder needs a short path without spaces outside OneDrive. If your user name holds a
-   space, use `C:\` in place of `$HOME` for it.
-
-   ```powershell
-   cd $HOME
-   git clone https://github.com/gedxxe/Adaptive-LoRa.git
-   cd Adaptive-LoRa
+   cd C:\Adaptive-LoRa
    py -3.11 -m venv .pio/host-venv
-   $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
-   python -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
+   .pio/host-venv/Scripts/python.exe -m pip install -r tools/ci/platformio.in -r tools/ci/requirements.in
    ```
 
-   Run every later command in this folder. `python` and `pio` are then the project tools. A new
-   terminal does not know them: on macOS and Linux repeat the `activate` line and, after the first
-   build, the [`esppython`](#flash-the-firmware) line. In each new PowerShell window go to the
-   folder and paste this block:
+   <a name="a-new-window"></a>**In Windows paste this block now and in each new window.** It makes `python`, `pio` and
+   `esppython` the tools of the project:
 
    ```powershell
-   cd $HOME/Adaptive-LoRa
+   cd C:\Adaptive-LoRa
+   $env:PLATFORMIO_CORE_DIR = 'C:\pio'
    $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
    function esppython { & "$env:PLATFORMIO_CORE_DIR/penv/Scripts/python.exe" @args }
    ```
 
-2. Make a private folder outside the repository for keys and captures.
+   `C:\pio` is a short folder for the toolchain, which the first build fills. In the default folder the installation stops
+   with `WindowsLongPathError`, because Windows allows 260 characters in a path. If you may not write to `C:\`, put another short folder there too.
+
+   Run every later command in the folder of the clone. In a new terminal on macOS and Linux repeat the `activate` part
+   and, after the first build, the [`esppython`](#flash-the-firmware) line.
+
+3. Make a private folder outside the repository for keys and captures.
    They must not enter Git. The commands use `$HOME/alora-private`, which
    works in both shells.
 
@@ -121,7 +136,7 @@ to the serial port ([job](../../.github/workflows/windows.yml)). With a clone fr
 
    In Windows this is `C:\Users\NAME\alora-private`. Keep it out of OneDrive.
 
-3. Connect one board and run `pio device list`. Unplug it and run the
+4. Connect one board and run `pio device list`. Unplug it and run the
    command again: the port that disappears is the port of this board. Label
    the boards Gateway and Client and note both ports. Replace `COMx` in the
    commands with the port of the board you mean, for example `COM5` for the Gateway and `COM6` for the
@@ -133,7 +148,7 @@ to the serial port ([job](../../.github/workflows/windows.yml)). With a clone fr
    | macOS | `/dev/cu.usbserial-…` | Try another cable: many carry power only |
    | Linux | `/dev/ttyUSB0` or similar | Add your user to the group that owns the port, often `dialout` |
 
-4. <a name="if-a-port-is-busy"></a>**If a port is busy.** Only one program can hold a port. Windows then says
+5. <a name="if-a-port-is-busy"></a>**If a port is busy.** Only one program can hold a port. Windows then says
    `could not open port 'COM5': PermissionError(13, 'Access is denied.')`, macOS and Linux say `Resource busy` or
    `Could not exclusively lock port`. Close the monitor, the capture, and the serial monitor of an editor or of the
    Arduino IDE. If none is open, unplug the board and plug it in again. `FileNotFoundError` in the message
@@ -147,35 +162,27 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
 [Why](OPERATIONS.md#migrate-or-roll-back-firmware)
 
 1. Build once, without option flags. The first build downloads the
-   toolchain, about 1 GB, and can take half an hour. It ends with `SUCCESS`.
+   toolchain, which needs 6 GB on the disk, and took 9 min on the Windows computer of CI. A slower line or computer needs
+   longer. It ends with `SUCCESS`.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
 
-2. The build installs a second Python for tools that access the flash.
-   Define the short name `esppython` for it, again in each new terminal.
-
-   macOS and Linux:
+2. The build installs a second Python for tools that access the flash, with the short name `esppython`. On Windows the
+   [block for a new window](#a-new-window) defines it. On macOS and Linux define it here and in each new terminal:
 
    ```sh
    esppython() { "${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/penv/bin/python" "$@"; }
+   ```
+
+   Check it. It prints a version, 5.3.0 with this toolchain.
+
+   ```sh
    esppython -m esptool version
    ```
 
-   Windows PowerShell:
-
-   ```powershell
-   function esppython {
-     $core = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { "$HOME/.platformio" }
-     & "$core/penv/Scripts/python.exe" @args
-   }
-   esppython -m esptool version
-   ```
-
-   It prints a version, 5.3.0 with this toolchain. If the file does not
-   exist, `pio system info` shows the PlatformIO Core Directory to put in
-   `PLATFORMIO_CORE_DIR`.
+   If the file does not exist, `pio system info` shows the PlatformIO Core Directory to put in `PLATFORMIO_CORE_DIR`.
 
 3. Close any serial monitor, because these tools need the port. Connect only
    the board you want to flash and check it.
@@ -280,10 +287,15 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
    the reason, for example `rf_eirp_exceeds_limit`.
 
 3. Connect only the Gateway board. The first command checks chip, partition
-   table and flashed firmware and writes nothing. The second one installs.
+   table and flashed firmware and writes nothing.
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin"
+   ```
+
+   Only if it printed `Checks passed`, install:
+
+   ```sh
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/gateway-1.bin" --apply
    ```
 
@@ -291,6 +303,11 @@ credentials as plaintext. A new board reports `CONFIG_INVALID` with
 
    ```sh
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin"
+   ```
+
+   Only if it printed `Checks passed`, install:
+
+   ```sh
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
@@ -319,29 +336,40 @@ the first board is erased or out of service.
 
 Skip this for new boards. Old firmware kept role and credentials in the
 default `nvs` partition, which the Arduino core can format (ERR-023). Save a
-private copy before you upload new firmware.
+private copy of each board before you upload new firmware, one file for each. Connect only the Gateway:
 
 ```sh
-esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs.bin"
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs-gateway.bin"
 ```
 
-Then upload the current firmware and copy the old partition. The first
-command only checks. Run the second one if the first printed `Checks passed`.
+Then only the Client:
+
+```sh
+esppython -m esptool --chip esp32s3 --port COMx read-flash 0x9000 0x5000 "$HOME/alora-private/old-nvs-client.bin"
+```
+
+Then upload the current firmware and copy the old partition. This command only checks:
 
 ```sh
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs
+```
+
+Only if it printed `Checks passed`, copy:
+
+```sh
 esppython tools/install_secure_nvs.py --port COMx --from-default-nvs --apply
 ```
 
 It works only while `alora_nvs` is unused. The copied record still needs a
-regional profile before the radio starts.
-[Older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-If the tool finds nothing to migrate, write your copy back to this board and
-repeat the two commands. If it finds nothing again, the old record is not wire
+regional profile. Until then `rf_profile_missing` and `tx_allowed=0` are the normal state of a migrated board:
+[add the profile](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record) and then check the board.
+
+If the tool finds nothing to migrate, write the copy of this board back, for the Client with
+`old-nvs-client.bin`, and repeat the two commands. If it finds nothing again, the old record is not wire
 v7. Then, or if the copy is lost, provision the whole network again.
 
 ```sh
-esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs.bin"
+esppython -m esptool --chip esp32s3 --port COMx --after no-reset write-flash 0x9000 "$HOME/alora-private/old-nvs-gateway.bin"
 ```
 
 ## Check both boards
@@ -354,7 +382,7 @@ other tool uses the port. Repeat for the other board.
 pio device monitor --port COMx --baud 115200
 ```
 
-To see both boards at once, open a second terminal with the [block for a new window](#prepare-the-computer) and run
+To see both boards at once, open a second terminal with the [block for a new window](#a-new-window) and run
 the command there with the other port. If the port is refused, see [If a port is busy](#if-a-port-is-busy).
 
 | Serial line | Expect on both boards |
@@ -420,12 +448,13 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
 
    A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
    With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6` the first command begins with
-   `python tools/capture_bench.py --gateway COM5 --client COM6`. It prints nothing until it ends with `Capture COMPLETE`.
+   `python tools/capture_bench.py --gateway COM5 --client COM6`. A normal run prints nothing until it ends with `Capture COMPLETE`. `Capture ERROR` names the cause.
 
 3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V11_DATA_RX` lines in a row in `gateway.log` have the same
    `session`, `source_id=2` and `result=accepted`, and `client.log` has for each of them a
-   `V11_ACK` line with `result=accepted`, the same `frame_id` and the slot as `sequence`.
+   `V11_ACK` line with `result=accepted`, the same `frame_id` and the slot as `sequence`. The `client_boot` of the
+   Gateway line is the `boot_id` of the `V11_ACK` line.
    `frame_id` counts the 7.5 s grid and not the sent Beacons. If there are no such lines, go to
    [If the pair does not deliver](#if-the-pair-does-not-deliver).
 5. Compare with the last `event=DELIVERY` line in `gateway.log`, which the capture
@@ -486,7 +515,8 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
 2. Stay about 15 min at each position, which gives about ten Beacons, and do not
    switch the Client off on the way. One Client gets about 40 slots in this time at SF7 and
    only nine at SF10 (`HOST_SM`), so stay 30 min or more where the display shows `TX SF10`.
-   Start close, then for example double the distance.
+   Start close, then for example double the distance. At the first position wait for ten Beacons after the reset of the
+   Gateway before you begin to count.
 
    **Airtime of the Client.** The Gateway plans the slots within the hourly limit of each Client,
    and in a host test of 9000 s at SF10 no slot stayed empty for lack of airtime. The Gateway does not see a
@@ -494,7 +524,7 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
    with `result=airtime_wait` is not valid for the range: repeat it later. The Gateway
    log alone shows `unanswered` as for a lost packet, so read the Client display every 5 min or
    capture the Client with a second computer.
-3. At each position note the time, distance, antenna height and
+3. At each position note the start and end time, distance, antenna height and
    orientation, obstacles, `RSSI`, `SNR`, `TX SF` and `ACKED DATA SF`. Stay
    longer if the DATA SF changed since the last six Beacons.
 4. When delivery stops, go back to the last good position and check that
@@ -502,7 +532,8 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
    The Beacon always uses SF9, so it can fail before DATA at SF10 does.
 5. Repeat the series on another day or in the other direction before you
    compare two settings. Compare modes, SF rules or power on the same
-   route, with the same firmware commit and the same Client settings.
+   route, with the same firmware commit and the same Client settings. The comparison with a fixed SF7 is a later
+   series: only the Gateway gets the [option image](CONFIGURATION.md#build-an-option-image) `secure-fixed-sf`.
 
 ### Change the power
 
@@ -805,7 +836,7 @@ Windows PowerShell:
 Select-String -Pattern 'SECURITY_TIMING|SECURITY_MEMORY' -Path "$HOME/alora-private/run2/gateway.log", "$HOME/alora-private/run2/client.log" | ForEach-Object { $_.Filename + ' ' + $_.Line }
 ```
 
-Take the last line of each log.
+Take the last `SECURITY_TIMING` and the last `SECURITY_MEMORY` line of each log. If one is missing, the result is NOT MEASURED.
 
 | Field | Gateway | Client |
 |---|---|---|
@@ -813,7 +844,7 @@ Take the last line of each log.
 | `rx_us_max` | Decrypting DATA, below 40000 | Checking a Beacon, below 300000 |
 | `selection_us_max` | Choosing the slots, below 400000 | 0 |
 | `late_tx` | 0 | 0 |
-| `worst_phy_ready_us` | Not usable: it contains the wait for the Beacon | Change of the SF, below 20000 |
+| `worst_phy_ready_us` | Not usable: it contains the wait for the Beacon | Change of the SF, below 20000. This is an indication. The limit itself needs the [instruments](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing). |
 | `heap_min_bytes`, `loop_stack_min_free_bytes` | Record | Record |
 
 [All limits](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)

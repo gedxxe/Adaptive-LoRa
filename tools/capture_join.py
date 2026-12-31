@@ -251,32 +251,52 @@ def listening_spans(events, wire, adaptive):
 def slot_count(gateway_lines, node):
     """Table slots of one Client in Beacons 21 to 120 of the first Gateway session of a log.
 
-    Returns the slots for each of these 100 Beacons. The spans of all 120 must be complete.
+    Returns the slots for each of these 100 Beacons. The spans of all 120 must be complete: an open summary for each
+    frame and one result for each table slot that the Beacon announced. A lost line is no slot of another Client. A Beacon
+    that is lost with its whole span leaves no trace, so the log must also say that the board dropped no line.
     """
     wire = capture_wire(gateway_lines, [])
     if wire < 10:
         raise ValueError("the slot count needs a capture of wire v10 or v11")
-    events = [fields(line) for line in gateway_lines if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line]
+    events = [fields(line) for line in gateway_lines
+              if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line or "event=STATUS," in line]
     adaptive = any(row.get("scheduler") == "adaptive" for row in events)
-    sent = [row for row in events if row.get("event") == f"V{wire}_BEACON_TX" and row.get("result") == "sent"]
-    session = sent[0]["session"] if sent else None
-    sent = [row for row in sent if row["session"] == session]
+    sent = [(i, row) for i, row in enumerate(events) if row.get("event") == f"V{wire}_BEACON_TX" and row.get("result") == "sent"]
+    session = sent[0][1]["session"] if sent else None
+    sent = [(i, row) for i, row in sent if row["session"] == session]
     if len(sent) < COUNTED_BEACONS:
         raise ValueError(f"need {COUNTED_BEACONS} Beacons of the first Gateway session, the log has {len(sent)}")
-    sent = sent[:COUNTED_BEACONS]
-    closed, slots = defaultdict(set), Counter()
+    end = sent[COUNTED_BEACONS - 1][0]
+    sent = [row for _, row in sent[:COUNTED_BEACONS]]
+    dropped = [(i, int(row["log_dropped"])) for i, row in enumerate(events) if row["event"] == "STATUS"]
+    if any(count for _, count in dropped):
+        raise ValueError(f"the board dropped {max(count for _, count in dropped)} log lines")
+    if not any(i > end for i, _ in dropped):
+        raise ValueError("no STATUS line with log_dropped follows the counted Beacons")
+    closed, results, slots = defaultdict(set), defaultdict(list), Counter()
     for row in events:
         if row.get("session") != session:
             continue
         if row["event"] == f"V{wire}_OPEN":
             closed[row["beacon_frame"]].add(int(row["frame_id"]))
         elif row["event"] in (f"V{wire}_DATA_RX", f"V{wire}_SLOT") and int(row["slot"]) < SPAN_OPEN_BASE[wire]:
+            results[row["beacon_frame"]].append((int(row["slot"]), int(row["frame_id"])))
             slots[row["beacon_frame"]] += row["source_id"] == str(node)
+    known, first, last = {row["frame_id"] for row in sent}, int(sent[0]["frame_id"]), int(sent[-1]["frame_id"])
+    for frame in (*closed, *results):
+        if first <= int(frame) <= last and frame not in known:
+            raise ValueError(f"the line of the Beacon at frame {frame} is missing")
     listening = listening_spans(events, wire, adaptive)
     for row in sent:
-        start = int(row["frame_id"])
-        if (session, row["frame_id"]) not in listening and closed[row["frame_id"]] != set(range(start, start + int(row["frames"]))):
-            raise ValueError(f"the span at frame {start} is incomplete")
+        if (session, row["frame_id"]) in listening:
+            continue
+        frames = range(int(row["frame_id"]), int(row["frame_id"]) + int(row["frames"]))
+        found = results[row["frame_id"]]
+        if closed[row["frame_id"]] != set(frames):
+            raise ValueError(f"the span at frame {frames[0]} is incomplete")
+        # The slot numbers run over the whole span.
+        if sorted(slot for slot, _ in found) != list(range(int(row["slots"]))) or any(frame not in frames for _, frame in found):
+            raise ValueError(f"the span at frame {frames[0]} is incomplete: its results do not match its {row['slots']} table slots")
     return [slots[row["frame_id"]] for row in sent[WARMUP_BEACONS:]]
 
 
@@ -323,14 +343,17 @@ def main(argv=None):
     parser.add_argument("capture", type=Path, help="directory written by capture_bench.py")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", type=Path, help="new CSV file")
-    action.add_argument("--slots", type=int, metavar="CLIENT", help="print the table slots of this Client for each Beacon")
+    action.add_argument("--slots", type=int, metavar="CLIENT", help="print the mean number of table slots of this Client")
     args = parser.parse_args(argv)
     gateway = args.capture / "gateway.log"
     if not gateway.is_file():
         parser.exit(1, "The capture directory has no gateway.log.\n")
     if args.slots is not None:
         try:
-            counts = slot_count(log_lines(gateway.read_bytes())[0], args.slots)
+            lines, _, damaged = log_lines(gateway.read_bytes())
+            if damaged:
+                raise ValueError(f"the log has {len(damaged)} damaged lines")
+            counts = slot_count(lines, args.slots)
         except (OSError, ValueError, KeyError) as error:
             parser.exit(1, f"Cannot count slots: {error}\n")
         print(f"Client {args.slots}: {sum(counts) / len(counts):.3f} table slots per Beacon, "
