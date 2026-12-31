@@ -75,7 +75,10 @@ struct MulticlientLinkTestAccess {
     // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
     static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
         link.beacon_.rescue = rule;
+        ++link.identity_.frame;  // update() names a Beacon before it sends it.
         link.waitForBeacon(now);
+        // Packets in the pause count from the last Beacon that went out. Else the next one acknowledges another frame.
+        TEST_ASSERT_EQUAL_UINT32(link.feedback_.frame, link.identity_.frame);
         return link.hasRescue(1);
     }
 };
