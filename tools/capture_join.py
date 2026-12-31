@@ -211,12 +211,19 @@ def join_span(run_id, gateway_lines, client_logs, wire):
     for session, frame, slot, _, _ in rx:
         if int(slot) >= open_base:
             open_rx[session, frame] += 1
+    # Frame IDs can repeat after a Gateway restart. Without a Gateway BOOT in the capture there is one
+    # session, so a DATA_TX logged before the Client heard a Beacon can only belong to it.
+    sessions = {session for session, *_ in rx} | {session for session, _ in beacons}
+    only_session = (next(iter(sessions)) if len(sessions) == 1
+                    and not any("event=BOOT," in line for line in gateway_lines) else None)
     output, seen = [], set()
     for lines in client_logs:
         sent, acks = span_client_events(lines, wire)
-        for key, tx in sent.items():
-            # Frame IDs can repeat after a Gateway restart. A Client needs session evidence.
-            session, frame, slot, node, boot = key
+        for original, tx in sent.items():
+            session, frame, slot, node, boot = original
+            if session is None:
+                session = only_session
+            key = (session, frame, slot, node, boot)
             if key in seen:
                 raise ValueError(f"duplicate V{wire}_DATA_TX across Client logs")
             seen.add(key)
@@ -234,7 +241,7 @@ def join_span(run_id, gateway_lines, client_logs, wire):
                 "slots": (opened if is_open else beacon).get("slots", "unknown"), "node_id": node,
                 "client_boot": boot, "data_sf": tx["sf"], "outcome": outcome,
                 "app_result": reception.get("result", "none"), "client_tx": "yes",
-                "client_ack": acks.get(key, {}).get("result", "unknown") if session is not None else "unknown",
+                "client_ack": acks.get(original, {}).get("result", "unknown") if session is not None else "unknown",
                 "fresh": reception.get("fresh", "unknown"), "next_sample": reception.get("next", "unknown"),
                 "spare": "0" if is_open else table.get("spare", "unknown"),
                 "rssi_dbm": reception.get("rssi_dbm", "N/A").replace("nan", "N/A"),

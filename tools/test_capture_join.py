@@ -160,6 +160,15 @@ class CaptureJoinTests(unittest.TestCase):
             [row] = join("reset", gateway, [client])
             self.assertEqual(("12", "received", "2"), (row["session"], row["outcome"], row["segment"]))
 
+    def test_span_tx_without_session_joins_the_only_gateway_session(self):
+        # A capture that starts after the Client heard its Beacon, with no Gateway BOOT in it.
+        gateway = ["event=V11_BEACON_TX,result=sent,session=12,frame_id=5,slots=1",
+                   "event=V11_DATA_RX,result=accepted,session=12,beacon_frame=5,frame_id=5,slot=0,source_id=2,client_boot=21"]
+        tx = event("V11_DATA_TX", 2, 21, 5, 0, "started")
+        ack = event("V11_ACK", 2, 21, 5, 0, "accepted")
+        [row] = join("steady", gateway, [[tx, ack]])
+        self.assertEqual(("12", "received", "accepted"), (row["session"], row["outcome"], row["client_ack"]))
+
     def test_cli_rejects_invalid_rescue_interval_without_echoing_the_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             capture = Path(tmp)
