@@ -65,6 +65,7 @@ These files support retained results:
 | 102 | [Wire v11 against pure ALOHA with the same capture threshold](test/iteration-102-aloha.md) and with one common ALOHA setting, `MODEL`. [Rows, scripts and patch](test/iteration-102-aloha/) |
 | 102 | [What the choice of the span length is worth](test/iteration-102-span.md): v11 against fixed lengths, airtime only and demand only, `MODEL`. [Rows, scripts and patch](test/iteration-102-span/) |
 | 102 | [What the announced sampling times are worth](test/iteration-102-announced.md): v11 against its own rules for Clients that announce nothing, `MODEL`. [Rows, scripts and patch](test/iteration-102-announced/) |
+| 102 | [The calendar tuned again in 11 basic networks, and the second model with a detailed calendar](test/iteration-102-calendar-retuned.md), `MODEL`. [Rows, scripts and settings](test/iteration-102-calendar-retuned/) |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
 
