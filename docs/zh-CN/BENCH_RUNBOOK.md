@@ -50,6 +50,7 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 （[任务](../../.github/workflows/windows.yml)）。已有旧克隆时，从[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
 
 1. 安装 Git 和 64 位 Python 3.11，然后获取源码。固定版本的软件包需要 3.11，仅用标准库的工具从 3.10 起可用（[说明（英文）](../en/CI.md#set-up-the-tools)）。本页不需要 C++ 编译器。
+   克隆约下载 130 MB，占用 175 MB 磁盘空间。
 
    macOS 和 Linux：
 
@@ -139,7 +140,7 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 网关和客户端使用同一镜像，由凭据决定角色。使用空口 v10 或更早镜像的板卡与本镜像不能互通，因此两块板都要烧录。
 这样的板卡若在 1 % 限制下发射过，先断电 1 h，然后立即上传。[原因](OPERATIONS.md#migrate-or-roll-back-firmware)
 
-1. 不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。
+1. 不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。到此为止的步骤需要互联网。之后该克隆无需联网也能构建，但新的克隆会再次下载 RadioLib。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
@@ -184,6 +185,8 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
+
+运行过本项目旧固件的板卡，其旧的核心转储中可能含有密钥。上传后[清除一次](OPERATIONS.md#migrate-or-roll-back-firmware)。新板无需此步。
 
 记录提交号和镜像的 SHA-256。Linux 用 `sha256sum` 代替 `shasum -a 256`。PowerShell：
 

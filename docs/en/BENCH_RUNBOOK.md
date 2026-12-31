@@ -63,6 +63,7 @@ to the serial port ([job](../../.github/workflows/windows.yml)), without a board
 
 1. Install Git and 64-bit Python 3.11, then get the source. The pinned packages need 3.11. Tools that use only the
    standard library run from 3.10 on ([versions](CI.md#set-up-the-tools)). No C++ compiler is needed for this guide.
+   The clone downloads about 130 MB and takes 175 MB on the disk.
 
    macOS and Linux:
 
@@ -163,7 +164,8 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
 
 1. Build once, without option flags. The first build downloads the
    toolchain, which needs 6 GB on the disk, and took 9 min on the Windows computer of CI. A slower line or computer needs
-   longer. It ends with `SUCCESS`.
+   longer. It ends with `SUCCESS`. Do the steps up to here where there is Internet. Afterwards this clone also builds
+   without it, but a new clone downloads RadioLib again.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
@@ -214,6 +216,9 @@ board has sent under a 1 % limit, keep it without power for 1 h and then upload 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
+
+A board that ran older firmware of this project can hold keys in an old core dump. After its upload
+[remove it](OPERATIONS.md#migrate-or-roll-back-firmware) once. New boards do not need this.
 
 Record the commit and the SHA-256 of the image. On Linux use `sha256sum` in place of `shasum -a 256`. In
 PowerShell:
