@@ -60,7 +60,10 @@ def pulse_reset_group(links, scheduled_seconds, records):
             link.rts = True
             pulse["started_monotonic_ns"] = time.monotonic_ns()
             records.append(pulse)
-        time.sleep(RESET_HOLD_SECONDS)
+        # time.sleep can return early on Windows timers; hold until the monotonic clock agrees.
+        release_at = time.monotonic_ns() + int(RESET_HOLD_SECONDS * NS_PER_SECOND)
+        while (remaining := release_at - time.monotonic_ns()) > 0:
+            time.sleep(remaining / NS_PER_SECOND)
 
 
 def main(argv=None):
