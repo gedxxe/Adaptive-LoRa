@@ -62,6 +62,7 @@ These files support retained results:
 | 101 | [The loss persists with four faults of the schedule repaired and one repaired in part](test/iteration-101-faults.md), and with 20 other changes behind switches in the model, `MODEL`. [Rows, scripts and patches](test/iteration-101-faults/) |
 | 101 | [Where the loss against the tuned calendar comes from](test/iteration-101-ladder.md): the schedule with ideal knowledge step by step, and the calendar with handicaps, `MODEL`, with a return test of the refused candidate, `HOST_SM`. [Rows, scripts and patch](test/iteration-101-ladder/). Fourteen arms have only one to four seeds |
 | 102 | [Four faults of the schedule repaired](test/iteration-102-repairs.md) (ERR-295, 299, 300, 307): the repaired engine against the engine before in used networks, `MODEL`, and the learned rate, `HOST_SM`. [Rows, scripts and patches](test/iteration-102-repairs/) |
+| 102 | Checks of the repairs: [images](build/iteration-102-build.log), native tests in [Adaptive](test/iteration-102-native.log) and [Rotation Mode](test/iteration-102-native-rotation.log), [Python tests](test/iteration-102-python.log), and the [failures before the repairs](test/iteration-102-red.log) |
 | 102 | [Wire v11 against pure ALOHA with equal collision rules](test/iteration-102-aloha.md) and with one common ALOHA setting, `MODEL`. [Rows, scripts and patch](test/iteration-102-aloha/) |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
