@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <Arduino.h>
+#include <esp_random.h>
 #include <unity.h>
 #include "../support/link_pair.h"
 #include "../support/schedule_replay.h"
@@ -284,33 +285,37 @@ void recorded_rescue_data_is_no_answer_to_a_slot() {
     TEST_ASSERT_GREATER_THAN_UINT(30, replaySpans(recording, 1, 11));
 }
 
-// At a limit of 1 % five Clients with a short period share a list. The log counts only the entries beside it.
+// At a limit of 1 % many Clients with a short period share a list of first frames. The log counts only the entries beside it.
+// Such a list depends on the random open slots. With 24 Clients each of ten random starts gave at least two.
 void recorded_lists_of_first_frames_build_the_same_span_tables() {
+    constexpr unsigned kClients = 24;
+    constexpr uint64_t kPeriodUs = 45000000;
+    hostRandom() = HostRandom{};  // The same run in any order of the tests.
     auto site = attenuatedSite();
     site.profile = regulatory::ProfileId::ID_920_923;
     site.revision = regulatory::find(site.profile)->revision;
-    LinkPair net(5, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
+    LinkPair net(kClients, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
                  0, nullptr, ScheduleMode::ADAPTIVE, site);
     net.snrDb = 12;
     std::stringstream recording;
     recording << "event=RF_PROFILE,profile=ID_920_923\n"
-                 "event=SCHEDULE_CONFIG,registered_count=5,scheduler=adaptive,sf_policy=DATA_SNR\n";
+                 "event=SCHEDULE_CONFIG,registered_count=24,scheduler=adaptive,sf_policy=DATA_SNR\n";
     net.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) recording << bytes; };
-    PayloadQueue queues[5];
+    PayloadQueue queues[kClients];
     QueueSettings newest;
     newest.policy = QueuePolicy::LATEST_VALUE;
-    uint64_t next[5];
-    for (unsigned p = 0; p < 5; ++p) {
+    uint64_t next[kClients];
+    for (unsigned p = 0; p < kClients; ++p) {
         TEST_ASSERT_TRUE(queues[p].begin(newest, 32, p + 1));
         net.client(p).queue = &queues[p];
-        next[p] = p * 5000000;
+        next[p] = p * kPeriodUs / kClients;
     }
-    while (net.now < 160 * uint64_t(span_schedule::kFrameUs)) {
-        for (unsigned p = 0; p < 5; ++p) {
+    while (net.now < 240 * uint64_t(span_schedule::kFrameUs)) {
+        for (unsigned p = 0; p < kClients; ++p) {
             if (net.now < next[p]) continue;
             const uint8_t sample[4]{1};
             queues[p].submit(sample, sizeof(sample), net.now);
-            next[p] += 30000000;
+            next[p] += kPeriodUs;
             net.client(p).port->setNextSampleAt(next[p]);
         }
         net.tick();
