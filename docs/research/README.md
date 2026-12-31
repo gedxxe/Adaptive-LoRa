@@ -892,7 +892,7 @@ The tuned values are $`R`$, the SF steps, $`w`$, $`v`$, $`H`$ and the distance $
 |---|---|---|
 | `dense`, primary | Younger than the dense calendar | 64 Clients in the plane (7), 128 from 0.7 % (6), all at 900 s (8), half at 60 s from 1 % (6), 64 Clients all at 60 s from 1 % (3), packet length from 1 % (6), lost DATA, lost Beacons and interference with capture (12) |
 | `dense-wins` | Older than the dense calendar | 16 Clients in the plane (7), 128 at 0.5 % (2), 128 all at 60 s (4), other cells with 60 s Clients at 0.5 % (3), random samples (8), weak links or lost Beacons with blockage at `16-07`, `16-2`, `64-05` and `128-07` (8), drift or thresholds 3 dB higher (12), interference without capture (2) |
-| `v9` | Younger than with the rule of wire v9 | Plane (21), half or all at 60 s (16), random samples (8), lost packets (12), drift or thresholds 3 dB higher (12), interference without capture (2) |
+| `v9` | Younger than with the rule of wire v9 | Plane (21), half or all at 60 s (16), random samples (8), lost DATA, lost Beacons and interference with capture (12), drift or thresholds 3 dB higher (12), interference without capture (2) |
 | `parts` | Younger than without the part | SF rule (20), dead spans (2), list (16), random samples (8), rescue slot (12), each in the cells that it was made for |
 | `aloha` | Younger than pure ALOHA | 64 and 128 Clients in the plane (14), half or all at 60 s (16), random samples (8) |
 | `aloha-wins` | Older than pure ALOHA | `16-07-weak` (1), `16-2-drift` (1) |
@@ -901,6 +901,16 @@ The tuned values are $`R`$, the SF steps, $`w`$, $`v`$, $`H`$ and the distance $
 The groups were cut after the exploration, so `dense` and `dense-wins` are reported together. Next to them stands a count over all 123 cells: in how many the 95 % interval of the ratio to the dense calendar, to wire v9 and to ALOHA lies below 1, above 1 or holds 1. The cells without a test are named. This count is a description, not a test. For the dense calendar a second count uses simultaneous intervals, with Bonferroni's correction for 123 cells, added after the run. Among the cells without a test are thresholds 1.5 dB higher, fading, and lost DATA together with lost Beacons, where the exploration has the calendar younger with 64 Clients at 1 %.
 
 **What the rule has seen.** Its constants were chosen on seeds 1 to 10 and judged on seeds 11 to 20, some of them two or three times ([log](../../logs/test/iteration-093-development.md)). The baselines were tuned on seeds 1 to 60. Most disturbance and load cells of plan 7 were used in that work. The held-out seeds are new, the cells are not.
+
+**Statistics of Plans 8 and 9.** Both plans pair the arms by seed. For cell $`c`$ and seed $`s`$ the unit value is $`d_{cs}=\ln(a^{\mathrm{adaptive}}_{cs}/a^{\mathrm{other}}_{cs})`$, where $`a`$ is the mean age over all Clients in report periods. The reported ratio is the exponential of the mean of $`d_{cs}`$. It is a geometric mean in which each cell has the same weight, and not the ratio of two mean ages.
+
+| | Plan 8 | Plan 9 |
+|---|---|---|
+| Interval over seeds | None for the pooled ratio | The mean of $`d_{cs}`$ over the cells is one value for each seed. Student t, 24 seeds. Cells of one seed share random numbers, so they are not independent, and this block keeps their dependence. |
+| Interval over networks | The mean over seeds is one value for each profile. Student t with the variance pooled within the strata, and a crossed bootstrap over profiles and seeds. The wider one decides. | The same Student t over 20 cells in two strata |
+| Single cells | Student t over 24 seeds, Bonferroni for 40 cells | Student t over 24 seeds, Bonferroni for all 867 secondary comparisons |
+
+The interval over seeds says how exactly the ratio of these networks is known. The interval over networks treats the designed cells as a sample from their generator. Neither says how often such networks occur. In Plan 9 the transmit-time limit is the same for the Gateway and each Client, and each limit occurs with one share of weak Clients only, so the study cannot separate the effects of these two inputs between cells. The two groups below 1 % and from 1 % on have the same five shares.
 
 ### The earlier study of wire v9
 
@@ -980,7 +990,7 @@ With independent draws and before these repairs, the firmware age was 1.42 % [-0
 
 Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rule with a dense calendar tuned for each cell and with wire v10, in 20 new cells with joint disturbances: ten below a Gateway limit of 1 % and ten from 1 % on. Each cell has 24 paired evaluation seeds, and the tuning used 20 others. Scenarios, seeds and the verdict rule were fixed before the run. All arms have a clock error of 16 ppm, and both wires have the same planner and queue rule. [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9)
 
-| Queue | Against | Cells | Mean age ratio, 95 % interval | v11 younger / older / open |
+| Queue | Against | Cells | Geometric mean of the age ratios, 95 % interval | v11 younger / older / open |
 |---|---|---|---:|---:|
 | Eight records | Tuned calendar | All 20, headline | 1.813 [1.742, 1.886] | 0 / 18 / 2 |
 | Eight records | Tuned calendar | Ten below 1 % | 1.930 [1.732, 2.150] | 0 / 10 / 0 |
@@ -991,7 +1001,7 @@ Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rul
 | Newest only | Tuned calendar | Ten from 1 % on | 1.329 [1.247, 1.416] | 2 / 6 / 2 |
 | Newest only | Wire v10 | All 20 | 0.574 [0.541, 0.608] | 18 / 1 / 1 |
 
-The headline has an unadjusted interval, all others are simultaneous over 867 comparisons. Figure 5 shows the cells with eight records, of which N11 and N12 are open against the calendar. With only the newest sample v11 is younger in N11 and N16, and N01, N06, N12 and N13 are open.
+The headline has an unadjusted interval, all others are simultaneous over 867 comparisons. The arithmetic mean ages over the 20 cells are 24.9 periods with v11, 16.5 with the calendar and 49.7 with v10. The ratio of the first two is 1.51, because the cells with the oldest data dominate such a mean. Figure 5 shows the cells with eight records, of which N11 and N12 are open against the calendar. With only the newest sample v11 is younger in N11 and N16, and N01, N06, N12 and N13 are open.
 
 ![Age ratio of wire v11 to the tuned calendar and to wire v10 in each of the 20 networks of Plan 9](figures/adaptive-results-v11.svg)
 
@@ -999,7 +1009,7 @@ The headline has an unadjusted interval, all others are simultaneous over 867 co
 
 **From 1 % on the calendar is ahead as well.** The development runs had shown no difference there, 1.048 [0.984, 1.121] with eight records and 0.937 [0.868, 1.009] with the newest only. That did not hold in unseen networks, and this study replaces it. The networks are new, the calendar is stronger (long holds with a launch window that fits them, and a choice to plan with the airtime limit), and the planner has the drain rule. The study does not separate these.
 
-**Service.** With eight records v11 delivers 45.3 % of the samples against 58.7 %, a difference of −13.5 [−14.6, −12.4] points. A delivered record is 481 s old on arrival against 64 s, and the data are over two periods old for 47.8 % of the time against 23.9 %. The calendar is not only ahead with the worst Clients: the ratio for the half with the youngest data is 1.924 [1.816, 2.038], and for the oldest 10 % it is 1.670 [1.459, 1.911]. With only the newest sample the delivered record is younger on arrival with v11, 38 s against 47 s.
+**Service.** With eight records v11 delivers 45.3 % of the samples in the mean over the cells against 58.7 %, a difference of −13.5 [−14.6, −12.4] points. A delivered record is 481 s old on arrival against 64 s, and the data are over two periods old for 47.8 % of the time against 23.9 %. The calendar is not only ahead with the worst Clients: the ratio for the half with the youngest data is 1.924 [1.816, 2.038], and for the oldest 10 % it is 1.670 [1.459, 1.911]. The groups are ranked in each arm, so they can hold different Clients. With only the newest sample the delivered record is younger on arrival with v11, 38 s against 47 s.
 
 **Controlled share of weak Clients.** This share is the only input of the network that varies here, and the calendar is tuned again at each point. The ratio with eight records rises with it:
 
@@ -1008,6 +1018,8 @@ The headline has an unadjusted interval, all others are simultaneous over 867 co
 | N01, limit 0.85 % | 1.111 | 1.264 | 1.683 | 1.869 | 2.063 |
 | N11, limit 1 % | 0.958 | 1.006 | 1.070 | 1.117 | 1.152 |
 
+These are point estimates of the complete policies. Paired by seed, the ratio with only weak Clients is 1.857 [1.621, 2.128] times that without them in N01 and 1.203 [1.079, 1.341] times in N11 (Student t over 24 seeds, not adjusted, computed after the study). Two base networks do not give a rule for others.
+
 The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), where all Clients are weak. v11 delivers 19 % there against 76 %, and 12 % against 69 %.
 
 **Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The calendar goes on for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it. Later development runs on four of these used cells (`MODEL`, seeds 902001 to 902012) show that the Beacon at SF9 is one cause and not the only one: with a Beacon at SF10 the age in N15 is 0.540 [0.500, 0.584] times that of stock v11, still 4.026 [3.665, 4.422] times that of the calendar. Rescue-slot collisions also contribute. If one contender of a rescue slot always gets through, the ratio is 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15. Open-slot collisions were counted as a possible contributor. Their share is unknown. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
@@ -1015,6 +1027,8 @@ The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), wh
 There is no stable network in Plan 9, so the comparisons under stable load remain those of Plan 7 with wire v10. On air: NOT MEASURED. [All cells, metrics and absolute means](../../logs/test/iteration-095-plan-9.md)
 
 ### Wire v11 development results
+
+**Intervals of these runs.** The intervals over the 40 joint development cells here and in the next section are percentile bootstraps over the 20 profiles, 11 below 1 % and nine from 1 % on. For so few profiles they are too narrow. With a Student t interval over the mean log ratios of the profiles three intervals on this page no longer exclude 1: the best half against original v10 from 1 % on, 1.126 [0.959, 1.323], the best of eight planners, 1.154 [0.992, 1.342], and the sweep at 2 %, 0.941 [0.881, 1.006]. No verdict of Plan 8 or 9 rests on a bootstrap alone.
 
 The iteration 095 comparison uses four paired development seeds per cell (`MODEL`), before the queue rule of ADR-126 and the drain rule of ADR-128. The delivered share is the number of distinct records received divided by all generated samples, including refused ones. The eight-record model had `keep_sample=0` and `count_refused=1`. All 40 cells had zero power cycling, so they provide no persistence evidence across resets. [Claim V11-joint-age](CLAIMS.md) For networks that it had not seen, [Plan 9](#wire-v11-in-unseen-networks-plan-9) replaces them. On air: NOT MEASURED. [Final comparison record](../../logs/test/iteration-095-wire-v11-comparison.md)
 
@@ -1057,7 +1071,7 @@ On air: NOT MEASURED. [Both candidates and all ten limits](../../logs/test/itera
 | Slots known for 2 h without a Beacon | 1.038 [0.892, 1.209] |
 | ACK bits use no airtime | 1.160 [1.078, 1.253] |
 
-None of the tested wire v11 planner variants removes the loss. Even choosing the youngest of eight variants in each cell on its own development seeds leaves 1.154 [1.007, 1.298]. This result covers the tested planners. A grant that survives a missed Beacon would require another wire design. In a separate sweep with all 40 cells at each transmit-time limit for both roles, three development seeds and lighter calendar tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit. Plan 9 did not confirm a crossover: of its six cells at limits of 1.4 to 3 %, with only the newest sample, the calendar is younger in five and N13 is open.
+None of the tested wire v11 planner variants removes the loss. Even choosing the youngest of eight variants in each cell on its own development seeds leaves 1.154 [1.007, 1.298]. This result covers the tested planners. A grant that survives a missed Beacon would require another wire design. In a separate sweep with all 40 cells at each transmit-time limit for both roles, three development seeds and lighter calendar tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %, where a Student t interval holds 1. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit. Plan 9 did not confirm a crossover: of its six cells at limits of 1.4 to 3 %, with only the newest sample, the calendar is younger in five and N13 is open.
 
 In the iteration 096 host restart tests (`HOST_SM`, 24 seeds), listening through the first span reduces overlap from 15.6 to 10.4 % with one blind Client and from 12.5 to 5.7 % with two when the rescue slot comes every frame. With one blind Client and a slot every third frame it goes from 19.8 to 18.8 %, a difference of −1.0 [−2.6, 0.0] points. See ADR-124 for the restart delay and the shorter hold that was refused. On air: NOT MEASURED.
 
@@ -1399,7 +1413,7 @@ removal restored the gain. The calendar kept its settings from the disturbed
 profiles, which favors the schedule relative to retuning the calendar for the
 easier cases. [Exploratory record](../../logs/test/iteration-094-joint-ablation.md)
 
-**Choice of access.** In networks with joint disturbances a calendar tuned for the network is on average the better choice for young data, below a Gateway limit of 1 % and from 1 % on. This needs a list of the links and periods beforehand, and no record has a delivery promise. The tuning for each network is not the main reason for its lead. In later development runs (`MODEL`, seeds 902007 to 902012) a calendar with one setting for all 20 networks had data 1.028 [1.009, 1.048] times as old as the tuned one, and 0.554 [0.491, 0.626] times as old as wire v11. [Runs](../../logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks) For the stable periodic mix, tested in Plan 7 with wire v10, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here.
+**Choice of access.** In the modeled networks with joint disturbances a calendar tuned for the network is on average the better choice for young data, below a transmit-time limit of 1 % and from 1 % on. This needs a list of the links and periods beforehand, and no record has a delivery promise. On these networks the tuning for each of them is not the main reason for its lead. In later development runs (`MODEL`, seeds 902007 to 902012) a calendar with one setting for all 20 networks, selected on the same networks, had data 1.028 [1.009, 1.048] times as old as the tuned one, and 0.554 [0.491, 0.626] times as old as wire v11. [Runs](../../logs/test/iteration-095-weak-client-cause.md#one-calendar-setting-for-all-networks) For the stable periodic mix, tested in Plan 7 with wire v10, 64 or 128 Clients and at least 1 % or no limit, the schedule gives younger data in the mean than a calendar tuned for the same cell. It has one setting for all cells and learns links and periods. A calendar is the better choice for few Clients, for a very tight limit with many Clients, for 128 Clients that all report every minute, and in most tested cells if the share of time beyond two reporting periods matters most. With random samples it is better by about 1 %. If all Clients hear each other, carrier sense may be better than both, but it was ideal here.
 
 **Feedback and age.** Metin et al. [25] measured fresher data over LoRa without gateway feedback. Munari and Badia [47] quantify the age cost of feedback when it uses scarce transmission opportunities. DCCTA [22] compares airtime-limited acknowledgments with an ACK-free cooldown in slotted ALOHA with sampling on demand. In our model the answer depends on the network: with joint disturbances a missed Beacon loses all grants in its span, and no tested v11 planner removed the gap to the tuned calendar. [Iteration 096 model results](#iteration-096-model-results)
 
@@ -1413,8 +1427,8 @@ and raised it by up to 29 % in the stable cells, so it was not adopted ([tables]
 
 Since wire v10 the Beacon stays at SF9 and these Clients have the rescue slot instead. On seeds 11 to 20 this alone lowered the mean age in the drift cells by 30 % (`MODEL`), most of it because a Client with a new boot may send there before the Gateway has confirmed it. In the confirming run the age with the slot is 0.786 [0.755, 0.819] times that without it, and the comparison with the calendar is open.
 
-**Transfer.** The idea does not need this hardware. Any half-duplex star network in which the central station may send only a small share of the time
-could use the same span. The numbers hold for SF7 to SF10 at 125 kHz and 32 B only.
+**Transfer.** The idea does not need this hardware. A half-duplex star network in which the central station may send only a small share of the time
+might use the same span, which was not tested. The numbers hold for the modeled links with SF7 to SF10 at 125 kHz and 32 B only.
 
 ## 11. From the model to an industrial trial
 
