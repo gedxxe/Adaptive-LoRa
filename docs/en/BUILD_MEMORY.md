@@ -330,7 +330,7 @@ Branch `claude/102-faults` from `ae038426`, with `claude/102-wait` merged. Wire,
 
 Branch `claude/104-night-audit` from `574d96af`, with the worker branches `codex/104-log-drop`, `codex/104-capture-reset` and `codex/104-scorer-faults` merged. Wire, PHY, parameters, NVS keys and schema unchanged. The board results stay in the private run record; this entry names only what changed in the repository.
 
-- ERR-311: `SerialLogger` keeps whole lines in a byte ring of 10,240 B, the same storage as 16 lines of 640 B. A host test of the startup path reproduced exactly six dropped lines before the repair.
+- ERR-311: `SerialLogger` keeps whole lines in a byte ring of 10,240 B, the same storage as 16 lines of 640 B. A host test of the startup path reproduced exactly six dropped lines before the repair. A drain can now end inside a line, so the virtual bench, which searched each drain alone, missed one `RADIO_RESTART` in Rotation Mode; it now searches whole lines.
 - ERR-312 and ERR-313: the scorer reports NOT MEASURED for a limited Gateway without `AIRTIME` status and requires `tx_allowed=1` on every RF profile line. The join no longer carries a reception across a Gateway BOOT or another Client boot, and gives a DATA_TX without a session only the one Gateway session of a capture without a Gateway BOOT. Both measured captures of the pair score as before.
 - ERR-314: the delivery store reads a committed snapshot with wrong contents twice more before it calls it damaged.
 - `tools/capture_bench.py --reset ROLE@SECONDS` pulses EN through RTS with DTR low for 100 ms on the open port and records the pulse in `capture.json`. `--seconds` is limited to 604,800.
