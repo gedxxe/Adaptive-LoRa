@@ -680,7 +680,7 @@ Near the rollover of the frame number the search may be shorter. The first waiti
 
 The [enumeration](../../tools/experiments/bounds/wait_bound.py) gives the calculated bounds. They include the 46 header bits of wire v11. With the 43 bits of wire v10 the bound at 2 % is 26, and 46 with spans taken back. The [hostile search](../../tools/experiments/bounds/wait_search.cpp) built 108,000 wire v11 tables without and 108,000 with spans taken back, from announced, silent, random and unannounced Clients, some with older records. No wait exceeded its bound. The wait ends with an assignment or an authenticated reception. It guarantees neither delivery nor a time on the clock through outages.
 
-The condition on turns is needed. Before it was added, the Builder repeated the same table without end in a network of 128 Clients at 0.5 % and SF10: 30 frames, a list of 124 Clients with a sample every eight frames, and no entry, because the list left no airtime for one. Four Clients with a sample every 60 frames got no slot in 300 of 300 Beacons. With the condition their longest wait is 17.
+The condition on turns is needed. Before it was added, the Builder repeated the same table without end in a network of 128 Clients at 0.5 % and SF10: 30 frames, a list of 124 Clients with a sample every eight frames, and no entry, because the list left no airtime for one. Four Clients with a sample every 60 frames got no slot in 298 of 300 Beacons, all but the first two, and one of them got none at all. With the condition their longest wait is 17 ([log](../../logs/test/iteration-100-wait-trap.md)).
 
 ### Lower bound on the age
 
