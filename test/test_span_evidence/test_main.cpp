@@ -139,6 +139,67 @@ void rate_of_random_samples_follows_the_mean_interval() {
     TEST_ASSERT_FLOAT_WITHIN(1.5f, 8, 1 / c.rate);
 }
 
+// One accepted record of a Client that announces its next sample.
+void takeRecord(ds::Client& c, uint32_t frame, uint16_t record, uint8_t next) {
+    ss::slotAnswered(c, frame, record, next, true);
+    ss::recordTaken(c, frame, record, true);
+}
+
+// The newest record is lost, and its announcement comes with an older one. The next newest record then seems to have come after
+// one period with all the numbers of the gap. One such interval may not multiply the rate.
+void err_299_an_older_record_does_not_multiply_the_rate() {
+    constexpr uint8_t kPeriod = 40;
+    for (const unsigned missed : {8u, 20u, 100u, 1000u}) {
+        ds::Client c;
+        uint32_t frame = 100;
+        uint16_t record = 1;
+        for (; record < 20; ++record, frame += kPeriod) takeRecord(c, frame, record, kPeriod);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 1, c.rate * kPeriod);
+        frame += missed * kPeriod;
+        takeRecord(c, frame, record, kPeriod);
+        TEST_ASSERT_GREATER_THAN_FLOAT(0.7f, c.rate * kPeriod);
+        frame += kPeriod;
+        takeRecord(c, frame, uint16_t(record + missed + 1), kPeriod);
+        TEST_ASSERT_FLOAT_WITHIN(0.15f, 1, c.rate * kPeriod);
+    }
+}
+
+// The price: a true rise is learned in 9 records and not in 6 (within a factor of 1.1, period halved).
+void a_true_rise_of_the_rate_is_learned() {
+    ds::Client c;
+    uint32_t frame = 100;
+    uint16_t record = 1;
+    for (; record < 20; ++record, frame += 40) takeRecord(c, frame, record, 40);
+    takeRecord(c, frame, record, 20);  // From here on a sample each 20 frames.
+    unsigned records = 0;
+    while (c.rate * 20 < 1 / 1.1f) {
+        frame += 20;
+        takeRecord(c, frame, ++record, 20);
+        TEST_ASSERT_LESS_THAN_UINT(13, ++records);
+    }
+    std::printf("records until the halved period is learned: %u\n", records);
+}
+
+// A draining Client with a rest of 258 frames has no second slot in a span. Cut to 8 bits the rest was 2 frames.
+void err_307_a_long_rest_is_not_cut() {
+    constexpr uint16_t kCount = 5;
+    ds::Client clients[kCount];
+    for (auto& c : clients) {
+        ss::slotAnswered(c, 1, 1, 40, true);
+        c.rate = 1.0f / 300;
+        c.nextDue = 300;
+    }
+    const uint32_t sent[kCount]{0, 0, 0, 0, 299};  // No slot for the last one, so tables with repeats are tried too.
+    ss::Rules rules;
+    rules.minFrames = rules.maxFrames = 8;
+    rules.group = 0;
+    ss::Table table;
+    ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(10); }, [](uint8_t) { return 258u; },
+                [](uint8_t) { return true; }, [](uint32_t) { return 2u; }, rules).build(table, 300, 2, {});
+    TEST_ASSERT_EQUAL_UINT8(4, table.n);
+    for (uint8_t i = 0; i < table.n; ++i) TEST_ASSERT_EQUAL_UINT8(0, table.entries[i].every);
+}
+
 void announced_misses_count_once_for_each_beacon() {
     ds::Client c = announcing(100, 1);
     const auto delivery = c.delivery;
@@ -159,6 +220,33 @@ void announced_misses_count_once_for_each_beacon() {
     ss::slotEmpty(c, 121, 4, 120);
     ss::slotEmpty(c, 122, 4, 120);
     TEST_ASSERT_EQUAL_UINT8(2, c.duePolls);
+}
+
+// A Client with a later table slot sends in an open slot only if it did not hear the Beacon. So it misses all its table slots
+// of the span, and they count at most once.
+void err_295_misses_after_data_in_an_open_slot_count_at_most_once() {
+    ds::Client clients[2];
+    const uint32_t sent[2]{};
+    for (auto& c : clients) ss::slotAnswered(c, 190, 9, 1, true);
+    ss::DeadSpan dead;
+    dead.begin(clients, sent, 2, 200);
+    // Client 0 sends in a reserved slot before its first table slot, Client 1 after it.
+    ss::slotEmpty(clients[1], 201, 10, 200, dead.openAnswered(1));
+    TEST_ASSERT_EQUAL_UINT8(1, clients[1].duePolls);
+    for (uint16_t p = 0; p < 2; ++p) {
+        ss::slotAnswered(clients[p], 202, 10, 1, true);
+        dead.openAnswer(p);
+        const auto after = clients[p];
+        for (uint32_t f = 203; f < 211; ++f) ss::slotEmpty(clients[p], f, 10, 200, dead.openAnswered(p));
+        TEST_ASSERT_EQUAL_UINT8(0, clients[p].duePolls);
+        TEST_ASSERT_EQUAL_UINT8(0, clients[p].unanswered);
+        TEST_ASSERT_EQUAL_UINT8(after.delivery, clients[p].delivery);
+        TEST_ASSERT_FALSE(clients[p].silent());
+    }
+    dead.begin(clients, sent, 2, 212);  // The next Beacon counts again.
+    TEST_ASSERT_FALSE(dead.openAnswered(0));
+    ss::slotEmpty(clients[0], 212, 11, 212, dead.openAnswered(0));
+    TEST_ASSERT_EQUAL_UINT8(1, clients[0].duePolls);
 }
 
 struct Span {
@@ -2470,6 +2558,10 @@ int main() {
     RUN_TEST(only_accepted_data_tells_whether_a_client_is_irregular);
     RUN_TEST(rate_of_random_samples_follows_the_mean_interval);
     RUN_TEST(announced_misses_count_once_for_each_beacon);
+    RUN_TEST(err_299_an_older_record_does_not_multiply_the_rate);
+    RUN_TEST(a_true_rise_of_the_rate_is_learned);
+    RUN_TEST(err_307_a_long_rest_is_not_cut);
+    RUN_TEST(err_295_misses_after_data_in_an_open_slot_count_at_most_once);
     RUN_TEST(a_span_that_nobody_answers_is_taken_back);
     RUN_TEST(a_dead_span_keeps_what_rescue_data_told);
     RUN_TEST(the_third_dead_span_in_a_row_counts);

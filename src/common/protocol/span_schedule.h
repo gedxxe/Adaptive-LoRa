@@ -118,8 +118,10 @@ inline void rescueTaken(ds::Client& client, uint32_t frame, uint8_t next) {
     }
 }
 // begin: frame of the Beacon. A Client that did not hear it misses all its slots, so for announced samples they count once.
-inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin) {
-    const bool answeredSince = client.answered() && client.lastAnswer - begin <= frame - begin;
+// openAnswer: its DATA of this span came in an open slot. Only a Client that missed the Beacon sends there while it has a later
+// table slot, so that DATA does not make the next empty slot a new loss (ERR-295).
+inline void slotEmpty(ds::Client& client, uint32_t frame, uint16_t turn, uint32_t begin, bool openAnswer = false) {
+    const bool answeredSince = !openAnswer && client.answered() && client.lastAnswer - begin <= frame - begin;
     if (client.knownDue() && client.lastTurn == turn && !answeredSince) client.lastPoll = frame;
     else ds::poll(client, frame, turn, false, true, 0, kCertain);
 }
@@ -136,7 +138,7 @@ public:
     void begin(const ds::Client* clients, const uint32_t* sent, uint16_t count, uint32_t frame) {
         for (uint16_t p = 0; p < count; ++p) {
             const auto& c = clients[p];
-            polls_[p] = {c.lastPoll, c.missed, c.lastTurn, c.delivery, c.unanswered, c.duePolls};
+            polls_[p] = {c.lastPoll, c.missed, c.lastTurn, c.delivery, c.unanswered, c.duePolls, false};
         }
         std::copy_n(sent, count, sent_);
         count_ = count;
@@ -148,6 +150,9 @@ public:
     void answer() { answered_ = true; }  // Only of a table slot: a Client without the Beacon uses an open one.
     // DATA in a rescue slot is no answer, but the last send time stays.
     void rescued(uint16_t p, uint32_t frame) { sent_[p] = frame; }
+    // The answer of this Client to the present span came in an open slot, not in the rescue slot (ERR-295).
+    void openAnswer(uint16_t p) { polls_[p].open = true; }
+    bool openAnswered(uint16_t p) const { return polls_[p].open; }
     // Before slotEmpty().
     void empty(const ds::Client& client, uint32_t frame) {
         if (client.due(frame) && !client.silent() && empty_ < kEmpty) ++empty_;
@@ -181,6 +186,7 @@ private:
         float missed;
         uint16_t lastTurn;
         uint8_t delivery, unanswered, duePolls;
+        bool open;  // openAnswer(). No RAM: the struct has 3 spare bytes.
     } polls_[multiclient::kPopulationLimit]{};
     uint32_t sent_[multiclient::kPopulationLimit]{};
     uint32_t frame_ = 0;
@@ -522,7 +528,7 @@ private:
             if (useHint_ && c.knownDue() && !c.silent()) announced_[p / 64] |= uint64_t{1} << (p % 64);
             if (servesIrregular(p) && !c.knownDue() && !c.silent() && cycle(p) <= rules_.steadyMax) steady_[p / 64] |= uint64_t{1} << (p % 64);
             step_[p] = uint8_t(std::min<uint32_t>(kNeverStep, std::max<uint32_t>(uint32_t(std::ceil(cycle(p) - 0.1f)), spacing_[dataSf_[p] - phy::dataSf])));
-            if (drains(p)) step_[p] = uint8_t(spacing_[dataSf_[p] - phy::dataSf]);
+            if (drains(p)) step_[p] = uint8_t(std::min(kNeverStep, spacing_[dataSf_[p] - phy::dataSf]));  // A rest can be longer than 255 frames.
             const auto tier = priority(p, 0).tier;
             first_[p] = tier == 3 ? kOverdue : tier == 2 ? 0 : announced(p)
                 ? int16_t(std::clamp<int32_t>(int32_t(c.nextDue - frame_), -kNever, kNever)) : kNever;

@@ -719,6 +719,7 @@ private:
         if (noAnswer) ss::rescueTaken(demand_[p], frame, next);
         else if (e_.s.partIrregular) ss::slotAnswered(demand_[p], frame, uint16_t(turn_), next, true);
         else ds::poll(demand_[p], frame, turn_, true, e_.s.v8Hint, next);
+        if (!noAnswer && slot >= kTableSlots) deadSpan_.openAnswer(p);
         if (e_.sf.adaptive && !e_.sf.outerLoop) {
             auto& adr = peer.adr;
             if (entry.sf != adr.desired) adr.desired = adr.reservedSf = entry.sf;
@@ -902,7 +903,7 @@ private:
             if (answered) deadSpan_.answer();
             else if (!slot.extra) {
                 deadSpan_.empty(state, frame);
-                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame);
+                if (e_.s.partDeadSpan && (e_.s.partList || state.knownDue())) ss::slotEmpty(demand_[p], frame, uint16_t(turn_), span_.frame, deadSpan_.openAnswered(p));
                 else ds::poll(demand_[p], frame, turn_, false, e_.s.v8Hint, 0, e_.s.partList ? ss::kCertain : 1);
             }
             auto& node = e_.nodes[p];
