@@ -1217,3 +1217,20 @@ Repair: the recursion now lets as many Clients be blocked as rescue slots fit in
 No repair in iteration 100.
 
 Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.
+
+## ERR-310 - The bound on the wait left out spans taken back in part
+
+Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`, search `MODEL`). Proposition 3 of the [report](../research/README.md#bound-on-the-wait). Found on 2026-12-31 by a reader who compared the text with the code. The firmware does what its documents say, and no recorded result changes.
+
+Expected: a span is taken back or it stands, and in a span that stands each slot renews the last turn of its Client. Observed: three due misses in the first frame and an answer in a table slot of a later frame leave a span that ends as standing (`DeadSpan::dead()` is false), while the slots of the first frame stay taken back. Their Clients keep their old rank. The proof charged only spans that were taken back in full.
+
+Verdict:
+
+- The bounds without anything taken back (21, 21, 21, 24 and 35, with blocked Clients 48, 39, 33, 29 and 35 at 0.5, 0.7, 1 and 2 % and without a limit) keep their values, but they need the stronger premise that no slot is taken back. "No span is taken back in full" is not enough: with parts only and no rescue DATA, the search found a wait of 22 Beacons at 0.5, 0.7 and 1 %, against 21.
+- The bounds with slots taken back (31, 31, 31, 40 and 73, with blocked Clients 112, 85, 67, 55 and 73) hold for parts too, with the same values. `DeadSpan::begin` counts a span in the run if any frame of it was taken back (`undone_`), so at most two such spans follow each other. A part that is taken back restores the old rank and never a worse one.
+
+Where ERR-309 and older entries say "spans taken back", read "slots taken back, in full spans or in parts".
+
+Repair: the premise and the proof in the report, the link pages and the bench runbooks. `wait_search` got two modes in which `DeadSpan` of the firmware decides. The proof also has the rounding of Proposition 2 to the lengths of the search now: that bound was for every integer length, and the search skips the odd ones above 16.
+
+Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.py`, and 144,000 tables of `wait_search PPM SF 1200 1 BACK RESCUE` for five limits, SF 0 to 2, BACK 2 and 3 and RESCUE 0 to 3. No wait exceeded its bound with slots taken back.

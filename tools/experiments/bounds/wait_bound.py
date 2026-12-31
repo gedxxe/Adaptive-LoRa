@@ -5,7 +5,8 @@
     python -m tools.experiments.bounds.wait_bound
 
 The enumeration covers all feedback sizes while the overdue group is nonempty, also after a span with a list. It holds
-for the Builder that refuses a table of turns that leaves out an overdue Client, and for spans that are not taken back.
+for the Builder that refuses a table of turns that leaves out an overdue Client, and while no slot is taken back,
+also not in a part of a span (ERR-310).
 H assumes that every overdue Client may send at SF10. DATA in a rescue slot breaks this: its Client keeps its place in the
 order, but its own pacing blocks it for a while (ERR-309). H_r covers this case. Both hold only under all premises of the
 proposition, among them completed Beacon calendars and no wrap of the 16-bit count of Beacons.
@@ -61,6 +62,11 @@ def affordable_bytes(frames, ppm):
 @cache
 def time_capacity(frames, sf, beacon_air):
     return sum(span.slots_in_frame(PAYLOAD, sf, 0 if f else beacon_air, f) for f in range(frames))
+
+
+def searched_length(frames):
+    """The least span length of the Builder search that is not below this one (Proposition 2)."""
+    return frames if frames <= 16 else frames + frames % 2
 
 
 @cache
@@ -153,7 +159,7 @@ def rescue_wait_bound(ppm):
 
 
 def undone_bound(bound):
-    """The same with at most two spans taken back before each one that stands."""
+    """The same with at most two spans in a row of which all or some slots are taken back, as DeadSpan allows."""
     return GRACE + 3 * (bound - GRACE)
 
 
@@ -161,5 +167,5 @@ if __name__ == "__main__":
     for ppm in LIMITS_PPM:
         label = f"{ppm / 10000:g}%" if ppm else "no limit"
         free, rescue = wait_bound(ppm), rescue_wait_bound(ppm)
-        print(f"{label}: H {free}, H_r {rescue} sent Beacons; with spans taken back {undone_bound(free)} and "
+        print(f"{label}: H {free}, H_r {rescue} sent Beacons; with slots taken back {undone_bound(free)} and "
               f"{undone_bound(rescue)}; SF10 spacing {client_spacing(ppm)} frames")

@@ -4,6 +4,8 @@
 // through the slot tables of the firmware. Usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]]. PPM 0 means no limit,
 // SFMODE 0 SF10 for all, 1 random, 2 SF10 for the Clients that wait and SF7 for the others.
 // BACK 1: two of three spans are taken back, as after a Beacon that nobody heard.
+// BACK 2 or 3: DeadSpan of the firmware decides (ERR-310). Nobody answers before one table slot, the last one of the span (2)
+// or a random one or none (3). So a span can end with an answer although the slots of its early frames were taken back.
 // RESCUE: DATA in rescue slots from Clients that wait too long, one in a frame at most. 1 from those that wait longest,
 // 2 from random ones, 3 as 1 but only in every second frame. Such a Client keeps its place and is blocked by its own limit.
 // wait_search cases: three steady networks in which tables of turns must not starve a Client.
@@ -29,14 +31,50 @@ struct Network {
     uint32_t sent[N]{}, last[N]{}, frame = 1000;
     unsigned lastB[N]{}, worst = 0, worstF = 0, longest = 0, turnTables = 0, lists = 0, left = 0, least = 999;
     uint8_t slots = 0, start = 0, round = 0;
+    ss::DeadSpan dead;
+    unsigned partial = 0, full = 0, undoneRun = 0, undoneMost = 0;
 
     // Frames between two packets of this airtime, as in the firmware with its room for a fast clock.
     uint32_t spacing(uint32_t air, uint32_t longest) const {
         return ppm ? uint32_t(ds::Pacer::spacingFrames(air, 3600360000, uint64_t(ppm * 3600), longest + 2000000, bf::v10::kFrameUs)) : 1;
     }
+    // Runs the span through the rules for empty slots, as MulticlientLink::gatewaySlot() does. A slot ends the wait only
+    // if it is not taken back. answer: index of the only table slot with an answer.
+    template <class Next>
+    void listen(const ss::Table& t, unsigned b, unsigned answer, Next next) {
+        const uint32_t begin = frame;
+        const auto turn = uint16_t(b);
+        uint32_t kept[N]{};
+        unsigned index = 0;
+        bool undone = false;
+        dead.begin(c, sent, N, begin);
+        for (uint8_t f = 0; f < t.frames; ++f) {
+            ss::forEachSlot(t, [&](const ss::Slot& x, uint8_t offset) {
+                if (offset != f) return;
+                auto& d = c[x.position];
+                if (index++ == answer) {
+                    sent[x.position] = begin + f;
+                    ss::slotAnswered(d, begin + f, turn, next(x.position), true);
+                    dead.answer();
+                } else if (!x.spare) {
+                    if (ss::sampleDue(d, begin + f)) sent[x.position] = begin + f;
+                    dead.empty(d, begin + f);
+                    ss::slotEmpty(d, begin + f, turn, begin);
+                }
+                kept[x.position] = begin + f;
+            });
+            if (dead.endFrame(c, sent)) undone = true, std::fill_n(kept, N, 0);
+        }
+        partial += undone && !dead.dead(), full += dead.dead();
+        undoneRun = undone ? undoneRun + 1 : 0, undoneMost = std::max(undoneMost, undoneRun);
+        for (unsigned p = 0; p < N; ++p) if (kept[p]) {
+            worst = std::max(worst, b - lastB[p]), worstF = std::max(worstF, kept[p] - last[p]);
+            lastB[p] = b, last[p] = kept[p];
+        }
+    }
     // Builds the table of Beacon b and counts it. taken: nobody answers, and the Gateway forgets the polls.
     template <class Sf, class Backlog, class Next>
-    bool step(unsigned b, uint8_t open, bool echo, bool taken, Sf sf, Backlog backlog, Next next) {
+    bool step(unsigned b, uint8_t open, bool echo, bool taken, Sf sf, Backlog backlog, Next next, int answers = 0) {
         ss::Rules r;
         // Every field, so that the result does not depend on the defaults.
         r.minFrames = ss::kMinFrames, r.maxFrames = ss::kMaxFrames, r.order = ss::Order::INDEX, r.repeat = true;
@@ -61,12 +99,13 @@ struct Network {
             if (!got[p]) served += uint16_t(b - c[p].lastTurn) > ss::kWaitBeacons;
             got[p] = true;
             // A span that is taken back leaves no trace in the state of the Gateway.
-            if (taken) return;
+            if (taken || answers) return;
             worst = std::max(worst, b - lastB[p]), worstF = std::max(worstF, frame + f - last[p]);
             lastB[p] = b, last[p] = sent[p] = frame + f;
             ds::poll(c[p], frame + f, uint16_t(b), true, true, next(p));
             c[p].lastSample = frame + f;
         });
+        if (answers) listen(t, b, answers == 2 ? count - 1 : unsigned(choice() % (count + 1)), next);
         if (group > served) ++left, least = std::min(least, served);
         slots = uint8_t(count);
         const auto pace = std::max<uint32_t>(t.frames, gap(ss::beaconAir(t.bits(), t.frames, fb)));
@@ -128,7 +167,7 @@ int main(int n, char** a) {
     if (n < 5) return puts("usage: wait_search PPM SFMODE BEACONS SEED [BACK [RESCUE]] | wait_search cases"), 2;
     const int mode = atoi(a[2]);
     const unsigned beacons = unsigned(atoi(a[3]));
-    const bool back = n > 5 && atoi(a[5]);
+    const int back = n > 5 ? atoi(a[5]) : 0;
     std::mt19937 g(unsigned(atoi(a[4])));
     auto u = [&] { return std::uniform_real_distribution<double>(0, 1)(g); };
     Network net{atof(a[1]), n > 6 ? atoi(a[6]) : 0};
@@ -147,8 +186,11 @@ int main(int n, char** a) {
                 const unsigned type = (p + part / 5) % 4;
                 d.rate = 1e-4f;
                 if (type < 2) d.flags |= C::kKnownDue, d.nextDue = net.frame + 100000;
-                if (type == 1) d.missed = 3, d.unanswered = 3;
-                if (type == 3) d.flags |= C::kIrregular;
+                // Three missed samples that were due let the Gateway take the slots back. Before a Client waits too long,
+                // it has no known need, so that the group is as large as possible.
+                if (back > 1 && uint16_t(b - d.lastTurn) > ss::kWaitBeacons) d.flags |= C::kKnownDue, d.nextDue = net.frame;
+                else if (type == 1) d.missed = 3, d.unanswered = 3;
+                else if (type == 3) d.flags |= C::kIrregular;
             } else {
                 d.rate = float(1 / (1 + 7 * u()));
                 if (kind == 0 || (kind == 4 && p % 2)) d.flags |= C::kKnownDue, d.nextDue = net.frame + uint32_t(u() * 3);
@@ -160,13 +202,14 @@ int main(int n, char** a) {
             sf[p] = uint8_t(mode == 0 ? 10 : mode == 2 ? (idle ? 10 : 7) : 7 + int(u() * 4));
             backlog[p] = u() < .3;
         }
-        if (!net.step(b, uint8_t(b % 3 == 0 ? 0 : b % 3 == 1 ? 16 : 31), true, back && b % 3, [&](uint8_t p) { return sf[p]; },
-                      [&](uint8_t p) { return backlog[p]; }, [&](uint8_t) { return uint8_t(1 + u() * 254); })) {
+        if (!net.step(b, uint8_t(b % 3 == 0 ? 0 : b % 3 == 1 ? 16 : 31), true, back == 1 && b % 3, [&](uint8_t p) { return sf[p]; },
+                      [&](uint8_t p) { return backlog[p]; }, [&](uint8_t) { return uint8_t(1 + u() * 254); }, back > 1 ? back : 0)) {
             puts("no span");
             return 1;
         }
     }
     net.end(beacons);
+    if (back > 1) printf("DeadSpan: %u spans taken back in part, %u in full, at most %u in a row; ", net.partial, net.full, net.undoneMost);
     printf("ppm=%s sf=%d back=%d rescue=%d (%u DATA): longest wait %u Beacons, %u frames (%.0f min); longest gap %u; lists %u, of turns %u; "
            "left overdue Clients out %u times, fewest served then %d\n",
            a[1], mode, back, net.rescue, net.rescues, net.worst, net.worstF, net.worstF * .125, net.longest, net.lists, net.turnTables, net.left, net.left ? int(net.least) : -1);

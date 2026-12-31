@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Checks for the analytical wait enumeration and its early-stop case."""
+from fractions import Fraction
+from math import ceil
+import os
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -64,6 +71,60 @@ class WaitBoundTest(unittest.TestCase):
     def test_client_spacing_is_that_of_the_firmware(self):
         # The Client account has its own burst: SF10 DATA of 81 B and the reserve of 2 s.
         self.assertEqual([28, 19, 13, 6, 1], [wait_bound.client_spacing(ppm) for ppm in wait_bound.LIMITS_PPM])
+
+    def test_shortest_span_of_the_search(self):
+        # Proposition 2, for every integer length and for the lengths that the Builder tries.
+        model, lengths = wait_bound.span, wait_bound.SPANS
+        beta, gamma = Fraction(11 * 2048, 3600), Fraction(2048, 3600)
+
+        def air(n, frames):
+            return Fraction(model.beacon_us(n, frames, n), 1000)
+
+        self.assertEqual(list(lengths), sorted({wait_bound.searched_length(f) for f in range(2, 33)}))
+        longer = missing = 0
+        for ppm in wait_bound.LIMITS_PPM[:-1]:
+            budget = Fraction((ppm * 3600 - wait_bound.BURST_US) * 7500, 3_600_000_000)
+            for hundredths in range(1, 801):
+                rate = Fraction(hundredths, 100)
+                spans = []
+                for frames in range(2, 33):
+                    n = ceil(rate * frames)
+                    if n <= 64 and model.beacon_bytes(n, frames, n) <= model.PACKET_LIMIT and air(n, frames) <= budget * frames:
+                        spans.append(frames)
+                if not spans:
+                    continue
+                rest = budget - gamma - beta * rate
+                self.assertGreater(rest, 0)
+                least = max(2, ceil(Fraction(6051, 10) / rest))
+                most = max(2, ceil((Fraction(6274, 10) + beta) / rest))
+                self.assertTrue(least <= spans[0] <= most)
+                tried = [frames for frames in spans if frames in lengths]
+                if not tried:
+                    missing += 1
+                    continue
+                self.assertTrue(wait_bound.searched_length(least) <= tried[0] <= wait_bound.searched_length(most))
+                longer += tried[0] > spans[0]
+                if (ppm, hundredths) == (7000, 101):
+                    self.assertEqual((17, 18), (spans[0], tried[0]))
+        self.assertGreater(longer, 0)
+        self.assertGreater(missing, 0)
+
+    @unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
+    def test_spans_taken_back_in_part(self):
+        # ERR-310: DeadSpan of the firmware leaves spans that end with an answer although early slots are taken back.
+        root = Path(__file__).resolve().parents[1]
+        protocol = [f"src/common/protocol/{name}.cpp" for name in ("freshness_scheduler", "multiclient_protocol", "frame_codec")]
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "wait_search"
+            subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", "-o", str(binary),
+                            "tools/experiments/bounds/wait_search.cpp", *protocol], cwd=root, check=True, capture_output=True)
+            for ppm, bound in ((10000, 31), (0, 73)):
+                with self.subTest(limit_ppm=ppm):
+                    text = subprocess.run([str(binary), str(ppm), "2", "600", "1", "2"], check=True, capture_output=True, text=True).stdout
+                    part, full, run = map(int, re.search(r"(\d+) spans taken back in part, (\d+) in full, at most (\d+) in a row", text).groups())
+                    self.assertGreater(part, 0)
+                    self.assertEqual((0, 2), (full, run))
+                    self.assertLessEqual(int(re.search(r"longest wait (\d+)", text)[1]), bound)
 
     def test_report_limits(self):
         root = Path(__file__).resolve().parents[1]
