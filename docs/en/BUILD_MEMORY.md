@@ -8,6 +8,7 @@ index of the older ones. The full text of iterations 000 to 085 is in the
 [snapshot](https://github.com/gedxxe/Adaptive-LoRa/blob/0f961f84a2a22dcfda1bbc4363ec5a00416ea22a/docs/en/BUILD_MEMORY.md), or in
 `git show 0f961f8:docs/en/BUILD_MEMORY.md`. Iterations 086 to 088 are in full at
 [commit `c558ae8`](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/en/BUILD_MEMORY.md#iteration-086-formula-notation-and-figure-audit).
+Iterations 089 to 094 are in full at [commit `cf534d5d`](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode).
 
 ## Rules
 
@@ -114,442 +115,12 @@ index of the older ones. The full text of iterations 000 to 085 is in the
 | 086 | Formula, notation and figure audit |
 | 087 | Scheduler comparison and filter declaration |
 | 088 | Repository cleanup and research questions |
-
-## Iteration 089 wire v8 and Adaptive Mode
-
-2026-12-27. Branch `claude/089-wire-v8` from `main` at `07bd457`. Firmware
-`0.4.0-alpha.1`, wire version 8 instead of 7, schedule revision 5 instead of 4,
-default build in Adaptive Mode. PHY, role record schema 3 and credentials stay the
-same. Boards of wire v7 and v8 do not understand each other.
-
-**Changed.**
-
-- A frame is one signed Beacon and one DATA packet for each slot. The Beacon
-  acknowledges an earlier frame (ADR-111). `beacon_frame.h`, `secure_link.*`,
-  `multiclient_link.*`.
-- Adaptive Mode replaces Freshness Mode (ADR-112), and the SF follows the DATA SNR
-  with thresholds corrected by losses (ADR-113). `demand_schedule.h` holds both, and
-  the model engine compiles the same file.
-- A held-out study in `tools/v8_study.py`, the report, both READMEs, the claims, the
-  figures and all pages in both languages describe wire v8.
-- Tools: `capture_join.py` and `bench_acceptance.py` read the events `V8_SLOT` and
-  `V8_ACK`. `test_schedule_replay` repeats the slot choice of a recorded Gateway log.
-
-**Study** (`MODEL`, 40 pairs for each comparison). The plan was fixed in `8554b9e`
-before the first run, seeds 9100 to 9139. The finished firmware then differed from the
-model in three points, among them 80 ms of fixed time in the frame. The model was
-aligned with it, and the whole study was run again from `658f3eb` with the unused seeds
-9200 to 9239. The six verdicts are the same in both runs. The report uses the second.
-
-| Hypothesis | Verdict | Scenarios |
-|---|---|---|
-| H1 younger than wire v7 | Supported | 26 of 26, at least 3 times in 21 |
-| H2 younger than fixed TDMA with 64 or 128 Clients | Not supported | 20 of 21 |
-| H3 younger than ALOHA | Not supported | 25 of 26 |
-| H4 at most 2 % older than fixed TDMA with 16 Clients | Not supported | 3 of 5, both failures at a 1 % limit |
-| H5 each part of the rule makes the data younger | Supported | 3 of 3 |
-| H6 SNR thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
-
-[Report](../../logs/test/iteration-089-wire-v8-report.txt) ·
-[rows](../../logs/test/iteration-089-wire-v8-runs.csv.gz) ·
-[first report](../../logs/test/iteration-089-wire-v8-first-report.txt) ·
-[first rows](../../logs/test/iteration-089-wire-v8-first-runs.csv.gz)
-
-**Tried and dropped.** On wire v7: a filter for silent Clients. It passed its own
-held-out check (`9b25049`), but no selection rule on wire v7 could remove the control
-airtime. On the new frame: frames of 30 and 45 s and an empty answer of Clients
-without a sample. The candidates are in the history of the branch.
-
-**Evidence.**
-
-- Both images from `ee1f6ce`, macOS arm64, PlatformIO 6.2.0: 50,912 B static RAM
-  each, 458,840 B flash in Adaptive Mode and 458,836 B in Rotation Mode, exit 0. The
-  static RAM is 7,712 B smaller than in iteration 088.
-  [Build](../../logs/build/iteration-089-build.log)
-- Native suites from `0b2b33a`, Apple Clang 21.0.0, Mbed TLS 3.6.6: 429/429 in each
-  mode. The 128-Client suite `test_secure_link`, built with `-O2`: 18/18 in each mode.
-  [Adaptive Mode](../../logs/test/iteration-089-native.log) ·
-  [Rotation Mode](../../logs/test/iteration-089-native-rotation.log)
-- Address and undefined-behavior sanitizers in Adaptive Mode, from `3e7ab0f` and
-  `c69e585`: 378/378, then 30/30 for `test_wire_v8_pair` and `test_secure_link`. The
-  baseline suites `test_scheduler`, `test_adr_policy` and `test_rotation` were left out.
-  [Log](../../logs/test/iteration-089-sanitizers.log)
-- Python suite from `c69e585`, Python 3.11.18: 343/343.
-  [Log](../../logs/test/iteration-089-python.log)
-- Between these commits only documents, figures and Python tests changed, no file in
-  `src/`, `include/` or `test/`.
-- Not run here: the images with other build options, the eight long-soak seeds, fuzzing
-  and the `HOST_SM` experiment plan. CI and the nightly run cover them.
-- One live Client in a registry of 64 (`HOST_SM`): a slot in every sent frame in
-  Adaptive Mode and in 27 % of them in Rotation Mode, at a limit of 1 %.
-  [Log](../../logs/test/iteration-089-one-live-client.log)
-
-**Faults found on the way.** ERR-170: under a duty limit the Gateway spent its hourly
-airtime in the first minutes. ERR-171: a new Client could start with few boot numbers
-left. A review of the first design found boot numbers that could repeat and an
-acknowledgment that could be read against another slot table (ADR-111). The release
-manifest still named wire version 7, and its workflow tested SF options that the
-firmware no longer has. Both are corrected.
-
-**Authors and reviews.** Claude (Claude Opus 5.6) designed the frame, the rule and the
-study. Two Codex sessions (GPT-6.2 Sol) ported the firmware and part of the pages.
-Another Codex session reviewed the security of the design. The Codex account then ran
-out of credits. Claude finished the work, read the firmware changes and found that the
-port of the operator pages had dropped installation steps and the acceptance table.
-These pages were restored from `07bd457` and adapted. The last part, from `658f3eb`,
-was checked by its author only. No person reviewed the changes.
-
-Board, radio and energy measurements are NOT MEASURED. The next board task is the
-close-range test of one pair (B1), then the comparison with two boards (B14).
-
-### 2026-12-27. Third wire-v8 model run
-
-Clean commit `b3594a3`, seeds 9300–9339, four jobs, 11,680 MODEL runs,
-exit 0. The first two runs remain historical. In the third plan, fixed TDMA
-can send between sync Beacons and H1 requires both wire-v7 comparisons.
-
-H1 passed 52/52, with both lower bounds at least 3 in 20/26 scenarios.
-H2 through H6 passed 17/21, 25/26, 3/5, 3/3 and 2/2 comparisons,
-respectively. At 1 % with 128 always-powered Clients, free-running fixed
-TDMA delivered 77.9 % of samples and Adaptive delivered 41.9 %. Mean ages
-were 436 and 472 s. The Beacon-gated control gave 609 s.
-
-[Report](../../logs/test/iteration-089-wire-v8-v3-report.txt) ·
-[Rows](../../logs/test/iteration-089-wire-v8-v3-runs.csv.gz). Board timing
-and delivery are NOT MEASURED.
-
-### 2026-12-27. Review rounds
-
-Two waves of reviews of `a935136` and `2c6f6ce` found the faults ERR-172 to ERR-196 and,
-in the bench tools, the display and the console, ERR-202 to ERR-206. The
-[error log](ERROR_LOG.md) names the fix and the test of each one.
-
-The evidence list above is correct: no file in `src/`, `include/` or `test/` changed
-between `ee1f6ce`, `0b2b33a` and `c69e585`. 22 of these files changed later, between
-`c69e585` and `2c6f6ce`, and more changed after the second wave. The sizes and test counts
-above are true for the commits that they name and not for the later source.
-
-Correction, 2026-12-27. The operator entries initially numbered 205 through 209
-were renumbered ERR-202 to ERR-206 during integration. The recorded
-test results stay attached to their original commits.
-
-### 2026-12-27. Second review wave and fourth wire-v8 model run
-
-The second wave reviewed `2c6f6ce`. Its faults in the firmware, the bench tools and the
-pages are ERR-197 to ERR-206. In the study it found that ALOHA could send without power
-and waited up to a full reporting period, and that fixed TDMA skipped its first slot
-after a sync (ERR-207, ERR-208). In the report it found a closer work that was not cited, a standard method
-called new, and archived comparisons that spoke against the design and were not shown.
-These points are corrected.
-
-The study ran again from clean commit `2c4a563`, seeds 9400–9439, four jobs, 11,680
-MODEL runs. It uses the corrected baselines and the SF rule that counts a long run of
-losses as two.
-
-| Hypothesis | Verdict by the plan | Comparisons |
-|---|---|---|
-| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
-| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 17 of 21, all four failures at 1 % |
-| H3 younger than ALOHA | Refuted | 25 of 26, 0.86 [0.75, 0.98] with drifting links |
-| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
-| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
-| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
-
-H3 was inconclusive in the third run. At 1 % with 128 always-powered Clients fixed TDMA
-delivered 78.8 % of the samples and Adaptive 44.0 %. Mean ages were 440 and 470 s. The
-Beacon-gated control gave 611 s.
-
-[Report](../../logs/test/iteration-089-wire-v8-v4-report.txt) ·
-[Rows](../../logs/test/iteration-089-wire-v8-v4-runs.csv.gz). Board timing and delivery
-are NOT MEASURED.
-
-### 2026-12-27. Final checks
-
-All runs exited with 0. From `2c4a563` to `ea6251b` only a comment in `src/`, Python tools
-and tests, pages and the study archive changed.
-
-- Native suites of `2c4a563`: 483/483 in each mode, with the 128-Client suite.
-  [Adaptive Mode](../../logs/test/iteration-089-final-native.log) ·
-  [Rotation Mode](../../logs/test/iteration-089-final-native-rotation.log)
-- Address and undefined-behavior sanitizers of `f148d99`, Adaptive Mode: 465/465, then
-  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-final-sanitizers.log)
-- GCC 14.2 with `-Werror`, syntax only, of `f148d99`: 61 files in both modes.
-  [Log](../../logs/test/iteration-089-final-gcc.log)
-- Python suite of `ea6251b`: 366/366. On `f148d99` it had failed with 8 errors, because
-  `tools/v8_tables.py` still read the third study.
-  [Log](../../logs/test/iteration-089-final-python.log)
-- Both images of `ea6251b`: 51,960 B static RAM and 460,692 B flash each.
-  [Build](../../logs/build/iteration-089-final-build.log)
-
-GCC 13.3, Linux, fuzzing and the nightly jobs were not run. CI and the nightly run cover them.
-
-### 2026-12-27. Fifth wire-v8 model run
-
-A review of the fourth run found two baselines without their best setting (ERR-215). The
-fifth plan selects the SF and the delay of ALOHA and the SF step of fixed TDMA for each
-scenario on seeds 61–65. Clean commit `3bcaf78`, seeds 9500–9539, four jobs, 13,760 MODEL
-runs.
-
-| Hypothesis | Verdict by the plan | Comparisons |
-|---|---|---|
-| H1 younger than both wire-v7 modes | Supported | 52 of 52, both lower bounds at least 3 in 20 scenarios |
-| H2 younger than fixed TDMA with 64 or 128 Clients | Refuted | 16 of 21, four failures at 1 %, drifting links inconclusive |
-| H3 younger than ALOHA | Refuted | 21 of 26, younger ALOHA in four of six scenarios at 1 %, drifting links inconclusive |
-| H4 at most 2 % older than fixed TDMA with 16 Clients | Refuted | 3 of 5, both failures at 1 % |
-| H5 each part makes the data younger | Supported | 3 of 3 in the specified subsets |
-| H6 thresholds wrong by 4 dB cost less than 5 % | Supported | 2 of 2 |
-
-At 1 % with 128 always-powered Clients fixed TDMA delivered 78.9 % of the samples, ALOHA
-61.8 % and Adaptive 43.6 %. A check with 40 other seeds after the run gave both baselines
-younger data with drifting links, so the report claims no advantage there.
-
-[Report](../../logs/test/iteration-089-wire-v8-v5-report.txt) ·
-[Rows](../../logs/test/iteration-089-wire-v8-v5-runs.csv.gz) ·
-[Selection](../../logs/test/iteration-089-wire-v8-v5-selection.csv) ·
-[Drift check](../../logs/test/iteration-089-wire-v8-v5-drift.csv). Board timing and delivery
-are NOT MEASURED.
-
-### 2026-12-27. Third review and final checks
-
-Five Claude reviewers and one Codex reviewer read the changes after `2c6f6ce`. They found
-false `LINK_LOST` states while a store refuses data (ERR-209), a receiver that was logged as
-not heard (ERR-210), four faults in the scorer and in the bench steps (ERR-211 to ERR-214)
-and two baselines without their best setting (ERR-215). The report now also gives the age
-without the reset at power-on and the time to return after a power loss, which go against
-Adaptive Mode in some scenarios.
-
-All runs below exited with 0. No file in `src/`, `include/` or `test/` changed after `3bcaf78`.
-
-- Native suites of `3bcaf78`: 486/486 in each mode, with the 128-Client suite.
-  [Adaptive Mode](../../logs/test/iteration-089-check3-native.log) ·
-  [Rotation Mode](../../logs/test/iteration-089-check3-native-rotation.log)
-- Address and undefined-behavior sanitizers of `29e44f1`, Adaptive Mode: 468/468, then
-  18/18 for `test_secure_link`. [Log](../../logs/test/iteration-089-check3-sanitizers.log)
-- Python suite of `66c787d`: 375/375. [Log](../../logs/test/iteration-089-check3-python.log)
-- Both images of `66c787d`: 51,960 B static RAM and 460,780 B flash each.
-  [Build](../../logs/build/iteration-089-check3-build.log)
-- CI on Linux with fuzzing and sanitizers, and the nightly jobs, passed on `3bcaf78`:
-  runs 52108411880 and 52108423527.
-
-No board has run this firmware.
-
-## Iteration 090 wire v9 and one Beacon for a span of frames
-
-2026-12-28. Branch `claude/090-span-table` from `main` at `cc3be32`. Firmware `0.4.0-alpha.1`, wire version 9 instead of 8,
-schedule revision 6 instead of 5. Role record schema 3 and credentials stay the same. Boards of wire v7, v8 and v9 do not
-understand each other.
-
-**Changed.**
-
-- One Beacon gives the slots of 2 to 32 frames of 7.5 s (ADR-114), and a table entry can repeat every k-th frame (ADR-118).
-  `span_schedule.h`, `beacon_frame.h`, `multiclient_link.*`.
-- The airtime account survives a reset without one hour of silence (ADR-115).
-- A Client sends the newest record first and then the oldest. The Gateway accepts records out of order (ADR-116).
-- The complete firmware runs on virtual boards with their own clocks, and its ages are compared with the model (ADR-117).
-  `test_virtual_bench`, `compare_bench_model.py`.
-- `v9_study.py` holds the plan, `v9_tables.py` the tables, and `experiments/bounds` the bounds of the report.
-- The report, both READMEs, the claims, the figures and all pages describe wire v9.
-
-**Study** (`MODEL`). Three confirming runs with 77 cells, 13 arms and 40 seeds each, 40,040 model runs. The first had a weak ALOHA baseline
-(ERR-229), the second a fault in the choice of the span (ERR-232). Both are archived, and all their comparisons had passed, 77 and 85.
-The third, commit `e33ceca`, seeds 9800 to 9839, is in the report. All its 85 comparisons passed:
-
-| Hypothesis | Comparisons |
-|---|---|
-| H1 younger than the calendar with 64 and 128 Clients at 1 % or more and with 128 at 0.7 %, older at 0.5 % | 13 of 13 |
-| H2 the same with spread periods, power on and off, and lost Beacons in the chosen cells | 9 of 9 |
-| H3 younger than a calendar with equal slots, also with 64 Clients at 0.7 % | 12 of 12 |
-| H4 older than the calendar with random samples | 8 of 8 |
-| H5 younger than both forms of ALOHA with 64 and 128 Clients | 28 of 28 |
-| H6 each part helps where it was predicted, and the order of the slots changes less than 1 % | 7 of 7 |
-| H7 older than the calendar with drifting links | 8 of 8 |
-
-Correction, 2026-12-28. The last part of H6 is a test of the mean over the 21 cells of the stable periodic plane, 1.000 [1.000, 1.001]. Single cells differ by more: 1.017 [1.010, 1.024] with 128 Clients at 0.5 %, and outside the plane 0.930 with random samples and 1.070 with drifting links, both with 128 Clients at 2 %.
-
-With periodic samples and stable links the data are 2 to 10 % younger than those of the
-calendar with 64 or 128 Clients at 1 % or more. That calendar does not know the sampling times. A check after the run gave it these times,
-and then the adaptive data are 1 to 6 % older in the same cells (ERR-237).
-The 2026-12-28 code audit found that the follow-up calendar reserved repeats that the Client could not send.
-With the corrected calendar the adaptive data are 3 to 8 % older in those cells (ERR-240).
-[Hypotheses](../../logs/test/iteration-090-wire-v9-hypotheses.csv) ·
-[plans and runs](../../tools/experiments/configs/STUDY_PLANS.md#iteration-090-wire-v9-when-feedback-pays)
-
-**Tried and dropped.** ADR-114, ADR-117 and ADR-118 list the variants with their effect on development seeds.
-
-**Evidence.** Host, macOS arm64, commit `d5ff890`. After it only documents and Python tools changed.
-
-- Native suites, 517/517 in each mode, with the 128-Client suite.
-  [Adaptive Mode](../../logs/test/iteration-090-native.log) · [Rotation Mode](../../logs/test/iteration-090-native-rotation.log)
-- Address and undefined-behavior sanitizers, Adaptive Mode: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log)
-- Both images: 61,288 B static RAM, 152 B below the limit of CI, and 473,224 B flash each.
-  [Build](../../logs/build/iteration-090-build.log)
-- Python tools: 404/404. [Log](../../logs/test/iteration-090-python.log)
-- Firmware against model, 11 scenarios with 8 to 128 Clients: ages equal within 0.6 % in eight, 2 to 3 % apart in three with lost
-  Beacons. [Ages](../../logs/test/iteration-090-bench-model.csv)
-
-No board has run this firmware. Radio timing, range and delivery are NOT MEASURED.
-
-**Faults found on the way.** ERR-216 to ERR-240 in the [error log](ERROR_LOG.md).
-
-**Authors and reviews.** Claude (Claude Opus 5.6) designed the format, the rule and the study and wrote the firmware changes. Codex
-(GPT-6.2 Sol) wrote the log tools, the operator and agent pages and parts of the tests. Reviews by several Claude and Codex sessions found most
-of the faults. On 28 December ten Claude agents audited one part each: algorithm, firmware, numbers, operator pages, other pages, proofs,
-references (two), statistics and novelty. Two more reviewers and a third one, who also wrote this record, then checked the repairs. No person reviewed the changes.
-Three Codex sessions then audited code, report and pages. They found ERR-238 to ERR-240, proved the sharper bound on the wait and added tests for
-two rules that no test had covered.
-
-## Iteration 091 tools and logs of wire v7 removed
-
-2026-12-28. Branch `claude/091-remove-v7` from `main` at `c558ae8`. Firmware, wire version, PHY, schedule revision and NVS schema:
-unchanged. No file in `src/` or `include/` changed, and one native test was added.
-
-**Changed.** The owner agreed to delete what only wire v7 used.
-
-- Tools: the SF, rotation and fixed-SF models, the runner of the JSON plans with its reports and plots, the two studies of iteration 088, and
-  their tests.
-- Logs of iterations 051 to 088, with the builds and test runs of the wire-v7 firmware. Eight logs of that time stay, because they are about parts that
-  are still in use: the airtime comparison with RadioLib (054), the installer tests (076) and the tests of the band filter declaration (087, ADR-109).
-- The 22 claims about wire v7 and the commands that repeated them.
-- `ci.yml` no longer validates the JSON plans, and `nightly.yml` no longer runs the calibration plan.
-- matplotlib, which only the deleted plots used. Pillow left the lock with it, so the exception for its advisory is removed (ERR-162).
-
-All of this is in Git at commit `c558ae8`, and the pages that name an old log link to that commit. The [study plans](../../tools/experiments/configs/STUDY_PLANS.md)
-stay. The older selection rules in `src/` stay too, because the engine and its tests use them as baselines.
-The tests of the engine with reference rules and absent Clients (`test_baseline_arms.py`) stay without the two checks of the deleted plans.
-`one_registered_client_is_selected_in_every_frame` in `test_scheduler` replaces a check of the deleted selector tool.
-
-**Evidence.** Host, macOS arm64, Python 3.11.18, commit `87c4ce4`.
-
-- Python tools: 329/329, none skipped. Before it were 404, and the other 75 belonged to the deleted tools.
-  [Log](../../logs/test/iteration-091-python.log)
-- `test_scheduler`: 10/10. The new test fails when the rule leaves out a silent Client.
-  [Log](../../logs/test/iteration-091-scheduler.log)
-- The advisory query of both locks: 28 packages, 0 advisories, 0 exceptions.
-
-No firmware was built here, because no source of it changed, and the other native suites were left to CI. No board was used.
-
-**Authors and reviews.** Claude (Claude Opus 5.6) made the change. A Codex session (GPT-6.2 Sol) reviewed it. It found that seven of the deleted logs
-were not about wire v7 and that one check had no replacement. Both are repaired. No person reviewed the change.
-
-## Iteration 092 audit, second simulator and diagnosis of the weak cells
-
-2026-12-28. Branch `claude/092-reaudit` on top of iteration 091 (`a32f0ac`). Wire version 9, schedule revision 6, PHY and NVS schema: unchanged.
-The schedule rule and the results of the third confirming run are unchanged.
-
-**Changed.**
-
-- Firmware: a Client checks the signature of a late Beacon before it doubts its time reference (ERR-241).
-- The pages give the limits of the repeat filter (ERR-242), the missing forward secrecy and the erased boot counter. A cut sector erase is open (ERR-243).
-- Report: related work with 12 more references [68] to [79], three contributions with their limits, steps that were missing in the proofs of
-  Propositions 2 and 3, the text of the rule in line with its code, and a row on packet length in Section 12.
-- Corrected numbers: the excess of the first ALOHA settings, and the claim on the slot order, which holds for the mean over the plane only.
-- Operator pages in both languages, and the first screen of the README.
-
-**New evidence, all `MODEL`, exploration after the confirming run.**
-
-- [Second simulator](../../tools/independent_model/README.md). Its first version was written before its author read the engine. With its own tuned calendar the
-  adaptive-to-calendar ratio is 0.911 to 0.968 in six stable periodic cells at 1 % or more and 1.113 with 128 Clients at 0.5 %. With a more detailed calendar 64 Clients at 1 % give
-  1.003 [0.996, 1.009].
-- [Drifting links and random samples](../../logs/test/iteration-092-drift-and-random-samples.md), 4,500 runs. The Clients that miss the SF9 Beacon at least half of the time carry the whole
-  excess. Four variants were tried and not adopted (ADR-119).
-- [Fairness review](../../logs/test/iteration-092-fairness-review.md). At 1 % the calendar is younger when all Clients report every 60 s, with another transmitter 5 % of the time and with 1.5 dB less link margin.
-  Against a better calendar that also pays for clock error the gain stays, 0.98 with 64 Clients and 0.93 with 128 at 1 %. The report and the README say this now.
-- [Slots with a lifetime](../../logs/test/iteration-092-slot-lifetime.md). Better with 128 Clients at 0.5 %, worse in most other tight cells, not adopted (ADR-119).
-
-**Evidence.** Host, macOS arm64, Python 3.11.18.
-
-- Native suites in Adaptive Mode: 520/520, commit `d588768`. [Log](../../logs/test/iteration-092-native.log)
-- `beacon_without_a_valid_signature_does_not_cost_the_session_at_a_restart` failed before the repair of ERR-241 and passes after it.
-- Image `heltec_wifi_lora_32_V3_secure`: builds, 61,288 B of RAM and 473,276 B of flash.
-- Python tools: 334/334, none skipped, commit `7a38f97`. [Log](../../logs/test/iteration-092-python.log)
-
-The native suites in Rotation Mode, the sanitizers and the fuzzers were left to CI.
-
-No board was used. Nothing on air was measured.
-
-**Authors and reviews.** Claude (Claude Opus 5.6) led the work. Eight Claude sessions checked the schedule, security, proofs, numbers, novelty, model and pages, and one of them tried a new variant. Two Codex sessions
-(GPT-6.2 Sol) wrote the second simulator and the diagnosis. A third one, an adversarial check of the firmware, stopped before it had a result, and a Claude session did its reliability part.
-The author of each part and the leading session read the changes. A Codex session that wrote no part of it reviewed the diff and reported 12 findings, all about the text. All are repaired. No person reviewed the change.
-
-## Iteration 093 wire v10, five parts against the weak cells
-
-2026-12-29. Branch `claude/093-link-margin` on top of iteration 092, merged for the study at `2e9c168`. Target: wire version 10 instead of 9, schedule revision 7 instead of 6. PHY unchanged. Done on the host.
-
-**Changed.**
-
-- Rule of the study model: compact list, weighed losses in the SF rule, dead spans, steady slots for random samples, rescue slot at SF10 (ADR-120). Each part was written and judged by one author in its own branch, then merged.
-- Plan 7 with 123 cells and a calendar without empty time as primary baseline, tuned for each cell ([plan](../../tools/v10_study.py)).
-- Report, protocol page, operator pages and figures for wire v10.
-- Firmware: wire v10 with list, rescue slot, weighed losses, undo of dead spans and steady slots in Adaptive Mode. Rotation Mode uses the new wire without them. If a selection takes longer than 400 ms, the next 32 tables have no list.
-- Seven statements from iteration 092 corrected, in the report, both READMEs, the protocol pages, ADR-119 and ERR-242. Three logs keep their text, and the [new log](../../logs/test/iteration-093-development.md#corrections-to-earlier-logs) names the corrections.
-
-**Evidence, `MODEL`, confirming run.** Commit `2f65e7a`, seeds 9900 to 9939, 45,040 runs of 24 h, 33 of 33 tests supported. The rule was developed on seeds 1 to 20, in the same cells.
-Younger, older and open cells of 123: dense calendar 73, 40, 10; wire v9 117, 2, 4; ALOHA 115, 2, 6. Drifting links are open against the calendar, 1.020 [0.976, 1.067]. 29 cells have no test against it. The calendar has fewer very old data nearly everywhere.
-[Tests](../../logs/test/iteration-093-wire-v10-hypotheses.csv) · [ages](../../logs/test/iteration-093-wire-v10-map.csv) · [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) · [report](../research/README.md#9-results)
-
-**Evidence, `MODEL`, exploration.** Seeds 1 to 20, after the repairs: mean ratio to the rule of wire v9 0.988 in the plane, 0.907 with one change, 0.876 with other load, length or disturbances, highest of 123 cells 1.009. Against the dense calendar 0.975, 1.008 and 0.996, with the calendar younger in 40 cells.
-[Tables of all cells](../../logs/test/iteration-093-development.md#exploration-of-plan-7).
-
-**Found by the audit and the proof, repaired before the confirming run.** Turns could pass a waiting Client without end, the list was never sent with a pause, the model dropped old tables after an early Beacon, a rescue packet started by the clock of the Gateway, late rescue
-packets had no acknowledgment code, the count of dead spans could be cleared by one late DATA, and the new calendar baseline chose records before they were sampled. The early Beacon was removed. ERR-244 and ERR-245 are older faults of the firmware and of the calendar. [Decisions](DECISIONS.md#adr-120--wire-v10-a-compact-list-a-rescue-slot-and-weighed-losses).
-The bound on the wait is 31 sent Beacons at 1 % and 73 without a limit (`ANALYTICAL`).
-
-**Checks.** At `2e9c168` the author of the merge reports 68/68 cases in six native suites and 52/52 in three Python suites, on macOS arm64. At `672f2f1` the author of the firmware reports 31 of 31 native suites in each mode and one build of the default image: 70,616 B of RAM and 491,456 B of flash. RAM is 9,176 B above the old RAM limit of CI, which is raised to 71,680 B: the copy of the Client states for the undo takes about 5 KB, the table 2 KB, the rest is mostly the larger Beacon, held twice. A second reader fuzzed the Beacon decoder for 190 s with ASan and UBSan without a report. No log of these runs is saved. After the last repairs, at `f840f63`, all 31 suites pass with 567 cases in each mode, the long soak passes for seeds 41 to 48, and the image has 491,500 B of flash and the same RAM ([build](../../logs/build/iteration-093-build.log), [Adaptive](../../logs/test/iteration-093-native.log), [Rotation](../../logs/test/iteration-093-native-rotation.log), [soak](../../logs/test/iteration-093-long-soak.log)). No board was used. Nothing on air was measured.
-
-**Authors.** AI sessions wrote the parts, the merge, the plan and the pages. The merge was checked by its author only. A second session audited the rule, and a third one the firmware at `d705b9a`. It found no fault that blocks the merge and four guards without a test, which `672f2f1` adds. A later audit found three faults in cases outside plan 7 or without a known effect on it, and wrong or loose statements in the pages. The pages are corrected. No person reviewed the change.
-
-## Iteration 094 agreement of firmware and model
-
-2026-12-29. Branch `gedxxe/094-g1` from `main` at `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10, PHY and NVS schema unchanged. This first part covers the comparison of firmware and engine.
-
-**Ages with independent draws**, on the code of `5a90093`, before the repairs. Virtual boards (`HOST_SM`) against the engine (`MODEL`). Welch intervals of the ratio of the means, simultaneous 95 % for the six rows.
-
-| Case | Window (h) | Runs FW/engine | FW age | Engine age | FW/engine [95 % CI] | Delivery FW/engine |
-|---|---:|---:|---:|---:|---:|---:|
-| `128-60` | 0–1 | 60/60 | 4.4893 | 4.4264 | 1.0142 [0.9966, 1.0322] | 0.3050/0.3041 |
-| `128-60` | 1–3 | 16/16 | 1.0681 | 1.0626 | 1.0052 [0.9985, 1.0119] | 0.8932/0.8948 |
-| `64-60` | 0–1 | 20/512 | 1.7146 | 1.6858 | 1.0171 [0.9797, 1.0559] | 0.7872/0.7843 |
-| `96-60` | 0–1 | 20/512 | 3.0383 | 3.0065 | 1.0106 [0.9804, 1.0416] | 0.5302/0.5314 |
-| `128-90` | 0–1 | 20/512 | 2.7422 | 2.7428 | 0.9998 [0.9838, 1.0160] | 0.3972/0.4002 |
-| `128-60none` | 0–1 | 8/128 | 0.9922 | 0.9869 | 1.0054 [0.9955, 1.0153] | 0.8674/0.8663 |
-
-All six intervals include 1. The first row leaves both equality and 3 % open.
-
-**Event agreement.** With common draws and each named difference matched, both programs send the same packets in `128-60` ([log](../../logs/test/iteration-094-event-agreement.md)). Found and repaired: ERR-248 and ERR-249 in the firmware, ERR-250 in the engine. Plan 7 was not repeated.
-
-**Checks**, macOS arm64, at `f706814`. `pio test -e native` with `-O2`: `test_span_evidence` 22 cases, `test_wire_v9_pair` 32, `test_wire_v9_span` 15, `test_beacon_frame_v9` 10, `test_schedule_replay` 2, `test_virtual_bench` 8, all pass. Rotation Mode: `test_span_evidence` and `test_wire_v9_pair`, 54 cases pass. No log of these runs is saved. The other native suites and the firmware image were not run. No board was used. Nothing on air was measured.
-
-### Joint scenarios, audit and repairs of iteration 094
-
-2026-12-29. Branch `claude/094-model-gap` from `5a90093d82fa503b6fd40c5ffa04d99eee84db47`. Firmware `0.4.0-alpha.1`, wire v10 and schedule revision 7 unchanged. No board was used. Nothing on air was measured.
-
-**Plan 8 (`MODEL`).** 40 scenarios that the rule had not seen, each with link drift, raised thresholds, interference and extra Beacon loss together. The data of the schedule are older than those of the tuned calendar: ratio 1.664 [1.469, 1.884], and 1.637 [1.380, 1.941] in the prespecified comparison. 2 wins, 34 losses, 4 open. The gain of plan 7 holds for its own scenarios and does not extend to joint disturbances ([results](../research/README.md#joint-disturbances-plan-8)). The rule was not changed after the study.
-
-**Audit.** Six readers went through the timing, the scheduler, the storage and restarts, the constants, the life of a network and the bench tools. They found no path that uses a nonce twice. The findings and their repairs:
-
-| Entry | Fault |
-|---|---|
-| ERR-251 | The built-in sampler lost samples at some phases of the frame |
-| ERR-252, ERR-253 | One worn or damaged flash sector stopped the queue or the radio |
-| ERR-254 | A damaged session number of the Gateway |
-| ERR-255 | The airtime reserve of the image with fixed SF7 was too small |
-| ERR-256 | Two boards with one Client image lose data without a sign |
-| ERR-257, ERR-258 | The bench scorer failed a healthy capture, and pages did not follow wire v10 |
-| ERR-259, ERR-260 | A slow table search could stop all Beacons, and a flash write had too little time |
-| ERR-261, ERR-262 | A quiet Gateway restarted its radio in a loop, and a silent Client only once |
-| ERR-263, ERR-264 | Records that are refused for good filled the queue, and a replaced Client board could be refused |
-| ERR-265, ERR-266 | A table that no Beacon can carry, and new samples taken for old ones after a long gap |
-| ERR-267 to ERR-269 | A radio that no longer transmits was not restarted, failed retunes filled the log, and a radio start could wait without end |
-| ERR-270 | The radio restart of a Client cut the Beacon that would have ended its outage |
-| ERR-271, ERR-272 | One wrong or failed read of the flash hid the newest records or closed the queue |
-
-ERR-267 to ERR-272 come from a second pass that ran the complete firmware with injected faults (`HOST_SM`). In 150 runs with clock errors of 100 ppm, lost Beacons, resets, outages, stalls and wraps, 120,328 DATA were compared with a receive window that was calculated apart from the firmware. None was outside it, and none overlapped another packet except in open slots and in slots of an old session after a Gateway restart. 38 more runs with the repairs of the others gave the same for 61,931 DATA.
-
-The status of each is in the [error log](ERROR_LOG.md). The engine after ERR-265 and ERR-266 gives the same files as the engine of plan 8 (`393e2d7`) on seed 1, in the 123 cells of plan 7 and the 40 of plan 8, without the columns of computing time.
-
-**Checks.** At `4d06e56`, on macOS arm64: 31 native suites in each mode, 599/599 in Adaptive Mode ([log](../../logs/test/iteration-094-native.log)) and 599/599 in Rotation Mode ([log](../../logs/test/iteration-094-native-rotation.log)), 407/407 Python tests ([log](../../logs/test/iteration-094-python.log)), and one build of the default image: 70,816 B of static RAM and 494,344 B of flash ([log](../../logs/build/iteration-094-build.log)). The fault runs of the second pass have no saved log, their numbers come from the reports of the readers. NOT MEASURED: every repair on a board, the time of a flash erase during reception, a real power cut, a radio that fails in the ways that the tests inject.
-
-**What remains.** At a limit of 0.35 % single Clients can stay silent for hours after a fault, and a damaged NVS entry header can still start the Gateway at session 1 (ERR-254). Both need a decision on the design ([open work](../agents/STATE.md#on-the-host), [limits](OPERATIONS.md#limits-that-remain)).
+| 089 | <a name="iteration-089-wire-v8-and-adaptive-mode"></a><a name="2026-12-27-third-wire-v8-model-run"></a><a name="2026-12-27-review-rounds"></a><a name="2026-12-27-second-review-wave-and-fourth-wire-v8-model-run"></a><a name="2026-12-27-final-checks"></a><a name="2026-12-27-fifth-wire-v8-model-run"></a><a name="2026-12-27-third-review-and-final-checks"></a>[Wire v8 and Adaptive Mode](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-089-wire-v8-and-adaptive-mode) |
+| 090 | <a name="iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames"></a>[Wire v9 and one Beacon for a span of frames](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-090-wire-v9-and-one-beacon-for-a-span-of-frames) |
+| 091 | <a name="iteration-091-tools-and-logs-of-wire-v7-removed"></a>[Tools and logs of wire v7 removed](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-091-tools-and-logs-of-wire-v7-removed) |
+| 092 | <a name="iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells"></a>[Audit, second simulator and diagnosis of the weak cells](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-092-audit-second-simulator-and-diagnosis-of-the-weak-cells) |
+| 093 | <a name="iteration-093-wire-v10-five-parts-against-the-weak-cells"></a>[Wire v10, five parts against the weak cells](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-093-wire-v10-five-parts-against-the-weak-cells) |
+| 094 | <a name="iteration-094-agreement-of-firmware-and-model"></a><a name="joint-scenarios-audit-and-repairs-of-iteration-094"></a>[Agreement of firmware and model](https://github.com/gedxxe/Adaptive-LoRa/blob/cf534d5d2bf98aed992919ed200b0e6c7cd4dc68/docs/en/BUILD_MEMORY.md#iteration-094-agreement-of-firmware-and-model) |
 
 ## Iteration 095 wire v11, a rescue slot that follows the silent Clients
 
@@ -679,3 +250,27 @@ The worker ran the checks on macOS arm64. Python 3.11.18 passed 484/484 after re
 Consistency, inventory, claims, figures and four record checks passed. The worker rendered and inspected four algorithm PNGs and the eight updated SVGs. A separate reviewer checked the earlier report and figures and found the issues corrected here. The final corrections were checked by their author only.
 
 The firmware image and remaining native suites were not run. Board recovery, timing, range and other on-air behavior are NOT MEASURED. G5 stays open for review and board evidence.
+
+## Iteration 100 audit, documents and paper
+
+2026-12-31, open. Integration branch `claude/100-audit` from `main` at `cf534d5d2bf98aed992919ed200b0e6c7cd4dc68`. Firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 and role schema 3, all unchanged. No rule, packet format or result of Plan 9 changed. [Scope](../agents/STATE.md#scope-of-the-current-iteration)
+
+**Firmware.** `RF_PROFILE` gives the load error of a refused role record (ERR-167, `fda95d13`), with a test in `test_runtime`. No board ran it.
+
+**Delivery and security.** 65 host runs of the complete firmware with 1 to 3 Clients, random losses, restarts, 1,906 cuts inside flash writes and, in 45 of them, replayed Beacons or older flash copies: 12,946 accepted records and none lost (`HOST_SM`). The program of these runs is not in the repository. No nonce repeated, except in runs in which an older flash copy was written back to a Client and a Beacon of the same session was replayed (4 of 4,468 DATA). The threat pages now name this and that the Gateway can then take new records for repeats (`456bcc6c`, `ee09abd9`). Three tests did not see a break that they should have seen: the read-back of the Client boot counter, the place of a record refused for its size, and the nonce of the span tests. Each now fails with the break (`3cfa5c63`, `d8bc7d43`). The firmware was right in all three.
+
+**Virtual bench.** Its nonce check compared the whole header and so missed two DATA of one Client in one frame with different slots, SF or length. It now compares Client, session, frame and boot number (ERR-308, `49366237`). A new test applies random resets, outages and packet loss: 72 seeds in Adaptive Mode and 30 in Rotation Mode lost no accepted record and repeated no nonce ([log](../../logs/test/iteration-100-random-faults.md)). The nightly job now also starts when only its own tests change (`7bc9309e`).
+
+**Deliberate breaks.** 40 lines of the firmware were broken one at a time, in the airtime account, slots, ACK, duplicate filter, queue, counters, wait bound, session, calendar and flash. The tests of `cf534d5d` with the repaired virtual bench saw 34 of them. Five more have a new test that fails with the break (`299d5717`, `6924b307`, `edf00769`), among them a list that leaves out Clients past the wait limit. The last one changes nothing alone: a Client that also uses an open slot before a later slot of its own is stopped in `planClientFrame()` and in `planOpen()`. A new test fails if both checks are missing (`bbf1e0e3`). The firmware was right in all 40 places.
+
+**Schedule.** The formulas, the four algorithms and the planner were derived or read again and agree, apart from one value of the old header in section 6 (ERR-296, `38773feb`). The schedule replay refused correct tables with a list of first frames (ERR-306, `065102dc`). In 20 new networks with 2 to 24 Clients the age in the firmware is 1.003 [0.991, 1.015] times that of the engine (`HOST_SM` against `MODEL`, newest value only), and 14,600 replayed spans have no difference. A truncated rest in the frozen planner stays open and is out of reach of each accepted profile (ERR-307). The notes on ERR-293, ERR-295 and ERR-299 give a larger harm than before.
+
+**Numbers.** Programs that use no code of the repository computed the tables of Plans 7, 8 and 9 and the judged rows of iterations 095 to 099 again from the raw rows. The values agree. The description of the headline did not: it is a geometric mean of paired ratios, and three development intervals hold 1 with a t interval (ERR-304, `91036c9a`, `8df5f922`). Without archived rows and not computed again: 1.237, 1.448, 1.064 and 1.252 of iteration 096. The ages of the candidate of iteration 099 got their [rows](../../logs/test/iteration-099-candidate-model.csv) and agree with them. The queue part alone has 12 seeds and not the 11 that its page names.
+
+**Documents.** Error entries ERR-164 to ERR-272 that are closed and iterations 089 to 094 moved to their index, with the full text at `cf534d5d`. The [first tests on boards](BENCH_RUNBOOK.md#the-first-tests-in-order) have one order, and the [handoff page](../agents/README.md#continue-on-another-computer) says how to continue on another computer. The workflow [`windows.yml`](../../.github/workflows/windows.yml) runs the setup page on Windows up to the serial port.
+
+**References.** The references and the RF sources were checked again at their source on 31 December 2026. References 90 to 93 are new, 86 to 89 are complete, and the [reading list](../references/README.md) gives the status of each. The sentence on Light was wrong (ERR-305, `a27e8571`). Reference 93 (doi 10.1016/j.adhoc.2026.104366) was read in full. The author then obtained ten more works, among them 9, 19, 25, 70, 73, 75 and 91, and none has all parts of the first contribution. Of the work with doi 10.1016/j.pmcj.2026.102250 only the preprint was read, and the published version has to be compared before a submission. Works 41 and 68 still have to be fetched by a person.
+
+**Checks of the documents.** `check_consistency.py`, `inventory.py`, `claims --check`, `figures.draw --check` and the record checks passed on macOS arm64. The complete check of `main` is in the [state](../agents/STATE.md#present-numbers). At `c5998a88` the default image was built on macOS arm64 (66,768 B static RAM, 497,648 B flash), all 31 native suites passed with 699/699 in each mode, and 487/487 Python tests passed ([logs](../../logs/README.md)). The commit after it changes documents, logs and the log path of one figure.
+
+**Open.** The paper. Everything on air is NOT MEASURED.

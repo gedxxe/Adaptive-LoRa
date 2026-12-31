@@ -29,6 +29,34 @@ DeviceConfig config(bool gateway) {
     return adaptive_lora::test::withTestSite(c);
 }
 
+// A write that reports success and stores another value. Without the read-back the number would be used, and a reset could give it
+// out again.
+struct WrongWrites final : ConfigStorage {
+    explicit WrongWrites(bool gateway) : store(config(gateway), 1) {}
+    Credentials store;
+    bool wrong = false;
+    bool begin(const char* name, bool readOnly) override { return store.begin(name, readOnly); }
+    size_t getBytesLength(const char* key) override { return store.getBytesLength(key); }
+    size_t getBytes(const char* key, void* out, size_t capacity) override { return store.getBytes(key, out, capacity); }
+    size_t putBytes(const char* key, const void* bytes, size_t size) override {
+        const auto written = store.putBytes(key, bytes, size);
+        if (wrong && written) store.session[key][0] ^= 1;
+        return written;
+    }
+    void end() override { store.end(); }
+};
+
+void a_counter_that_reads_back_wrong_is_never_used() {
+    for (const bool gateway : {false, true}) {
+        WrongWrites store(gateway);
+        SecureLink link;
+        TEST_ASSERT_NULL(link.load(store, config(gateway), soakEntropy));
+        store.wrong = true;
+        TEST_ASSERT_EQUAL_UINT32(0, link.newBoot(0));
+        TEST_ASSERT_EQUAL_UINT32(0, link.clientBoot());
+    }
+}
+
 void power_loss_after_counter_write_before_tx() {
     Credentials store(config(false), 1);
     uint32_t firstBoot;
@@ -254,6 +282,7 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(a_counter_that_reads_back_wrong_is_never_used);
     RUN_TEST(power_loss_after_counter_write_before_tx);
     RUN_TEST(new_counter_leaves_room_for_half_a_million_resets);
     RUN_TEST(incarnation_rollover_and_exhaustion);

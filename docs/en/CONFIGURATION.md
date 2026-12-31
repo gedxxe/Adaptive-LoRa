@@ -88,6 +88,7 @@ The console refuses a command without a change to the stored record:
 | Error | Meaning | What to do |
 |---|---|---|
 | `invalid_rf_profile`, `invalid_band_filter`, `invalid_number`, `invalid_field_or_range` | An unknown value or key, not a number, or outside the range | Send the command again with a value from [this table](#provisioned-settings) |
+| `invalid_command`, `too_many_tokens`, `line_too_long` | Not a command of `help`, more than 6 words, or a line of more than 127 characters or with a character outside printable ASCII | Send the command again |
 | `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
 
 ## Role record format
@@ -146,7 +147,7 @@ bound. A larger ceiling puts fewer slots in a frame. The
 
 <img src="../research/figures/firmware-memory.svg" alt="Static RAM and flash use of the default wire v11 image, with CI limits and flash partitions" width="100%">
 
-The default wire v11 image uses 66,768 B of static RAM and 497,392 B of flash at `b8f1ab84`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-098-build.log) · [Assurance](ASSURANCE.md#status)
+The default wire v11 image uses 66,768 B of static RAM and 497,648 B of flash at `c5998a88`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-100-build.log) · [Assurance](ASSURANCE.md#status)
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
 heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
@@ -175,8 +176,7 @@ packet airtimes. The period is one frame. Right after boot `available_us` is 0 a
 A board in provisioning reports `scope=needs_rf_profile` for a record without a
 profile. For every other error it reports `scope=inactive_defaults` with the reason in
 `validity`. If the role record is missing or refused, the lines show the built-in
-defaults instead of the record. `RF_PROFILE` then reports `reason=rf_profile_missing`
-whatever the cause is, so read `validity`.
+defaults instead of the record. `RF_PROFILE` then gives the same reason as `validity`.
 
 ## Changing a setting
 
@@ -355,6 +355,9 @@ Then send `status` and check the reported options.
 | `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
 | `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
+| `ADAPTIVE_LORA_WEAK_RETURN` | Environment variable | `FIRST,LAST`: `test_virtual_bench` prints the return times of weak Clients for this range of seeds instead of its tests |
+| `ADAPTIVE_LORA_RANDOM_FAULTS` | Environment variable | `FIRST,LAST`: `test_virtual_bench` runs its test with random resets, outages and packet loss once for each seed of this range instead of its tests |
+| `ADAPTIVE_LORA_HOST_EXPERIMENTS`, `ADAPTIVE_LORA_SANITIZE` | Macro, environment variable | The long experiments and the sanitizer runs of the [nightly job](CI.md#what-each-check-does) |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
 
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example

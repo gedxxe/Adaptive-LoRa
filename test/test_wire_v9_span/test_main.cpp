@@ -545,6 +545,31 @@ void sample_generated_during_table_time_can_use_open_time() {
     TEST_ASSERT_TRUE(v10::openSlot(client.pair.client().radio.lastTx.bytes[20]));
 }
 
+// The open slots of a span are for Clients without a slot in the rest of it. With one in the third frame a Client waits for it.
+void a_client_with_a_later_slot_leaves_the_open_slots_alone() {
+    for (const bool listed : {false, true}) {
+        ScriptedClient client;
+        auto& radio = client.pair.client().radio;
+        v10::Beacon beacon;
+        beacon.ceiling = 32;
+        beacon.frames = 4;
+        constexpr uint64_t start = 20000000;
+        client.hear(1, start, beacon);
+        if (listed) {
+            beacon.entries[beacon.n++] = {0, 7, 32};
+            beacon.count[2] = 1;
+        }
+        const auto second = start + 4 * uint64_t(v10::kFrameUs);
+        client.submit();
+        client.hear(5, second, beacon);
+        auto now = second + v10::beaconAir(beacon);
+        while (now < second + 4 * uint64_t(v10::kFrameUs) && !radio.transmitting()) client.at(now += 1000);
+        TEST_ASSERT_TRUE(radio.transmitting());
+        TEST_ASSERT_EQUAL_UINT32(listed ? 7 : 5, get32(radio.lastTx.bytes + 16));
+        TEST_ASSERT_EQUAL(!listed, v10::openSlot(radio.lastTx.bytes[20]));
+    }
+}
+
 void prints_native_state_sizes() {
     std::printf("WIRE10_SIZE,link=%zu,runtime_beacon=%zu,attempts=%zu,table=%zu\n",
                sizeof(MulticlientLink), sizeof(v10::Beacon), sizeof(SpanAttempts), sizeof(span_schedule::Table));
@@ -571,6 +596,7 @@ int main() {
     RUN_TEST(a_client_starts_in_the_middle_of_the_room_for_the_clocks);
     RUN_TEST(a_pause_of_38_frames_keeps_the_lattice);
     RUN_TEST(sample_generated_during_table_time_can_use_open_time);
+    RUN_TEST(a_client_with_a_later_slot_leaves_the_open_slots_alone);
     RUN_TEST(prints_native_state_sizes);
     return UNITY_END();
 }

@@ -14,9 +14,11 @@ import re
 import sys
 
 try:
-    from .model_span_frame import GROUP_SLOTS, MAX_SLOTS, MAX_FRAME_SLOTS, RESCUE_EVERY, RESCUE_SF
+    from .model_span_frame import (FRAME_US, GROUP_SLOTS, MAX_FRAMES, MAX_FRAME_SLOTS, MAX_SLOTS, MIN_FRAMES,
+                                   RESCUE_EVERY, RESCUE_SF)
 except ImportError:
-    from model_span_frame import GROUP_SLOTS, MAX_SLOTS, MAX_FRAME_SLOTS, RESCUE_EVERY, RESCUE_SF
+    from model_span_frame import (FRAME_US, GROUP_SLOTS, MAX_FRAMES, MAX_FRAME_SLOTS, MAX_SLOTS, MIN_FRAMES,
+                                   RESCUE_EVERY, RESCUE_SF)
 
 COLUMNS = ("run_id", "session", "frame_id", "slot", "slots", "node_id", "client_boot", "data_sf", "outcome",
            "app_result", "client_tx", "client_ack", "fresh", "next_sample", "spare", "rssi_dbm", "snr_db", "segment")
@@ -253,13 +255,13 @@ def slot_count(gateway_lines, node):
 
     Returns the slots for each of these 100 Beacons. The spans of all 120 must be complete: an open summary for each
     frame and one result for each table slot that the Beacon announced. A lost line is no slot of another Client. A Beacon
-    that is lost with its whole span leaves no trace, so the log must also say that the board dropped no line.
+    that is lost with its whole span shows only as a gap in the frame numbers.
     """
     wire = capture_wire(gateway_lines, [])
     if wire < 10:
         raise ValueError("the slot count needs a capture of wire v10 or v11")
     events = [fields(line) for line in gateway_lines
-              if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line or "event=STATUS," in line]
+              if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line or "event=STATUS," in line or "event=AIRTIME," in line]
     adaptive = any(row.get("scheduler") == "adaptive" for row in events)
     sent = [(i, row) for i, row in enumerate(events) if row.get("event") == f"V{wire}_BEACON_TX" and row.get("result") == "sent"]
     session = sent[0][1]["session"] if sent else None
@@ -286,6 +288,16 @@ def slot_count(gateway_lines, node):
     for frame in (*closed, *results):
         if first <= int(frame) <= last and frame not in known:
             raise ValueError(f"the line of the Beacon at frame {frame} is missing")
+    for row in sent:
+        if not (MIN_FRAMES <= int(row["frames"]) <= MAX_FRAMES and 0 <= int(row["slots"]) <= SPAN_OPEN_BASE[wire]):
+            raise ValueError(f"the Beacon at frame {row['frame_id']} is outside the limits of wire v{wire}")
+    # A Beacon starts at the end of the span before it, or when the 1 % limit of a duty-cycle profile permits it.
+    limited = any(row["event"] == "AIRTIME" and row.get("limited") == "1" for row in events)
+    distances = [int(after["frame_id"]) - int(row["frame_id"]) for row, after in zip(sent, sent[1:])]
+    for row, distance in zip(sent, distances):
+        pace = max(int(row["frames"]), -(-int(row["airtime_us"]) * 100 // FRAME_US) if limited else 0)
+        if distance - pace >= min(distances):
+            raise ValueError(f"after the Beacon at frame {row['frame_id']} there is room for one more, so its lines can be lost")
     listening = listening_spans(events, wire, adaptive)
     for row in sent:
         if (session, row["frame_id"]) in listening:

@@ -120,6 +120,8 @@ public:
           gatewayRules_(gatewayRules), clientRules_(clientRules),
           extraBits_(wire >= 11 ? beacon_frame::v10::RescueRule::kBits : 0) {}
 
+    unsigned firstFrames = 0;  // Spans with a list of first frames.
+
     void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
         TEST_ASSERT_EQUAL_UINT(expected_.slots, checked_);
         namespace ss = span_schedule;
@@ -150,7 +152,9 @@ public:
         builder.build(expected_, frame, turn_, back);
         if (expected_.turns) turns_ = {expected_.nextStart, expected_.nextRound};
         TEST_ASSERT_EQUAL_UINT(frames, expected_.frames);
-        TEST_ASSERT_EQUAL_UINT(entries, expected_.n);
+        // The log counts the entries that the Beacon carries apart from its list. The table also holds the members with a first frame.
+        TEST_ASSERT_EQUAL_UINT(entries, expected_.n - (expected_.turns ? 0u : expected_.members));
+        if (!expected_.turns && expected_.members) ++firstFrames;
         TEST_ASSERT_EQUAL_UINT(slots, expected_.slots);
         unsigned i = 0;
         ss::forEachSlot(expected_, [&](const ss::Slot& slot, uint8_t offset) { slots_[i++] = {slot, offset}; });

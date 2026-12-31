@@ -25,7 +25,7 @@ name the open work in [STATE](../agents/STATE.md#on-boards).
 |---|---|---|---|---|---|
 | B7 Boards | Read the labels. Label the boards Gateway and Client. With a USB meter, if you have one, read the voltage and, during B1, the current at rest and while sending. | V3.4, 902–928 MHz, antenna fixed | Another variant, a loose antenna, below 4.75 V | Run record | 10 min |
 | B8 Site | [Before powering a board](#before-powering-a-board) | The owner has confirmed permission and band filter for this place and written them down with profile, power and antenna gain | One of them is not confirmed. Then do not install credentials: without them a board does not transmit. | Run record | 10 min |
-| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) and add the profile | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0` on a finished board, `generation` differs | Commit, image hash, folder `gen1` | 1 to 2 h, most of it the first build |
+| B9 Firmware and roles | [Prepare the computer](#prepare-the-computer), [Flash the firmware](#flash-the-firmware), [Provision a new network](#provision-a-new-network), [Check both boards](#check-both-boards). Old boards only: [migrate](#migrate-a-board-provisioned-before-030) and add the profile | `Installed into alora_nvs and read back` for each board, then the lines of the table there | The installer refuses, `radio=fault`, `tx_allowed=0` on a finished board, `generation` differs | Commit, image hash, folder `gen1` (new network) or the two copies `old-nvs-…` (migration) | 1 to 2 h, most of it the first build |
 | B1 First delivery | [Confirm delivery](#confirm-delivery) | About 290 s after the RESET of the Gateway its first `V11_BEACON_TX` with `result=sent`, about 75 s later the first `V11_DATA_RX`, and 75 s after that the first `V11_ACK` with `result=accepted` | No Beacon 10 min after the RESET of the Gateway, or no `V11_ACK` at the end of the capture: [checks](#if-the-pair-does-not-deliver) | Folder `run1` | 25 min |
 | B4 Outdoors | [Run the field test](#run-the-field-test) with 32 B. For 64 B change `payload_bytes` in the way of [Change the power](#change-the-power) and repeat the route. | At each position the counts of table slots with and without DATA, RSSI, SNR and SF | A [stop condition](#stop-conditions) | Folder `distance1`, one line for each position | 15 to 30 min for each position, 30 min for each change of power or payload |
 | B2 and B3 Timing | Run `steady` of [Score a hardware acceptance run](#score-a-hardware-acceptance-run), then [Read the timing lines](#read-the-timing-lines) | `serial_schedule` and `application_delivery` are PASS, and the values are below the limits | `late_tx` above 0, `not_heard` more than once, a BOOT line | Folder `run2` | 2 h 30 min of capture, without a person |
@@ -450,6 +450,19 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6` the first command begins with
    `python tools/capture_bench.py --gateway COM5 --client COM6`. A normal run prints nothing until it ends with `Capture COMPLETE`. `Capture ERROR` names the cause.
 
+   To watch the Beacons and the DATA while the capture runs, open a second window. Ctrl+C ends only this view.
+   Windows PowerShell:
+
+   ```powershell
+   Get-Content "$HOME/alora-private/run1/gateway.log" -Wait | Select-String 'V11_BEACON_TX|V11_DATA_RX'
+   ```
+
+   macOS and Linux:
+
+   ```sh
+   tail -f "$HOME/alora-private/run1/gateway.log" | grep --line-buffered -E 'V11_BEACON_TX|V11_DATA_RX'
+   ```
+
 3. After the Client receives its first acknowledgment, its display shows `ACKED DATA` with the acknowledged DATA SF.
 4. Read the two logs. The pair works when three `V11_DATA_RX` lines in a row in `gateway.log` have the same
    `session`, `source_id=2` and `result=accepted`, and `client.log` has for each of them a
@@ -460,6 +473,9 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
 5. Compare with the last `event=DELIVERY` line in `gateway.log`, which the capture
    requests at its end. `app_accepted` must equal the number of `V11_DATA_RX` lines before it
    with this `session` and `fresh=1`.
+
+Keep `run1`. The `.chunks.jsonl` file of each board has the time of each piece of its log, so the time from the BOOT line to the
+first `STATUS` line can be calculated later.
 
 Do not score this run: it contains the resets. For the scored runs see
 [Score a hardware acceptance run](#score-a-hardware-acceptance-run).
@@ -811,7 +827,8 @@ The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
 that the files could not be read. Without instrument files it leaves
 `tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED. Scheduled reset recovery is also NOT MEASURED by this scorer. A BOOT line at the start of the
+MEASURED. Scheduled reset recovery is also NOT MEASURED by this scorer. It does not match each `V11_DATA_RX` with its own `V11_ACK`: do that
+by hand for the samples around a reset. A lost line of the first Beacon in the log does not fail a check. A BOOT line at the start of the
 capture means that opening the port reset the board. The reset check then fails: repeat the run with a
 connection that does not reset the board, or report the failure and its
 cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)

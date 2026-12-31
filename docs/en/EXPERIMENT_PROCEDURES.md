@@ -114,8 +114,8 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
 
    It takes the first 120 Beacons of the first session in the log, leaves out the first 20 and prints one line: the mean number of
    table slots of Client 2 in a Beacon and the share of Beacons with a slot. Save this line with the log. The tool refuses a
-   log with fewer Beacons, without the open summary of a frame, without a result for each table slot that a Beacon announced, with damaged lines, or
-   without a last `STATUS` line that shows `log_dropped=0`. From its second session on, an Adaptive Gateway listens for the old
+   log with fewer Beacons, without the open summary of a frame, without a result for each table slot that a Beacon announced, with damaged lines,
+   with a gap in which one more Beacon has room, or without a last `STATUS` line that shows `log_dropped=0`. From its second session on, an Adaptive Gateway listens for the old
    [frame grid](SCHEDULED_LINK.md#frame-grid) in the first span and logs no slot in it. This span counts as complete.
 
 5. Replay each Adaptive Mode run with `test_schedule_replay`. This is not needed during the test: keep `gateway.log`

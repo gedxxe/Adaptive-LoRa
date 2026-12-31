@@ -52,7 +52,7 @@ there.
 | `test_wire_v9_span` | Spans, open slots, their ACKs and long pauses |
 | `test_span_evidence` | Dead spans, random samples, turns, open-slot waits, the rescue slot and its rule, the old grid after a restart, the measured clock |
 | `test_wire_v9_pair` | A Gateway and a Client with `support/link_pair.h`: slots, ACK, SF, pacing, one live Client among many registered ones |
-| `test_virtual_bench` | The complete runtime of one Gateway and several Clients, each with its own clock. `ADAPTIVE_LORA_BENCH_SCENARIO` runs one scenario instead of the tests. |
+| `test_virtual_bench` | The complete runtime of one Gateway and several Clients, each with its own clock. `ADAPTIVE_LORA_BENCH_SCENARIO` runs one scenario instead of the tests, `ADAPTIVE_LORA_RANDOM_FAULTS` the test with random faults for a range of seeds. |
 | `test_schedule_replay` | `support/schedule_replay.h` compares Adaptive Mode tables using a Gateway log of the present wire; also reads the historical wire-v8 fixture |
 | `test_wire_v9_security` | Session and boot numbers, authentication and ACK matching |
 | `test_scheduler`, `test_rotation`, `test_adr_policy` | Baseline rules of wire v7. `test_scheduler` also runs Adaptive Mode end to end. |

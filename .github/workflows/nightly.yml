@@ -3,7 +3,8 @@
 # the sanitized 128-Client soak, the long soak, long fuzzing with a kept
 # corpus, the HOST_SM experiments, a reproducible rebuild and a
 # vulnerability query for the locked Python packages. A pull request that
-# changes this workflow or a script it runs also runs it.
+# changes this workflow or a script or test it runs also runs it. Only this
+# workflow compiles the experiments and the long soak (ERR-303).
 name: Nightly
 
 on:
@@ -22,6 +23,9 @@ on:
       - tools/ci/platformio.txt
       - tools/ci/requirements.txt
       - tools/native_secure_crypto.py
+      - test/support/**
+      - test/test_experiments/**
+      - test/test_secure_link/**
 
 permissions:
   contents: read

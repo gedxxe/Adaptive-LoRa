@@ -5,7 +5,7 @@ These rules apply to everybody who changes this repository. The
 
 Adaptive-LoRa is research firmware and tooling for a TDMA schedule on one LoRa
 channel with a single-radio Gateway. The study compares the adaptive schedule
-with fixed calendars, ALOHA and wire v8 in a model. Rotation Mode is the
+with fixed calendars, ALOHA and earlier wire versions in a model. Rotation Mode is the
 baseline for tests on boards. The repository is public.
 
 | Item | Current state |

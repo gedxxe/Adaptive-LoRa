@@ -88,6 +88,7 @@
 | 错误 | 含义 | 处理 |
 |---|---|---|
 | `invalid_rf_profile`、`invalid_band_filter`、`invalid_number`、`invalid_field_or_range` | 值或键未知、值不是数字，或超出范围 | 使用[配置表](#provisioned-settings)中的值重新发送命令 |
+| `invalid_command`、`too_many_tokens`、`line_too_long` | 不是 `help` 列出的命令、超过 6 个词，或一行超过 127 个字符或含有可打印 ASCII 以外的字符 | 重新发送命令 |
 | `nvs_open_failed`、`nvs_write_failed`、`nvs_verify_failed` | `config save` 无法写入角色记录，或回读内容不一致 | 重试一次。若仍有错误，更换板卡。 |
 
 <a name="role-record-format"></a>
@@ -143,7 +144,7 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 <img src="../research/figures/firmware-memory.svg" alt="空口 v11 默认镜像的静态 RAM 和闪存用量，以及 CI 限值和闪存分区" width="100%">
 
-提交 `b8f1ab84` 的空口 v11 默认镜像使用 66,768 B 静态 RAM 和 497,392 B 闪存。静态 RAM 距 CI 限值还剩 4,912 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-098-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
+提交 `c5998a88` 的空口 v11 默认镜像使用 66,768 B 静态 RAM 和 497,648 B 闪存。静态 RAM 距 CI 限值还剩 4,912 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-100-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
 `event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
 静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
@@ -169,7 +170,7 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 
 处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
 `scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，各行显示内置默认值，而不是记录内容。
-此时无论原因为何，`RF_PROFILE` 都报告 `reason=rf_profile_missing`，因此应以 `validity` 为准。
+此时 `RF_PROFILE` 显示与 `validity` 相同的原因。
 
 <a name="changing-a-setting"></a>
 
@@ -336,6 +337,8 @@ pio run -e heltec_wifi_lora_32_V3_secure
 | `ADAPTIVE_LORA_LONG_SOAK` | 宏 | 使 `test_secure_link` 只包含 128 个静止客户端的全覆盖测试：`1` 运行种子 41 至 48，或指定其中一个种子 |
 | `ADAPTIVE_LORA_REPLAY_LOG` | 环境变量 | `test_schedule_replay` 重放的网关日志 |
 | `ADAPTIVE_LORA_BENCH_SCENARIO` | 环境变量 | 使 `test_virtual_bench` 只运行一个场景，而不运行其测试：登记客户端数、工作客户端数、秒数、预热秒数、上报间隔秒数、Beacon 丢失比例、1 % 限额（`1` 或 `0`）、种子、闪存队列（`1` 或 `0`）。九项都必须给出，用逗号分隔 |
+| `ADAPTIVE_LORA_WEAK_RETURN` | 环境变量 | `FIRST,LAST`：`test_virtual_bench` 不运行测试，而是输出这一范围内各随机种子下弱链路客户端的恢复时间 |
+| `ADAPTIVE_LORA_HOST_EXPERIMENTS`、`ADAPTIVE_LORA_SANITIZE` | 宏、环境变量 | [夜间任务（英文）](../en/CI.md#what-each-check-does)中的长时间实验和 sanitizer 运行 |
 | `ADAPTIVE_LORA_MBEDTLS_DIR` | 环境变量 | 主机测试使用的 Mbed TLS 3.6.6 源码目录，用于源码不在 PlatformIO 包目录时。[CI 设置（英文）](../en/CI.md#set-up-the-tools) |
 
 主机测试通过 `PLATFORMIO_BUILD_FLAGS` 传入宏，例如

@@ -75,7 +75,10 @@ struct MulticlientLinkTestAccess {
     // The Gateway has prepared a Beacon with this rule and cannot send it. Tells whether it then listens in each frame.
     static bool listensOftenAfterUnsent(MulticlientLink& link, v10::RescueRule rule, uint64_t now) {
         link.beacon_.rescue = rule;
+        ++link.identity_.frame;  // update() names a Beacon before it sends it.
         link.waitForBeacon(now);
+        // Packets in the pause count from the last Beacon that went out. Else the next one acknowledges another frame.
+        TEST_ASSERT_EQUAL_UINT32(link.feedback_.frame, link.identity_.frame);
         return link.hasRescue(1);
     }
 };
@@ -477,6 +480,31 @@ void overdue_clients_keep_64_entries_and_refuse_the_list() {
     TEST_ASSERT_TRUE(v10::validCalendar(beacon));
 }
 
+// Members take turns only beside every Client that waited too long. At SF10 two frames have room for fewer of them than
+// this, so the span with turns is longer.
+void turns_leave_out_no_client_that_waited_too_long() {
+    constexpr unsigned kCount = 16;
+    static ds::Client clients[kCount];
+    static uint32_t sent[kCount];
+    static ss::Table table;
+    for (unsigned overdue = 8; overdue < kCount; ++overdue) {
+        for (unsigned p = 0; p < kCount; ++p) {
+            clients[p] = {};
+            clients[p].flags = ds::Client::kSample | ds::Client::kAnswer;
+            clients[p].delivery = 255;
+            clients[p].rate = 1.0f / 8;
+            clients[p].lastPoll = clients[p].lastAnswer = clients[p].lastSample = 995;
+            clients[p].lastTurn = p < overdue ? 1 : 39;  // Turn 40: the first ones waited 39 Beacons.
+        }
+        ss::Builder(clients, sent, kCount, 32, true, [](uint8_t) { return uint8_t(10); }, [](uint8_t) { return 1u; },
+                    [](uint8_t) { return false; }, [](uint32_t) { return 1u; }).build(table, 1000, 40, {});
+        TEST_ASSERT_TRUE(table.turns);
+        std::set<unsigned> served;
+        for (unsigned i = 0; i < table.n; ++i) served.insert(table.entries[i].position);
+        for (unsigned p = 0; p < overdue; ++p) TEST_ASSERT_EQUAL_UINT(1, served.count(p));
+    }
+}
+
 // The board selects the slots without heap memory (ERR-238): a table of 64 entries over 32 frames, and one with a list.
 void the_selection_takes_no_heap_memory() {
     static ds::Client clients[128];
@@ -727,6 +755,15 @@ void only_a_sent_beacon_moves_the_turns() {
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(3, sent);
 }
 
+// What makes key and nonce of a DATA packet different within one generation: Client, session, frame and boot. The slot, the SF
+// and the length are not among them, so two DATA of one Client in one frame are a repeat also in two slots.
+std::vector<uint8_t> dataNonce(const CapturedPacket& packet) {
+    std::vector<uint8_t> nonce(packet.bytes + 8, packet.bytes + 10);
+    nonce.insert(nonce.end(), packet.bytes + 12, packet.bytes + 20);
+    nonce.insert(nonce.end(), packet.bytes + kHeaderSize, packet.bytes + kHeaderSize + 4);
+    return nonce;
+}
+
 // The Gateway restarts inside a span of 8 frames, which is longer than its wait without a transmit-time limit. The Clients
 // keep the table that they have until it ends, whatever the new session announces, and then all of them follow the new one.
 void restartInsideALongSpan(bool turns) {
@@ -795,7 +832,7 @@ void restartInsideALongSpan(bool turns) {
             ++old;
             TEST_ASSERT_EQUAL_UINT32(frame + (pair.historyStarts[i] - start) / v10::kFrameUs, get32(sent.bytes + 16));
         }
-        headers.insert(std::vector<uint8_t>(sent.bytes, sent.bytes + kHeaderSize));
+        headers.insert(dataNonce(sent));
     }
     size_t back = 0;
     for (const auto& client : sessions) back += client.second.size() == 2;
@@ -2166,7 +2203,7 @@ void one_old_beacon_costs_a_bounded_number_of_rescue_packets() {
     for (auto i = before; i < pair.history.size(); ++i) {
         const auto& packet = pair.history[i];
         TEST_ASSERT_EQUAL_UINT8(uint8_t(MessageType::DATA), packet.bytes[3]);
-        TEST_ASSERT_TRUE(nonces.insert({packet.bytes, packet.bytes + kHeaderSize}).second);
+        TEST_ASSERT_TRUE(nonces.insert(dataNonce(packet)).second);
         if (packet.bytes[20] != v10::kRescueSlot) continue;
         ++rescues;
         TEST_ASSERT_TRUE(v10::rescueFrame(get32(packet.bytes + 16), {}));
@@ -2442,6 +2479,7 @@ int main() {
     RUN_TEST(a_very_long_gap_still_counts_in_full);
     RUN_TEST(open_slots_leave_room_for_steady_ones);
     RUN_TEST(overdue_clients_keep_64_entries_and_refuse_the_list);
+    RUN_TEST(turns_leave_out_no_client_that_waited_too_long);
     RUN_TEST(the_selection_takes_no_heap_memory);
     RUN_TEST(lists_end_with_the_frame_numbers_and_go_on_in_a_new_session);
     RUN_TEST(a_slow_selection_goes_on_without_lists);

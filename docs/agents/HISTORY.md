@@ -1,6 +1,34 @@
 # Closed iterations
 
-The scopes of iterations 095 to 098, with their limits and results, and the summaries of iterations 090 to 098. They were moved from [STATE](STATE.md) on 30 December 2026 without a change of a sentence, because they show which limits were fixed before the runs. "Present", "next" and "open" are meant as of the day of writing. Do not edit these texts. A correction is a new dated line that names what it corrects. For the present state read [STATE](STATE.md).
+The scopes of iterations 095 to 099, with their limits and results, and the summaries of iterations 090 to 099. They were moved from [STATE](STATE.md) without a change of a sentence, 095 to 098 on 30 December and 099 on 31 December 2026, because they show which limits were fixed before the runs. "Present", "next" and "open" are meant as of the day of writing. Do not edit these texts. A correction is a new dated line that names what it corrects. For the present state read [STATE](STATE.md).
+
+## Scope of iteration 099
+
+The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. Two causes of that loss are known and do not explain all of it. Evidence from boards is missing.
+
+The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteration-095). Name the gate that your work serves.
+
+| Gate | State |
+|---|---|
+| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9 and rescue-slot collisions contribute. Open-slot collisions were counted and may also contribute. Their share is unknown. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
+| G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
+| G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
+| G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
+| G5 Paper and boards | Open. Every number of the report needs a line in the claims, a reader who wrote none of it must find no open major point, and the kit for B1 to B4 and B14 needs image, commands, expected lines, run record and a scorer that passed on a virtual capture. |
+
+**Verdict of plan 9 (`MODEL`).** With the default queue the data of wire v11 are older than those of the tuned calendar, for the 20 scenarios and, by the interval over the scenarios [1.4119, 2.3269], for joint disturbances in general. The calendar also wins from a Gateway limit of 1 % on. The older statement "no difference shown from 1 %" holds for the development cells only and is not used any more. v11 has about half the data age of v10. The calendar is younger in 18 cells, and N11 and N12 are open. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
+
+**Iteration 099 decision.** Wire v11 stays frozen at SF9 and four stored-record turns after a held sample. The combined candidate missed the paired host restart limit, so the judgement seeds stayed unused. Repaired ERR-298, ERR-301 and ERR-302. ERR-299 and ERR-300 remain open. [Decisions](../en/DECISIONS.md#adr-129---one-beacon-sf-for-the-network-set-at-installation)
+
+The work in flight as it stood before the merge:
+
+| Work | State |
+|---|---|
+| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). The A4 scorer omitted the time for the last Beacon (ERR-297). |
+
+Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 to 71.
+
+Added on 31 December 2026: both parts are merged, the report with pull request 72 and the repairs with pull request 73.
 
 ## Scope of iteration 098
 
@@ -243,6 +271,11 @@ an accepted record lost, the transmit-time limit broken, or a fault that makes t
 - ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. Small effect, not repaired before plan 9, because a repair changes the planner. How often it happens was not counted.
 
 ## Last iteration
+
+Iteration 099 asked whether one more change of the rule can lower the loss of weak Clients that plan 9 found. The candidate had younger data, 0.752 [0.736, 0.769] of the age of stock v11 in the 20 joint cells (`MODEL`), and missed the restart limit, 1.313 [1.266, 1.362] against 1.15 (`HOST_SM`). It was refused, and the rule of wire v11 is frozen. ERR-298, ERR-301 and ERR-302 are repaired without a change of the rule, ERR-296 and ERR-297 in the report and the bench scorer, ERR-303 in a host experiment. ERR-299 and ERR-300 stay open.
+At `cf534d5d` CI passed 691/691 native tests in each mode and ran 484 Python tests with one skipped.
+[Record](../en/BUILD_MEMORY.md#iteration-099-the-last-change-of-the-rule-is-refused) · [Runs](../../logs/test/iteration-099-candidate.md)
+
 
 Iteration 098 tried the drain rule without its shorter step and refused it: the neighbours lose nothing, but in a network the queues stay full. The rule of 097 is frozen for plan 9, and ERR-293 stays open. In a network of 16 Clients the rule of 097 also empties the queues (`HOST_SM`).
 A dead span no longer erases what rescue DATA told (ERR-294). Its repair shows no change of the mean age (`MODEL`).

@@ -16,9 +16,21 @@ transmitted with older firmware under a duty-cycle limit stays off for one hour 
 
 ### Wire v11
 
-- In 20 unseen modeled networks with joint disturbances (Plan 9, `MODEL`), a fixed calendar tuned for each network has younger data than wire v11: the age ratio with the default queue is 1.813 [1.742, 1.886], and 1.703 [1.545, 1.876] at Gateway limits of 1 % and above. Against wire v10 the data are about half as old, 0.519 [0.486, 0.554]. The earlier statement that no difference to the calendar is shown from 1 % on did not hold. [Record](logs/test/iteration-095-plan-9.md)
+- In 20 unseen modeled networks with joint disturbances (Plan 9, `MODEL`), a fixed calendar tuned for each network has younger data than wire v11: the geometric mean of the paired age ratios with the default queue is 1.813 [1.742, 1.886], and 1.703 [1.545, 1.876] at Gateway limits of 1 % and above. Against wire v10 the data are about half as old, 0.519 [0.486, 0.554]. The earlier statement that no difference to the calendar is shown from 1 % on did not hold. [Record](logs/test/iteration-095-plan-9.md)
 
 - Under a transmit-time limit a queue that an outage filled falls to one record or none again, also at report periods such as 30 s at SF7 and 60 s at SF9. Only the Gateway needs the new image for this. The detour over 31 s and 61 s is no longer needed (ADR-128, ERR-291). A selection for a crowded table with 128 Clients can take about twice as long on the host. In some mixed networks near full load the Clients with the longer report period get data up to about 1.16 times as old in the model (ERR-293, open). [Record](logs/test/iteration-097-drain.md)
+
+- `RF_PROFILE` gives the real reason for a refused role record, the same as `validity` in `CONFIG` (ERR-167). Host tests only.
+
+- `test_schedule_replay` no longer refuses correct schedule logs that contain a list of first frames (ERR-306).
+
+- A radio restart of a Client no longer deletes the packet that it planned for the same frame (ERR-298). Host tests only.
+
+- A stored record that is too large for the payload limit of the Gateway keeps its place in the queue, and the records behind it that fit go out (ERR-301).
+
+- `submitPayload` has the new result `TOKEN_EXHAUSTED`, and the console reports `token_exhausted`: the queue has used up its internal numbers, about two billion since the start. Stored records still go out, and a restart of the Client ends it (ERR-302). **An application that handles each `SubmitResult` needs a case for it.**
+
+- `tools/bench_acceptance.py` allows for the end of the last Beacon in fault test A4 and no longer fails a healthy Client at the edge (ERR-297).
 
 - When nobody answers in a span, the Gateway keeps the next sample, the record number and the send time that DATA in a rescue slot of that span told. Before, it gave the Client table slots for a sample that had already come (ERR-294).
 

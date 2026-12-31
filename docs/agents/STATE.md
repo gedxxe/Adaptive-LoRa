@@ -12,28 +12,25 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 099 |
-| Last error entry | ERR-303 |
+| Last iteration | 100 |
+| Last error entry | ERR-308 |
 | Last decision | ADR-130 |
-| Next numbers | Iteration 100, ERR-304, ADR-131 |
+| Next numbers | Iteration 101, ERR-309, ADR-131 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Scope of the current iteration
 
-The aim is a paper on wire v11 and a test kit for the first two boards. The scheduling rule is frozen, and plan 9 has judged it in networks that it had not seen: a tuned calendar keeps the younger data there. Two causes of that loss are known and do not explain all of it. Evidence from boards is missing.
+**Iteration 099 is closed and merged** with pull requests 72 and 73: the last proposed change of the rule was refused, three faults were repaired. **Iteration 100 is open** since 31 December 2026, by order of the owner. It changes no rule, no packet format and no result of plan 9. Each part serves a [gate](HISTORY.md#scope-of-iteration-095).
 
-The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteration-095). Name the gate that your work serves.
+| Part | Gate | Done when |
+|---|---|---|
+| Audit of firmware, model, tests and numbers | G4 | Each finding has a reproduction and is repaired with a test, or is an open entry of the [error log](../en/ERROR_LOG.md#open). A second reader has tried to refute it. |
+| Documents | G5 | The pages, options, limits and commands agree with the source, in English and Chinese. |
+| Kit for a second computer with Windows | G5 | The steps of the [setup page](../en/BENCH_RUNBOOK.md) run in CI on Windows, and the scorer passes on a virtual capture of each test that it scores. |
+| Paper on wire v11 | G5 | Every number has a line in the [claims](../research/CLAIMS.md), and a reader who wrote none of it finds no open major point. The board results stay empty and say NOT MEASURED. |
 
-| Gate | State |
-|---|---|
-| G1 Cause of the loss under joint disturbances | Found in part: the Beacon at SF9 and rescue-slot collisions contribute. Open-slot collisions were counted and may also contribute. Their share is unknown. A repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md) |
-| G2 Rule | Closed with ADR-123, then changed in iterations 096 and 097 (ADR-126, ADR-128). Frozen. |
-| G3 Unseen study | Closed on 30 December 2026 with the verdict *worse*: 1.8126 [1.7420, 1.8859] against the tuned calendar. [Record](../../logs/test/iteration-095-plan-9.md) |
-| G4 Firmware | Done on the host. On-air performance is NOT MEASURED. |
-| G5 Paper and boards | Open. Every number of the report needs a line in the claims, a reader who wrote none of it must find no open major point, and the kit for B1 to B4 and B14 needs image, commands, expected lines, run record and a scorer that passed on a virtual capture. |
-
-**Verdict of plan 9 (`MODEL`).** With the default queue the data of wire v11 are older than those of the tuned calendar, for the 20 scenarios and, by the interval over the scenarios [1.4119, 2.3269], for joint disturbances in general. The calendar also wins from a Gateway limit of 1 % on. The older statement "no difference shown from 1 %" holds for the development cells only and is not used any more. v11 has about half the data age of v10. The calendar is younger in 18 cells, and N11 and N12 are open. [Reporting rules of the plan](../../tools/experiments/configs/STUDY_PLANS.md#seeds-analysis-and-reporting)
+State of the gates: G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host, and the audit checks it again. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and a repeat by a second agent is open. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
 
 ## What is frozen
 
@@ -41,11 +38,9 @@ The work follows five gates, set in [iteration 095](HISTORY.md#scope-of-iteratio
 - **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
 - **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
 
-**Iteration 099 decision.** Wire v11 stays frozen at SF9 and four stored-record turns after a held sample. The combined candidate missed the paired host restart limit, so the judgement seeds stayed unused. Repaired ERR-298, ERR-301 and ERR-302. ERR-299 and ERR-300 remain open. [Decisions](../en/DECISIONS.md#adr-129---one-beacon-sf-for-the-network-set-at-installation)
-
 ## Present numbers
 
-All ratios are mean data age, wire v11 divided by the other design (`MODEL`). A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
+Each ratio is the geometric mean of the paired ratios of data age, wire v11 divided by the other design (`MODEL`). It is not the ratio of the mean ages. A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
 
 | Queue | Against | Ratio in unseen networks |
 |---|---|---:|
@@ -67,13 +62,14 @@ Plan 9 does not answer these, so the development results stand:
 
 Plan 9 has the drain rule. The development rows were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
 
-| Last complete check, iteration 098 | Result |
+| Last complete check of `main`, `cf534d5d` | Result |
 |---|---|
-| Native suites at `b8f1ab84` | 31 suites, 678/678 in each mode |
-| Python tests at `6218f6c1`, same source | 473/473 |
-| Python tests with the record of plan 9, `8fa80391` | 477/477 |
-| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,392 B flash |
-| 30 simulated runs with faults at `c899a078` | No record lost from flash, no rescue packet outside its slot |
+| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52805038362) on Linux, 30 December 2026 UTC | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
+| Native suites | 31 suites, 691/691 in each mode. With ASan and UBSan 670/670 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
+| Python tests | 484 run, 483 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
+| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,672 B flash |
+| Nightly tests of the same source (`6cadcadc`) | Passed, after the repair of the host experiment of ERR-303 |
+| 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
 
 ## Rules that stay in force
 
@@ -92,16 +88,16 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
 - Remedies for the loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
-- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. The effect is small. A repair changes the planner, so it waits for a decision of the owner on the rule.
+- ERR-295: misses after DATA in a reserved SF9 slot each count as a loss. After one lost span the Client can get SF10 for its next slot. A repair changes the planner, so it waits for a decision of the owner on the rule.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
 
 ## In flight
 
 | Work | State |
 |---|---|
-| `gedxxe/099-report`, `gedxxe/099-resync` | Report, figures, README, protocol and operator pages compared with the code of wire v11, in one pull request. The wait bound counted the Beacon header of wire v10 (ERR-296). The A4 scorer omitted the time for the last Beacon (ERR-297). |
+| `claude/100-audit` | Integration branch of iteration 100. The workers have a branch each, and the supervisor merges them here. |
 
-Iterations 091 to 098 and the record of plan 9 are merged with pull requests 63 to 71.
+Iterations 091 to 099 and the record of plan 9 are merged with pull requests 63 to 73. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
 
 ## Next
 
@@ -109,19 +105,13 @@ The wire v11 rule is frozen. The next evidence is from boards.
 
 Work on boards starts when the owner asks for it.
 
-1. Flash both boards with the wire-v11 image and test one pair with the profile
-   `ID_920_923` and the supplied dipole antennas: first at close range (B8, B9,
-   B1), then outdoors with 32 B and 64 B payload (B4). Boards with wire v7 to v10 do not
-   understand this image. A board that sent with older firmware stays off for 1 h first.
-   [Route](README.md#prepare-a-test-with-two-boards)
-2. Security and slot timing on the same pair (B2, B3). They decide whether the
-   time budgets of the calendar hold.
-3. Slots of one live Client among 128
-   registered ones, in both modes, and conformance of the schedule (B14).
-   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
-4. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
+1. The [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) of the runbook, with one pair. That table
+   has the order, the pass criteria and the files to save. Open evidence there: the boards, their site and their roles (B7, B8, B9), the first delivery (B1),
+   range (B4), security and slot timing, which decide whether the time budgets of the calendar hold (B2, B3), and conformance of the schedule (B14).
+   Boards with wire v7 to v10 do not understand this image. A board that sent with older firmware stays off for 1 h first.
+2. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
-5. CI settings of the owner (H23).
+3. CI settings of the owner (H23).
 
 ## Milestones
 
@@ -144,6 +134,7 @@ others are NOT MEASURED.
 
 | Iteration | Outcome |
 |---|---|
+| <a name="scope-of-iteration-099"></a>[099](HISTORY.md#scope-of-iteration-099) | A Beacon SF for each network and queue turns 1:1 are refused (ADR-129, ADR-130), because the first record after a Gateway restart came later than the limit allows. ERR-298, ERR-301 and ERR-302 are repaired. The report, figures and pages follow wire v11. |
 | <a name="scope-of-iteration-098"></a>[098](HISTORY.md#scope-of-iteration-098) | The drain rule without its shorter step is refused, because queues in a network stay full. Rescue DATA in a dead span is no longer erased (ERR-294). The calendar and the tool of plan 9 are repaired. |
 | <a name="scope-of-iteration-097"></a>[097](HISTORY.md#scope-of-iteration-097) | A queue that an outage filled empties again (ADR-128). ERR-293 stays open. |
 | <a name="scope-of-iteration-096"></a>[096](HISTORY.md#scope-of-iteration-096) | Stored records get turns (ADR-126), and silent radios and restarts recover better. Limits 9 and 10 are missed, and limit 3 depends on the baseline. |
@@ -153,11 +144,13 @@ others are NOT MEASURED.
 ## Open work
 
 Remove an item when it is done and never reuse its number. B5 is part of B4,
-H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for wire v8 and v10 logs), TD9 was accepted: the long-run tests are slow.
+H20 is closed (ADR-083), H2, H9, H19, H21, H22 and H29 ended with wire v8, H30 is done (`test_schedule_replay`, for logs of wire v8, v10 and v11), TD9 was accepted: the long-run tests are slow.
 
 ### Rule, frozen since plan 9
 
 - **ERR-293. Neighbours pay for the drain** in mixed networks near full load. Plan 9 ran with this limit. Two forms were refused, a [stricter guard](HISTORY.md#scope-of-iteration-097) and [no shorter step](HISTORY.md#scope-of-iteration-098). Not tried: one Client in each span leaves the common list and gets the shorter step, in turn. A new form needs its own limits, a separate count of the neighbours, and the cure in a network as the count of stuck Clients.
+
+- **ERR-307. The rest of a draining Client is cut to 8 bits.** Only a model run near a limit of 0.1 % reaches it. Repair it before a study there.
 
 ### On boards
 
@@ -167,8 +160,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
-- **B1. Pair on the current image.** Flash and provision or migrate both
-  boards. Match three accepted Gateway `V11_DATA_RX` lines with Client
+- **B1. First delivery on the current image**, after B9. The first `V11_BEACON_TX` with `result=sent` is expected about 290 s after the reset of the Gateway, the first `V11_DATA_RX` about 75 s later and the first `V11_ACK` with `result=accepted` 75 s after that (`HOST_SM`, one pair at 1 %). Match three accepted Gateway `V11_DATA_RX` lines with Client
   `V11_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
   `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
@@ -192,13 +184,13 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   default `nvs`, the SX1262 in reset or BUSY held high at boot. Record how
   long each radio detection takes (A2 limit, ERR-098). Erase the `coredump` region before the stopped loop. It stays erased after the reset
   (ADR-082).
-- **B7. Board records.** SKU, RF variant, antenna, supply voltage, current at
-  idle and during TX.
+- **B7. Board records.** SKU, RF variant and antenna, before the first power. With a USB meter also the supply voltage and, during B1, the current at
+  idle and during TX. Without one they stay NOT MEASURED. Use the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md).
 - **B8. Site authorization.** The owner chooses profile, antenna gain, feeder
   loss and band filter, and confirms that the site may transmit. Required
   before any radiated test.
-- **B9. Migrate the existing pair.** `tools/install_secure_nvs.py
-  --from-default-nvs` without and then with `--apply`.
+- **B9. Firmware and roles.** New boards: [flash](../en/BENCH_RUNBOOK.md#flash-the-firmware), [provision](../en/BENCH_RUNBOOK.md#provision-a-new-network) and [check both](../en/BENCH_RUNBOOK.md#check-both-boards).
+  Boards provisioned before 0.3.0: `tools/install_secure_nvs.py --from-default-nvs` without and then with `--apply`.
   [Steps](../en/BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)
 - **B10. RF validation with instruments.** Required before a deployment
   (ERR-139). Power, EIRP, bandwidth, frequency error, time on air, retune and
@@ -222,9 +214,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots
-  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log. The
-  second one uses the replay. After B1: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
-  pio test -e native -f test_schedule_replay`.
+  and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log: `python tools/capture_join.py <folder> --slots 2`. The
+  second one uses the replay, on a computer with a C++ compiler: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
+  pio test -e native -f test_schedule_replay`. After B1.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
   Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`. Since ADR-128 a crowded table with a backlog is searched twice, which takes about twice as long.

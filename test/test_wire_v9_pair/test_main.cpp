@@ -17,6 +17,7 @@ namespace adaptive_lora {
 struct MulticlientLinkTestAccess {
     static void putFrameAtWrap(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX - 1; }
     static demand_schedule::Client* demand(MulticlientLink& link) { return link.demand_; }
+    static uint16_t turn(const MulticlientLink& link) { return link.turn_; }
     static uint64_t firstSlotClose(const MulticlientLink& link) {
         const auto& entry = link.beacon_.entries[0];
         return link.slotStart_ + bf::dataAir(entry.ceiling, entry.sf) + kLaunchUs + v10::tableGuardUs(0);
@@ -175,6 +176,7 @@ void beacon_order_survives_losing_the_radio_anchor() {
         auto& client = clock.pair.client();
         clock.deliver(7, start);
         const auto duplicate = clock.last;
+        const auto boot = client.security->clientBoot();
         uint64_t at = start + kBeaconAnchorLifetimeUs + 1000000;
         const uint32_t next = restart ? 7 + 3 * v10::kMinFrames : 8;
         if (restart) {
@@ -186,6 +188,8 @@ void beacon_order_survives_losing_the_radio_anchor() {
         }
         host_clock::set(at);
         client.link->update(at, {});
+        // Without a time reference the frames can count from an earlier one again. A new boot number gives them new nonces.
+        TEST_ASSERT_EQUAL_UINT32(restart ? boot : boot + 1, client.security->clientBoot());
         const auto authenticated = client.link->telemetry().authenticated;
         clock.receive(duplicate, at + 1000);
         TEST_ASSERT_EQUAL_UINT32(authenticated, client.link->telemetry().authenticated);
@@ -787,6 +791,7 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
         const auto slot = MulticlientLinkTestAccess::firstSlotStart(*gateway.link);
         const auto close = MulticlientLinkTestAccess::firstSlotClose(*gateway.link);
         pair.runUntil(slot - 10000);
+        const auto before = MulticlientLinkTestAccess::demand(*gateway.link)[0].lastTurn;
         TEST_ASSERT_TRUE(gateway.radio.receiving());
         auto crc = gateway.radio.error(RadioEventType::CRC_ERROR, radio_status::crcMismatch);
         crc.hasCompletionTime = true;
@@ -797,6 +802,9 @@ void late_rearm_after_an_early_packet_is_not_an_unanswered_poll() {
             gateway.link->update(at, at == seen ? crc : RadioEvent{});
         }
         TEST_ASSERT_EQUAL_UINT(late ? 0 : 1, MulticlientLinkTestAccess::demand(*gateway.link)[0].unanswered);
+        // The Client had its turn in both cases, so a deaf slot does not put it before those that wait.
+        TEST_ASSERT_NOT_EQUAL(MulticlientLinkTestAccess::turn(*gateway.link), before);
+        TEST_ASSERT_EQUAL_UINT16(MulticlientLinkTestAccess::turn(*gateway.link), MulticlientLinkTestAccess::demand(*gateway.link)[0].lastTurn);
         // The log tells the two apart, so a late loop is not taken for a loss (R18, ERR-063).
         while (!gateway.log.empty()) gateway.log.drain();
         const auto logged = [](const char* result) {

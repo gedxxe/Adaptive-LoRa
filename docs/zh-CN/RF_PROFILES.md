@@ -42,6 +42,7 @@ Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备�
 
 文件于 2026-12-12 从监管机构或标准组织取得，并于 2026-12-26 与本页再次核对。印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。
 2026-12-26 未能打开 EUR-Lex 页面，其第 48 项和一小时占空比定义改与修订决定 (EU) 2025/105 的文本核对。
+2026-12-31 表中所有文件（包括 EUR-Lex 页面）均可打开，限值与表格一致。
 
 | 配置 | 限值 | 文件与条款 |
 |---|---|---|
@@ -63,7 +64,7 @@ Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备�
 
 `validateConfig` 最后调用 `checkRfCompliance`（[源码](../../src/common/config/rf_compliance.cpp)）。
 第一个未通过的检查在 `CONFIG_INVALID` 和 `CONFIG` 的 `validity` 中给出原因。
-此时 `RF_PROFILE` 描述内置默认值，始终显示 `reason=rf_profile_missing`。
+此时 `RF_PROFILE` 描述内置默认值，并显示与 `validity` 相同的原因。
 `validateConfig` 先按板卡检查记录的频率和功率，因此超出板卡范围的值在配置检查之前就报告
 `invalid_frequency` 或 `invalid_tx_power`。
 

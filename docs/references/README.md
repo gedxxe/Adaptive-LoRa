@@ -144,6 +144,26 @@ ACM Digital Library were not searched, and no patent database. A systematic revi
 protocol before the search, search these four databases, and let two people
 select the papers.
 
+On 31 December 2026 all 89 references of the report were checked again. Every DOI resolved, and title, authors, venue, year, volume and pages agreed with Crossref or DataCite.
+Four entries lacked a DOI, pages or authors (86 to 89) and were completed. One sentence about work 86 was wrong and is corrected. The search was repeated with Consensus, a general web search
+and OpenAlex (title and abstract: LoRa or LoRaWAN with TDMA, time-slotted, age of information or polling, from January 2026, 51 records; with TDMA, slot allocation, slot scheduling or superframe and gateway, 2023 to 2025, 14 records):
+
+- "TDMA scheduling LoRa network single-channel gateway one radio beacon slot allocation", "adaptive multi-frame TDMA schedule LoRa gateway duty-cycle budget group acknowledgment next transmission announcement"
+- "age of information LoRa LoRaWAN scheduling duty cycle gateway downlink", "scheduled access versus fixed schedule without feedback age of information control overhead duty cycle limited network"
+- "polling protocol LoRa star network gateway polls sensor nodes sequentially half-duplex experiment", "LoRa TDMA protocol implementation gateway node testbed adaptive slot SX1262 SX1276"
+
+It added works 90 to 93. No design with all parts of the [first contribution](../research/README.md#what-is-new) was found. Work 93 was opened and read in full on the same day. It has no grant over several frames, no limit on the airtime of the gateway and no acknowledgment of DATA. One more journal paper of 2026 has a title close to the topic. That version could not be opened, so it is not cited: M. A. Farmahini Farahani and M. Kargahi, software-defined time-slotted scheduling, *Pervasive and Mobile Computing*, vol. 122 ([DOI](https://doi.org/10.1016/j.pmcj.2026.102250)).
+Its preprint of September 2025, not peer reviewed ([DOI](https://doi.org/10.2139/ssrn.5548179)), was read in full. The gateway answers each packet with an acknowledgment and the next slot of that one node, scheduled by deadline. It has no grant for several nodes or frames and no limit on the airtime of the gateway. The evidence is a simulation in which only collisions lose packets. The published version must be compared before a submission.
+
+On the same day open copies of six works were tried once more. Work 9 opened and was read in full. The sites of works 19, 41, 68 and of the preprint above refused the request, and the repository record of work 25 showed its abstract but no file. A person had to fetch these five.
+
+Later that day the author obtained copies of works 9, 19, 25, 26, 70, 72, 73, 75 and 91 and of the preprint. None has all parts of the first contribution. Four points go beyond the abstracts:
+
+- Work 91 divides a frame that is normally of constant length anew when nodes join or leave. Each node gets its slot and offset in its own downlink, together with the acknowledgment. The hardware test had five nodes.
+- Work 70 sends one list of periods, from which the nodes of a group compute recurring slots in a frame of constant length. Event data contend for the slots that stay free. It is a simulation and describes no acknowledgment.
+- In work 25 the age with feedback was about 250 s and without it below 10 s, for 10 to 25 nodes (read from its Fig. 6). The slots with feedback had to be long enough for the gateway to answer within 1 %, so the gap is not the price of feedback in general.
+- Work 75 sends a new offset or channel only to nodes that need it, because the duty cycle limits the downlinks of the gateway. Its DATA are not acknowledged.
+
 ### Reading still needed
 
 The numbers are those of the [report](../research/README.md#references). Before a
@@ -151,16 +171,16 @@ submission every work must be read in the published version.
 
 | Read so far | Works |
 |---|---|
-| In full | 5, 18, 85 |
-| Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77, 84 |
-| In part | 1, 4, 19, 26, 79 (one clause) and 80 (sections 4.1 to 4.3) |
-| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83 |
+| In full | 5, 9, 18, 19, 25, 73, 85, 91, 93 |
+| Searched for the points used | 2, 3, 6, 8, 10, 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77, 84, 86 to 90 |
+| In part | 1, 4, 26, 70 (without the last results), 72, 75, 79 (one clause) and 80 (sections 4.1 to 4.3) |
+| Abstract only | 7, 12, 20, 23, 24, 28, 32, 33, 68, 74, 76, 78, 81 to 83, 92 |
 | 39 to 67 | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, work 85 as the accepted manuscript, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
-and not compared with the published version. Work 77 was read as the accepted manuscript. On 28 December the points
+and not compared with the published version. Works 19 and 77 were read as accepted manuscripts. On 28 December the points
 used from 8, 10, 13, 14, 21, 30, 40, 42, 47, 53, 65 and 66 were compared with their texts again. Works 19, 41 and 48 could not be
-opened that day. The full texts to read next are 70, 73 and 74, which are closest to the open slots and to the comparison.
+opened that day. The full text to read next is 74, which is closest to the comparison.
 
 <a name="prices"></a>
 
