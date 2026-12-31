@@ -8,6 +8,7 @@
 #include <Wire.h>
 #include <driver/gpio.h>
 #include <esp_system.h>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include "app/firmware_runtime.h"
@@ -27,6 +28,7 @@ struct FirmwareRuntimeTestAccess {
         return PayloadPortTestAccess::deliver(runtime.payload_, delivery);
     }
     static PayloadPort& port(FirmwareRuntime& runtime) { return runtime.payload_; }
+    static uint32_t logDrops(const FirmwareRuntime& runtime) { return runtime.log_.dropped(); }
 };
 }  // namespace adaptive_lora
 
@@ -552,13 +554,13 @@ void loop_watchdog_starts_after_setup_even_when_the_radio_fails() {
     device.runtime.setup();
     TEST_ASSERT_EQUAL_UINT(1, device.radio.count(HardwareCall::BEGIN));
     TEST_ASSERT_EQUAL_UINT(kLoopWatchdog ? 1 : 0, loopWatchdogEnables());
-    device.loops(20);  // The loop drains the queued setup lines.
+    device.loops(100);  // Drain the complete setup report before requesting status again.
     TEST_ASSERT_TRUE(device.logged("event=RADIO_INIT"));
     TEST_ASSERT_TRUE(device.logged("result=failed"));
     Serial.output.clear();
     device.type("status\n");
-    device.loops(20);
-    TEST_ASSERT_TRUE(device.logged("event=STATUS"));
+    device.loops(100);
+    TEST_ASSERT_TRUE(device.logged("event=STATUS,mode=RADIO_FAULT,"));
 
     Device provisioning;
     loopWatchdogEnables() = 0;
@@ -1131,6 +1133,38 @@ void running_node_refuses_config_save_and_registry_overflow() {
     TEST_ASSERT_EQUAL_UINT(0, provisioning.nvs.roleWrites);
 }
 
+// ERR-311. The capture tool can request status while startup is still draining.
+void status_during_gateway_startup_includes_health() {
+    MemoryDeliveryFlash flash;
+    FlashRecordStore delivery(flash);
+    Device gateway(true, &delivery);
+    gateway.nvs.provision(role(DeviceRole::GATEWAY, 1), 8);
+    gateway.runtime.setup();
+    Serial.capacity = kLogWriteChunk;
+    const auto completeLines = [] { return std::count(Serial.output.begin(), Serial.output.end(), '\n'); };
+    for (unsigned i = 0; i < 40 && completeLines() < 4; ++i) gateway.runtime.loop();
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT(4, completeLines());
+
+    Serial.capacity = 0;
+    gateway.type("status\n");
+    gateway.runtime.loop();
+    TEST_ASSERT_EQUAL_UINT32(0, FirmwareRuntimeTestAccess::logDrops(gateway.runtime));
+    Serial.capacity = 64;
+    gateway.loops(200);
+
+    const auto firstHealth = Serial.output.find("event=HEALTH,");
+    TEST_ASSERT_TRUE(firstHealth != std::string::npos);
+    const auto requestedHealth = Serial.output.find("event=HEALTH,", firstHealth + 1);
+    TEST_ASSERT_TRUE_MESSAGE(requestedHealth != std::string::npos,
+                             "The requested status must include HEALTH as well as the startup status");
+    TEST_ASSERT_TRUE(Serial.output.find("event=OLED_STATUS,", requestedHealth) != std::string::npos);
+    gateway.type("status\n");
+    gateway.loops(100);
+    const auto last = Serial.output.rfind("log_dropped=");
+    TEST_ASSERT_TRUE(last != std::string::npos);
+    TEST_ASSERT_EQUAL_STRING_LEN("log_dropped=0,", Serial.output.c_str() + last, 14);
+}
+
 // help has more lines than the log queue. It must lose neither its own lines nor those of others.
 void help_prints_every_command_and_drops_no_line() {
     MemoryDeliveryFlash flash;
@@ -1580,6 +1614,7 @@ int main() {
     RUN_TEST(client_workload_and_payload_ceiling_follow_the_record);
     RUN_TEST(config_save_in_provisioning_verifies_and_waits_for_reboot);
     RUN_TEST(running_node_refuses_config_save_and_registry_overflow);
+    RUN_TEST(status_during_gateway_startup_includes_health);
     RUN_TEST(help_prints_every_command_and_drops_no_line);
     RUN_TEST(serial_input_is_bounded_per_loop_and_spans_loops);
     RUN_TEST(reboot_stops_the_radio_then_restarts_after_the_settle_time);

@@ -88,7 +88,7 @@ NOT MEASURED.
 | Payload per sample | Provisioned, at most 64 B including the 6 B record header | Role record |
 | Samples in a Client queue | 1–8 | `kPayloadQueueDepth` |
 | Duplicate window | Four windows per Client in Gateway RAM. Each holds 64 sequence numbers of one stream. [Limit](SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter) | `kRecordWindow` |
-| Serial log queue | 16 lines of 640 B. When full it drops whole lines and counts them. | `kLogQueueLines` |
+| Serial log queue | 10,240 B including newlines. A line with more than 638 B of text or too little space left is dropped whole and counted. | `kLogQueueBytes`, `kLogLineBytes` |
 | Loop watchdog | 5 s, then a reset | `ADAPTIVE_LORA_LOOP_WATCHDOG` |
 | Client `LINK_LOST` | Three missing Beacons at the observed pace, and at least 60 s and three lengths of the last span without a verified Beacon | `kLinkLostBeacons`, `kLinkLostPeriods` |
 | Gateway reports a Client as unreachable | 8 slots in a row without valid DATA. At least 8 of them had an expected sample, or the Client counts as silent. The Gateway checks this at the end of each span. | `kUnreachableTurns` |

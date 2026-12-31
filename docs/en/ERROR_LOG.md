@@ -63,6 +63,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
+| B1, B3 | ERR-311 | A startup capture includes both `HEALTH` lines and ends with `log_dropped=0`. Serial drain timing is NOT MEASURED. |
 | B1 | ERR-259 | `selection_us_max` with 128 Clients, and `beacons_unprepared=0` in `HEALTH` of the Gateway after a run in Adaptive Mode. |
 | B6 | ERR-254 | A Gateway whose `alora_ses/gateway` entry has a wrong data CRC, so that the read erases it, logs `V11_SESSION` with `result=unavailable`, also after a reset. A damaged entry header is not covered. |
 | B2 | ERR-075, ERR-009 | Client verification below 300 ms. A stack margin with the static SPI buffers that replaced RadioLib's allocations. Other SDK allocations are not excluded. |
@@ -1274,3 +1275,15 @@ Check: `python -m tools.experiments.bounds.wait_bound`, `tools/test_wait_bound.p
 - The text now also says when the wait starts and ends, what "blocked", "taken back" and a completed calendar mean, that no count may wrap for any Client, and that the lengths of Proposition 2 go on beyond 32 for the upper bound.
 
 Check: `test_a_short_complete_table_lowers_the_floor` fails with the old floor. `test_firmware_tables_and_spans_taken_back_in_part` compares the table of the firmware for 1 to 128 overdue Clients, at SF7 and SF10 and all five limits, with the floor. For 16 to 21 Clients at 2 % and SF7 it scores less than the old one.
+
+## ERR-311 - The Gateway can drop part of a startup status reply
+
+Severity LOW, diagnostics. Status FIXED — UNVERIFIED on boards. Iteration 104, `SerialLogger`, firmware 0.4.0-alpha.1, wire v11. Found in an operator report from a bench capture.
+
+A startup capture should include the complete boot report and the reply to `status`. In the host test, Gateway setup queues 14 lines. The first loop adds `V11_SESSION`, and a `status` request before the first Beacon adds 11 more lines. If four lines have drained when the request is read, 22 lines compete for 16 slots. Six lines are dropped. This is the likely cause of the capture gap. The exact loss in the bench run is unconfirmed.
+
+Every queued line reserved 640 B regardless of its length. The console queues the whole `status` reply before the serial drain, so the response can overlap startup lines waiting for the UART.
+
+The logger now packs complete lines by byte count in 10,240 B of queue storage. Each drain makes at most one write of at most 128 B and uses the reported TX space. The logger rejects a whole line if its text exceeds 638 B or there is insufficient queue space.
+
+The host checks are `status_during_gateway_startup_includes_health` in `test_runtime` and `test_gateway_burst_can_queue_more_than_sixteen_lines` in `test_serial_logger`. B1 and B3 still need a capture opened at startup and a slot-timing check on boards.
