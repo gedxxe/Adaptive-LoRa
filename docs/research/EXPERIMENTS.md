@@ -6,11 +6,13 @@ This page gives the command behind each table and figure of the [report](README.
 
 ## Unseen networks, Plan 9
 
+[How to reproduce the paper](../../REPRODUCE.md) has all steps in order, with the commit of each study.
+
 | Result | Command | Expected output |
 |---|---|---|
 | All tables of Plan 9 from the archived rows, without an engine | `python -m tools.plan9_record --check` | The tables of the [record](../../logs/test/iteration-095-plan-9.md), with the headline 1.8126 [1.7420, 1.8859], and exit code 0 |
 | Development runs after plan 9 | [Page with rows and method](../../logs/test/iteration-095-weak-client-cause.md) | N15 with a Beacon at SF10 0.540 [0.500, 0.584], one calendar setting 1.028 [1.009, 1.048] |
-| The manifest | `python -m tools.v11_unseen_study dry-run` at commit `2d8c079b` | The SHA-256 of the manifest in the record |
+| The manifest | `python -m tools.v11_unseen_study dry-run` at commit `2d8c079b` | `180ca75f…`, the SHA-256 of the manifest in its compact form. The record names `010f6dc0…`, the hash of the file as it was written. The content is the same |
 | The whole run | `python -m tools.v11_unseen_study evaluation --out "$HOME/plan9" --workers 4` at commit `2d8c079b` | 231,936 engine calls, 4.4 h of engine time in sum on the computer of the study. The results are fixed by the seeds, and a repetition is no new evidence. |
 
 [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9) · [Results](README.md#wire-v11-in-unseen-networks-plan-9)
@@ -86,8 +88,9 @@ Use the [record check](../../logs/test/iteration-096-default-queue.md#reproducti
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | 21, 21, 21, 24 and 35 sent Beacons for the listed limits, with the header of wire v11 |
-| Tables of the results of wire v10 | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | H 21, 21, 21, 24 and 35 and H_r 48, 39, 33, 29 and 35 sent Beacons for the listed limits, with the header of wire v11 |
+| Tables of the results of wire v10, the earlier design | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells (69, 35 and 19 with simultaneous intervals) |
+| The same cells with wire v11, the present design | `uv run --no-project --with numpy==2.1.3 --with scipy==1.14.1 python -m tools.v11_basic_tables` | Seconds | 0.976 [0.974, 0.978] against the calendar in the 21 basic cells, simultaneous count 76, 35 and 12. [Record](../../logs/test/iteration-101-basic-networks.md) |
 | Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |
@@ -111,7 +114,7 @@ columns `older_than_2` and `older_than_3` are the share of the time in which the
 
 Use the commit above to repeat the run. A later repair changes the engine: the cursor of the turns moves only after a complete Beacon, as in the firmware.
 On development seeds 1 and 2 this changes the age in 19 of the 123 cells. On seeds 1 to 20 each of these 19 ratios of new to old age has an interval that
-includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002 ([ERR-246](../en/ERROR_LOG.md)). The confirming run was not repeated.
+includes 1. The means lie between 0.996 (64 Clients, 0.5 %, drift) and 1.002 ([ERR-246](../en/ERROR_LOG.md)). The confirming run with its 45,040 rows was not repeated. Wire v11 ran in the same cells and seeds with the repaired engine ([iteration 101](../../logs/test/iteration-101-basic-networks.md)).
 
 ## Wire v9
 

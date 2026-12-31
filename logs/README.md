@@ -56,7 +56,11 @@ These files support retained results:
 | 100 | [Stack and planner cost for 128 Clients](test/iteration-100-resources.md), static analysis and instruction counts on the host |
 | 100 | [The state in which four Clients got no slot](test/iteration-100-wait-trap.md) without the rule that refuses such a table (`MODEL`) |
 | 100 | [Random faults in the complete firmware](test/iteration-100-random-faults.md) (`HOST_SM`), 72 runs in Adaptive Mode and 30 in Rotation Mode, one row for each seed |
+| 100 | [The exponent of the score](test/iteration-100-score-exponent.md): the span that the planner chooses with eight exponents at eight limits (`MODEL`) |
 | 100 | Checks at `c5998a88`: [image](build/iteration-100-build.log), native tests in [Adaptive](test/iteration-100-native.log) and [Rotation Mode](test/iteration-100-native-rotation.log), [Python tests](test/iteration-100-python.log) |
+| 101 | [Wire v11 in the basic networks, and calendars with another guard or wrong periods](test/iteration-101-basic-networks.md), `MODEL`, with the [rows of plane and variations](test/iteration-101-basic-rows.csv.gz), the [rows of the joint networks](test/iteration-101-joint-rows.csv.gz) and the [patch](test/iteration-101-wrong-periods.patch) |
+| 101 | [The loss persists with four faults of the schedule repaired and one repaired in part](test/iteration-101-faults.md), and with 20 other changes behind switches in the model, `MODEL`. [Rows, scripts and patches](test/iteration-101-faults/) |
+| 101 | [Where the loss against the tuned calendar comes from](test/iteration-101-ladder.md): the schedule with ideal knowledge step by step, and the calendar with handicaps, `MODEL`, with a return test of the refused candidate, `HOST_SM`. [Rows, scripts and patch](test/iteration-101-ladder/). Fourteen arms have only one to four seeds |
 
 The files of the studies of wire v8 to v10 (iterations 089, 090 and 093) that are not in this table are linked from the [reproduction guide](../docs/research/EXPERIMENTS.md).
 

@@ -257,8 +257,8 @@ slots in each frame.
 
 At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
 with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
-each of 128 Clients gets a slot or an authenticated open-slot reception within 31 sent Beacons at 1 % and
-73 without a limit, or 21 and 35 if no span is [taken back](#dead-span). The bound counts completed Beacon calendars within one Gateway session. [Proof and assumptions](../research/README.md#bound-on-the-wait)
+each of 128 Clients gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and
+73 without a limit, or 33 and 35 if no span is [taken back](#dead-span). At 1 % it is 31, or 21, while no waiting Client is held back by its own limit after DATA in a rescue slot. The bound holds only under all premises of Proposition 3, among them one Gateway session, completed Beacon calendars and no wrap of the 16-bit count of Beacons. It counts every sent Beacon, also those whose spans are taken back. [Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
 

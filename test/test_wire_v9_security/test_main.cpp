@@ -184,6 +184,9 @@ void wire_round_trip_and_authenticated_data_fields() {
         bytes[offset] ^= 1;
     }
     TEST_ASSERT_FALSE(client.sealSpanData(data, sample, bytes, length));
+    ++data.slot;  // Another slot of the same frame has the same nonce (ERR-308).
+    TEST_ASSERT_FALSE(client.sealSpanData(data, sample, bytes, length));
+    --data.slot;
     data.beacon.frame = UINT32_MAX;
     TEST_ASSERT_TRUE(client.sealSpanData(data, sample, bytes, length));
     data.beacon.frame = 1;

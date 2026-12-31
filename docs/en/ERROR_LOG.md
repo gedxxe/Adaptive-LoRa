@@ -1199,3 +1199,21 @@ Severity MEDIUM, test only. Status CLOSED — VERIFIED (`HOST_SM`). `test/test_v
 Expected: the bench fails if a Client uses one nonce twice under one key. The key comes from Client, session and boot number, and the nonce from boot number and frame. Observed: the check compared the whole header with slot, spreading factor and length, and left out the boot number. Two DATA of one Client in one frame with different slots repeat a nonce and passed. Two tests of `test_span_evidence` had the same weakness.
 
 Repair: `49366237` and `3cfa5c63`. The checks now compare Client, session, frame and boot number. With them no run of the bench and none of the [102 runs with random faults](../../logs/test/iteration-100-random-faults.md) repeats a nonce. The firmware refuses a second DATA in one frame itself, and `wire_round_trip_and_authenticated_data_fields` in `test_wire_v9_security` tests this without the bench.
+
+## ERR-309 - The bound on the wait left out DATA in rescue slots
+
+Severity LOW, proof and documents. Status CLOSED — VERIFIED (`ANALYTICAL`). Proposition 3 of the [report](../research/README.md#bound-on-the-wait) and `tools/experiments/bounds/wait_bound.py`. Found on 2026-12-31 by a second reader of the proof. The firmware does what its documents say, and no recorded result changes.
+
+Expected: each Client that waited more than 16 Beacons may send at SF10, so the Gateway can serve these Clients in their order. Observed: DATA in a rescue slot renews the last send time of its Client (`MulticlientLink::receiveData`), but `rescueTaken` leaves its last turn as it was (ADR-125). The Client keeps its place in front, and its own limit blocks it for up to 27 frames at 0.5 % and 12 at 1 %. The proof did not count such Clients, so the old values were not proved when rescue DATA arrives.
+
+Repair: the recursion now lets as many Clients be blocked as rescue slots fit in this time. Under the premises of Proposition 3, among them completed Beacon calendars and no wrap of the count of Beacons, the bound that also covers blocked Clients is 48, 39, 33, 29 and 35 sent Beacons at 0.5, 0.7, 1 and 2 % and without a limit, and 112, 85, 67, 55 and 73 with spans taken back. The old values (21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73) hold while no waiting Client is blocked. They were not refuted: 108,000 tables with rescue DATA in `wait_search.cpp` gave no longer wait than the old bound (`MODEL`).
+
+**Wrap of the count of Beacons.** The check also found a missing premise, which the report now states. `turn_` and `lastTurn` have 16 bits, and only their difference is used.
+
+- *Reachable session.* Nothing ends a session after 65,536 sent Beacons. With a Beacon every two frames this takes 11.4 days without a restart, at a limit of 1 % at least 51 days.
+- *What happens.* Nothing for a Client that gets table slots or is heard in one or in an open slot, because both renew `lastTurn`, also when the slot stays empty. A Client without either for 65,536 Beacons has a count of 0 again. It is no longer overdue for 17 Beacons and then joins the end of the group. No record is lost and no limit is broken, but the bound does not cover this wait. A constructed state of the planner shows it.
+- *Can a Client get there?* NOT VERIFIED. The state above was constructed in the planner. No run of the firmware or of the model reached it, and we have no proof that none can. What the code shows: a Client uses the rescue slot only from 480 s to at most 4 h after a Beacon that it heard, and it sends no rescue DATA for 64 frames after each such Beacon. Its own limit blocks it for at most 16 of these frames at 1 %, also with 64 B. This does not show that it gets a slot in the other frames: the pacing gives only a least distance of the Beacons, and a deferred Beacon, a span taken back or a table without the full search can lengthen the wait. This was read in the code (`planClientFrame`, `rescueUntilUs`, `DeadSpan`) and not run.
+
+No repair in iteration 100.
+
+Check: `python -m tools.experiments.bounds.wait_bound` and `tools/test_wait_bound.py`.

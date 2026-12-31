@@ -1,0 +1,15 @@
+--- a/tools/experiments/engine/v8_schedule.inc
++++ b/tools/experiments/engine/v8_schedule.inc
+@@ -205,7 +205,11 @@
+         std::vector<double> step(e_.s.clients), length(e_.s.clients), apart(e_.s.clients), ready(e_.s.clients);
+         for (uint16_t p = 0; p < e_.s.clients; ++p) {
+             length[p] = seconds(bf::slotUs({uint8_t(p), e_.nodes[p].config.sf, e_.s.ceiling})) + seconds(e_.s.fixedGuardUs);
+-            step[p] = std::pow(e_.nodes[p].config.period, e_.s.fixedWeight) * std::pow(length[p], e_.s.fixedSlotWeight);
++            // Development only: the table holds the other period of the two for some Clients.
++            const char* wrong = std::getenv("WRONG_PERIODS");
++            const double truth = e_.nodes[p].config.period;
++            const double period = wrong && Stream(e_.seed, 991002, p).unit() < std::atof(wrong) ? e_.s.periodA + e_.s.periodB - truth : truth;
++            step[p] = std::pow(period, e_.s.fixedWeight) * std::pow(length[p], e_.s.fixedSlotWeight);
+             turns.push_back({step[p] * (p + 1) / e_.s.clients, p});
+             const auto pace = paceOf(e_.nodes[p].air, e_.s);
+             if (e_.s.fixedAirtime && pace.windowUs && pace.limitUs > pace.reserveUs)

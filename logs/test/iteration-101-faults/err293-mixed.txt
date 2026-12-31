@@ -1,0 +1,10 @@
+96, 60/300 | drain off | fast 1.000 [1.000, 1.000] | slow (neighbours) 1.000 [1.000, 1.000] | fast >1 waiting 99.5 % full 42.2 % | slow >1 17.1 %
+96, 60/300 | drain (stock) | fast 0.970 [0.939, 1.002] | slow (neighbours) 1.061 [1.039, 1.083] | fast >1 waiting 98.4 % full 37.7 % | slow >1 19.2 %
+96, 60/300 | fix_err293 | fast 0.982 [0.968, 0.997] | slow (neighbours) 0.983 [0.970, 0.996] | fast >1 waiting 98.9 % full 41.3 % | slow >1 16.2 %
+64, 30/300 | drain off | fast 1.000 [1.000, 1.000] | slow (neighbours) 1.000 [1.000, 1.000] | fast >1 waiting 99.9 % full 45.3 % | slow >1 6.9 %
+64, 30/300 | drain (stock) | fast 0.924 [0.905, 0.943] | slow (neighbours) 1.055 [1.039, 1.071] | fast >1 waiting 97.2 % full 37.5 % | slow >1 8.7 %
+64, 30/300 | fix_err293 | fast 1.000 [0.985, 1.014] | slow (neighbours) 1.004 [0.998, 1.010] | fast >1 waiting 99.8 % full 44.1 % | slow >1 7.2 %
+64, 45/300 | drain off | fast 1.000 [1.000, 1.000] | slow (neighbours) 1.000 [1.000, 1.000] | fast >1 waiting 99.2 % full 37.8 % | slow >1 6.4 %
+64, 45/300 | drain (stock) | fast 0.911 [0.884, 0.940] | slow (neighbours) 1.006 [1.001, 1.012] | fast >1 waiting 95.2 % full 32.0 % | slow >1 6.7 %
+64, 45/300 | fix_err293 | fast 0.977 [0.964, 0.989] | slow (neighbours) 1.007 [0.997, 1.018] | fast >1 waiting 97.9 % full 36.5 % | slow >1 6.7 %
+nice python3 $S/mix.py 8  29.67s user 0.81s system 61% cpu 49.476 total

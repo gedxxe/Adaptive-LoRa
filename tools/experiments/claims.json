@@ -219,7 +219,7 @@
     {
       "id": "V10-wait-bound",
       "text": "With the completed-calendar premises of Proposition 3, each Client in the fixed registry gets a table slot or authenticated reception within a bounded number of sent Beacons.",
-      "scope": "Wire v11. One session, 32 B ceiling, Client spacing at most 33 frames, at least two frames between sent Beacons, full 32-frame search and no separate dwell limit. For 128 Clients the bounds are 21, 21, 21, 24 and 35 sent Beacons at 0.5 %, 0.7 %, 1 %, 2 % and no limit, and 31, 31, 31, 40 and 73 with spans taken back. The bounds concern assignments or receptions, with no elapsed-time or delivery guarantee.",
+      "scope": "Wire v11. One session, 32 B ceiling, Client spacing at most 33 frames, at least two frames between sent Beacons, full 32-frame search, no separate dwell limit and no wrap of the 16-bit count of Beacons during the wait. The Clients have the same limit as the Gateway. For 128 Clients the bounds are 48, 39, 33, 29 and 35 sent Beacons at 0.5 %, 0.7 %, 1 %, 2 % and no limit, and 112, 85, 67, 55 and 73 with spans taken back. They are 21, 21, 21, 24 and 35, and 31, 31, 31, 40 and 73, while no waiting Client is blocked by its own limit after DATA in a rescue slot. The bounds concern assignments or receptions, with no elapsed-time or delivery guarantee.",
       "evidence": "ANALYTICAL",
       "physical": false,
       "artifacts": [

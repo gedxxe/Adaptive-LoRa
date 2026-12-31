@@ -45,7 +45,7 @@ In the works that we checked, none combines all of the following: a LoRa Gateway
 In disturbed networks that the rule had not seen, this combination loses to a fixed calendar tuned for each network ([results](#main-result)).
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
-The report also derives what a transmit-time limit costs in slots, in waiting time and in age. With 128 Clients, a payload ceiling of 32 B and a limit of 1 %, a Client is assigned a slot or heard in an open one within 31 sent Beacons. This holds for a fixed list of Clients, one Gateway session, completed spans, at least two frames between Beacons, Clients that need at most 33 frames between their own packets, and a full search. It does not guarantee delivery (`ANALYTICAL`, [all conditions](docs/research/README.md#bound-on-the-wait)).
+The report also derives what a transmit-time limit costs in slots, in waiting time and in age. With 128 Clients, a payload ceiling of 32 B and a limit of 1 %, a Client is assigned a slot or heard in any slot within 67 sent Beacons, and within 31 while no waiting Client is held back by its own limit after a rescue packet. This holds for a fixed list of Clients, one Gateway session, completed spans, at least two frames between Beacons, Clients that need at most 33 frames between their own packets, and a full search. It does not guarantee delivery (`ANALYTICAL`, [all conditions](docs/research/README.md#bound-on-the-wait)).
 
 Firmware and model compile the same code for packet sizes, slot tables, SF and airtime, so the log of a real Gateway can be replayed on a PC to check the slots that the board chose.
 

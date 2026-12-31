@@ -1,0 +1,284 @@
+--- a/tools/experiments/engine/v8_schedule.inc
++++ b/tools/experiments/engine/v8_schedule.inc
+@@ -4,8 +4,11 @@
+ namespace ds = adaptive_lora::demand_schedule;
+ namespace ss = adaptive_lora::span_schedule;
+ 
++struct Diag { std::map<std::string,double> n; void add(const std::string& k, double v = 1) { n[k] += v; }
++  ~Diag() { for (auto& x : n) std::fprintf(stderr, "%s %.3f\n", x.first.c_str(), x.second); } };
+ class V8Scheduled {
+ public:
++    Diag dg; bool on() const { return now_ >= e_.measure.from; } double now_ = 0; int got_ = 0;
+     V8Scheduled(Environment& env, Access access)
+         : e_(env), access_(access), fixed_(access == Access::FIXED_TDMA),
+           freeRunning_(fixed_ && !env.s.v8FixedGated) {
+@@ -467,7 +470,7 @@
+         if (client.anchored && micros(packet.end - anchor.acceptedAt) >= anchorLifeUs(client))
+             endSpan(node, client), rotateBoot(client, node.boot);
+         if (node.lastReset > packet.start || node.radioStop(packet.start) <= packet.end ||
+-            !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf))) ||
++            (ds::K[14] < 0 && !e_.control(p, lattice, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_), BEACON_RX, EXTRA_BEACON_LOSS, packet.duration() / seconds(bf::dataAir(32, kControlSf)))) ||
+             e_.jammed(packet.start, packet.end, p, node.link.channelSnr(e_.seed, p, lattice / fadeFrames_))) return false;
+         const auto session = e_.gatewayRestarts + 1;
+         if (session < client.floor) return false;
+@@ -808,6 +811,7 @@
+         }
+         const auto waiting = std::min<unsigned>(ss::echoLimit(demand_.data(), count, uint16_t(turn_ + 1)), echoes);
+         if (e_.s.toldRescue) rescueRule_ = ss::rescueRule(rescueRule_, demand_.data(), rescuedAt_.data(), count, frame);
++        if (ds::K[7] >= 0) rescueRule_.often = ds::K[7] > 0;
+         const ss::Feedback back{prior, feedback_.open, uint8_t(waiting), uint8_t(e_.s.toldRescue ? RescueRule::kBits : 0)};
+         ++turn_;
+         Span next;
+@@ -883,10 +887,34 @@
+     }
+ 
+     void spanFrame(uint32_t lattice, uint32_t frame, double t, FrameStats& fs) {
++        now_ = t;
+         if (span_.frames && frame - span_.frame >= span_.frames) span_.frames = 0;  // The table has ended.
+         const bool beacon = !span_.frames && pacer_.ready(lattice);
+         if (beacon) spanBeacon(lattice, frame, t, fs);
+         else fs.deferred = true;
++        if (on()) {
++            dg.add("frames");
++            for (uint16_t p = 0; p < e_.s.clients; ++p) {
++                auto& n = e_.nodes[p]; auto& c = clients_[p];
++                if (!c.anchored || !c.confirmed || !n.pending.serial || (span_.frames && span_.hears[p])) continue;
++                const double since = t - n.anchor.acceptedAt;
++                if (frame - n.anchor.lattice < c.heardFrames) continue;
++                const bool reserved = !rescueFor(c, frame) && since < seconds(ss::kStaleUs) && c.heardFrames > ss::kMinFrames;
++                dg.add("mute.waiting");
++                if (since <= kRescueFromS) { dg.add("mute.before480"); if (!reserved) dg.add("mute.before480.noslot"); }
++            }
++            for (auto& n : e_.nodes) { const bool slow = n.config.period > e_.s.periodA; dg.add(slow ? "q.slow.n" : "q.fast.n"); if (n.behind.size() >= 1) dg.add(slow ? "q.slow.over1" : "q.fast.over1"); if (n.behind.size() + 1 >= e_.s.queueDepth) dg.add(slow ? "q.slow.full" : "q.fast.full"); }
++            if (!span_.frames) dg.add("frames.pause");
++            if (beacon && span_.frames) {
++                dg.add("beacons"); dg.add("beacon.frames", span_.frames); dg.add("beacon.air", span_.air / 1e6); dg.add("beacon.slots", double(span_.slots.size())); dg.add("beacon.complete", span_.complete);
++                for (uint16_t p = 0; p < e_.s.clients; ++p) { dg.add("beacon.heard", span_.hears[p]); dg.add("beacon.confirmed", clients_[p].confirmed);
++                    dg.add("clients.silent", demand_[p].silent()); dg.add("clients.unanswered0", demand_[p].unanswered == 0); dg.add("clients.nodue", !demand_[p].knownDue());
++                    bool slot = false; for (auto& x : span_.slots) slot = slot || x.entry.position == p;
++                    dg.add(std::string("heard.") + (span_.hears[p] ? "y." : "n.") + (demand_[p].silent() ? "silent." : "live.") + (slot ? "slot" : "none"));
++                    const double period = e_.nodes[p].config.period; const double r = demand_[p].rate * period / 7.5; dg.add(r > 1.5 ? "rate.high" : r < 0.67 ? "rate.low" : "rate.ok");
++                }
++            }
++        }
+         const auto f = frame - span_.frame;
+         if (!span_.frames) {
+             // No table. A Client cannot tell a pause from a Beacon that it missed, and its attempt is lost.
+@@ -904,7 +932,18 @@
+             feedback_.positions[i] = p;
+             ++fs.roster;
+             ++peers_[p].opportunity;
++            const auto rx0 = fs.dataRx, tx0 = fs.dataTx;
++            const bool sil = demand_[p].silent();
++            { auto& n = e_.nodes[p]; n.advance(e_.s, e_.measure, start); }
++            const bool has = choose(e_.nodes[p], clients_[p], false, e_.s.ceiling).serial != 0;
++            const bool airOk = e_.nodes[p].air.availableUs(micros(start)) >= bf::dataAir(32, slot.entry.sf) + uint64_t(e_.s.txReserveUs);
+             data(lattice, frame, slot.entry, uint8_t(i), start, 0, span_.hears[p], radioFree, fs);
++            if (on()) {
++                const std::string who = sil ? "table.silent." : slot.extra ? "table.older." : "table.live.";
++                const char* why = !span_.hears[p] ? "0unheard" : fs.dataRx > rx0 ? "9ok" : fs.dataTx > tx0 ? "5lost" : !has ? "1nosample" : !airOk ? "2noair" : "3other";
++                dg.add(who + why);
++                dg.add(who + why + ".sf" + std::to_string(slot.entry.sf));
++            }
+             const auto& state = demand_[p];
+             const bool answered = state.answered() && state.lastAnswer == frame;
+             // Without the list one expected sample is enough for a loss, as in study 6.
+@@ -927,9 +966,10 @@
+                 }
+             }
+             if (e_.s.powerDetail && e_.s.machineGroups) node.stats.waited(node.stats.lastPoll, t, e_.measure.from);
+-            if (answered || (!slot.extra && due)) sent_[p] = frame;
++            if (ds::K[6] >= 0 ? clients_[p].sentFrame == frame : answered || (!slot.extra && due)) sent_[p] = frame;
+             node.stats.lastPoll = t;
+             start += seconds(ss::spanSlotUs(slot.entry, uint8_t(f), e_.s.v9Rules.tight));
++            if (on()) dg.add("time.table", seconds(ss::spanSlotUs(slot.entry, uint8_t(f), e_.s.v9Rules.tight)));
+         }
+         if (e_.s.v9Open) openPart(lattice, frame, f, start, span_.start + (f + 1) * frameS_ - seconds(bf::kTailUs + bf::kPrepareUs + kBeaconLaunchUs),
+                  radioFree, bf::kMaxSlots, fs);
+@@ -1005,11 +1045,14 @@
+             if (stray) strays_.push_back(uint8_t(p));
+             else choice[slot].push_back(uint8_t(p));
+         }
++        if (on()) { dg.add("open.slots", slots); dg.add("open.first", first); dg.add("rescue.frames", rescue); }
+         for (unsigned i = 0; i < slots; start += i < first ? length : lastLength, ++i) {
+             // A Client with an old rule sends in a frame without a rescue slot and spoils the two reserved slots.
+             if (e_.s.toldRescue && !rescue && i == first) rescueSlot(lattice, frame, stop);
+-            collision_ = !span_.frames || choice[i].size() > 1 || (e_.s.toldRescue && !rescue && i >= first && !rescued_.empty());
++            collision_ = (!span_.frames && ds::K[1] < 0) || choice[i].size() > 1 || (e_.s.toldRescue && !rescue && i >= first && !rescued_.empty());
+             for (const auto p : choice[i]) {
++                const auto rx0 = fs.dataRx;
++                const bool heardIt = span_.frames && span_.hears[p];
+                 const bool answered = feedback_.open < ss::kOpenAcks;
+                 const auto index = kTableSlots + (answered ? feedback_.open : ss::kOpenAcks);
+                 auto entry = shape;
+@@ -1017,6 +1060,7 @@
+                 feedback_.positions[index] = p;
+                 data(lattice, frame, entry, uint8_t(index), start, 0, true, radioFree, fs,
+                      e_.s.firmwareLaunch ? &launches[p] : nullptr, i < first ? ss::kClockGuardUs : bf::v10::kReservedGuardUs);
++                if (on()) dg.add(std::string("open.") + (heardIt ? "heard." : "missed.") + (demand_[p].silent() && fs.dataRx == rx0 ? "silent." : "live.") + (collision_ ? "collided" : fs.dataRx > rx0 ? "ok" : "lost"));
+                 if (feedback_.bits[index]) {
+                     if (answered) ++feedback_.open;
+                     else feedback_.bits[index] = feedback_.needsEcho[index] = false;
+@@ -1075,7 +1119,7 @@
+         for (uint16_t p = 0; p < e_.s.clients; ++p) {
+             auto& client = clients_[p];
+             auto& node = e_.nodes[p];
+-            if ((span_.frames && span_.hears[p]) || !stale(p, rescueAt_)) continue;
++            if ((span_.frames && span_.hears[p]) || (ds::K[0] >= 0 && client.rescue.often ? rescueAt_ - node.anchor.acceptedAt <= ds::K[0] : !stale(p, rescueAt_))) continue;
+             const double since = rescueAt_ - node.anchor.acceptedAt;
+             // A Client that the Gateway has not confirmed yet waits for its open-slot backoff.
+             if (!client.anchored || (!client.confirmed && rescueAt_ < client.hold[1].until) ||
+@@ -1109,10 +1153,12 @@
+             const bool answered = feedback_.open < ss::kOpenAcks && frame - feedback_.frame < ss::kMaxFrames;
+             const auto index = kTableSlots + (answered ? feedback_.open : ss::kOpenAcks);
+             feedback_.positions[index] = p;
++            const auto rx0 = fs.dataRx;
+             rescuing_ = true;
+             data(lattice, frame, {p, kRescueSf, e_.s.ceiling}, uint8_t(index), rescueAt_, 0, true, radioFree, fs,
+                  e_.s.firmwareLaunch ? &rescueLaunches_[p] : nullptr);
+             rescuing_ = false;
++            if (on()) dg.add(std::string("rescue.") + (collision_ ? "collided" : fs.dataRx > rx0 ? "ok" : "lost"));
+             if (feedback_.bits[index]) {
+                 if (answered) ++feedback_.open;
+                 else feedback_.bits[index] = feedback_.needsEcho[index] = false;
+--- a/tools/experiments/engine/scenario.h
++++ b/tools/experiments/engine/scenario.h
+@@ -551,6 +551,7 @@
+         s.v9Rules.tight = s.partList;
+         if (!s.partIrregular) s.v9Rules.steady = s.v9Rules.time = s.v9Rules.fill = s.v9Rules.open = 0;
+         s.v9Rules.drain = integer(file.take("drain", "0"), "drain", 0, 1) != 0;
++        for (int i = 0; i < 24; ++i) demand_schedule::K[i] = real(file.take(("k" + std::to_string(i)).c_str(), "-1"), "k", -1, 1e6);
+         // Repairs of open faults, off by default (iteration 101).
+         const auto repair = [&](const char* key) { return integer(file.take(key, "0"), key, 0, 1) != 0; };
+         s.v9Rules.spareDrain = repair("fix_err293");
+--- a/tools/experiments/engine/lora_experiment.cpp
++++ b/tools/experiments/engine/lora_experiment.cpp
+@@ -7,6 +7,8 @@
+ #include "common/radio/airtime_accountant.h"
+ 
+ #include <array>
++#include <map>
++#include <string>
+ #include <bitset>
+ #include <chrono>
+ #include <queue>
+--- a/src/common/protocol/demand_schedule.h
++++ b/src/common/protocol/demand_schedule.h
+@@ -17,6 +17,7 @@
+ constexpr uint8_t kNoHint = 0;
+ constexpr uint8_t kFarHint = 255;
+ 
++inline double K[24]{};  // knobs, -1 = stock
+ struct Client {
+     uint32_t lastPoll = 0, lastAnswer = 0, lastSample = 0, nextDue = 0, lastDue = 0;
+     float rate = kPriorRate, missed = 0;
+@@ -31,7 +32,7 @@
+     bool due(uint32_t frame) const { return knownDue() && !later(nextDue, frame); }
+     // The last DATA announced no next sample. Such a Client is quiet for two mean periods in 13 % of the cases.
+     bool irregular() const { return flags & kIrregular; }
+-    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? kQuietSilent : 2.0f); }
++    bool silent() const { return unanswered >= 2 && missed >= (irregular() ? kQuietSilent : K[3] >= 0 ? float(K[3]) : 2.0f); }
+ };
+ static_assert(sizeof(Client) == 36, "Selector state per Client");
+ 
+--- a/src/common/protocol/span_schedule.h
++++ b/src/common/protocol/span_schedule.h
+@@ -54,7 +54,7 @@
+         ++known;
+         silent += client.silent() && (client.knownDue() || client.irregular());
+     }
+-    return bf::v10::RescueRule::next(last, known, silent);
++    return bf::v10::RescueRule::next(last, known, ds::K[13] >= 0 ? unsigned(silent * ds::K[13]) : silent, ds::K[10] >= 0 ? unsigned(ds::K[10]) : bf::v10::RescueRule::kLoad);
+ }
+ constexpr uint32_t reservedSlotUs(uint8_t ceiling) {
+     return openSlotUs(ceiling) + kClockGuardUs + 2 * bf::kBeaconLaunchUs;
+@@ -421,7 +421,7 @@
+             ready = false;
+             if (!this->known(table, frames, back, pause)) return;
+             const auto gap = float(std::max<uint32_t>(frames, gapOf(beaconBytes(table.bits(), frames, back))));
+-            const float value = (turns_ ? gain_ : float(table.slots)) / (gap * gap);
++            const float value = (turns_ ? gain_ : float(table.slots)) / (ds::K[4] >= 0 ? std::pow(gap, float(ds::K[4])) : gap * gap);
+             if (!best.frames || value > best.value || (table.complete && frames <= kShortSpan)) best = {frames, repeat, pause, value, table.slots, table.complete}, bestCycle = cycle_, bestTurns = turns_, ready = true;
+         };
+         for (const bool repeat : {false, true}) {
+@@ -600,7 +600,7 @@
+     bool possible(uint8_t f, uint8_t p) const {
+         const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
+         if (!steady(p) && sent_[p] && frame_ + f - sent_[p] < rest) return false;
+-        return !(has_[p] & near(f, rest)) && room(f, slotUs(p, f) + (clients_[p].irregular() ? open_ : 0));
++        return !(has_[p] & near(f, rest)) && room(f, slotUs(p, f) + std::max<uint32_t>(clients_[p].irregular() ? open_ : 0, ds::K[9] > 0 ? uint32_t(ds::K[9] * openSlotUs(ceiling_)) : 0));
+     }
+ 
+     // The frames less than rest frames away from this one.
+@@ -618,7 +618,7 @@
+         const auto rest = steady(p) ? 1u : spacing_[dataSf_[p] - phy::dataSf];
+         if (!steady(p) && sent_[p] && frame_ + offset - sent_[p] < rest) return false;
+         const uint8_t step = every ? every : kMaxFrames;
+-        const uint32_t open = !forced_ && clients_[p].irregular() ? open_ : 0;
++        const uint32_t open = std::max<uint32_t>(!forced_ && clients_[p].irregular() ? open_ : 0, ds::K[9] > 0 && !forced_ ? uint32_t(ds::K[9] * openSlotUs(ceiling_)) : (ds::K[2] > 0 && (spare || probing_)) ? uint32_t(ds::K[2] * openSlotUs(ceiling_)) : 0);
+         uint8_t slots = 0;
+         for (uint8_t g = offset; g < table.frames; g = uint8_t(g + step), ++slots) {
+             if (number_[g] == kFrameSlots || table.slots + slots == cap_) return false;
+@@ -834,6 +834,7 @@
+             if (old.offset + rest >= table.frames || (old.every && old.every <= rest)) continue;
+             // The bits of the entry before and after. A group keeps its head as long as it has another member.
+             if (old.group && table.members < 2) continue;
++            const unsigned before = table.bits();
+             const unsigned listBits = table.listBits - (old.group ? 2 + width(table.cycle) : 0);
+             const unsigned repeats = table.repeats + (old.group || !old.every);
+             const unsigned after = tableBits(listed(table) + old.group, repeats) + listBits;
+@@ -849,6 +850,7 @@
+             }
+             const unsigned all = table.slots + slots - unsigned(std::bitset<32>(has_[p]).count());
+             if (!fit || all > cap_) continue;
++            (void)before;
+             for (uint8_t g = 0; g < table.frames; ++g) {
+                 const bool is = frames >> g & 1, was = has_[p] >> g & 1;
+                 if (is && !was) used_[g] += slotUs(p, g), ++number_[g];
+@@ -867,6 +869,7 @@
+     }
+ 
+     void older(Table& table) {
++        if (ds::K[11] == 0) return;
+         for (uint8_t f = 0; f < table.frames; ++f)
+             for (uint16_t i = 0; i < count_ && !full(table); ++i) {
+                 const auto p = uint8_t((i + frame_) % count_);
+@@ -875,7 +878,10 @@
+     }
+ 
+     // Places that are still free probe silent Clients, the longest silence of the Gateway first.
++    bool probing_ = false;
+     void probe(Table& table) {
++        if (ds::K[12] == 0) return;
++        probing_ = true;
+         uint16_t n = 0;
+         for (uint16_t p = 0; p < count_; ++p) if (!has_[p] && clients_[p].silent()) order_[n++] = uint8_t(p);
+         std::sort(order_, order_ + n, [this](uint8_t a, uint8_t b) {
+@@ -883,10 +889,11 @@
+             return x != y ? x > y : a < b;
+         });
+         for (uint16_t i = 0; i < n && !full(table); ++i) placeFirst(table, order_[i]);
++        probing_ = false;
+     }
+ 
+     ds::Priority priority(uint16_t p, uint8_t offset) const {
+-        return ds::priority(clients_[p], frame_ + offset, turn_, kWaitBeacons, useHint_);
++        return ds::priority(clients_[p], frame_ + offset, turn_, ds::K[8] >= 0 ? uint16_t(ds::K[8]) : kWaitBeacons, useHint_);
+     }
+     void sort(uint16_t n) {
+         std::sort(order_, order_ + n, [this](uint8_t a, uint8_t b) { return ds::before(score_[a], score_[b], a, b); });
+--- a/src/common/protocol/beacon_frame.h
++++ b/src/common/protocol/beacon_frame.h
+@@ -252,10 +252,10 @@
+     constexpr uint8_t choices() const { return uint8_t(2u << shift); }
+     // About kLoad of the silent Clients send in one slot. The limits of often differ: with 11 to 20 known
+     // Clients one silent Client does not change it, with 10 or fewer it sets it. span_schedule::rescueRule() counts them.
+-    static constexpr RescueRule next(RescueRule last, unsigned known, unsigned silent) {
++    static constexpr RescueRule next(RescueRule last, unsigned known, unsigned silent, unsigned load = kLoad) {
+         RescueRule rule;
+         rule.often = known && silent * 100 >= (last.often ? kSeldomPercent : kOftenPercent) * known;
+-        while (rule.shift < 3 && silent > kLoad * rule.choices()) ++rule.shift;
++        while (rule.shift < 3 && silent > unsigned(load) * rule.choices()) ++rule.shift;
+         return rule;
+     }
+ };
