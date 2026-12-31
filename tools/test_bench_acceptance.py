@@ -197,6 +197,20 @@ class AcceptanceTests(unittest.TestCase):
             path.write_text("".join(damaged), encoding="utf-8", newline="")
             self.assertEqual("FAIL", evaluate_run(use_timing=False)["serial_schedule"])
 
+    def test_a_capture_opened_after_the_session_line_still_finds_the_listening_span(self):
+        # The port opened between the V11_SESSION line and the first Beacon: a link status with frame 0 shows it (ERR-315).
+        evaluate_run = self.fixtures("host-v11-reset")
+        path = self.run / "gateway.log"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        begun = next(i for i, line in enumerate(lines) if "V11_SESSION,result=started" in line)
+        status = max(i for i in range(begun) if "V11_LINK_STATUS" in lines[i])
+        self.assertIn(",frame=0,", lines[status])
+        port_late = lines[:status] + lines[status + 1:begun] + lines[begun + 1:]  # Neither line in the capture.
+        session_line_only = lines[:begun] + lines[begun + 1:]
+        for log, expected in ((port_late, "FAIL"), (session_line_only, "PASS")):
+            path.write_text("".join(log), encoding="utf-8", newline="")
+            self.assertEqual(expected, evaluate_run(use_timing=False)["serial_schedule"])
+
     def test_a_missing_beacon_line_in_the_middle_fails_the_schedule(self):
         evaluate_run = self.fixtures("host-v11-reset")
         path = self.run / "gateway.log"

@@ -1317,3 +1317,13 @@ Expected: a single wrong read at the start neither keeps the radio off nor hides
 Repair: `FlashRecordStore::begin` reads a committed sector with wrong contents up to two more times and counts it as damaged only if no read gives a committed, valid snapshot. A clean start still reads 65 times.
 
 Check: `a_bad_checksum_read_does_not_hide_the_newest_snapshot` in `test/test_delivery` failed before the repair, with one and with two snapshots.
+
+## ERR-315 - The scorer failed a capture that opened between the session start and the first Beacon
+
+Severity LOW, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 103. Found in a steady capture of the first board pair.
+
+Expected: the first span of a Gateway session above 1 listens for the old frame grid and has no slot line (ADR-124), so the scorer leaves it out. Observed: the scorer found that span only by the `V11_SESSION` line. A capture that opened after that line and before the first Beacon failed `serial_schedule` with one missing open summary for each frame of the first span.
+
+Repair: `listening_spans` in `tools/capture_join.py` also takes a `V11_LINK_STATUS` with `frame=0` before the first Beacon of a session as the start of that session.
+
+Check: `test_a_capture_opened_after_the_session_line_still_finds_the_listening_span` failed before the repair. The measured steady capture passes `serial_schedule` now; the two earlier captures score as before.

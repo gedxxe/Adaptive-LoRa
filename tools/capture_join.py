@@ -254,16 +254,23 @@ def join_span(run_id, gateway_lines, client_logs, wire):
 def listening_spans(events, wire, adaptive):
     """Spans of an Adaptive Gateway that listened for the old frame grid and wrote no slot line (ADR-124).
 
-    Only the first Beacon of a session above 1 can have one, because no Client sends before its second Beacon.
+    Only the first Beacon of a session above 1 can have one, because no Client sends before its second Beacon. The
+    capture shows the start of the session by its V11_SESSION line, or, if the port opened after that line, by a link
+    status with frame 0 before the first Beacon (ERR-315).
     """
     if wire < 11 or not adaptive:
         return set()
-    begun, first, used = set(), {}, set()
+    begun, first, used, unsent = set(), {}, set(), False
     for row in events:
         event = row.get("event")
         if event == f"V{wire}_SESSION" and row.get("result") == "started":
             begun.add(row["session"])
+        elif event == f"V{wire}_LINK_STATUS":
+            unsent = row.get("frame") == "0"
         elif event == f"V{wire}_BEACON_TX" and row.get("result") == "sent":
+            if unsent and row["session"] not in first:
+                begun.add(row["session"])
+            unsent = False
             first.setdefault(row["session"], row["frame_id"])
         elif event in (f"V{wire}_SLOT", f"V{wire}_DATA_RX", f"V{wire}_OPEN"):
             used.add((row["session"], row["beacon_frame"]))
