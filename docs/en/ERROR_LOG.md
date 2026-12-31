@@ -1046,6 +1046,8 @@ Note, 2026-12-31: the effect can be more than a slightly too careful SF. In a ho
 
 **Repair, 31 December 2026, iteration 102 (`43c0f89d`).** The Gateway remembers for each span whether the DATA of a Client came in an open slot. That DATA no longer makes the next empty table slot a new loss. The mark uses a spare byte, so the static RAM stays. `err_295_misses_after_data_in_an_open_slot_count_at_most_once` in `test_span_evidence` counted eight losses before the repair and passes with it. [Record](../../logs/test/iteration-102-repairs.md)
 
+**Cost.** In a network far over capacity the data get younger, but less so with a held sample than without. Holding one costs 13 % age against skipping it, 6 % before (`HOST_SM`, [record](../../logs/test/iteration-102-repairs.md#two-older-tests)). This repair alone gives the change.
+
 **Limit.** The guarantee of one loss holds for a Client whose next sample is known, so with a hint from 1 to 254. If the due time is unknown, each empty slot counts by the learned rate as before. With a hint of 255, a learned rate of one record in two frames and six empty slots three frames apart, the Client is taken as silent (`HOST_SM`).
 
 ## ERR-296 - Two bounds of the report counted the Beacon header of wire v10
