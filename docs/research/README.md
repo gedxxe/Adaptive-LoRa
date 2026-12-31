@@ -989,7 +989,7 @@ With independent draws and before these repairs, the firmware age was 1.42 % [-0
 
 ### Wire v11 in unseen networks (Plan 9)
 
-**The verdict is "worse".** In 20 networks with joint disturbances that the rule had not seen, the data of wire v11 with the default queue are 1.8126 [1.7420, 1.8859] times as old as those of the tuned calendar, over the seeds, and [1.4119, 2.3269] over the scenarios. Both intervals give the same word, and both lower ends are above 1, so the data are older.
+**The verdict is "worse".** In 20 networks with joint disturbances that the rule had not seen, the geometric mean of the paired age ratios, wire v11 with the default queue to the tuned calendar, is 1.8126 [1.7420, 1.8859] over the seeds, and [1.4119, 2.3269] over the scenarios. Both intervals give the same word, and both lower ends are above 1, so the data are older.
 
 Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rule with a dense calendar tuned for each cell and with wire v10, in 20 new cells with joint disturbances: ten below a Gateway limit of 1 % and ten from 1 % on. Each cell has 24 paired evaluation seeds, and the tuning used 20 others. Scenarios, seeds and the verdict rule were fixed before the run. All arms have a clock error of 16 ppm, and both wires have the same planner and queue rule. [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9)
 
@@ -1504,7 +1504,7 @@ The transmit profile must be permitted at the site.
 
 One half-duplex LoRa Gateway schedules up to 128 registered Clients with a Beacon that covers 2 to 32 frames. The Beacon assigns slots and spreading factors and acknowledges the preceding span. Its length follows the transmit-time limit and the samples announced by Clients.
 
-With joint disturbances the tuned dense calendar has the younger data, also in networks that the rule had not seen. In Plan 9 the data of wire v11 with the default queue are 1.813 [1.742, 1.886] times as old, 1.703 [1.545, 1.876] times from a Gateway limit of 1 % on, and the share delivered is 13.5 points lower. Wire v11 has about half the data age of wire v10 there, 0.519 [0.486, 0.554].
+With joint disturbances the tuned dense calendar has the younger data, also in networks that the rule had not seen. In Plan 9 the geometric mean of the paired age ratios, wire v11 with the default queue to the calendar, is 1.813 [1.742, 1.886], and 1.703 [1.545, 1.876] from a Gateway limit of 1 % on, and the share delivered is 13.5 points lower. Wire v11 has about half the data age of wire v10 there, 0.519 [0.486, 0.554].
 
 Wire v10 had lost in Plan 8 as well, with a prespecified age ratio of 1.637 [1.380, 1.941].
 

@@ -53,7 +53,7 @@ Firmware and model compile the same code for packet sizes, slot tables, SF and a
 
 ## Results
 
-A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the data of wire v11 are 1.81 times as old. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
+A fixed calendar that is tuned for each network keeps younger data than wire v11 in disturbed networks that the rule of wire v11 had not seen. With the default queue the geometric mean of the ratios of data age, wire v11 to the calendar, is 1.81. The calendar also wins where the Gateway may send for 1 % of the time or more. Against wire v10, the previous format, the data of wire v11 are about half as old.
 
 These are the results of the unseen study, plan 9, a simulation (`MODEL`). Its networks, seeds and verdict rule were fixed before the run. The measure is the *age* of the data: the time since the newest received reading was taken, divided by the reporting period of its Client. For each network and seed the mean age with wire v11 is divided by the mean age with the other design. The table gives the geometric mean of these ratios, in which each network has the same weight, so a value above 1 means that wire v11 has the older data. Averaged over the 20 networks, the ages themselves are 24.9 reporting periods with wire v11 and 16.5 with the calendar. Their ratio is only 1.51, because it gives more weight to the networks in which the calendar has old data.
 
