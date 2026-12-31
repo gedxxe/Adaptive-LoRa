@@ -1,6 +1,6 @@
 # The calendar tuned again in the basic networks, and a second model with a detailed calendar
 
-31 December 2026. Evidence class `MODEL`. On air: NOT MEASURED. Development runs on used networks and seeds, no verdict rule. Checked by their author only.
+31 December 2026. Evidence class `MODEL`. On air: NOT MEASURED. Development runs on used networks and seeds, no verdict rule. A second agent computed the ratios again from the rows, without an engine run.
 
 **Answer.** The gain over the tuned calendar stays, a little smaller. In the 11 basic networks of the claim (64 Clients from 1 %, 128 from 0.7 %) the calendar tuned again leaves v11 with data 2 to 8 % younger, against 3 to 9 % before. In the second model with its detailed calendar, the adaptive schedule has younger data at 128 Clients at 1 %, 2 % and without a limit, 0.930, 0.917 and 0.898. At 0.7 % no gain is shown, 0.992 [0.968, 1.017].
 
