@@ -1156,3 +1156,9 @@ Both README pages, the state page and the abstract of the report described 1.813
 The same check found intervals that are too narrow. The records of iterations 095 to 097 use percentile bootstraps over 9 to 20 profiles or seeds. With a t interval three quoted ones hold 1: 1.126 [1.010, 1.301] becomes [0.959, 1.323], 0.941 [0.885, 0.998] at a limit of 2 % becomes [0.881, 1.006] and 1.154 [1.007, 1.298] becomes [0.992, 1.342]. They are development results, and the report no longer states a difference on them. The t intervals were computed after the results were known.
 
 Repaired in `91036c9a`, `8df5f922` and the documents of iteration 100. The logs [iteration-095-plan-9](../../logs/test/iteration-095-plan-9.md), [iteration-097-grid-move](../../logs/test/iteration-097-grid-move.md) and [iteration-099-candidate](../../logs/test/iteration-099-candidate.md) have a dated correction at their end.
+
+## ERR-305 - The report said that no table of Light covers several frames
+
+Severity LOW, documents. Status CLOSED — VERIFIED against the text of the paper. Found on 2026-12-31 in iteration 100.
+
+`docs/research/README.md` said that no table of Light [86] covers several frames. Light repeats the entries of a short table in the next frames, and its form Global run-length codes them. Corrected in `a27e8571`. No result changes. The statement of what is new now names the conjunction of properties and is limited to the works that were checked.

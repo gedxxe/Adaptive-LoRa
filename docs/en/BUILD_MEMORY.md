@@ -261,6 +261,8 @@ The firmware image and remaining native suites were not run. Board recovery, tim
 
 **Documents.** Error entries ERR-164 to ERR-272 that are closed and iterations 089 to 094 moved to their index, with the full text at `cf534d5d`. The [first tests on boards](BENCH_RUNBOOK.md#the-first-tests-in-order) have one order, and the [handoff page](../agents/README.md#continue-on-another-computer) says how to continue on another computer. The workflow [`windows.yml`](../../.github/workflows/windows.yml) runs the setup page on Windows up to the serial port.
 
+**References.** The references and the RF sources were checked again at their source on 31 December 2026. References 90 to 92 are new, 86 to 89 are complete, and the [reading list](../references/README.md) gives the status of each. The sentence on Light was wrong (ERR-305, `a27e8571`). One close work of December 2026 (doi 10.1016/j.adhoc.2026.104366) could not be read and has to be obtained before a submission.
+
 **Checks of the documents.** `check_consistency.py`, `inventory.py`, `claims --check`, `figures.draw --check` and the record checks passed on macOS arm64. The complete check of `main` is in the [state](../agents/STATE.md#present-numbers).
 
 **Open.** The paper, the merge and its CI run. Everything on air is NOT MEASURED.

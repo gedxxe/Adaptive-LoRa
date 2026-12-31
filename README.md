@@ -41,8 +41,8 @@ Each part of this design is known by itself. Earlier work computes a schedule pe
 ([Haxhibeqiri et al., 2019](https://doi.org/10.1109/JIOT.2018.2878942)), repeats a grant
 ([Jiang et al., 2007](https://doi.org/10.1109/WICOM.2007.710)) or acknowledges a group of packets at once
 ([LoRaHART, 2025](https://doi.org/10.4230/LIPIcs.ECRTS.2025.10)).
-The contribution is their combination on one ordinary radio: the Gateway computes the span of each Beacon from the airtime it has left and from the readings that the Clients have announced.
-In a targeted search, not a systematic review, we found no LoRa network that does this.
+In the works that we checked, none has all of the following: a LoRa Gateway with one transceiver sends one Beacon that grants slots to all Clients for several frames, sets the number of these frames before each Beacon from its own airtime credit and the next samples that the Clients announced, and acknowledges the previous grants in the same packet. This was a targeted search, not a systematic review, and some close works could be read only as an abstract.
+In disturbed networks that the rule had not seen, this combination loses to a fixed calendar tuned for each network ([results](#main-result)).
 [Comparison with the closest works](docs/research/README.md#what-is-new)
 
 The report also derives what a transmit-time limit costs in slots, in waiting time and in age. With 128 Clients, a payload ceiling of 32 B and a limit of 1 %, a Client is assigned a slot or heard in an open one within 31 sent Beacons. This holds for a fixed list of Clients, one Gateway session, completed spans, at least two frames between Beacons, Clients that need at most 33 frames between their own packets, and a full search. It does not guarantee delivery (`ANALYTICAL`, [all conditions](docs/research/README.md#bound-on-the-wait)).
