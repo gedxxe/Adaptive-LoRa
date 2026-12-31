@@ -67,10 +67,12 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    ```powershell
    winget install --id Git.Git -e
    winget install --id Python.Python.3.11 -e
+   setx PLATFORMIO_CORE_DIR C:\pio
    ```
 
-   已安装的程序跳过对应的行。然后关闭并重新打开 PowerShell，使它能找到这些程序。目录路径要短、不含空格，且不在 OneDrive 中。
-   用户名含空格时，用 `C:\alora` 代替 `$HOME`。
+   已安装的程序跳过第一或第二行。第三行为 PlatformIO 的工具链指定短目录。使用默认目录时，安装会以 `WindowsLongPathError` 停止，
+   因为 Windows 的路径最多 260 个字符。对 `winget` 首次显示的条款回答 `Y`。然后关闭并重新打开 PowerShell，使这三行生效。项目目录的路径要短、不含空格，且不在 OneDrive 中。
+   用户名含空格时，用 `C:\` 代替 `$HOME`。
 
    ```powershell
    cd $HOME
@@ -87,7 +89,7 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    ```powershell
    cd $HOME/Adaptive-LoRa
    $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
-   function esppython { & "$HOME/.platformio/penv/Scripts/python.exe" @args }
+   function esppython { & "$env:PLATFORMIO_CORE_DIR/penv/Scripts/python.exe" @args }
    ```
 
 2. 在仓库外建一个私有目录，存放密钥和采集数据，不得提交到 Git。命令中使用 `$HOME/alora-private`，两种 shell 都适用。

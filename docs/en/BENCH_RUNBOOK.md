@@ -82,11 +82,14 @@ to the serial port ([job](../../.github/workflows/windows.yml)). With a clone fr
    ```powershell
    winget install --id Git.Git -e
    winget install --id Python.Python.3.11 -e
+   setx PLATFORMIO_CORE_DIR C:\pio
    ```
 
-   Skip a line whose program you have. Then close PowerShell and open it again, so that it finds
-   them. The folder must have a short path without spaces and must not lie in OneDrive. If your
-   user name holds a space, use `C:\alora` in place of `$HOME`.
+   Skip the first or second line if you have the program. The third one gives PlatformIO a short folder for its toolchain.
+   In the default folder the installation stops with `WindowsLongPathError`, because Windows allows 260 characters in a path.
+   Answer `Y` to the terms that `winget` shows once. Then close PowerShell and open it again, so that the three
+   lines take effect. The project folder needs a short path without spaces outside OneDrive. If your user name holds a
+   space, use `C:\` in place of `$HOME` for it.
 
    ```powershell
    cd $HOME
@@ -105,7 +108,7 @@ to the serial port ([job](../../.github/workflows/windows.yml)). With a clone fr
    ```powershell
    cd $HOME/Adaptive-LoRa
    $env:Path = (Resolve-Path .pio/host-venv/Scripts).Path + ';' + $env:Path
-   function esppython { & "$HOME/.platformio/penv/Scripts/python.exe" @args }
+   function esppython { & "$env:PLATFORMIO_CORE_DIR/penv/Scripts/python.exe" @args }
    ```
 
 2. Make a private folder outside the repository for keys and captures.

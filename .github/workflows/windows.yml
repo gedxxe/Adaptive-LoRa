@@ -66,6 +66,8 @@ jobs:
               '3.11 -e' = '3.11 -e --accept-package-agreements --accept-source-agreements --disable-interactivity' })
           py --list
           py -3.11 --version
+          # A new window reads the setting from the registry. The next steps of a job do not.
+          "PLATFORMIO_CORE_DIR=$([Environment]::GetEnvironmentVariable('PLATFORMIO_CORE_DIR', 'User'))" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
       # The runner has the checkout in its own folder, so the lines that clone and change the folder are left out.
       - name: Environment and packages
         run: |
@@ -83,7 +85,7 @@ jobs:
           . (Get-Block 'function esppython {')
           if (-not (esppython -m esptool version | Select-String '5.3.0' -SimpleMatch)) { throw 'The page names esptool 5.3.0' }
           . (Get-Block 'Get-FileHash .pio')
-          "{0:N0} MB in .platformio" -f ((Get-ChildItem "$HOME/.platformio" -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
+          "{0:N0} MB of tools" -f ((Get-ChildItem $env:PLATFORMIO_CORE_DIR -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB)
       - name: Credentials
         run: |
           . tools/ci/runbook.ps1
