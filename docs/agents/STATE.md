@@ -21,7 +21,7 @@ the records. Keep the row names.
 
 ## Scope of the current iteration
 
-**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is open since 31 December 2026 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299. Two tests in the model isolate parts of the design: the length of a span is near parity with a rule from the airtime limit, and the announced sampling times, with the rules that go with them, pay 4 to 8 % ([length](../../logs/test/iteration-102-span.md), [announced times](../../logs/test/iteration-102-announced.md)). With the calendar [tuned again](../../logs/test/iteration-102-calendar-retuned.md) the gain in the larger basic networks is 2 to 8 %, and a second simulator does not confirm it at 0.7 % with 128 Clients.
+**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is merged with pull requests 77 and 78 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299. Two tests in the model isolate parts of the design: the length of a span is near parity with a rule from the airtime limit, and the announced sampling times, with the rules that go with them, pay 4 to 8 % ([length](../../logs/test/iteration-102-span.md), [announced times](../../logs/test/iteration-102-announced.md)). With the calendar [tuned again](../../logs/test/iteration-102-calendar-retuned.md) the gain in the larger basic networks is 2 to 8 %, and a second simulator does not confirm it at 0.7 % with 128 Clients.
 
 | Part | Gate | Done when |
 |---|---|---|
@@ -92,12 +92,9 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 ## In flight
 
-| Work | State |
-|---|---|
-| `claude/100-wait-bound`, pull request 76 | The records of iteration 101 and the wait proof of ERR-309. Merge it first. |
-| `claude/102-faults` | Iteration 102: documents, wait proof, ALOHA record and the four repairs, on top of it |
+Nothing. Work on another computer starts from `main`.
 
-Iterations 091 to 100 and the record of plan 9 are merged with pull requests 63 to 75. The unmerged branches of iterations 096 to 099 hold variants of the rule and the wire that were not adopted. They are not on GitHub, and the work on another computer does not need them.
+Iterations 091 to 102 and the record of plan 9 are merged with pull requests 63 to 78. The unmerged branches of iterations 096 to 102 hold variants of the rule and the wire that were not adopted, and the code of experiments. They are not on GitHub, and the work on another computer does not need them.
 
 ## Next
 
