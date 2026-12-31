@@ -30,7 +30,7 @@ network beforehand and cannot react. A schedule reacts, but only as often as the
 
 One signed Beacon gives the slots and spreading factors of the next 2 to 32 frames to as many as 128 registered Clients. The Gateway chooses the span using its transmit-time limit and the announced sampling times. Clients without a slot can use the open part of a frame. The next Beacon acknowledges table slots and up to 31 receptions from open slots.
 
-The design targets industrial monitoring on one channel, where readings are small and a single Gateway can be acceptable. [Section 11](#11-from-the-model-to-an-industrial-trial) describes the validation still needed. Of the single-radio designs in [Table 1](#comparison-with-earlier-designs), some use fixed slots [13], [14] and some schedule data after a wake-up call [15], [30]. Other LoRa protocols place slots by the period of each node [68]–[70], one of them for a single-channel gateway [69]. Haxhibeqiri et al. [10] allocate the periodic slots of one node with one reply, and compute how long such a schedule should last from the airtime of the gateway. Here one Beacon does this for the whole network.
+The design targets industrial monitoring on one channel, where readings are small and a single Gateway can be acceptable. [Section 11](#11-from-the-model-to-an-industrial-trial) describes the validation still needed. Of the single-radio designs in [Table 1](#comparison-with-earlier-designs), some use fixed slots [13], [14], [90] and some schedule data after a wake-up call [15], [30]. Other LoRa protocols place slots by the period of each node [68]–[70], one of them for a single-channel gateway [69]. Haxhibeqiri et al. [10] allocate the periodic slots of one node with one reply, and compute how long such a schedule should last from the airtime of the gateway. Here one Beacon does this for the whole network.
 
 The earlier wire v8 format put slots only in the frame of the Beacon. At 1 % the intervening frames left empty calendar time, and a fixed calendar gave younger data in the model. Wire v9 assigns slots in those frames as well. Its study named the cases in which a calendar stayed ahead: many Clients at short periods, random samples, interference, lost DATA and drifting links. Wire v10 adds one part against each of them.
 
@@ -54,7 +54,7 @@ No result here has the last two classes.
 
 ### What is new
 
-A single-transceiver LoRa Gateway recomputes a multi-frame grant and group acknowledgment from its airtime credit and the next-sample announcements of individual Clients. The Gateway uses the same settings across the evaluated cells, starts with a Client registry, then learns their link and reporting state online. The tuned calendar gets initial links and periods offline.
+In the works that we checked, none has all of the following: a LoRa Gateway with one transceiver sends one Beacon that grants slots to all Clients for several frames, sets the number of these frames before each Beacon from its own airtime credit and the next samples that the Clients announced, and acknowledges the previous grants in the same packet. The Gateway uses the same settings across the evaluated cells, starts with a Client registry, then learns their link and reporting state online. The tuned calendar gets initial links and periods offline.
 
 1. **Online grants and feedback.** One scheduled Beacon gives the grants for 2 to 32 frames of 7.5 s and acknowledges the previous span. The Beacon can encode Clients in a compact list. The Gateway selects the table form and span before each transmission. Global and Light [86] also broadcast multi-frame schedules with group feedback. They minimize bulk collection time under a different traffic model. TS-LoRa [9] derives recurring slots at registration. LWB [65] recomputes round timing and slot maps from stream requests and packet capacity on a flooding network.
 2. **Cost of this packet format.** We calculate the shortest affordable span for single-slot entries and bound the number of sent Beacons until a slot or authenticated reception under the completed-calendar premises of Proposition 3. Proposition 4 gives a lower bound for a relaxation that excludes Gateway feedback airtime. The numerical estimate has no certified error bound.
@@ -82,6 +82,7 @@ that it hardly changes the age against the order of the due times when the sampl
 | Work | One radio at the gateway | Who gets a slot | SF | Acknowledgment | Protected schedule | Measured on air |
 |---|---|---|---|---|---|---|
 | Ngo et al. [13] | Yes | Every node, fixed | Fixed | None found | Yes | Yes, 3 nodes |
+| Espera et al. [90] | Yes, an SX1262 | Every node, fixed | Fixed, SF9 at 250 kHz | None found | None found | Yes, 5 nodes |
 | Coutinho et al. [14] | Yes | Every node, fixed | SNR margin and lost packets | Every few packets, no repeat | None found | Prototype |
 | Piyare et al. [15] | Yes | A woken cluster or one addressed node | Fixed | None | None found | Yes, 9 nodes |
 | Prapas et al. [30] | Yes | A woken cluster, without the nodes that report no data | One of two | None found | None found | No |
@@ -161,7 +162,7 @@ three nodes. An authenticated beacon starts the frame, every node has a fixed sl
 and the measured delivery was 96.93 to 98.77 %. Coutinho et al. [14] reserve
 superframe slots by address. Their packet forwarder sets SF and power from the stored
 SNR and the number of lost packets, and sends the new values in an acknowledgment
-after a configured number of packets. This is the closest work to our SF rule. Piyare
+after a configured number of packets. This is the closest work to our SF rule. Espera et al. [90] use the same board type as this project for a fixed TDMA cycle of 10 s with a beacon of 1 byte. They measured five vehicles on the road and estimate 97 nodes for that cycle with a collision model. Piyare
 et al. [15] give each node a second, short-range wake-up receiver, which a cluster head triggers. The
 gateway asks for the data of one node or of a cluster, and the nodes of a cluster send
 in the order of their numbers. Prapas et al. [30] extend this in a simulation: a node
@@ -170,7 +171,7 @@ closest single-radio work to our use of demand. Zhong and Nie [16] confirm each 
 nodes with one SX1278, and Bine and Aylon [17] compare a gateway with one SX1262 to
 one with two channels and lose 15 to 20 % of the packets of 20 devices without a
 schedule, although the nodes sense the channel first. None of these designs ranks the nodes by the age of their data or knows the
-demand before the frame starts.
+demand before the frame starts. The simplest alternative is polling: Ridho et al. [92] trigger one to four nodes in turn, and each packet then costs a packet of the gateway.
 
 **Beacons, slots and group acknowledgments.** The low-latency mode of IEEE 802.15.4e
 [29] has the frame that is closest to ours. In a star network each node has a time
@@ -256,9 +257,9 @@ request reports a packet that already waits. Our byte gives the time of a sample
 not exist yet, so the Gateway can place the slot after it. This helps only if the Client
 knows that time.
 
-**Multi-frame grants and group feedback.** Global and Light [86] broadcast a multi-frame plan for bulk data collection and use TS-LoRa group ACKs. Light lets nodes compute their part from the schedule inputs. GEOT [87] sends changes to a periodic TDMA program across multiple Gateways and SF groups. A2S2-LoRaWAN [88] gives groups periodic slotted ALOHA windows with aggregated acknowledgments and retries. LoRaHART [8] combines hardware-aware TDMA with multicast feedback and contention retries for periodic traffic.
+**Multi-frame grants and group feedback.** Global and Light [86] broadcast a multi-frame plan for bulk data collection and use TS-LoRa group ACKs. Light sends one entry (node, SF, slot) for each node and repeats it in the following frames. Global plans every transmission and encodes runs of frames in which a node keeps its slot. So a short table that grants slots in many frames is known for LoRa. The length of that plan follows from the amount of data and not from a transmit-time budget. GEOT [87] sends changes to a periodic TDMA program across multiple Gateways and SF groups. A2S2-LoRaWAN [88] gives groups periodic slotted ALOHA windows with aggregated acknowledgments and retries. LoRaHART [8] combines hardware-aware TDMA with multicast feedback and contention retries for periodic traffic.
 
-**Other scheduled LoRa.** TS-LoRa [9] computes slots from addresses and acknowledges a
+**Other scheduled LoRa.** Akporherhe and Almeida [91] run an adaptive TDMA frame on a LoRaWAN server. It changes as nodes join or leave and respects the duty cycle, by its abstract with first hardware tests. TS-LoRa [9] computes slots from addresses and acknowledges a
 frame with one packet. Its test used one-channel gateways. FREE [11] plans SFs and slots for bulk uploads and acknowledges them
 with a bitmap. LoRaHART [8] schedules known periodic traffic with a multicast
 bitmap and repeats at the next SF. RTPL [26] uses earliest deadline first. ATS-LoRa
@@ -1603,7 +1604,10 @@ work.
 83. A. Gorrela, S. V. Gudipudi, N. Choudhury, A. Hazarika, T. Ojha, and A. Jindal, "Frame-Aware Resilient ADR for Relay-Connected LoRaWAN IoT Networks," in *Proc. IEEE ICC Workshops*, 2026, pp. 1–6. [DOI](https://doi.org/10.1109/ICCWorkshops63917.2026.11586449). Abstract only.
 84. A. Gamage, J. C. Liando, C. Gu, R. Tan, and M. Li, "LMAC: Efficient Carrier-Sense Multiple Access for LoRa," in *Proc. ACM MobiCom*, 2020, pp. 1–13. [DOI](https://doi.org/10.1145/3372224.3419200). [Copy of an author](https://nws.sg/amalinda/publications/LoRa_LMAC_MobiCom.pdf). Searched for the points used.
 85. D. Croce, M. Gucciardo, S. Mangione, G. Santaromita, and I. Tinnirello, "Impact of LoRa Imperfect Orthogonality: Analysis of Link-Level Performance," *IEEE Commun. Lett.*, vol. 22, no. 4, pp. 796–799, Apr. 2018. [DOI](https://doi.org/10.1109/LCOMM.2018.2797057). [Accepted manuscript](https://zenodo.org/records/2571611). Read in full.
-86. D. Zorbas, C. Caillouet, K. Abdelfadeel Hassan, and D. Pesch, "Optimal Data Collection Time in LoRa Networks: A Time-Slotted Approach," *Sensors*, vol. 21, no. 4, art. 1193, 2021. [Publisher](https://www.mdpi.com/1424-8220/21/4/1193).
-87. G. A. Beletsioti et al., "Gateway Energy-Oriented TDMA for LoRa Networks," *Electronics*, vol. 14, no. 22, art. 4496, 2025. [Publisher](https://www.mdpi.com/2079-9292/14/22/4496).
-88. G. Yapar, T. Tugcu, and O. Ermis, "Time-Slotted ALOHA-based LoRaWAN Scheduling with Aggregated Acknowledgement Approach," in *Proc. FRUCT*, 2019. [DOI](https://doi.org/10.23919/FRUCT48121.2019.8981533). [Open copy](https://www.eurecom.fr/fr/publication/6039/download/sec-publi-6039.pdf).
-89. L. Tessaro, C. Raffaldi, M. Rossi, and D. Brunelli, "Lightweight Synchronization Algorithm with Self-Calibration for Industrial LoRa Sensor Networks," in *Proc. MetroInd4.0&IoT*, 2018. [DOI](https://doi.org/10.1109/METROI4.2018.8428309). [Open copy](https://arxiv.org/abs/1809.05604).
+86. D. Zorbas, C. Caillouet, K. Abdelfadeel Hassan, and D. Pesch, "Optimal Data Collection Time in LoRa Networks—A Time-Slotted Approach," *Sensors*, vol. 21, no. 4, Art. no. 1193, 2021. [DOI](https://doi.org/10.3390/s21041193).
+87. G. A. Beletsioti, K. F. Kantelis, A. Valkanis, P. Nicopolitidis, G. I. Papadimitriou, and M. Louta, "Gateway Energy-Oriented TDMA for LoRa Networks," *Electronics*, vol. 14, no. 22, Art. no. 4496, 2025. [DOI](https://doi.org/10.3390/electronics14224496).
+88. G. Yapar, T. Tugcu, and O. Ermis, "Time-Slotted ALOHA-based LoRaWAN Scheduling with Aggregated Acknowledgement Approach," in *Proc. 25th Conf. Open Innov. Assoc. (FRUCT)*, 2019, pp. 383–390. [DOI](https://doi.org/10.23919/FRUCT48121.2019.8981533). [Open copy](https://www.eurecom.fr/fr/publication/6039/download/sec-publi-6039.pdf).
+89. L. Tessaro, C. Raffaldi, M. Rossi, and D. Brunelli, "Lightweight Synchronization Algorithm with Self-Calibration for Industrial LoRa Sensor Networks," in *Proc. Workshop Metrol. Ind. 4.0 IoT (MetroInd4.0&IoT)*, 2018, pp. 259–263. [DOI](https://doi.org/10.1109/METROI4.2018.8428309). [Open copy](https://arxiv.org/abs/1809.05604).
+90. A. H. Espera, J. L. Banluta, P. C. L. Abar, G. J. N. Undangan, and A. M. Salazar, "Design and Hardware Performance of a LoRa-Based Vehicle Tracking System with Local Data Storage Infrastructure," *Sci. Rep.*, vol. 16, Art. no. 35964, 2026. [DOI](https://doi.org/10.1038/s41598-026-72477-z). Searched for the points used.
+91. O. Akporherhe and L. Almeida, "Toward Server-Side Scheduling on LoRaWAN," in *Proc. IEEE 22nd Int. Conf. Factory Commun. Syst. (WFCS)*, 2026, pp. 1–4. [DOI](https://doi.org/10.1109/WFCS67029.2026.11511621). Abstract only.
+92. S. Ridho, A. A. Dahlan, Y. Yustini, R. Rusfandi, and F. Ferdiansyah, "Evaluasi Kinerja Eksperimental Mekanisme Gateway-Polled Sequential Access (GPSA) pada Jaringan LoRa Multi-Node Single-hop untuk Aplikasi Internet of Things (IoT)," *Jurnal Teknologi*, vol. 25, no. 3, 2025. [DOI](https://doi.org/10.30811/teknologi.v25i3.8301). Abstract only.
