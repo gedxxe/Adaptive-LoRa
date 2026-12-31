@@ -2,7 +2,7 @@
 
 *Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway*
 
-[English](README.md) · [研究报告（英文）](docs/research/README.md) · [安装与现场测试](docs/zh-CN/BENCH_RUNBOOK.md)
+[English](README.md) · [研究报告（英文）](docs/research/README.md) · [安装与现场测试](docs/zh-CN/BENCH_RUNBOOK.md) · [在另一台电脑上继续（英文）](docs/agents/README.md#continue-on-another-computer)
 
 Adaptive-LoRa 是一套研究用固件：在一个 LoRa 网络中，由一台网关收集最多 128 块传感器板卡（称为客户端）的读数。网关与客户端是同一种 ESP32-S3 板卡，只有单个半双工收发器，同一时刻只能发送或接收，也只能工作在一个信道和一个扩频因子（SF）上。另一种方案是多通道集中器，它能同时接收多个信道和多个 SF。本项目研究的是，用调度把报文错开之后，一个普通收发器能做到什么程度，尤其是在报文丢失、链路较弱、设备重启时，读数能否保持新鲜。
 

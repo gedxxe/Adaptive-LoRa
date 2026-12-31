@@ -171,7 +171,7 @@ First the pair test (B1): does a sample arrive? Then the two-board test of the s
 how many slots go to the one live Client in each mode, and does the board choose the slots
 that the host code chooses? The replay of Gateway logs checks the Adaptive Mode table.
 
-1. The owner confirms RF setup and profile (B8) and handles the boards.
+1. The owner confirms the RF setup and the [RF profile](#glossary), the limits of the region (B8), and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order), rows B7 to B1. An agent can prepare the build and check the profile.
 3. Conformance test: [design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test).
 4. Copy the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) and write the
@@ -203,10 +203,10 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 
 ## The system
 
-One Gateway polls up to 128 registered Clients over one LoRa channel. All
-boards run the same image. A credential record selects the role.
+One Gateway polls up to 128 registered Clients (their IDs form its registry) over one LoRa channel. All
+boards run the same image. A credential record selects the role. The packet format has a number, wire v11, and boards with another one do not understand it.
 
-Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the ACKs for DATA received since the Beacon before. Each Client with a record sends
+Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the acknowledgments (ACKs) for DATA received since the Beacon before. There is no separate ACK packet. Each Client with a record sends
 encrypted DATA at the SF listed for its slot, the newest record first, with regular turns for the stored ones (ADR-126). The free time of each frame holds open
 slots at SF9 for Clients without a slot, and in Adaptive Mode, in rescue frames, one at SF10 for Clients that no longer hear the Beacon. In Adaptive Mode, up to 8 frames, the Gateway chooses the shortest span that
 the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the square of the gap to the next Beacon. The Client accepts an ACK only for the matching
@@ -244,6 +244,10 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | Tag echo | Previous DATA slot and part of its tag in the Beacon, needed for an ACK of an unconfirmed boot. |
 | Accepted | The Gateway application took the sample. An ACK covers this, a known duplicate and a permanent refusal, never a temporary one. It does not mean stored. |
 | Stored | The application wrote the sample to durable storage |
+| Wire version | The number of the packet format, now wire v11. It counts apart from the firmware version. |
+| RF profile | The region and band of a board with their limits: frequency, power, airtime, antenna gain. Without a valid one the radio stays off. [Profiles](../en/RF_PROFILES.md) |
+| EIRP | Radiated power with the antenna gain included and the feeder loss taken off |
+| Generation | One set of role images made together, with one key set. All boards of a network need the same one. |
 | Schedule revision | Header field for the calendar rules. Boards with another value refuse each other. |
 | Long-run test | A seeded host test over many frames, `soak` in code |
 

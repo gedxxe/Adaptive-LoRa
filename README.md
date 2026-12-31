@@ -2,7 +2,7 @@
 
 *Adaptive TDMA Scheduling for Point-to-Multipoint LoRa Networks with a Single-Radio Gateway*
 
-[简体中文](README.zh-CN.md) · [Research report](docs/research/README.md) · [Setup and field test](docs/en/BENCH_RUNBOOK.md)
+[简体中文](README.zh-CN.md) · [Research report](docs/research/README.md) · [Setup and field test](docs/en/BENCH_RUNBOOK.md) · [Continue on another computer](docs/agents/README.md#continue-on-another-computer)
 
 Adaptive-LoRa is research firmware for a LoRa network in which one Gateway collects readings from up to 128 sensor boards, called Clients. The Gateway is the same ESP32-S3 board as a Client and has a single half-duplex radio, so it either sends or receives, on one channel and at one spreading factor (SF) at a time. The alternative is a multichannel concentrator, which receives several channels and SFs at once. This project examines how far an ordinary radio can go when a schedule keeps the packets apart, and whether the readings stay recent when packets are lost, links are weak and equipment restarts.
 
