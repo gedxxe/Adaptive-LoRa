@@ -42,6 +42,7 @@ These files support retained results:
 | 098 | [The drain rule without the short step](test/iteration-098-step.md), refused, with the [outage runs](test/iteration-098-step-cure.csv) and the [ages](test/iteration-098-step-age.csv.gz) |
 | 098 | Checks at `b8f1ab84`: [image](build/iteration-098-build.log), native tests in [Adaptive](test/iteration-098-native.log) and [Rotation Mode](test/iteration-098-native-rotation.log), [Python tests](test/iteration-098-python.log) of `6218f6c1` |
 | 098 | [Fault runs of 13 h](test/iteration-098-fault-runs.log) at `c899a078` |
+| 100 | [Random faults in the complete firmware](test/iteration-100-random-faults.md) (`HOST_SM`), 72 runs in Adaptive Mode and 30 in Rotation Mode, one row for each seed |
 
 Older files are in Git only. Commit `c558ae8` holds the other logs of iterations 051 to 088, and `0f961f8` more of the first 085:
 
