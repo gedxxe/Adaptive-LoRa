@@ -152,9 +152,8 @@ and OpenAlex (title and abstract: LoRa or LoRaWAN with TDMA, time-slotted, age o
 - "age of information LoRa LoRaWAN scheduling duty cycle gateway downlink", "scheduled access versus fixed schedule without feedback age of information control overhead duty cycle limited network"
 - "polling protocol LoRa star network gateway polls sensor nodes sequentially half-duplex experiment", "LoRa TDMA protocol implementation gateway node testbed adaptive slot SX1262 SX1276"
 
-It added works 90 to 92. No design with all parts of the [first contribution](../research/README.md#what-is-new) was found. Two journal papers of 2026 have titles close to the topic, but neither text nor abstract could be opened, so they are not cited:
-G. Suman et al., a duty-cycle aware MAC protocol with bit mapping, *Ad Hoc Networks*, vol. 193 ([DOI](https://doi.org/10.1016/j.adhoc.2026.104366)), and M. A. Farmahini Farahani and M. Kargahi, software-defined time-slotted scheduling, *Pervasive and Mobile Computing*, vol. 122 ([DOI](https://doi.org/10.1016/j.pmcj.2026.102250)).
-They must be read before a submission.
+It added works 90 to 93. No design with all parts of the [first contribution](../research/README.md#what-is-new) was found. Of work 93 the publisher shows an abstract and excerpts of the method. A second reader opened them on the same day; the page refused the first reader. One more journal paper of 2026 has a title close to the topic, but neither text nor abstract could be opened, so it is not cited: M. A. Farmahini Farahani and M. Kargahi, software-defined time-slotted scheduling, *Pervasive and Mobile Computing*, vol. 122 ([DOI](https://doi.org/10.1016/j.pmcj.2026.102250)).
+Both must be read in full before a submission.
 
 ### Reading still needed
 
@@ -166,7 +165,7 @@ submission every work must be read in the published version.
 | In full | 5, 18, 85 |
 | Searched for the points used | 2, 3, 6, 8 to 11, 13 to 17, 21, 22, 27, 29 to 31, 34 to 38, 69, 71, 77, 84, 86 to 90 |
 | In part | 1, 4, 19, 26, 79 (one clause) and 80 (sections 4.1 to 4.3) |
-| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83, 91, 92 |
+| Abstract only | 7, 12, 20, 23, 24, 25, 28, 32, 33, 68, 70, 72 to 76, 78, 81 to 83, 91 to 93 |
 | 39 to 67 | The entry in the report says it |
 
 Works 21, 27, 37 and 38 were read as preprints, work 85 as the accepted manuscript, and work 29 as an IEEE draft of March 2010. For several works an open copy was read
