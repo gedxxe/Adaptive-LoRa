@@ -77,11 +77,19 @@ bool FlashRecordStore::begin(uint16_t network, uint16_t node, uint16_t gateway, 
             if (!blank && (slot > kMaxSkippedSectors || (firstWord & kFormat) != kFormat)) unexpectedUncommitted = true;
             continue;
         }
-        const uint32_t serial = get32(image + 4);
         if (!valid(image)) {
-            damaged |= uint64_t(1) << slot;
-            continue;
+            // A wrong read can also hit the contents. Only damage that every read repeats counts (ERR-314).
+            bool repaired = false;
+            for (uint8_t i = 1; i < kReads && !repaired; ++i) {
+                if (!readAgain(flash_, uint32_t(slot) * kDeliverySectorSize, image, kSnapshot)) return false;
+                repaired = get32(image + kSeal) == kCommitted && valid(image);
+            }
+            if (!repaired) {
+                damaged |= uint64_t(1) << slot;
+                continue;
+            }
         }
+        const uint32_t serial = get32(image + 4);
         if ((serial - 1) % kSectors != slot) return false;
         if (serial <= serial_) continue;
         serial_ = serial;

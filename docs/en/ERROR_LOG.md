@@ -1287,6 +1287,7 @@ Every queued line reserved 640 B regardless of its length. The console queues th
 The logger now packs complete lines by byte count in 10,240 B of queue storage. Each drain makes at most one write of at most 128 B and uses the reported TX space. The logger rejects a whole line if its text exceeds 638 B or there is insufficient queue space.
 
 The host checks are `status_during_gateway_startup_includes_health` in `test_runtime` and `test_gateway_burst_can_queue_more_than_sixteen_lines` in `test_serial_logger`. B1 and B3 still need a capture opened at startup and a slot-timing check on boards.
+
 ## ERR-312 - Missing or refused Gateway evidence could pass bench scoring
 
 Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of the scorer for wire v11.
@@ -1306,3 +1307,13 @@ Expected: a reception and a transmission match the row's boot and Gateway sessio
 Repair: `tools/capture_join.py` clears the pending wire v8 reception at Gateway BOOT, matches its Client boot, and attributes Client TX to a specific boot. Span TX with no session evidence takes the session only when the capture has one Gateway session and no Gateway BOOT; otherwise it keeps an unknown session and outcome. Invalid wire v11 rescue intervals are refused with exit code 2 and no input value in the diagnostic.
 
 Check: the boot, session and rescue interval regressions in `tools/test_capture_join.py` failed before the repair. The join suite passes on synthetic data. On the two measured captures of the first board pair the joined CSV is byte-identical to the one of the old join.
+
+## ERR-314 - One wrong read of a snapshot checksum kept a Client off the air
+
+Severity MEDIUM, delivery store. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found in an audit of the firmware.
+
+Expected: a single wrong read at the start neither keeps the radio off nor hides the newest snapshot (ERR-271). Observed: ERR-271 read the commit word again, but not the contents. A read that returned one wrong bit in the checksum of the newest committed snapshot marked its sector damaged. With no older snapshot `begin` failed; with an older one the scan refused to fall back past the newest. The Client then stayed in provisioning with `delivery_store_unavailable` until the next reset.
+
+Repair: `FlashRecordStore::begin` reads a committed sector with wrong contents up to two more times and counts it as damaged only if no read gives a committed, valid snapshot. A clean start still reads 65 times.
+
+Check: `a_bad_checksum_read_does_not_hide_the_newest_snapshot` in `test/test_delivery` failed before the repair, with one and with two snapshots.
