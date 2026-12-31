@@ -129,6 +129,42 @@
       "status": "SUPPORTED"
     },
     {
+      "id": "V11-stable-calendar",
+      "text": "In the 21 stable periodic networks of Plan 7 the data of wire v11 are 0.976 [0.974, 0.978] times as old as with the tuned calendar. The calendar is younger with 16 Clients and with 128 at 0.5 %.",
+      "scope": "Iteration 101, 40 paired seeds that were used before, newest sample only. Student t over seeds, not adjusted. Over all 123 networks 0.979 [0.977, 0.981], with 76 younger, 35 older and 12 open. In 91 of 123 the calendar has less time above two periods.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-101-basic-networks.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-101-basic-rows.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
+      "id": "V11-joint-ALOHA",
+      "text": "In the 20 networks of Plan 9 pure ALOHA, tuned for each network, has younger data than wire v11: the ratio of v11 to ALOHA is 1.972 [1.901, 2.046]. ALOHA delivers 34.4 % of the samples and v11 45.7 %.",
+      "scope": "Iteration 101, added after the results of Plan 9, 12 development seeds, eight records. ALOHA packets survive a collision with a lead of 6 dB, DATA of the schedule in a shared slot do not.",
+      "evidence": "MODEL",
+      "physical": false,
+      "artifacts": [
+        {
+          "path": "logs/test/iteration-101-basic-networks.md",
+          "evidence": "MODEL"
+        },
+        {
+          "path": "logs/test/iteration-101-joint-rows.csv.gz",
+          "evidence": "MODEL"
+        }
+      ],
+      "status": "SUPPORTED"
+    },
+    {
       "id": "V11-joint-calendar",
       "text": "With only the newest sample queued, wire v11 is older than the tuned calendar in the 40 joint development cells, overall and below a 1 % Gateway airtime limit.",
       "scope": "Four paired development seeds per cell. Overall ratio 1.132 [1.028, 1.249]. The exploratory split gives 1.322 [1.199, 1.461] below 1 % and 0.937 [0.868, 1.009] at 1 % or above. The last interval includes 1. It does not hold in unseen networks, where the ratio at 1 % or above is 1.329 [1.247, 1.416] (V11-unseen-calendar).",
