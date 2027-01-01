@@ -257,6 +257,7 @@ void MulticlientLink::startSession(uint64_t now) {
     boot_ = fresh;
     identity_ = {boot_, 0};
     feedback_.frame = 0;
+    telemetry_.ack = {};
     for (uint16_t p = 0; p < population_; ++p) {
         demand_[p] = {};
         peers_[p] = {};
@@ -1008,6 +1009,11 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         return;
     }
     ++telemetry_.authenticated;
+    if (!sameSession) {
+        telemetry_.ack = {};
+        telemetry_.confirmedDataSf = 0;
+        telemetry_.result = PayloadResult::NONE;
+    }
     if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
     if (continuous) acceptFeedback(next, incoming);
     else if (anchored_) loseAnchor();

@@ -29,6 +29,10 @@ struct FirmwareRuntimeTestAccess {
     }
     static PayloadPort& port(FirmwareRuntime& runtime) { return runtime.payload_; }
     static uint32_t logDrops(const FirmwareRuntime& runtime) { return runtime.log_.dropped(); }
+    static MulticlientTelemetry telemetry(const FirmwareRuntime& runtime) { return runtime.link_->telemetry(); }
+};
+struct MulticlientLinkTestAccess {
+    static void exhaustFrameNumbers(MulticlientLink& link) { link.nextFrame_ = UINT32_MAX; }
 };
 }  // namespace adaptive_lora
 
@@ -1335,6 +1339,79 @@ void client_shows_its_first_page_before_it_listens() {
     TEST_ASSERT_EQUAL_UINT(1, slow.radio.count(HardwareCall::START_RX));
 }
 
+void client_ack_page_drops_feedback_from_an_old_gateway_session() {
+    namespace v10 = beacon_frame::v10;
+    Device client;
+    client.nvs.provision(role(DeviceRole::CLIENT, 2));
+    client.runtime.setup();
+    loopAt(client, 0);
+
+    const auto config = role(DeviceRole::GATEWAY, 1);
+    soak::Credentials credentials(config, 8);
+    SecureLink gateway;
+    TEST_ASSERT_NULL(gateway.load(credentials, config, soak::soakEntropy));
+    const auto receive = [&](BeaconIdentity id, const v10::Beacon& beacon, uint64_t start) {
+        TEST_ASSERT_TRUE(gateway.sealSpan(id, beacon, client.radio.rxBytes, client.radio.packetLength));
+        const auto at = start + v10::beaconAir(beacon);
+        client.radio.signal(radio_irq::rxDone);
+        client.radio.irqTimeValid = true;
+        client.radio.irqTimeUs = at;
+        loopAt(client, at);
+        client.radio.signal(0, false);
+        return at;
+    };
+    constexpr uint64_t first = 10000000, span = 2 * uint64_t(v10::kFrameUs);
+    const auto session = gateway.newBoot(0);
+    TEST_ASSERT_NOT_EQUAL(0, session);
+    v10::Beacon beacon;
+    receive({session, 1}, beacon, first);
+    beacon.ackBack = 2;
+    beacon.m = 1;
+    beacon.bitmap.set(0);
+    receive({session, 3}, beacon, first + span);
+    TEST_ASSERT_EQUAL_UINT32(1, FirmwareRuntimeTestAccess::telemetry(client.runtime).ack.frame);
+
+    const auto newSession = gateway.newBoot(session);
+    TEST_ASSERT_GREATER_THAN_UINT32(session, newSession);
+    const auto at = receive({newSession, 1}, v10::Beacon{}, first + 2 * span);
+    DisplaySnapshot display;
+    display.config = role(DeviceRole::CLIENT, 2);
+    display.link = FirmwareRuntimeTestAccess::telemetry(client.runtime);
+    TEST_ASSERT_EQUAL_UINT32(newSession, display.link.session);
+    TEST_ASSERT_EQUAL_STRING("ACK N/A", formatOledStatus(display, at, 2).rows[2]);
+    TEST_ASSERT_EQUAL_STRING("AGE 0 S", formatOledStatus(display, at).rows[5]);
+}
+
+void gateway_ack_page_starts_empty_after_session_rollover() {
+    LinkPair pair(1, nullptr, nullptr);
+    uint8_t record[kRecordHeaderBytes + 1]{};
+    put32(record, 1);
+    put16(record + 4, 1);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(pair.client().port->submit(record, sizeof(record))));
+    auto& link = *pair.gateway().link;
+    pair.runFrames(12);
+    const auto before = link.telemetry();
+    TEST_ASSERT_NOT_EQUAL(0, before.data);
+    TEST_ASSERT_NOT_EQUAL(0, before.ack.frame);
+
+    // The other board's reset leaves Gateway totals and the last DATA timestamp intact.
+    pair.restart(1);
+    pair.tick();
+    TEST_ASSERT_EQUAL_UINT32(before.data, link.telemetry().data);
+    TEST_ASSERT_EQUAL_UINT64(before.peer.atUs, link.telemetry().peer.atUs);
+
+    MulticlientLinkTestAccess::exhaustFrameNumbers(link);
+    const auto limit = pair.now + 4 * uint64_t(beacon_frame::v10::kFrameUs);
+    while (link.telemetry().session == before.session && pair.now < limit) pair.tick();
+    DisplaySnapshot display;
+    display.config = role(DeviceRole::GATEWAY, 1);
+    display.link = link.telemetry();
+    TEST_ASSERT_GREATER_THAN_UINT32(before.session, display.link.session);
+    TEST_ASSERT_EQUAL_STRING("ACK N/A", formatOledStatus(display, pair.now, 2).rows[2]);
+    TEST_ASSERT_EQUAL_UINT32(before.data, display.link.data);
+    TEST_ASSERT_EQUAL_UINT64(before.peer.atUs, display.link.peer.atUs);
+}
+
 // Two signed Beacons, one own slot, then a Gateway that is off. The display draws only where the Client neither
 // sends nor waits for a Beacon, and it goes on through its pages during the search. The title is written only for a new page (ERR-034, ERR-036, ERR-038).
 void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
@@ -1620,6 +1697,8 @@ int main() {
     RUN_TEST(reboot_stops_the_radio_then_restarts_after_the_settle_time);
     RUN_TEST(gateway_display_stays_off_the_bus_during_beacon_and_data);
     RUN_TEST(client_shows_its_first_page_before_it_listens);
+    RUN_TEST(client_ack_page_drops_feedback_from_an_old_gateway_session);
+    RUN_TEST(gateway_ack_page_starts_empty_after_session_rollover);
     RUN_TEST(client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search);
     RUN_TEST(display_starts_again_after_a_bus_error_during_the_search);
     RUN_TEST(display_step_over_its_budget_stops_the_display);
