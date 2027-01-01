@@ -6,6 +6,7 @@
 // one that the Gateway sent, over the fake radio or from a serial log.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <unity.h>
 #include "common/protocol/demand_schedule.h"
 #include "common/protocol/span_schedule.h"
@@ -115,22 +116,23 @@ private:
 class SpanScheduleReplay {
 public:
     SpanScheduleReplay(uint16_t population, uint8_t ceiling, bool adaptiveSf,
-                       regulatory::AccessRules gatewayRules, regulatory::AccessRules clientRules, unsigned wire)
-        : population_(population), ceiling_(ceiling), adaptiveSf_(adaptiveSf),
+                       regulatory::AccessRules gatewayRules, regulatory::AccessRules clientRules, unsigned wire, bool rotation)
+        : population_(population), ceiling_(ceiling), adaptiveSf_(adaptiveSf), rotation_(rotation),
           gatewayRules_(gatewayRules), clientRules_(clientRules),
           extraBits_(wire >= 11 ? beacon_frame::v10::RescueRule::kBits : 0) {}
 
     unsigned firstFrames = 0;  // Spans with a list of first frames.
 
     void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
-        TEST_ASSERT_EQUAL_UINT(expected_.slots, checked_);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(expected_.slots, checked_, beaconContext_);
+        std::snprintf(beaconContext_, sizeof(beaconContext_), "Beacon frame %lu", static_cast<unsigned long>(frame));
         namespace ss = span_schedule;
         namespace bf = beacon_frame;
         const bool feedback = turn_ && frame - frame_ <= UINT8_MAX;
         ++turn_;
         uint8_t echoes = 0;
         for (unsigned p = 0; p < population_; ++p) echoes += echo_[p];
-        if (turn_ > 1) dead_.endFrame(demand_, sent_);
+        if (!rotation_ && turn_ > 1) dead_.endFrame(demand_, sent_);
         const auto limit = ss::echoLimit(demand_, population_, turn_);
         const ss::Feedback back = feedback ? ss::Feedback{expected_.slots, openAcks_, std::min(echoes, limit), extraBits_} : ss::Feedback{0, 0, 0, extraBits_};
         const auto sf = [&](uint8_t p) { return adaptiveSf_ ? demand_schedule::linkSf(links_[p], demand_[p]) : multiclient::kBaseSf; };
@@ -144,22 +146,29 @@ public:
         };
         const auto backlog = [&](uint8_t p) { return backlog_[p]; };
         const auto left = uint8_t(std::min<uint64_t>(ss::kMaxFrames, uint64_t(UINT32_MAX) - frame + 1));
-        ss::Rules rules;
-        rules.maxFrames = left;
-        rules.turnStart = turns_.start;
-        rules.turnRound = turns_.round;
-        ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap, rules);
-        builder.build(expected_, frame, turn_, back);
-        if (expected_.turns) turns_ = {expected_.nextStart, expected_.nextRound};
-        TEST_ASSERT_EQUAL_UINT(frames, expected_.frames);
-        // The log counts the entries that the Beacon carries apart from its list. The table also holds the members with a first frame.
-        TEST_ASSERT_EQUAL_UINT(entries, expected_.n - (expected_.turns ? 0u : expected_.members));
-        if (!expected_.turns && expected_.members) ++firstFrames;
-        TEST_ASSERT_EQUAL_UINT(slots, expected_.slots);
-        unsigned i = 0;
-        ss::forEachSlot(expected_, [&](const ss::Slot& slot, uint8_t offset) { slots_[i++] = {slot, offset}; });
+        unsigned expectedEntries;
+        if (rotation_) {
+            const auto maxBeaconAir = multiclient::airAtSf(kRadioPacketLimit, multiclient::kControlSf);
+            expectedEntries = startRotation(left, gap(maxBeaconAir), back, sf);
+        } else {
+            ss::Rules rules;
+            rules.maxFrames = left;
+            rules.turnStart = turns_.start;
+            rules.turnRound = turns_.round;
+            ss::Builder builder(demand_, sent_, population_, ceiling_, true, sf, rest, backlog, gap, rules);
+            builder.build(expected_, frame, turn_, back);
+            if (expected_.turns) turns_ = {expected_.nextStart, expected_.nextRound};
+            // The log counts entries apart from a list of first frames.
+            expectedEntries = expected_.n - (expected_.turns ? 0u : expected_.members);
+            if (!expected_.turns && expected_.members) ++firstFrames;
+            unsigned i = 0;
+            ss::forEachSlot(expected_, [&](const ss::Slot& slot, uint8_t offset) { slots_[i++] = {slot, offset}; });
+            dead_.begin(demand_, sent_, population_, frame);
+        }
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(expected_.frames, frames, beaconContext_);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(expectedEntries, entries, beaconContext_);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(expected_.slots, slots, beaconContext_);
         frame_ = last_ = frame;
-        dead_.begin(demand_, sent_, population_, frame);
         checked_ = openAcks_ = 0;
         std::fill(std::begin(echo_), std::end(echo_), false);
     }
@@ -179,23 +188,26 @@ public:
         TEST_ASSERT_LESS_THAN_UINT(population_, p);
         const bool open = beacon_frame::v10::openSlot(uint8_t(slot));
         // The other packets with this slot number use the control SF. Rescue DATA answers no table slot (ADR-125).
-        const bool rescue = extraBits_ && slot == beacon_frame::v10::kRescueSlot && sf == beacon_frame::v10::kRescueSf;
+        const bool rescue = !rotation_ && extraBits_ && slot == beacon_frame::v10::kRescueSlot && sf == beacon_frame::v10::kRescueSf;
         // A packet in the rescue slot can come after the span, before the next Beacon.
         TEST_ASSERT_TRUE(frame >= frame_ && (open || frame - frame_ < expected_.frames));
-        for (; last_ < std::min(frame, frame_ + expected_.frames - 1); ++last_) dead_.endFrame(demand_, sent_);
+        if (!rotation_) {
+            for (; last_ < std::min(frame, frame_ + expected_.frames - 1); ++last_) dead_.endFrame(demand_, sent_);
+        }
         if (!open) {
             TEST_ASSERT_LESS_THAN_UINT(expected_.slots, slot);
-            TEST_ASSERT_EQUAL_UINT(checked_, slot);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(checked_, slot, beaconContext_);
             const auto& want = slots_[checked_++];
-            TEST_ASSERT_EQUAL_UINT(frame - frame_, want.offset);
-            TEST_ASSERT_EQUAL_UINT(p, want.entry.position);
-            TEST_ASSERT_EQUAL_UINT(sf, want.entry.sf);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(want.offset, frame - frame_, beaconContext_);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(want.entry.position, p, beaconContext_);
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(want.entry.sf, sf, beaconContext_);
             if (!r.valid) TEST_ASSERT_EQUAL_INT(spare, want.entry.spare);
         }
         auto& demand = demand_[p];
         if (!r.valid) {
             if (spare) return;
             if (!r.heard) demand.lastTurn = turn_;
+            else if (rotation_) ds::poll(demand, frame, turn_, false, false, 0);
             else {
                 if (ss::sampleDue(demand, frame)) sent_[p] = frame;
                 dead_.empty(demand, frame);
@@ -207,29 +219,57 @@ public:
         boots_[p] = r.boot;
         if (adaptiveSf_ && std::isfinite(r.snr))
             ds::linkAnswer(links_[p], r.snr, sf, rescue ? uint8_t(0) : demand.duePolls, sameBoot,
-                           ss::timeIsFree(expected_.complete, expected_.frames), ss::kLink);
+                           !rotation_ && ss::timeIsFree(expected_.complete, expected_.frames), ss::kLink);
         backlog_[p] = backlog;
         sent_[p] = frame;
         const bool sameStream = r.stream && r.stream == streams_[p];
         const bool backfill = demand.delivered() && ((sameStream && ds::olderRecord(demand, frame, r.record))
                                                     || (r.stream && r.stream < streams_[p]));
         const auto next = accepts ? r.next : r.confirmed ? uint8_t(1) : ds::kNoHint;
-        if (!rescue) ss::slotAnswered(demand, frame, turn_, next, accepts);
-        else if (accepts) ss::rescueTaken(demand, frame, next);
-        if (rescue) dead_.rescued(p, frame);
-        if (!open) dead_.answer();
-        else if (!rescue) dead_.openAnswer(p);
+        if (rotation_) {
+            ds::poll(demand, frame, turn_, true, false, next);
+        } else {
+            if (!rescue) ss::slotAnswered(demand, frame, turn_, next, accepts);
+            else if (accepts) ss::rescueTaken(demand, frame, next);
+            if (rescue) dead_.rescued(p, frame);
+            if (!open) dead_.answer();
+            else if (!rescue) dead_.openAnswer(p);
+        }
         if (accepts && (!open || (openAcks_ < ss::kOpenAcks && frame - frame_ < ss::kMaxFrames))) {
             if (open) ++openAcks_;
             echo_[p] = echo_[p] || !r.confirmed;
         }
         if (r.fresh && !backfill) {
-            ss::recordTaken(demand, frame, r.record, sameStream);
+            if (rotation_) ds::sample(demand, frame, r.record, sameStream);
+            else ss::recordTaken(demand, frame, r.record, sameStream);
             if (r.stream) streams_[p] = r.stream;
         }
     }
 
 private:
+    template <typename Rate>
+    unsigned startRotation(uint8_t framesLeft, uint32_t gap, span_schedule::Feedback back, Rate rate) {
+        namespace v10 = beacon_frame::v10;
+        v10::Beacon beacon;
+        beacon.ceiling = ceiling_;
+        beacon.frames = uint8_t(std::clamp<uint32_t>(
+            gap, v10::kMinFrames, std::min(framesLeft, span_schedule::kEveryLength)));
+        beacon.m = back.slots;
+        beacon.o = back.open;
+        span_schedule::packRotation(beacon, population_, rotationCursor_, back.echoes, rate);
+        rotationCursor_ = (rotationCursor_ + beacon.n) % population_;
+        unsigned slot = 0;
+        for (uint8_t offset = 0; offset < beacon.frames; ++offset) {
+            for (const auto end = slot + beacon.count[offset]; slot < end; ++slot) {
+                const auto& entry = beacon.entries[slot];
+                slots_[slot] = {{entry.position, entry.sf, offset}, offset};
+            }
+        }
+        expected_.frames = beacon.frames;
+        expected_.slots = beacon.n;
+        return beacon.n;
+    }
+
     static uint32_t spacing(const regulatory::AccessRules& rules, uint32_t air, uint32_t burst) {
         const auto forRule = [&](regulatory::AccessRule rule) {
             if (!rule.active()) return uint64_t{1};
@@ -242,7 +282,7 @@ private:
 
     const uint16_t population_;
     const uint8_t ceiling_;
-    const bool adaptiveSf_;
+    const bool adaptiveSf_, rotation_;
     const regulatory::AccessRules gatewayRules_, clientRules_;
     const uint8_t extraBits_;
     demand_schedule::Client demand_[multiclient::kPopulationLimit]{};
@@ -254,8 +294,9 @@ private:
     struct ExpandedSlot { span_schedule::Slot entry; uint8_t offset; } slots_[span_schedule::kGroupSlots]{};
     span_schedule::DeadSpan dead_;
     uint32_t frame_ = 0, last_ = 0;
-    uint16_t turn_ = 0;
+    uint16_t turn_ = 0, rotationCursor_ = 0;
     unsigned checked_ = 0;
     uint8_t openAcks_ = 0;
+    char beaconContext_[32]{};
 };
 }  // namespace adaptive_lora::test

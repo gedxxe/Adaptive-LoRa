@@ -1520,4 +1520,4 @@ Severity LOW, schedule replay. Status CLOSED - VERIFIED (`HOST`). Iteration 104,
 
 A capture opened during an active span can begin with open summaries or DATA results before its first logged Beacon. Replay needs the session start and first Beacon to reconstruct the schedule. With a DATA result first, it reported a null replay object instead of explaining which input was missing.
 
-Replay now gives the same session-start diagnostic for a leading open summary, a slot result before the first Beacon, or a sent Beacon without its session-start event. `replay_requires_a_gateway_session_start` failed before the repair and passed after it. The interrupted input still exits with a failed replay and yields no conformance result.
+Replay now gives the same session-start diagnostic for a leading open summary, a slot result before the first Beacon, or a sent Beacon without its session-start event. `replay_requires_a_gateway_session_start` failed before the repair and passed after it. Replay still fails on a capture that starts mid-session and yields no conformance result.

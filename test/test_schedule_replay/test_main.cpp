@@ -2,8 +2,8 @@
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 // Replays a Gateway log through the schedule and compares every slot table.
 // The default is the example capture. For a board set
-// ADAPTIVE_LORA_REPLAY_LOG to gateway.log of an Adaptive Mode run that starts
-// with the first Beacon of a session.
+// ADAPTIVE_LORA_REPLAY_LOG to gateway.log of a run that includes the session
+// start and first Beacon. Wire v11 uses the scheduler named by the Gateway.
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -59,7 +59,7 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
     const regulatory::Profile* profile = nullptr;
     uint32_t begun = 0, session = 0, beacon = 0;
     uint16_t population = 0;
-    bool adaptiveSf = true;
+    bool adaptiveSf = true, rotation = false;
     unsigned spans = 0, sessionSpans = 0, lines = 0;  // Spans of this session, and slot lines of the last span.
     for (std::string line; std::getline(log, line);) {
         const auto fields = parse(line);
@@ -67,7 +67,9 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
         if (event == fields.end()) continue;
         const auto& name = event->second;
         if (name == "SCHEDULE_CONFIG") {
-            TEST_ASSERT_EQUAL_STRING("adaptive", fields.at("scheduler").c_str());
+            const auto& scheduler = fields.at("scheduler");
+            rotation = wire == 11 && scheduler == "rotation";
+            TEST_ASSERT_TRUE_MESSAGE(rotation || scheduler == "adaptive", "Unsupported capture scheduler");
             population = uint16_t(number(fields, "registered_count"));
             adaptiveSf = !fields.count("sf_policy") || fields.at("sf_policy") == "DATA_SNR";
         } else if (name == "RF_PROFILE") {
@@ -78,13 +80,13 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
         } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
             requireReplayStart(next && next == begun);
-            if (next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
+            if (!rotation && next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
             if (next != session) {
                 sessionSpans = 0;
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
                 TEST_ASSERT_NOT_NULL(profile);
                 rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
-                    regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false), wire));
+                    regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false), wire, rotation));
                 session = next;
             }
             beacon = number(fields, "frame_id");
@@ -112,7 +114,8 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
                 r.record = uint16_t(number(fields, "record"));
                 r.next = uint8_t(number(fields, "next"));
                 r.snr = std::strtof(fields.at("snr_db").c_str(), nullptr);
-                accepts = result == "accepted" || result == "persisted" || result == "record_duplicate";
+                accepts = result == "accepted" || result == "persisted" || result == "record_duplicate" ||
+                          result == "application_discarded";
                 backlog = number(fields, "backlog");
             } else {
                 TEST_ASSERT_TRUE(result == "unanswered" || result == "not_heard");
@@ -248,6 +251,43 @@ void answers_build_the_same_span_tables(bool restarted) {
 
 void recorded_v11_answers_build_the_same_span_tables() { answers_build_the_same_span_tables(false); }
 
+void rotation_polls_build_the_same_tables(regulatory::ProfileId profile, uint16_t registered, unsigned frames) {
+    auto site = attenuatedSite();
+    site.profile = profile;
+    const auto* rf = regulatory::find(profile);
+    site.revision = rf->revision;
+    LinkPair net(1, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr,
+                 registered, nullptr, ScheduleMode::ROTATION, site);
+    net.snrDb = -12;
+    std::stringstream recording;
+    recording << "event=RF_PROFILE,profile=" << rf->name << '\n'
+              << "event=SCHEDULE_CONFIG,registered_count=" << registered << ",scheduler=rotation,sf_policy=DATA_SNR\n";
+    net.serialCapture = [&](size_t node, const std::string& bytes) { if (!node) recording << bytes; };
+    auto& port = *net.client().port;
+    uint16_t record = 0;
+    while (net.now < frames * uint64_t(span_schedule::kFrameUs)) {
+        if (!port.pending()) {
+            uint8_t sample[8]{};
+            put32(sample, 1);
+            put16(sample + 4, ++record);
+            TEST_ASSERT_TRUE(port.submit(sample, sizeof(sample)) == SubmitResult::QUEUED);
+        }
+        net.tick();
+    }
+    TEST_ASSERT_GREATER_THAN_UINT(3, net.clientDataTx);
+    const auto spans = replaySpans(recording, 1, 11);
+    TEST_ASSERT_GREATER_THAN_UINT(3, spans);
+    std::printf("REPLAY_ROTATION,spans=%u,differences=0\n", spans);
+}
+
+void recorded_rotation_polls_build_the_same_span_tables() {
+    rotation_polls_build_the_same_tables(regulatory::ProfileId::US_FCC_15_249, 24, 72);
+}
+
+void recorded_duty_limited_rotation_polls_build_the_same_span_tables() {
+    rotation_polls_build_the_same_tables(regulatory::ProfileId::ID_920_923, 96, 250);
+}
+
 // From its second session on, an Adaptive Gateway listens for the old frame grid in the first span and writes no slot line.
 void the_span_that_only_listens_does_not_stop_the_replay() { answers_build_the_same_span_tables(true); }
 
@@ -368,6 +408,8 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(logged_slot_tables_follow_the_schedule);
     RUN_TEST(recorded_v11_answers_build_the_same_span_tables);
+    RUN_TEST(recorded_rotation_polls_build_the_same_span_tables);
+    RUN_TEST(recorded_duty_limited_rotation_polls_build_the_same_span_tables);
     RUN_TEST(the_span_that_only_listens_does_not_stop_the_replay);
     RUN_TEST(recorded_rescue_data_is_no_answer_to_a_slot);
     RUN_TEST(recorded_lists_of_first_frames_build_the_same_span_tables);
