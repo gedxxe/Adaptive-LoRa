@@ -13,9 +13,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 103 |
-| Last error entry | ERR-337 |
+| Last error entry | ERR-338 |
 | Last decision | ADR-131 |
-| Next numbers | Iteration 104, ERR-338, ADR-132 |
+| Next numbers | Iteration 104, ERR-339, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -224,7 +224,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   whether the board chooses the slots
   and SFs that the host code chooses from the same poll results. The first part needs only the Gateway log: `python tools/capture_join.py <folder> --slots 2`. The
   second one uses the replay, on a computer with a C++ compiler: `ADAPTIVE_LORA_REPLAY_LOG=<gateway.log>
-  pio test -e native -f test_schedule_replay`. After B1.
+  pio test -e native -f test_schedule_replay`. After B1. The replay starts at the last Gateway session start in the log and also replays Rotation Mode (ERR-338). With a registry of one Client, the Adaptive Mode capture of the close-range Gateway reset run replayed 35 spans with no differing table. The registry of 128 and the Rotation Mode capture are open.
   [Design](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test)
 - **Selection time.** Read `selection_us_max` of a Gateway with 128 Clients before any claim about lists on a board. Above 400 ms the
   Gateway builds the next 32 tables without a list. If one of these is also too slow, it takes 32 tables of Rotation Mode (ERR-259). `beacons_unprepared` in `HEALTH` counts each missed preparation. On the host the worst of 400 random tables took 5.9 ms at `d705b9a`, and 0.32 ms in another set of 400 states after `0a1cc0c`. Since ADR-128 a crowded table with a backlog is searched twice, which takes about twice as long.
