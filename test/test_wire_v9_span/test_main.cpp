@@ -241,6 +241,17 @@ public:
     uint32_t session = 0;
 };
 
+// The Gateway sends the Beacons. Its display showed SEARCH for ever, because it never anchors (ERR-316).
+void a_gateway_never_searches_for_a_beacon() {
+    ScriptedClient client;
+    v10::Beacon beacon;
+    beacon.frames = 32;
+    client.hear(1, 20000000, beacon);
+    const auto& gateway = *client.pair.gateway().link;
+    for (const uint64_t now : {uint64_t(0), uint64_t(20000000), uint64_t(3600000000)}) TEST_ASSERT_FALSE(gateway.searchingForBeacon(now));
+    TEST_ASSERT_FALSE(client.pair.client().link->searchingForBeacon(20000000 + v10::beaconAir(beacon)));
+}
+
 void link_loss_waits_three_announced_maximum_spans() {
     ScriptedClient client;
     v10::Beacon beacon;
@@ -590,6 +601,7 @@ int main() {
     RUN_TEST(a_list_member_outside_the_registry_is_never_sealed);
     RUN_TEST(a_client_refuses_turns_with_another_ceiling);
     RUN_TEST(client_paces_consecutive_open_attempts);
+    RUN_TEST(a_gateway_never_searches_for_a_beacon);
     RUN_TEST(link_loss_waits_three_announced_maximum_spans);
     RUN_TEST(misses_one_long_span_and_matches_the_open_ack_after_240_seconds);
     RUN_TEST(each_record_has_one_attempt_after_a_missed_beacon);
