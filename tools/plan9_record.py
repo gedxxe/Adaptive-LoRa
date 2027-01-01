@@ -5,6 +5,7 @@
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -132,6 +133,8 @@ def main():
             check_record(record, result)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
+    if os.name == "nt":
+        sys.stdout.reconfigure(encoding="utf-8")
     print(result)
 
 

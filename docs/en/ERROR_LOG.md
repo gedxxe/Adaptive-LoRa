@@ -61,7 +61,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1 | ERR-319, ERR-320, ERR-321, ERR-322, ERR-323, ERR-324, ERR-325 | During Client airtime wait, the Gateway shows time since its last DATA and the Client distinguishes Beacon reception from the local send hold. Check both DATA and ACK pages against the capture during steady delivery and after each board resets. Check the full wait labels at the largest node ID. |
-| B1 | ERR-332 | After a confirmed DATA, let a later attempt lose its feedback and the Client lose its Beacon anchor. The DATA page shows `ACK UNKNOWN`. |
+| B1 | ERR-336 | After a confirmed DATA, let a later attempt lose its feedback and the Client lose its Beacon anchor. The DATA page shows `ACK UNKNOWN`. |
 | B6, B11 | ERR-326, ERR-327 | Provisioning has one screen. A radio fault or restart hold stays in place until recovery, then LINK is the first status page. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
@@ -1442,7 +1442,39 @@ The scorer now uses receipt times and joined DATA and ACK identities to report t
 
 `test_v11_scheduled_both_reset_uses_shared_receipt_times` and `test_v11_checkpoint_keeps_reset_recovery_evidence` failed before the repair and passed after it. The scorer also checks a prefix that ends before recovery, missing ACKs and an extra BOOT.
 
-## ERR-329 - Resume skipped an interrupted queue step
+## ERR-329 - Study runners required POSIX process and file locks on Windows
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/v10_joint_study.py` and `tools/v11_unseen_study.py`, wire v11.
+
+A Windows operator could stop at the missing `fcntl` import before creating or reopening a study. The worker and engine launch and timeout paths also used POSIX commands. Windows now uses byte-range locks for the study and its worker slots, native process tree cleanup, and native timing and executable names for plan 9.
+
+`test_fresh_study_builds_both_engines_before_recording_identity` and `test_lost_lock_is_no_failure` failed before the fix and passed after it. A Windows smoke test recorded an error from a simulated plan 8 engine, ended a timed-out plan 9 process with its child, and reused the slot. A short model run also built and started both native plan 9 executables.
+
+## ERR-330 - A transient Windows rename error stopped study publication
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/experiments/study_io.py`, wire v11.
+
+Windows could refuse the atomic move of a staged result folder with access denied. The study now retries access and sharing errors with 0.30 s of total backoff. Plan 8 checks its publication deadline before each attempt. Permanent errors still propagate.
+
+`test_a_kill_after_the_output_keeps_the_study_complete` and `test_publish_retries_a_windows_sharing_violation` failed before the fix and passed after it.
+
+## ERR-331 - Windows line endings disagreed with study hashes
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/v10_joint_study.py` and `tools/v11_unseen_study.py`, wire v11.
+
+Plan 8 hashed frozen settings with LF, but text mode wrote CRLF on Windows. Plan 9 used the same text mode for scenarios, whose literal bytes are hashed by the engine. The runners now write LF for published study files and plan 9 scenarios.
+
+`test_a_kill_during_the_freeze_does_not_block` failed before the fix and passed after it. `test_engine_receives_the_bytes_used_to_hash_the_scenario` checks the actual scenario bytes at process launch. Both native plan 9 executables also reported the hash of the generated scenario in a short model run.
+
+## ERR-332 - Plan 9 report output failed with redirected Windows stdout
+
+Severity LOW, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/plan9_record.py`, wire v11.
+
+The report contains a square root sign. With Windows stdout redirected to a pipe or file using code page 1252, the report ended with `UnicodeEncodeError`. Both command forms now write UTF-8 on Windows.
+
+`test_both_ways_to_call_it_work` failed before the fix and passed after it with code page 1252 selected for redirected stdout.
+
+## ERR-333 - Resume skipped an interrupted queue step
 
 Severity MEDIUM, bench queue. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_queue.py`.
 
@@ -1450,7 +1482,7 @@ With `on_failure=continue`, a Ctrl+C in a sleep step recorded exit 130 as a fail
 
 The queue pauses on an interrupted step and retries it on resume. It recognizes exit 130, signal exits and the Windows Ctrl+C exit status. `test_interrupted_sleep_is_retried_even_with_continue_policy` failed before the repair and passed after it.
 
-## ERR-330 - The reset scorer counted buffered DATA from before BOOT
+## ERR-334 - The reset scorer counted buffered DATA from before BOOT
 
 Severity LOW, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_acceptance.py`, wire v11.
 
@@ -1458,7 +1490,7 @@ One USB receipt chunk can contain the end of a Client DATA line from the old boo
 
 The scorer uses Client stream order to select the post-BOOT Beacon, DATA, airtime wait and matching ACK. It still reports elapsed time from the receipt clock. `test_v11_client_data_milestone_uses_rows_after_boot` failed before the repair and passed after it.
 
-## ERR-331 - Missing feedback hid an exhausted recovery window
+## ERR-335 - Missing feedback hid an exhausted recovery window
 
 Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_acceptance.py`, wire v11.
 
@@ -1466,7 +1498,7 @@ The Gateway supplied eight eligible table slots and sent a later Beacon. The Cli
 
 The scorer can close the window from the Gateway's later Beacon transmission and a complete Client stream that continues past it. `test_v11_missing_feedback_beacons_after_eighth_slot_fail_complete_capture` failed before the repair and passed after it.
 
-## ERR-332 - The DATA page kept an old result after the Client lost its anchor
+## ERR-336 - The DATA page kept an old result after the Client lost its anchor
 
 Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `MulticlientLink`, firmware 0.4.0-alpha.1, wire v11.
 
@@ -1474,7 +1506,7 @@ A Client confirmed one DATA, sent a later record and lost its Beacon anchor befo
 
 Finishing pending attempts on anchor loss now also sets the display result to `ACK UNKNOWN`. A new Gateway session clears the outcome again. `client_data_page_reports_unknown_when_pending_ack_expires` in `test_runtime` failed before the repair and passed after it.
 
-## ERR-333 - Resume reran a finalized capture when its runner died
+## ERR-337 - Resume reran a finalized capture when its runner died
 
 Severity MEDIUM, bench queue. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_queue.py`.
 

@@ -158,6 +158,18 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
 
+   在 Windows 上运行完整工具测试套件时，使用同一 Python 环境。
+   编译器测试接受 `CXX`，其值为支持 GCC 风格选项、本机 C++17 编译器或包装程序的路径或可执行文件名。
+   PATH 中的 `g++` 版本过旧时，在当前 PowerShell 会话中设置该变量。
+
+   ```sh
+   python -m unittest discover -s tools -v
+   ```
+
+   计划 8 的 POSIX shell 和进程组测试预计跳过 3 项。缺少 RadioLib 7.8.1 源码时也会跳过交叉检查。
+   缺少 C++17 编译器或 Windows 编译运行探测失败时，需要该工具链的测试可能跳过。
+   完整测试套件使用模拟端口。
+
    至此电脑准备完毕。接下来需要板卡和天线。
 
 <a name="before-powering-a-board"></a>
