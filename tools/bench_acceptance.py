@@ -1233,7 +1233,7 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
             if ranks:
                 best = min(ranks)
                 detail.append(f"confirmed by eligible opportunity {best}/{RECOVERY_TURNS} (runbook)" if best
-                              else f"confirmed before the {RECOVERY_TURNS}-opportunity count started (runbook)")
+                              else f"confirmed DATA used a slot announced before the {RECOVERY_TURNS}-opportunity count (runbook)")
                 recovered += best <= RECOVERY_TURNS
                 failures += best > RECOVERY_TURNS
             elif len(eligible) >= RECOVERY_TURNS:

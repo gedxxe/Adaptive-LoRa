@@ -984,8 +984,9 @@ The scorer uses the host receipt of the Gateway Beacon for each slot. In
 `reset-client` it starts counting at the Client BOOT receipt plus the startup
 airtime allowance. The allowance comes from the RF profile and the DATA
 ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, and is zero
-without an airtime limit. A confirmation before the allowance ends can
-pass. For the other reset cases it counts from the applicable BOOT receipt.
+without an airtime limit. DATA sent in a slot announced before counting
+starts can pass with a matching ACK. For the other reset cases it counts
+from the applicable BOOT receipt.
 
 The recovery lines report elapsed seconds from the end of each pulse to
 BOOT, the first sent Gateway Beacon after a Gateway reset, the first
