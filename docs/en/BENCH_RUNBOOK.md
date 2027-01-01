@@ -933,7 +933,7 @@ even when every scored check passes. Default acceptance requires `COMPLETE`.
 
 ## Score a hardware acceptance run
 
-`bench_acceptance.py` reads one capture of all boards and the joined CSV. It checks span timing, delivery and airtime. Check the registry order, slot gaps and reset recovery manually against the limits below. Use one image and
+`bench_acceptance.py` reads one capture of all boards and the joined CSV. It checks span timing, delivery, airtime and scheduled reset recovery. Check the registry order and slot gaps manually against the limits below. Use one image and
 one credential generation in a run. Start the capture while both boards
 already run, so that their first BOOT is not in it. The four runs take
 39,000 s (10 h 50 min) without preparation.
@@ -966,30 +966,50 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
 
-A confirmed sample was accepted by the application and acknowledged, once
-each. Check a reset run manually against all of these:
+A confirmed sample was accepted by the application and acknowledged. An
+acknowledged repeat counts after the application has accepted the record.
+For wire v11 with a recorded `--reset` pulse, the scorer checks:
 
 - exactly one BOOT on each board that you reset, none on any other board;
-- for each affected Client one confirmed sample before the reset and one in
-  its first eight slots afterwards. After a Gateway reset every Client is
+- for each affected Client one confirmed sample before the pulse starts and
+  another by its eighth eligible table slot. A confirmed open DATA can
+  meet the limit before the eighth table slot ends. After a Gateway reset every Client is
   affected, after a Client reset only that Client;
 - the later sample has a new Gateway session after a Gateway reset, and a new
   Client boot after a Client reset;
 - two Gateway sessions in the capture for `reset-gateway` and `reset-both`,
   one for `reset-client`.
 
-Eligible slots count by the Gateway Beacon timestamp on the
-capture clock. In `reset-client` count from the Client BOOT timestamp
-plus its wait for airtime: up to 311 s for
-`ID_920_923` and 32 B, and zero for a profile without a duty window. For the other reset cases count from the applicable BOOT timestamp.
-Use a common clock for the board reset and Gateway Beacon observations.
+The scorer uses the host receipt of the Gateway Beacon for each slot. In
+`reset-client` it starts counting at the Client BOOT receipt plus the startup
+airtime allowance. The allowance comes from the RF profile and the DATA
+ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, and is zero
+without an airtime limit. DATA sent in a slot announced before counting
+starts can pass with a matching ACK. For the other reset cases it counts
+from the applicable BOOT receipt.
+
+The recovery lines report elapsed seconds from the end of each pulse to
+BOOT, the first sent Gateway Beacon after a Gateway reset, the first
+matching Client Beacon reception, the first Client DATA start after a Client
+reset, and the first confirmed DATA reception and its matching ACK. The
+Client line also reports the profile allowance and the last logged airtime
+deferral before its first DATA start, when present. The pass limit is eight
+eligible slots. Individual elapsed times have no pass limit.
+
+The pulse and all serial chunks use the capture host's monotonic clock.
+Each line takes the timestamp of the chunk containing its final byte.
+The scorer bounds observed variation using the range of host receipt minus
+firmware uptime within each board boot. Absolute delay through the firmware
+log queue and USB is unknown. For button resets or missing journals,
+check the list by hand with a common clock for the reset and Beacon
+observations.
 
 The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
 code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
 that the files could not be read. Without instrument files it leaves
 `tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED. Scheduled reset recovery is also NOT MEASURED by this scorer. It does not match each `V11_DATA_RX` with its own `V11_ACK`: do that
-by hand for the samples around a reset. A lost line of the first Beacon in the log does not fail a check. A BOOT line at the start of the
+MEASURED. A recovery check with insufficient capture evidence also prints
+NOT MEASURED. A BOOT line at the start of the
 capture means that opening the port reset the board. The reset check then fails: repeat the run with a
 connection that does not reset the board, or report the failure and its
 cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)

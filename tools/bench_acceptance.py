@@ -14,14 +14,14 @@ import re
 
 try:
     from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
-    from .capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix
+    from .capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix, span_client_event_rows
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
     from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
-    from capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix
+    from capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix, span_client_event_rows
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -796,6 +796,11 @@ def span_results(logs, joined, nodes, meta, timing_path, timebase_path, wire):
     if meta["evidence"] == "PHYSICAL":
         measured = physical_airtime_evidence(measured, envelopes, timebase_path)
     results.extend((slots, accounted, measured))
+    return results
+
+
+def unclocked_span_recovery(logs, meta, wire):
+    results = []
     for role in ("gateway", "client"):
         criterion = role + "_reset_recovery"
         if meta["case"] in ("reset-" + role, "reset-both"):
@@ -1013,8 +1018,240 @@ def receipt_times(directory, record, name, raw, *, incomplete=False):
         offset += len(line)
         while ends[index] < offset:
             index += 1
-        result.append(stamps[index])
+        if log_lines(line)[0]:
+            result.append(stamps[index])
     return result
+
+
+def receipt_variation(events, stamps):
+    """Bound the observed within-boot change in host minus firmware time."""
+    low = high = None
+    widest = pairs = 0
+    for row in events:
+        if row.get("event") == "BOOT":
+            low = high = None
+        if "uptime_us" not in row:
+            continue
+        offset = stamps[id(row)] - int(row["uptime_us"]) * 1000
+        if low is None:
+            low = high = offset
+        else:
+            low, high = min(low, offset), max(high, offset)
+            widest = max(widest, high - low)
+            pairs += 1
+    return widest if pairs else None
+
+
+def span_client_hold_ns(profile, ceiling):
+    """The time for the startup airtime account to earn the largest DATA reservation."""
+    hold = 0
+    burst = span.data_us(ceiling, 10) + span.RESERVE_US
+    for window, limit in filter(None, access_rules(profile, False)):
+        if window > 60_000_000 and burst < limit:
+            refill = window + (window + 9_999) // 10_000  # AirtimeAccountant::refillWindow.
+            hold = max(hold, (burst * refill + limit - burst - 1) // (limit - burst))
+        else:
+            hold = max(hold, window + (window + 63) // 64)  # Full rolling account at boot.
+    return hold * 1000
+
+
+def span_reset_session(gateway, boot):
+    """Choose the session started after the observed Gateway BOOT."""
+    rows = gateway[gateway.index(boot) + 1:]
+    started = next(iter(select_events(rows, "V11_SESSION", "started")), None)
+    first = next((row for row in rows if row.get("event") == "V11_BEACON_TX" and row.get("result") == "sent"
+                  and (started is None or row["session"] == started["session"])), None)
+    return first, first["session"] if first is not None else (started["session"] if started else None)
+
+
+def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, joined, *, incomplete=False):
+    fallback = unclocked_span_recovery(logs, meta, 11)
+    case = meta["case"]
+    if not case.startswith("reset-"):
+        return fallback
+    if not record.get("reset_pulses"):
+        return [missing(r.name, "no scheduled reset pulse recorded") if case in ("reset-" + role, "reset-both") else r
+                for role, r in zip(("gateway", "client"), fallback)]
+    reset_client = meta.get("reset_client_id")
+    if case in ("reset-client", "reset-both"):
+        require(reset_client in nodes, "reset_client_id must name a captured Client")
+    client_name = names[nodes.index(reset_client) + 1] if reset_client in nodes else None
+    targets = {role: name for role, name in (("gateway", "gateway"), ("client", client_name))
+               if case in ("reset-" + role, "reset-both")}
+    pulses = {}
+    for pulse in record["reset_pulses"]:
+        name = pulse.get("role")
+        start, end = pulse.get("started_monotonic_ns"), pulse.get("ended_monotonic_ns")
+        if (name not in targets.values() or name in pulses or type(start) is not int
+                or type(end) is not int or not 0 <= start <= end):
+            return [check(r.name, False, "reset pulse records disagree with the run") if role in targets else r
+                    for role, r in zip(("gateway", "client"), fallback)]
+        pulses[name] = (start, end, pulse.get("scheduled_seconds"))
+    if case == "reset-both" and len(pulses) == 2:
+        (start_a, end_a, second_a), (start_b, end_b, second_b) = pulses.values()
+        if second_a != second_b or max(start_a, start_b) > min(end_a, end_b):
+            return [check(r.name, False, "Gateway and Client reset pulses did not overlap") for r in fallback]
+
+    stamps = {}
+    for name, events in logs.items():
+        try:
+            times = receipt_times(directory, record, name, streams[name], incomplete=incomplete)
+        except (KeyError, OSError, ValueError):
+            times = None
+        if times is None or len(times) != len(events):
+            return [missing(r.name, "serial receipt times are incomplete") if role in targets else r
+                    for role, r in zip(("gateway", "client"), fallback)]
+        stamps.update((id(row), time) for row, time in zip(events, times))
+
+    def stamp(row):
+        return stamps[id(row)]
+
+    spreads = [receipt_variation(events, stamps) for events in logs.values()]
+    measured = [spread for spread in spreads if spread is not None]
+    variation = max(measured, default=0)
+    digits = max(0, min(1, 9 - len(str(max(0, variation - 1)))))
+    uncertainty = (f"observed receipt variation <= {(variation + 999_999) // 1_000_000} ms"
+                   if measured else "receipt variation NOT MEASURED")
+    if len(measured) < len(logs):
+        uncertainty += f" ({len(measured)}/{len(logs)} streams)"
+    uncertainty += ", absolute serial delay unknown"
+
+    boots = {name: select_events(events, "BOOT") for name, events in logs.items()}
+    rx, vacant, _, beacons, sessions = span_gateway_events(logs["gateway"], 11)
+    join_sessions = {session for session, *_ in rx} | {session for session, _ in beacons}
+    only_session = next(iter(join_sessions)) if len(join_sessions) == 1 and not boots["gateway"] else None
+    expected_sessions = 1 if case == "reset-client" else 2
+    started_sessions = select_events(logs["gateway"], "V11_SESSION", "started")
+    session_count = len(set(sessions) | {row["session"] for row in started_sessions})
+    joined_keys = {(r["session"], r["frame_id"], r["slot"], r["node_id"], r["client_boot"]) for r in joined
+                   if r["outcome"] == "received" and r["client_ack"] == "accepted"
+                   and r["app_result"] in {"accepted", "persisted", "record_duplicate"}}
+    receptions, sends, confirmations = {}, {}, defaultdict(list)
+    for node, name in zip(nodes, names[1:]):
+        receptions[node] = [r for r in select_events(logs[name], "V11_BEACON_RX")
+                            if r["result"] in {"accepted", "anchor_only"}]
+        sent, acks = span_client_event_rows(logs[name], 11)
+        sends[node] = list(sent.values())
+        for key, tx in sent.items():
+            full_key = (key[0] or only_session, *key[1:])
+            if full_key in joined_keys:
+                confirmations[node].append((full_key, stamp(tx), stamp(rx[full_key]), stamp(acks[key])))
+        confirmations[node].sort(key=lambda item: (item[3], item[1]))
+
+    # A known Client opportunity is an assigned table slot. Open DATA can
+    # confirm delivery before that Client has used its first eight opportunities.
+    roster = defaultdict(list)
+    for row in (*vacant.values(), *rx.values()):
+        if int(row["slot"]) < SPAN_OPEN_BASE[11]:
+            roster[row["source_id"]].append(row)
+    gateway_pulse = pulses.get("gateway")
+    first_beacon = new_session = None
+    if gateway_pulse and len(boots["gateway"]) == 1 and stamp(boots["gateway"][0]) >= gateway_pulse[1]:
+        first_beacon, new_session = span_reset_session(logs["gateway"], boots["gateway"][0])
+    extra = sum(len(rows) for name, rows in boots.items() if name not in targets.values())
+    baseline_end = min(start for start, _, _ in pulses.values())
+    results = []
+    for role, result in zip(("gateway", "client"), fallback):
+        if role not in targets:
+            results.append(result)
+            continue
+        name = targets[role]
+        if name not in pulses:
+            results.append(missing(result.name, "scheduled reset pulse not recorded"))
+            continue
+        _, end, _ = pulses[name]
+        observed = [stamp(row) for row in boots[name] if stamp(row) >= end]
+        if extra or len(boots[name]) > 1 or len(observed) != len(boots[name]):
+            results.append(check(result.name, False, f"{len(observed)} BOOT lines after pulse, "
+                                 f"{len(boots[name]) - len(observed)} before pulse end on that stream, "
+                                 f"{extra} on unpulsed streams. {uncertainty}"))
+            continue
+        if not observed:
+            detail = f"no BOOT line after the reset pulse. {uncertainty}"
+            results.append(missing(result.name, detail) if incomplete else check(result.name, False, detail))
+            continue
+
+        def elapsed(label, at):
+            if at is None:
+                return f"{label} NOT MEASURED"
+            seconds = f"{(at - end) / 1e9:.{digits}f}"
+            if not float(seconds):
+                return f"{label} < {10 ** -digits:g} s"
+            return f"{label} {seconds} s"
+
+        boot = observed[0]
+        detail = ["host receipt offsets from pulse end", elapsed("BOOT", boot)]
+        if role == "gateway":
+            detail.append(elapsed("Beacon TX", stamp(first_beacon) if first_beacon is not None else None))
+        hold = None
+        if role == "client":
+            ceiling = next((int(row["payload_ceiling_bytes"]) for row in select_events(logs[name], "CONFIG")
+                            if row.get("scope") == "loaded" and "payload_ceiling_bytes" in row), None)
+            if ceiling is None:
+                ceiling = next((int(row["ceiling"]) for row in beacons.values()), None)
+            if ceiling is not None:
+                hold = span_client_hold_ns(meta["rf_profile"], ceiling)
+                detail.append(f"profile hold {(hold + 999_999_999) // 1_000_000_000} s")
+            else:
+                detail.append("profile hold NOT MEASURED")
+            data = next((stamp(row) for row in sends[reset_client] if stamp(row) >= boot), None)
+            waits = [stamp(row) for row in select_events(logs[name], "V11_DATA_TX", "airtime_wait")
+                     if stamp(row) >= boot and (data is None or stamp(row) <= data)]
+            detail.append(elapsed("last startup airtime wait", max(waits)) if waits
+                          else "no startup airtime wait logged")
+        affected = nodes if role == "gateway" else [reset_client]
+        recovered = failures = 0
+        for node in affected:
+            heard = next((stamp(row) for row in receptions[node] if stamp(row) >= end
+                          and (gateway_pulse is None or row["boot_id"] == new_session)), None)
+            detail.append(elapsed(f"Client {node} Beacon RX", heard))
+            if role == "client":
+                detail.append(elapsed("DATA TX", data))
+            before = [key for key, tx, received, ack in confirmations[node]
+                      if max(tx, received, ack) < baseline_end]
+            old_sessions, old_boots = {key[0] for key in before}, {key[4] for key in before}
+            after = [(key, received, ack) for key, tx, received, ack in confirmations[node]
+                     if min(tx, received, ack) >= end and (heard is None or tx >= heard)
+                     and (gateway_pulse is None or key[0] == new_session and key[0] not in old_sessions)
+                     and (role == "gateway" or tx >= boot and key[4] not in old_boots)]
+            detail.extend((elapsed("first confirmed DATA RX", after[0][1] if after else None),
+                           elapsed("matching ACK", after[0][2] if after else None)))
+            if not before:
+                detail.append("confirmed sample before reset NOT MEASURED")
+            ready = boot + (hold or 0) if case == "reset-client" else boot
+            if not before or heard is None or (case == "reset-client" and hold is None):
+                continue
+            eligible = {(row["session"], int(row["frame_id"]), int(row["slot"]))
+                        for row in roster[str(node)]
+                        if (anchor := beacons.get((row["session"], row["beacon_frame"]))) is not None
+                        and stamp(anchor) >= ready and (gateway_pulse is None or row["session"] == new_session)}
+            matched = [(key, anchor) for key, _, _ in after
+                       if (anchor := beacons.get((key[0], rx[key]["beacon_frame"]))) is not None]
+            ranks = [0 if stamp(anchor) < ready else
+                     1 + sum(slot < (key[0], int(key[1]), int(key[2])) for slot in eligible)
+                     for key, anchor in matched]
+            if ranks:
+                best = min(ranks)
+                detail.append(f"confirmed by eligible opportunity {best}/{RECOVERY_TURNS} (runbook)" if best
+                              else f"confirmed DATA used a slot announced before the {RECOVERY_TURNS}-opportunity count (runbook)")
+                recovered += best <= RECOVERY_TURNS
+                failures += best > RECOVERY_TURNS
+            elif len(eligible) >= RECOVERY_TURNS:
+                last = sorted(eligible)[RECOVERY_TURNS - 1]
+                if any(row["boot_id"] == last[0] and int(row["frame_id"]) > last[1]
+                       for row in receptions[node] if stamp(row) >= end):
+                    detail.append(f"no confirmation in the first {RECOVERY_TURNS} eligible opportunities (runbook)")
+                    failures += 1
+        detail.append(f"{session_count}/{expected_sessions} Gateway sessions")
+        detail.append(uncertainty)
+        text = ", ".join(detail)
+        if failures or session_count > expected_sessions:
+            results.append(check(result.name, False, text))
+        elif recovered == len(affected) and session_count == expected_sessions and len(pulses) == len(targets):
+            results.append(check(result.name, True, text))
+        else:
+            results.append(missing(result.name, text))
+    return results
 
 
 def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames, confirmed, profile, *, incomplete=False):
@@ -1233,6 +1470,11 @@ def score_capture(directory, joined_path, timing_path=None, instrument_path=None
     results.append(privacy(lines, cut + damaged))
     if wire >= 9:
         results.extend(span_results(logs, computed_join, nodes, meta, timing_path, timebase_path, wire))
+        if wire == 11:
+            results.extend(span_recovery_checks(directory, record, logs, streams, meta, names, nodes,
+                                                computed_join, incomplete=window is not None))
+        else:
+            results.extend(unclocked_span_recovery(logs, meta, wire))
         results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
         results.extend(reliability_checks(reliability_path, wire=wire, profile=meta["rf_profile"]))
         results.append(age_check(age_path, nodes, meta))

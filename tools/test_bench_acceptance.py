@@ -187,6 +187,116 @@ class AcceptanceTests(unittest.TestCase):
                 output.write(b"event=V8_DATA_TX,result=sent\npartial")
         self.score_incomplete(60)
 
+    def journal_v11_reset(self, *, first_post_boot_ack_frame=None, extra_boot=False):
+        self.fixtures("host-v11-reset")
+        if first_post_boot_ack_frame is not None:
+            def drop(log):
+                before, seen, after = log.partition("event=BOOT,")
+                return before + seen + "".join(line for line in after.splitlines(keepends=True)
+                                               if "event=V11_ACK," not in line
+                                               or int(fields(line)["frame_id"]) >= first_post_boot_ack_frame)
+
+            self.modify("client.log", drop)
+        if extra_boot:
+            self.modify("client.log", lambda log: re.sub(r"^.*event=BOOT,.*\n", r"\g<0>\g<0>", log, flags=re.M))
+        self.modify("gateway.log", lambda log: re.sub(r"^.*event=BOOT,", r"serial fragment,capture=cut\n\g<0>",
+                                                     log, flags=re.M))
+        second = 1_000_000_000
+        start, pulse = 700 * second, 1300 * second
+        self.manifest.update(started_monotonic_ns=start, requested_seconds=3000,
+                             reset_pulses=[dict(role=name, scheduled_seconds=600,
+                                                started_monotonic_ns=pulse - 100_000_000,
+                                                ended_monotonic_ns=pulse)
+                                           for name in ("gateway", "client")])
+        for name, info in self.manifest["streams"].items():
+            filename = f"{name}.chunks.jsonl"
+            data = (self.run / info["raw_file"]).read_bytes()
+            info.update(chunk_file=filename, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            stamp, offset, boot = start, 0, 0
+            with (self.run / filename).open("w", encoding="utf-8") as journal:
+                for raw in data.splitlines(keepends=True):
+                    previous = stamp
+                    row = fields(raw.decode())
+                    if row.get("event") == "BOOT":
+                        boot = pulse + 100_000_000
+                    if "uptime_us" in row:
+                        stamp = max(stamp, boot + 1000 * int(row["uptime_us"]))
+                    middle = len(raw) // 2
+                    for length, at in ((middle, previous), (len(raw) - middle, stamp)):
+                        journal.write(json.dumps(dict(offset=offset, length=length, monotonic_ns=at)) + "\n")
+                        offset += length
+
+    def v11_reset_score(self, *, incomplete=False):
+        (self.run / "capture.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+        self.joined.unlink(missing_ok=True)
+        options = ["--allow-incomplete"] if incomplete else []
+        self.assertEqual(0, join_main([str(self.run), "--out", str(self.joined), *options]))
+        _, results = evaluate(self.run, self.joined, allow_incomplete=incomplete)
+        return {result.name: result for result in results}
+
+    def test_v11_scheduled_both_reset_uses_shared_receipt_times(self):
+        self.journal_v11_reset()
+        results = self.v11_reset_score()
+        for role in ("gateway", "client"):
+            with self.subTest(role=role):
+                result = results[f"{role}_reset_recovery"]
+                self.assertEqual("PASS", result.status, result.detail)
+                self.assertIn("BOOT 0.1 s", result.detail)
+                self.assertIn("first confirmed", result.detail)
+                self.assertIn("receipt variation", result.detail)
+        self.assertIn("Beacon TX", results["gateway_reset_recovery"].detail)
+        self.assertIn("Beacon RX", results["gateway_reset_recovery"].detail)
+        self.assertIn("DATA TX", results["client_reset_recovery"].detail)
+        self.assertIn("profile hold 311 s", results["client_reset_recovery"].detail)
+
+    def test_v11_checkpoint_keeps_reset_recovery_evidence(self):
+        self.journal_v11_reset()
+        self.manifest.update(state="RUNNING", checkpoint_monotonic_ns=3600 * 1_000_000_000)
+        results = self.v11_reset_score(incomplete=True)
+        for role in ("gateway", "client"):
+            result = results[f"{role}_reset_recovery"]
+            self.assertEqual("PASS", result.status, result.detail)
+
+    def test_v11_checkpoint_before_feedback_is_unmeasured(self):
+        self.journal_v11_reset()
+        cutoff = 1301 * 1_000_000_000
+        self.manifest.update(state="RUNNING", checkpoint_monotonic_ns=cutoff)
+        for info in self.manifest["streams"].values():
+            journal = (self.run / info["chunk_file"]).read_text(encoding="utf-8")
+            info["bytes"] = sum(chunk["length"] for chunk in map(json.loads, journal.splitlines())
+                                if chunk["monotonic_ns"] <= cutoff)
+        results = self.v11_reset_score(incomplete=True)
+        for role in ("gateway", "client"):
+            result = results[f"{role}_reset_recovery"]
+            self.assertEqual("NOT MEASURED", result.status, result.detail)
+            self.assertIn("BOOT 0.1 s", result.detail)
+
+    def test_v11_reception_without_matched_ack_exhausts_slot_limit(self):
+        self.journal_v11_reset(first_post_boot_ack_frame=10_000)
+        results = self.v11_reset_score()
+        for role in ("gateway", "client"):
+            result = results[f"{role}_reset_recovery"]
+            self.assertEqual("FAIL", result.status, result.detail)
+            self.assertIn("no confirmation in the first 8", result.detail)
+
+    def test_v11_eighth_opportunity_passes(self):
+        self.journal_v11_reset(first_post_boot_ack_frame=60)
+        result = self.v11_reset_score()["gateway_reset_recovery"]
+        self.assertEqual("PASS", result.status, result.detail)
+        self.assertIn("opportunity 8/8", result.detail)
+
+    def test_v11_ninth_opportunity_fails(self):
+        self.journal_v11_reset(first_post_boot_ack_frame=63)
+        result = self.v11_reset_score()["gateway_reset_recovery"]
+        self.assertEqual("FAIL", result.status, result.detail)
+        self.assertIn("opportunity 9/8", result.detail)
+
+    def test_v11_extra_boot_fails_even_when_delivery_recovers(self):
+        self.journal_v11_reset(extra_boot=True)
+        result = self.v11_reset_score()["client_reset_recovery"]
+        self.assertEqual("FAIL", result.status)
+        self.assertIn("2 BOOT lines after pulse", result.detail)
+
     def test_killed_legacy_capture_recovers_complete_lines_and_ignores_a_torn_journal_row(self):
         self.fixtures("host-adaptive")
         started = 1_000_000_000
