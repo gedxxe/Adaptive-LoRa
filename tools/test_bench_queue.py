@@ -60,6 +60,7 @@ class BenchQueueTests(unittest.TestCase):
                 self.assertIn("gateway@5", args)
                 (run / "evidence.log").write_text(run.name, encoding="utf-8")
                 if run.name == "test-run":
+                    queue.write_json(run / "capture.json", dict(capture_schema=2, run_id=run.name, state="RUNNING"))
                     raise Killed
             if entry["type"] in ("join", "acceptance"):
                 self.assertEqual(self.out / "test-run-retry1", Path(args[2]))
@@ -112,6 +113,34 @@ class BenchQueueTests(unittest.TestCase):
             self.assertEqual(0, self.invoke())
             self.assertEqual(2, run.call_count)
         self.assertEqual(["test-run", "test-run-retry1"], [entry["capture_dir"] for entry in self.state()["steps"]])
+
+    def test_interrupted_sleep_is_retried_even_with_continue_policy(self):
+        self.steps = [dict(type="sleep", seconds=1), dict(type="sleep", seconds=2)]
+        self.write_plan(on_failure="continue")
+        with patch.object(queue, "run_step", side_effect=[130, 0, 0]) as run:
+            self.assertEqual(130, self.invoke())
+            self.assertEqual(["interrupted"], [entry["state"] for entry in self.state()["steps"]])
+            self.assertEqual(0, self.invoke())
+        self.assertEqual([["1"], ["1"], ["2"]], [call.args[0] for call in run.call_args_list])
+
+    def test_resume_keeps_a_finalized_capture_without_a_runner_receipt(self):
+        self.steps = self.steps[1:2]
+        self.write_plan()
+
+        def lose_runner_after_capture(_command, entry, *_):
+            run = self.out / entry["capture_dir"]
+            run.mkdir()
+            queue.write_json(run / "capture.json", dict(capture_schema=2, run_id=run.name, state="COMPLETE",
+                                                       errors=[], unjoined_workers=[], ended_utc=queue.utc_now()))
+            raise Killed
+
+        with patch.object(queue, "run_step", side_effect=lose_runner_after_capture), self.assertRaises(Killed):
+            self.invoke()
+        with patch.object(queue, "run_step", return_value=0) as run:
+            self.assertEqual(0, self.invoke())
+            run.assert_not_called()
+        self.assertEqual([("test-run", "done")], [(entry["capture_dir"], entry["state"])
+                                                 for entry in self.state()["steps"]])
 
     def test_queue_kill_leaves_a_live_command_that_resume_adopts(self):
         self.steps = [self.steps[1]]

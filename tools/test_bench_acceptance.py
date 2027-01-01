@@ -187,7 +187,8 @@ class AcceptanceTests(unittest.TestCase):
                 output.write(b"event=V8_DATA_TX,result=sent\npartial")
         self.score_incomplete(60)
 
-    def journal_v11_reset(self, *, first_post_boot_ack_frame=None, extra_boot=False):
+    def journal_v11_reset(self, *, first_post_boot_ack_frame=None, extra_boot=False,
+                          buffered_old_data=False, drop_feedback_beacons=False):
         self.fixtures("host-v11-reset")
         if first_post_boot_ack_frame is not None:
             def drop(log):
@@ -197,6 +198,14 @@ class AcceptanceTests(unittest.TestCase):
                                                or int(fields(line)["frame_id"]) >= first_post_boot_ack_frame)
 
             self.modify("client.log", drop)
+        if drop_feedback_beacons:
+            def drop_feedback(log):
+                before, seen, after = log.partition("event=BOOT,")
+                return before + seen + "".join(line for line in after.splitlines(keepends=True)
+                                               if "event=V11_BEACON_RX," not in line
+                                               or int(fields(line)["frame_id"]) <= 32)
+
+            self.modify("client.log", drop_feedback)
         if extra_boot:
             self.modify("client.log", lambda log: re.sub(r"^.*event=BOOT,.*\n", r"\g<0>\g<0>", log, flags=re.M))
         self.modify("gateway.log", lambda log: re.sub(r"^.*event=BOOT,", r"serial fragment,capture=cut\n\g<0>",
@@ -212,7 +221,7 @@ class AcceptanceTests(unittest.TestCase):
             filename = f"{name}.chunks.jsonl"
             data = (self.run / info["raw_file"]).read_bytes()
             info.update(chunk_file=filename, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
-            stamp, offset, boot = start, 0, 0
+            stamp, offset, boot, buffered = start, 0, 0, 0
             with (self.run / filename).open("w", encoding="utf-8") as journal:
                 for raw in data.splitlines(keepends=True):
                     previous = stamp
@@ -221,6 +230,16 @@ class AcceptanceTests(unittest.TestCase):
                         boot = pulse + 100_000_000
                     if "uptime_us" in row:
                         stamp = max(stamp, boot + 1000 * int(row["uptime_us"]))
+                    if (buffered_old_data and name == "client" and not boot
+                            and row.get("event") == "V11_DATA_TX" and row["frame_id"] == "156"):
+                        buffered = len(raw)
+                        continue
+                    if buffered:
+                        length = buffered + len(raw)
+                        journal.write(json.dumps(dict(offset=offset, length=length, monotonic_ns=stamp)) + "\n")
+                        offset += length
+                        buffered = 0
+                        continue
                     middle = len(raw) // 2
                     for length, at in ((middle, previous), (len(raw) - middle, stamp)):
                         journal.write(json.dumps(dict(offset=offset, length=length, monotonic_ns=at)) + "\n")
@@ -278,6 +297,18 @@ class AcceptanceTests(unittest.TestCase):
             result = results[f"{role}_reset_recovery"]
             self.assertEqual("FAIL", result.status, result.detail)
             self.assertIn("no confirmation in the first 8", result.detail)
+
+    def test_v11_client_data_milestone_uses_rows_after_boot(self):
+        self.journal_v11_reset(buffered_old_data=True)
+        result = self.v11_reset_score()["client_reset_recovery"]
+        self.assertEqual("PASS", result.status, result.detail)
+        self.assertIn("DATA TX 369 s", result.detail)
+
+    def test_v11_missing_feedback_beacons_after_eighth_slot_fail_complete_capture(self):
+        self.journal_v11_reset(first_post_boot_ack_frame=10_000, drop_feedback_beacons=True)
+        result = self.v11_reset_score()["gateway_reset_recovery"]
+        self.assertEqual("FAIL", result.status, result.detail)
+        self.assertIn("no confirmation in the first 8", result.detail)
 
     def test_v11_eighth_opportunity_passes(self):
         self.journal_v11_reset(first_post_boot_ack_frame=60)

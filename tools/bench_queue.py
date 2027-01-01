@@ -22,6 +22,7 @@ TOOLS = SCRIPT.parent
 IS_WINDOWS = os.name == "nt"
 HEARTBEAT_SECONDS = 30
 MAX_CAPTURE_SECONDS = 604_800
+WINDOWS_CONTROL_C_EXIT = 0xC000013A
 CAPTURE_OPTIONS = ("--gateway", "--client", "--board", "--seconds", "--out", "--reset", "--metadata", "--help")
 PLACEHOLDER_PORTS = {"PORT_GATEWAY", "PORT_CLIENT"}
 
@@ -257,7 +258,7 @@ def run_step(command, entry, output, log):
 
 
 def finish_entry(entry, code, log, *, ended=None):
-    interrupted = code is None or (entry["type"] == "capture" and (code == 130 or code < 0))
+    interrupted = code is None or code in (130, WINDOWS_CONTROL_C_EXIT) or code < 0
     state = "interrupted" if interrupted else "done" if code == 0 else "failed"
     entry.update(state=state, ended_utc=None if code is None else ended or utc_now(), exit_code=code)
     if code is None:
@@ -269,7 +270,20 @@ def finish_entry(entry, code, log, *, ended=None):
 def step_receipt(output, entry):
     path = output / "queue-step-result.json"
     receipt = read_json(path) if path.exists() else None
-    return receipt if receipt and receipt["step"] == step_id(entry) else None
+    if receipt and receipt["step"] == step_id(entry):
+        return receipt
+    # A capture publishes its final manifest before its runner writes a receipt.
+    if entry["type"] == "capture" and (directory := entry.get("capture_dir")):
+        try:
+            record = read_json(output / directory / "capture.json")
+        except (OSError, ValueError):
+            return None
+        if (isinstance(record, dict) and record.get("capture_schema") == 2
+                and record.get("state") == "COMPLETE" and record.get("run_id") == directory
+                and record.get("errors") == [] and not record.get("unjoined_workers")
+                and valid_text(record.get("ended_utc"))):
+            return dict(step=step_id(entry), exit_code=0, ended_utc=record["ended_utc"])
+    return None
 
 
 @contextmanager

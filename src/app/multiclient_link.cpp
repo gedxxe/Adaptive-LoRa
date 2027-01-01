@@ -910,6 +910,7 @@ void MulticlientLink::reviewReachability() {
 }
 
 void MulticlientLink::finishAttempts() {
+    if (attempts_.count) telemetry_.result = PayloadResult::UNKNOWN;
     for (unsigned i = 0; i < attempts_.count; ++i)
         payload_.endAttempt(attempts_.entries[i].record, PayloadResult::UNKNOWN);
     attempts_.clear();
@@ -1009,6 +1010,7 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         return;
     }
     ++telemetry_.authenticated;
+    if (!continuous && anchored_) loseAnchor();
     if (!sameSession) {
         telemetry_.ack = {};
         telemetry_.confirmedDataSf = 0;
@@ -1016,7 +1018,6 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     }
     if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
     if (continuous) acceptFeedback(next, incoming);
-    else if (anchored_) loseAnchor();
     security_.acceptEpoch(epoch);
     anchored_ = true;
     clientContinuous_ = continuous;

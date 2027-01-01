@@ -1106,6 +1106,8 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
     def stamp(row):
         return stamps[id(row)]
 
+    # Several lines in one serial chunk can share the BOOT receipt timestamp.
+    positions = {id(row): position for events in logs.values() for position, row in enumerate(events)}
     spreads = [receipt_variation(events, stamps) for events in logs.values()]
     measured = [spread for spread in spreads if spread is not None]
     variation = max(measured, default=0)
@@ -1127,7 +1129,8 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
                    if r["outcome"] == "received" and r["client_ack"] == "accepted"
                    and r["app_result"] in {"accepted", "persisted", "record_duplicate"}}
     receptions, sends, confirmations = {}, {}, defaultdict(list)
-    for node, name in zip(nodes, names[1:]):
+    client_streams = dict(zip(nodes, names[1:]))
+    for node, name in client_streams.items():
         receptions[node] = [r for r in select_events(logs[name], "V11_BEACON_RX")
                             if r["result"] in {"accepted", "anchor_only"}]
         sent, acks = span_client_event_rows(logs[name], 11)
@@ -1135,8 +1138,8 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
         for key, tx in sent.items():
             full_key = (key[0] or only_session, *key[1:])
             if full_key in joined_keys:
-                confirmations[node].append((full_key, stamp(tx), stamp(rx[full_key]), stamp(acks[key])))
-        confirmations[node].sort(key=lambda item: (item[3], item[1]))
+                confirmations[node].append((full_key, tx, stamp(rx[full_key]), acks[key]))
+        confirmations[node].sort(key=lambda item: (stamp(item[3]), stamp(item[1])))
 
     # A known Client opportunity is an assigned table slot. Open DATA can
     # confirm delivery before that Client has used its first eight opportunities.
@@ -1160,7 +1163,7 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
             results.append(missing(result.name, "scheduled reset pulse not recorded"))
             continue
         _, end, _ = pulses[name]
-        observed = [stamp(row) for row in boots[name] if stamp(row) >= end]
+        observed = [row for row in boots[name] if stamp(row) >= end]
         if extra or len(boots[name]) > 1 or len(observed) != len(boots[name]):
             results.append(check(result.name, False, f"{len(observed)} BOOT lines after pulse, "
                                  f"{len(boots[name]) - len(observed)} before pulse end on that stream, "
@@ -1179,14 +1182,20 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
                 return f"{label} < {10 ** -digits:g} s"
             return f"{label} {seconds} s"
 
-        boot = observed[0]
+        boot = stamp(observed[0])
+        boot_position = positions[id(observed[0])]
+
+        def after_boot(row):
+            return positions[id(row)] > boot_position
+
         detail = ["host receipt offsets from pulse end", elapsed("BOOT", boot)]
         if role == "gateway":
             detail.append(elapsed("Beacon TX", stamp(first_beacon) if first_beacon is not None else None))
         hold = None
         if role == "client":
             ceiling = next((int(row["payload_ceiling_bytes"]) for row in select_events(logs[name], "CONFIG")
-                            if row.get("scope") == "loaded" and "payload_ceiling_bytes" in row), None)
+                            if after_boot(row) and row.get("scope") == "loaded"
+                            and "payload_ceiling_bytes" in row), None)
             if ceiling is None:
                 ceiling = next((int(row["ceiling"]) for row in beacons.values()), None)
             if ceiling is not None:
@@ -1194,32 +1203,34 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
                 detail.append(f"profile hold {(hold + 999_999_999) // 1_000_000_000} s")
             else:
                 detail.append("profile hold NOT MEASURED")
-            data = next((stamp(row) for row in sends[reset_client] if stamp(row) >= boot), None)
+            first_data = next((row for row in sends[reset_client] if after_boot(row)), None)
             waits = [stamp(row) for row in select_events(logs[name], "V11_DATA_TX", "airtime_wait")
-                     if stamp(row) >= boot and (data is None or stamp(row) <= data)]
+                     if after_boot(row) and (first_data is None or positions[id(row)] < positions[id(first_data)])]
             detail.append(elapsed("last startup airtime wait", max(waits)) if waits
                           else "no startup airtime wait logged")
         affected = nodes if role == "gateway" else [reset_client]
         recovered = failures = 0
         for node in affected:
-            heard = next((stamp(row) for row in receptions[node] if stamp(row) >= end
-                          and (gateway_pulse is None or row["boot_id"] == new_session)), None)
+            heard_rows = [row for row in receptions[node] if stamp(row) >= end
+                          and (role == "gateway" or after_boot(row))]
+            heard = next((stamp(row) for row in heard_rows
+                          if gateway_pulse is None or row["boot_id"] == new_session), None)
             detail.append(elapsed(f"Client {node} Beacon RX", heard))
             if role == "client":
-                detail.append(elapsed("DATA TX", data))
+                detail.append(elapsed("DATA TX", stamp(first_data) if first_data is not None else None))
             before = [key for key, tx, received, ack in confirmations[node]
-                      if max(tx, received, ack) < baseline_end]
+                      if max(stamp(tx), received, stamp(ack)) < baseline_end]
             old_sessions, old_boots = {key[0] for key in before}, {key[4] for key in before}
-            after = [(key, received, ack) for key, tx, received, ack in confirmations[node]
-                     if min(tx, received, ack) >= end and (heard is None or tx >= heard)
+            after = [(key, received, stamp(ack)) for key, tx, received, ack in confirmations[node]
+                     if min(stamp(tx), received, stamp(ack)) >= end and (heard is None or stamp(tx) >= heard)
                      and (gateway_pulse is None or key[0] == new_session and key[0] not in old_sessions)
-                     and (role == "gateway" or tx >= boot and key[4] not in old_boots)]
+                     and (role == "gateway" or after_boot(tx) and after_boot(ack) and key[4] not in old_boots)]
             detail.extend((elapsed("first confirmed DATA RX", after[0][1] if after else None),
                            elapsed("matching ACK", after[0][2] if after else None)))
             if not before:
                 detail.append("confirmed sample before reset NOT MEASURED")
             ready = boot + (hold or 0) if case == "reset-client" else boot
-            if not before or heard is None or (case == "reset-client" and hold is None):
+            if not before or (case == "reset-client" and hold is None):
                 continue
             eligible = {(row["session"], int(row["frame_id"]), int(row["slot"]))
                         for row in roster[str(node)]
@@ -1230,7 +1241,7 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
             ranks = [0 if stamp(anchor) < ready else
                      1 + sum(slot < (key[0], int(key[1]), int(key[2])) for slot in eligible)
                      for key, anchor in matched]
-            if ranks:
+            if ranks and heard is not None:
                 best = min(ranks)
                 detail.append(f"confirmed by eligible opportunity {best}/{RECOVERY_TURNS} (runbook)" if best
                               else f"confirmed DATA used a slot announced before the {RECOVERY_TURNS}-opportunity count (runbook)")
@@ -1238,8 +1249,15 @@ def span_recovery_checks(directory, record, logs, streams, meta, names, nodes, j
                 failures += best > RECOVERY_TURNS
             elif len(eligible) >= RECOVERY_TURNS:
                 last = sorted(eligible)[RECOVERY_TURNS - 1]
-                if any(row["boot_id"] == last[0] and int(row["frame_id"]) > last[1]
-                       for row in receptions[node] if stamp(row) >= end):
+                received_feedback = any(row["boot_id"] == last[0] and int(row["frame_id"]) > last[1]
+                                        for row in heard_rows)
+                # A missed Beacon can carry the feedback. A complete Client stream
+                # that continues past its TX is also evidence that the window elapsed.
+                client_events = logs[client_streams[node]]
+                feedback_window_elapsed = not incomplete and client_events and any(
+                    session == last[0] and int(frame) > last[1] and stamp(beacon) < stamp(client_events[-1])
+                    for (session, frame), beacon in beacons.items())
+                if received_feedback or feedback_window_elapsed:
                     detail.append(f"no confirmation in the first {RECOVERY_TURNS} eligible opportunities (runbook)")
                     failures += 1
         detail.append(f"{session_count}/{expected_sessions} Gateway sessions")
