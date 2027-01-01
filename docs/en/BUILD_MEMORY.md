@@ -369,3 +369,21 @@ Related pull requests cover the [bench queue](https://github.com/gedxxe/Adaptive
 [reset recovery scoring](https://github.com/gedxxe/Adaptive-LoRa/pull/85),
 [Windows tools](https://github.com/gedxxe/Adaptive-LoRa/pull/86)
 and the [G5 review](https://github.com/gedxxe/Adaptive-LoRa/pull/87).
+
+### Iteration 104 night runs
+
+2027-01-02. The same pair, place and profile, with the Client on image
+`b07dd535` and a registry of one Client.
+
+| Run | Gateway image | Capture | Acceptance |
+|---|---|---:|---|
+| Adaptive, steady | `heltec_wifi_lora_32_V3_secure` | 9,000 s | PASS for every measured check. 114 Beacons, 0 BOOT events. |
+| Rotation, Gateway reset at 600 s | `heltec_rotation` | 7,141 s of 9,000 s | INCOMPLETE, no pass. An operating system upgrade restarted the computer. Scored with `--allow-incomplete`: 58 Beacons, 906 closed frames, 0 accounted airtime violations. Delivery, duplicates and Gateway reset recovery PASS, recovery at the second of 8 eligible opportunities. `configuration` FAIL, because the Client log has one `STATUS` line and the check needs two. |
+
+The Gateway logs were replayed with `test_schedule_replay` at `623f207b`,
+each from its last session start. The Rotation capture gave 53 spans and the
+Adaptive `reset-gateway` capture of 2027-01-01 gave 35 spans, both with 0
+differing tables. With one registered Client a table has little choice of
+Client, so this does not replace the B14 runs with a registry of 128.
+The runbook asks the operator to pause Windows Update for a run over night.
+This was not done.
