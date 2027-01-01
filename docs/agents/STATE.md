@@ -27,7 +27,7 @@ Iteration 104 also serves G5 with Gateway and Client OLED diagnostics for recept
 
 For G5 the bench scorer uses host serial receipt times to check scheduled wire v11 reset recovery (ERR-328).
 
-The G5 review repaired queue resume, reset recovery milestones and the verdict after a missed feedback Beacon (ERR-333 to ERR-335 and ERR-337). It also corrected the Client's DATA page after anchor loss (ERR-336). The OLED check on boards remains open.
+The G5 review repaired queue resume, reset recovery milestones and the verdict after a missed feedback Beacon (ERR-333 to ERR-335 and ERR-337). It also corrected the Client's DATA page after anchor loss (ERR-336). The [close-range runs of one pair](../en/BUILD_MEMORY.md#iteration-104-board-runs) passed the measured acceptance checks. The OLED check on boards at `b07dd535` remains open.
 
 | Part | Gate | Done when |
 |---|---|---|
@@ -163,12 +163,15 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 
 [Expected outcome for each error](../en/ERROR_LOG.md#fixed-on-the-host-not-yet-checked-on-a-board)
 
-- **B1. First delivery on the current image**, after B9. The first `V11_BEACON_TX` with `result=sent` is expected about 290 s after the reset of the Gateway, the first `V11_DATA_RX` about 75 s later and the first `V11_ACK` with `result=accepted` 75 s after that (`HOST_SM`, one pair at 1 %). Match three accepted Gateway `V11_DATA_RX` lines with Client
-  `V11_ACK` lines with `result=accepted`. Restart the Gateway and check for delivery after the airtime wait under `ID_920_923`. Record the time from reset to the first
-  `STATUS` line on both roles.
+- **B1. First delivery on the current image**, after B9. First confirmed delivery
+  and delivery after the Gateway restart and airtime wait passed for
+  [one pair](../en/BUILD_MEMORY.md#iteration-104-board-runs). Check the OLED pages
+  and record the time from reset to the first `STATUS` line on both roles.
   [Steps](../en/BENCH_RUNBOOK.md#confirm-delivery)
-- **B2. Security timing and memory.** Record `SECURITY_TIMING` and
-  `SECURITY_MEMORY` on both roles. Client verification stays below 300 ms.
+- **B2. Security timing and memory.** Done for
+  [one pair](../en/BUILD_MEMORY.md#iteration-104-board-runs). Both roles recorded
+  `SECURITY_TIMING` and `SECURITY_MEMORY`. Client verification passed the
+  300 ms limit.
 - **B3. Radio and slot timing.** [P3](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
   with the display active: at least 30 changes for each SF pair and direction,
   20 ms retune lead, 60 ms launch window with the
@@ -178,10 +181,12 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   handler is not in IRAM.
   Check both ends of the receive window. The Gateway takes DATA whose end is up to 80 ms before the end of a packet that starts with the slot, or less than 60 ms plus the whole slot guard after it, and drops other DATA without a line. The Client starts after half of that guard, so a late start uses the other half for clocks and radio delay. The 5 ms of the TCXO are an assumption to measure.
   Compare the signature check on the Client with 300 ms, `rx_us_max` in `SECURITY_TIMING`. In the host test 370 ms cost nothing and 420 ms made the data 4 % older (one seed).
-- **B4. Range and several Clients.** Walk with one Client while the Gateway
-  stays fixed. Then one, four and eight Clients over at least 20 sent Beacons with
-  Client, Gateway and simultaneous restarts, and a matched fixed-SF7 Gateway
-  on the same route. [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
+- **B4. Range and several Clients.** The Gateway, Client and simultaneous
+  restart cases passed [at close range with one Client](../en/BUILD_MEMORY.md#iteration-104-board-runs).
+  Walk with one Client while the Gateway stays fixed. Test four and eight
+  Clients over at least 20 sent Beacons with Client, Gateway and simultaneous
+  restarts. Run a matched fixed-SF7 Gateway on the same route.
+  [Steps](../en/BENCH_RUNBOOK.md#run-the-field-test)
 - **B6. Fault cases**, with the antenna or a 50-ohm load on the connector:
   missing credentials, an invalid RF profile, a stopped loop, an erased
   default `nvs`, the SX1262 in reset or BUSY held high at boot. Record how

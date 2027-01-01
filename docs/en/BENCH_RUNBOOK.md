@@ -5,8 +5,11 @@
 From two boards in a box to a scored field test. You need two Heltec WiFi
 LoRa 32 V3.4 boards (902–928 MHz variant), their two antennas, two USB-C
 data cables and one Mac, Linux or Windows computer. Steps that need more
-equipment say "needs ...". Nothing has been measured on air yet. Range,
-radio timing and delivery on the boards are NOT MEASURED.
+equipment say "needs ...". One Gateway and one Client passed the measured
+acceptance checks for steady delivery and for Gateway, Client and simultaneous
+resets at close range in Adaptive Mode with `ID_920_923`. Range, several
+Clients and RF instrument checks are NOT MEASURED.
+[Board runs](BUILD_MEMORY.md#iteration-104-board-runs)
 
 The first run needs samples that the application accepted and the Client saw acknowledged.
 With `ID_920_923`, after a reset the airtime account must earn the packet airtime and
