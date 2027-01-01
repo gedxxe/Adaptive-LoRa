@@ -4,8 +4,9 @@
 from fractions import Fraction
 from pathlib import Path
 import re
-import shutil
 import unittest
+
+from tools._host_compiler import require_host_cxx
 
 import lora_airtime as ref
 import radiolib_airtime_crosscheck as crosscheck
@@ -63,10 +64,9 @@ RadioLibTime_t SX126x::calculateTimeOnAir(ModemType_t modem, DataRate_t dr, Pack
         with self.assertRaises(ValueError):
             crosscheck.lora_branch("int unrelated();")
 
-    @unittest.skipUnless(crosscheck.DEFAULT_SOURCE.is_file() and shutil.which("g++"),
-                         "RadioLib 7.8.1 source or a host compiler is not installed")
+    @unittest.skipUnless(crosscheck.DEFAULT_SOURCE.is_file(), "RadioLib 7.8.1 source is not installed")
     def test_engine_equals_radiolib_on_exact_bandwidths(self):
-        _, rows = crosscheck.run(crosscheck.DEFAULT_SOURCE, shutil.which("g++"))
+        _, rows = crosscheck.run(crosscheck.DEFAULT_SOURCE, require_host_cxx())
         self.assertEqual(10, len(rows))
         for bw in ("31.25", "62.5", "125", "250", "500"):
             self.assertEqual((0, 0), rows[bw], bw)

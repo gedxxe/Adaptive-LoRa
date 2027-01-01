@@ -25,6 +25,7 @@ import time
 
 from tools import v9_study, v10_joint_study as plan8, v10_study as plan7
 from tools.experiments.stats import t_quantile
+from tools.experiments.study_io import replace, stop_process_tree, study_lock
 from tools.wire_v11_comparison import engine_csv
 
 
@@ -215,23 +216,44 @@ def stop_on_signal(signum, frame):
 
 
 def collect(process):
-    deadline = time.monotonic() + LOCK_WAIT_S + TIMEOUT_S
+    deadline = time.monotonic() + TIMEOUT_S + (0 if os.name == "nt" else LOCK_WAIT_S)
     while True:
         try:
             return process.communicate(timeout=0.5)
         except subprocess.TimeoutExpired:
             if STOP_REQUESTED.is_set() or time.monotonic() >= deadline:
-                # lockf starts a child. End the whole group before releasing the slot.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                stop_process_tree(process)
                 process.communicate()
                 raise
 
 
+def run_windows(slot, command, **options):
+    path = Path(tempfile.gettempdir()) / f"adaptive-lora-heavy{slot}.lock"
+    notice = time.monotonic() + LOCK_WAIT_S
+    while not STOP_REQUESTED.is_set():
+        with study_lock(path) as acquired:
+            if acquired:
+                started = time.monotonic()
+                with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options) as process:
+                    try:
+                        stdout, stderr = collect(process)
+                    except KeyboardInterrupt:
+                        stop_process_tree(process)
+                        process.communicate()
+                        raise
+                return process.returncode, stdout, stderr, time.monotonic() - started
+        if time.monotonic() >= notice:
+            print(f"Slot {slot} is busy for {LOCK_WAIT_S} s. Waiting again.", flush=True)
+            notice = time.monotonic() + LOCK_WAIT_S
+        STOP_REQUESTED.wait(0.1)
+    raise ValueError("Stopped while waiting for an engine slot")
+
+
 def locked(slot, command, **options):
     """Run a command in a slot and return its exit code and output. A lost lock is no attempt: nothing has started."""
+    if os.name == "nt":
+        code, stdout, stderr, _ = run_windows(slot, command, **options)
+        return code, stdout, stderr
     while True:
         with subprocess.Popen([*heavy(slot), *command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                               start_new_session=True, **options) as process:
@@ -258,22 +280,26 @@ def invoke(engine, options, arm, seed, slot):
     with tempfile.TemporaryDirectory(prefix="plan9-") as folder:
         folder = Path(folder)
         scenario = folder / "scenario.txt"
-        scenario.write_text(scenario_text(options), encoding="ascii")
+        scenario.write_text(scenario_text(options), encoding="ascii", newline="\n")
         # Time the engine inside the shared lock so other jobs do not inflate the projection.
-        code, stdout, timing = locked(slot, ["/usr/bin/time", "-p", engine, "--scenario", scenario, "--sf-policy", sf,
-                                             "--access", access, "--seed", str(seed), "--out", folder],
-                                      env=os.environ | {"LC_ALL": "C"})
+        command = [engine, "--scenario", scenario, "--sf-policy", sf, "--access", access, "--seed", str(seed), "--out", folder]
+        if os.name == "nt":
+            code, stdout, _, elapsed = run_windows(slot, command)
+        else:
+            code, stdout, timing = locked(slot, ["/usr/bin/time", "-p", *command], env=os.environ | {"LC_ALL": "C"})
         if code:
             raise ValueError(f"Engine exited with code {code}")
-        match = re.fullmatch(r"\s*real ([0-9.]+)\s+user [0-9.]+\s+sys [0-9.]+\s*", timing)
-        if not match:
-            raise ValueError("Invalid engine timing line")
+        if os.name != "nt":
+            match = re.fullmatch(r"\s*real ([0-9.]+)\s+user [0-9.]+\s+sys [0-9.]+\s*", timing)
+            if not match:
+                raise ValueError("Invalid engine timing line")
+            elapsed = float(match[1])
         (run,), (power,), clients = (engine_csv(folder / f"{name}.csv") for name in ("run", "power", "power_clients"))
     if (run["evidence"], run["feasible"], run["seed"], run["access"], run["sf_policy"]) != ("MODEL", "1", str(seed), access, sf):
         raise ValueError("Wrong engine identity or infeasible scenario")
     if len(clients) != int(run["clients"]) or len(clients) != options["clients"]:
         raise ValueError("Incomplete client report")
-    return ({key: value for key, value in run.items() if key not in HOST_FIELDS}, power, clients), stdout.splitlines(), float(match[1])
+    return ({key: value for key, value in run.items() if key not in HOST_FIELDS}, power, clients), stdout.splitlines(), elapsed
 
 
 def metrics(reports, trace):
@@ -351,8 +377,8 @@ def publish(path, data, frozen=False):
             raise ValueError(f"{path.name} differs from the saved study")
         return
     new = path.with_suffix(".new")
-    new.write_text(payload, encoding="ascii")
-    new.replace(path)
+    new.write_text(payload, encoding="ascii", newline="\n")
+    replace(new, path)
 
 
 def manifest():
@@ -364,6 +390,10 @@ def manifest():
         "guards_us_per_s": GUARDS, "calendar_searches": SEARCHES, "stages": STAGES,
         "metrics": METRICS, "preflight_jobs": list(preflight_jobs()),
     }
+
+
+def binary_names():
+    return ("engine.exe", "observer.exe") if os.name == "nt" else ("engine", "observer")
 
 
 def build(out):
@@ -378,13 +408,13 @@ def build(out):
             raise ValueError("Delivery trace insertion must match exactly once")
         (scratch / "report.h").write_text(
             header.replace(marker, marker + '\n                std::printf("%.17g\\n", at - taken);'), encoding="ascii")
-        for name, unit in (("engine", source), ("observer", scratch / source.name)):
-            code, _, errors = locked(1, ["g++", "-std=c++17", "-O2", "-Iinclude", "-Isrc", f"-I{ENGINE_DIR}",
+        for name, unit in zip(binary_names(), (source, scratch / source.name), strict=True):
+            code, _, errors = locked(1, [os.environ.get("CXX") or "g++", "-std=c++17", "-O2", "-Iinclude", "-Isrc", f"-I{ENGINE_DIR.as_posix()}",
                                          "-o", scratch / name, unit, *ENGINE_LINK], cwd=ROOT)
             if code:
                 raise ValueError(f"The build of the {name} failed\n{errors}")
-        for name in ("engine", "observer"):
-            (scratch / name).replace(out / name)
+        for name in binary_names():
+            replace(scratch / name, out / name)
             # The system can check a new binary at its first start. That took 0.2 to 0.4 s on macOS, and the preflight would
             # count it for each tuning run.
             code, _, errors = locked(1, [out / name, "--list"])
@@ -426,7 +456,7 @@ def low_space(out, limit):
 class Study:
     def __init__(self, out, db, workers):
         self.out, self.db, self.workers = out, db, workers
-        self.engine, self.observer = out / "build/engine", out / "build/observer"
+        self.engine, self.observer = (out / "build" / name for name in binary_names())
         self.log = out / "failures.txt"
         self.binaries = None  # Their digests, once this study has an identity.
         self.complete = False  # True: read the saved rows and start no engine.
@@ -779,8 +809,6 @@ def main():
     engine_commit = FROZEN_ENGINE_COMMIT or PREFLIGHT_ENGINE_COMMIT
     if v9_study.git("diff", "--name-only", engine_commit, "HEAD", "--", *ENGINE_INPUTS):
         parser.error(f"engine sources differ from {engine_commit}")
-    import fcntl
-
     out = args.out.resolve()
     results = out / "results.json"
     STOP_REQUESTED.clear()
@@ -791,10 +819,8 @@ def main():
         if results.exists() and not (out / "runs.sqlite").exists():
             raise ValueError("results.json has no database. Restore runs.sqlite or use a new folder")
         out.mkdir(parents=True, exist_ok=True)
-        with (out / "study.lock").open("w") as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        with study_lock(out / "study.lock") as acquired:
+            if not acquired:
                 raise ValueError("Another run uses this folder") from None
             with closing(sqlite3.connect(out / "runs.sqlite", timeout=60)) as db:
                 study = Study(out, db, args.workers)

@@ -119,7 +119,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_workflow_commands_link_to_existing_scripts(self):
         self.mutate(".github/workflows/ci.yml", "python tools/ci/inventory.py", "python tools/ci/no_such_tool.py")
-        self.expect(".github/workflows/ci.yml: command names the missing tool tools/ci/no_such_tool.py")
+        self.expect(f"{Path('.github/workflows/ci.yml')}: command names the missing tool tools/ci/no_such_tool.py")
 
     def test_link_targets_skip_code(self):
         text = "[a](one.md \"title\") `[b](two.md)`\n```text\n[c](three.md)\n```\n   ```sh\n   [d](four.md)\n   ```\n[`e`](five.md#x)"

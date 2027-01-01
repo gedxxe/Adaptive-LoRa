@@ -3,13 +3,13 @@
 """Checks for the analytical wait enumeration and its early-stop case."""
 from fractions import Fraction
 from math import ceil
-import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 import unittest
+
+from tools._host_compiler import host_binary, require_host_cxx
 from unittest.mock import patch
 
 from tools.experiments.bounds import wait_bound
@@ -128,12 +128,11 @@ class WaitBoundTest(unittest.TestCase):
     def build_search(folder):
         root = Path(__file__).resolve().parents[1]
         protocol = [f"src/common/protocol/{name}.cpp" for name in ("freshness_scheduler", "multiclient_protocol", "frame_codec")]
-        binary = Path(folder) / "wait_search"
-        subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", "-o", str(binary),
+        binary = host_binary(folder, "wait_search")
+        subprocess.run([require_host_cxx(), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", "-o", str(binary),
                         "tools/experiments/bounds/wait_search.cpp", *protocol], cwd=root, check=True, capture_output=True)
         return binary
 
-    @unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
     def test_firmware_tables_and_spans_taken_back_in_part(self):
         # ERR-310: DeadSpan of the firmware leaves spans that end with an answer although early slots are taken back.
         with tempfile.TemporaryDirectory() as folder:

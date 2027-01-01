@@ -179,6 +179,20 @@ This section needs no board and no permission for the site. You can do it to its
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
 
+   To run the full tools suite on Windows, use the same Python environment.
+   The compiler tests accept `CXX` as the path or executable name of a native
+   C++17 compiler or wrapper that accepts GCC-style flags. Set it in the
+   current PowerShell session when `g++` on PATH is too old.
+
+   ```sh
+   python -m unittest discover -s tools -v
+   ```
+
+   Expect three skips for the POSIX shell and process-group tests of plan 8.
+   The RadioLib cross-check also skips when the 7.8.1 source is absent. Tests
+   that require a C++17 toolchain may skip if the compiler is missing or the
+   Windows compile-and-run probe fails. The full suite uses simulated ports.
+
    The computer is ready. The next steps need the boards and their antennas.
 
 ## Before powering a board

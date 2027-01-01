@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import hashlib
 import io
 import itertools
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -212,11 +215,11 @@ class ReportingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder).resolve()
             (out / "build").mkdir()
-            for name in ("engine", "observer"):
+            for name in study.binary_names():
                 (out / "build" / name).write_bytes(b"stale")
 
             def build(path):
-                for name in ("engine", "observer"):
+                for name in study.binary_names():
                     (path / name).write_bytes(b"built from checked source")
 
             args = ["study", "preflight", "--out", str(out)]
@@ -227,10 +230,10 @@ class ReportingTests(unittest.TestCase):
                   mock.patch("sys.argv", args)):
                 study.main()
                 study.main()
-                for name in ("engine", "observer"):
+                for name in study.binary_names():
                     self.assertEqual((out / "build" / name).read_bytes(), b"built from checked source")
                 builder.assert_called_once_with(out / "build")
-                observer = out / "build" / "observer"
+                observer = out / "build" / study.binary_names()[1]
                 observer.write_bytes(b"changed after identity")
                 with self.assertRaisesRegex(SystemExit, "original clean commit, manifest and binaries"):
                     study.main()
@@ -299,7 +302,7 @@ class OneRunTests(unittest.TestCase):
     @staticmethod
     def write_binaries(folder):
         folder.mkdir(exist_ok=True)
-        for name in ("engine", "observer"):
+        for name in study.binary_names():
             (folder / name).write_bytes(name.encode())
 
     @staticmethod
@@ -400,6 +403,18 @@ class OneRunTests(unittest.TestCase):
             self.assertEqual(study.scenario_hash({}), "85944171f73967e8")
         source = (study.ROOT / study.ENGINE_DIR / "scenario.h").read_text()
         self.assertIn("for (const unsigned char byte : raw) hash = (hash ^ byte) * 1099511628211ull;", source)
+
+    def test_engine_receives_the_bytes_used_to_hash_the_scenario(self):
+        options = {"clients": 1, "trace": 1}
+
+        def run(_slot, command, **_options):
+            path = command[command.index("--scenario") + 1]
+            self.assertEqual(path.read_bytes(), b"clients=1\ntrace=1\n")
+            return (1, "", "", 0.0) if os.name == "nt" else (1, "", "")
+
+        runner = "run_windows" if os.name == "nt" else "locked"
+        with mock.patch.object(study, runner, side_effect=run), self.assertRaisesRegex(ValueError, "Engine exited with code 1"):
+            study.invoke(Path("engine"), options, "v11", 1, 1)
 
     def test_first_failure_keeps_the_runs_beside_it(self):
         self.main("preflight")
@@ -520,7 +535,7 @@ class OneRunTests(unittest.TestCase):
         before = self.count("runs")
 
         def swap(*arguments):
-            (self.out / "build/engine").write_bytes(b"other")
+            (self.out / "build" / study.binary_names()[0]).write_bytes(b"other")
             return self.record(*arguments)
         self.simulate.side_effect = swap
         self.refused("not saved, a binary changed")
@@ -538,6 +553,29 @@ class OneRunTests(unittest.TestCase):
         study.check_place(Path("/home/build/plan9"))
 
     def test_lost_lock_is_no_failure(self):
+        if os.name == "nt":
+            attempted = threading.Event()
+            lock = study.study_lock
+
+            @contextlib.contextmanager
+            def watch(path):
+                with lock(path) as acquired:
+                    if not acquired:
+                        attempted.set()
+                    yield acquired
+
+            with (tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(1) as pool,
+                  mock.patch.object(study.tempfile, "gettempdir", return_value=folder),
+                  mock.patch.object(study, "study_lock", watch)):
+                path = Path(folder) / "adaptive-lora-heavy1.lock"
+                with lock(path) as acquired:
+                    self.assertTrue(acquired)
+                    result = pool.submit(study.locked, 1, [sys.executable, "-c", "print('ran')"])
+                    self.assertTrue(attempted.wait(5))
+                    self.assertFalse(result.done())
+                self.assertEqual(result.result(timeout=10), (0, "ran\n", ""))
+                self.assertEqual(study.locked(1, [sys.executable, "-c", "raise SystemExit(3)"])[0], 3)
+            return
         with tempfile.TemporaryDirectory() as folder:
             mark = Path(folder) / "mark"
             busy = ["sh", "-c", f'test -e "{mark}" || {{ touch "{mark}"; echo busy >&2; exit {study.LOCK_LOST}; }}; exec "$@"', "sh"]

@@ -32,11 +32,13 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from types import SimpleNamespace
 
 from tools import v9_study, v10_study as plan7
+from tools.experiments.study_io import replace, stop_process_tree, study_lock
 from tools.experiments.stats import t_quantile
 from tools.v10_tables import bonferroni
 
@@ -117,8 +119,8 @@ def sha256(data):
 def publish(path, text):
     """Writes a file as a whole or not at all."""
     fresh = path.with_name(path.name + ".new")
-    fresh.write_text(text, encoding="ascii")
-    fresh.replace(path)
+    fresh.write_text(text, encoding="ascii", newline="\n")
+    replace(fresh, path)
 
 
 def candidates():
@@ -244,6 +246,15 @@ def lock_command(lock):
     return ["lockf", "-k", lock]
 
 
+def work_with_windows_lock(engine, jobs, path):
+    while True:
+        with study_lock(path) as acquired:
+            if acquired:
+                work(engine, jobs)
+                return
+        time.sleep(0.1)
+
+
 class Supervisor:
     """Runs jobs in one worker for each lock, saves each row at once and counts the time of all sessions."""
 
@@ -298,9 +309,15 @@ class Supervisor:
         path.write_text(json.dumps(jobs), encoding="ascii")
         temporary = self.out / "tmp"
         temporary.mkdir(exist_ok=True)
+        command = [sys.executable, "-m", "tools.v10_joint_study", str(self.engine), "--worker", str(path)]
+        if os.name == "nt":
+            slot = Path(tempfile.gettempdir()) / f"adaptive-lora-{Path(lock).name}.lock"
+            command += ["--worker-lock", str(slot)]
+        else:
+            command = [*lock_command(lock), *command]
         with (self.out / "worker.log").open("ab") as log:
             process = subprocess.Popen(
-                [*lock_command(lock), sys.executable, "-m", "tools.v10_joint_study", str(self.engine), "--worker", str(path)],
+                command,
                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True,
                 env=os.environ | {"TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1"})
         self.workers[lock] = process, set(jobs)
@@ -347,10 +364,7 @@ class Supervisor:
     def close(self):
         """Ends all workers with their engines."""
         for process, _ in self.workers.values():
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            stop_process_tree(process)
             process.wait()
         self.workers.clear()
         for folder in ("tmp", "results.new"):
@@ -535,9 +549,11 @@ def write_results(supervisor, settings, settings_sha256):
             "evidence": "MODEL", "completed": True, "identity": supervisor.state["identity"], "settings_sha256": settings_sha256,
             "runs": len(supervisor.rows), "run_seconds": sum(row["seconds"] for row in supervisor.rows.values()),
             "elapsed_s": round(supervisor.elapsed(), 1), "sessions": supervisor.state["sessions"], **found}, indent=1) + "\n")
-        if supervisor.elapsed() >= BUDGET_S:
-            raise Stopped("incomplete", "the time ended before the output")
-        side.replace(supervisor.out / "results")
+        def check_time():
+            if supervisor.elapsed() >= BUDGET_S:
+                raise Stopped("incomplete", "the time ended before the output")
+
+        replace(side, supervisor.out / "results", before_attempt=check_time)
     finally:
         shutil.rmtree(side, ignore_errors=True)
 
@@ -583,23 +599,23 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--until", choices=("dry-run", "preflight", "tuning", "evaluation"))
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--worker-lock", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     engine = args.engine.resolve()
     if args.worker:
-        work(engine, args.worker)
+        if args.worker_lock:
+            work_with_windows_lock(engine, args.worker, args.worker_lock)
+        else:
+            work(engine, args.worker)
         return
     if not args.out or not args.until:
         parser.error("--out and --until are required")
-    import fcntl  # Not on Windows. The tests import this module there as well.
-
     check_manifest()
     out = args.out.resolve()
     identity = identity_of(engine, args.until == "dry-run")
     out.mkdir(parents=True, exist_ok=True)
-    with (out / "supervisor.lock").open("w") as single:
-        try:
-            fcntl.flock(single, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with study_lock(out / "supervisor.lock") as acquired:
+        if not acquired:
             raise SystemExit(f"{out}: another supervisor runs") from None
         signal.signal(signal.SIGTERM, signal.default_int_handler)
         supervisor = Supervisor(out, engine, identity)
