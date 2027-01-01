@@ -5,7 +5,9 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import shutil
+import signal
 import tempfile
 import threading
 import time
@@ -117,6 +119,7 @@ class CaptureTests(unittest.TestCase):
         self.out = self.directory / "run"
         self.backend = Backend()
         self.interrupt = False
+        self.elapsed_ns = 0
         backend = self.backend
 
         test = self
@@ -141,12 +144,16 @@ class CaptureTests(unittest.TestCase):
                                 lambda: self.is_set() or len(backend.drained) == backend.expected_ports,
                                 FIXTURE_WATCHDOG_SECONDS):
                             raise AssertionError("Fake readers did not drain")
+                test.elapsed_ns += round(seconds * capture.NS_PER_SECOND) + 1
                 return self.is_set()
 
         self.patches = [patch.object(capture, "serial", types.SimpleNamespace(
                             Serial=backend.Serial, SerialException=SerialException, VERSION="fake")),
                         patch.object(capture, "threading", types.SimpleNamespace(
                             Event=StopEvent, Thread=threading.Thread, Lock=threading.Lock)),
+                        patch.object(capture, "time", types.SimpleNamespace(
+                            monotonic_ns=lambda: time.monotonic_ns() + self.elapsed_ns,
+                            monotonic=time.monotonic, sleep=time.sleep)),
                         patch.object(capture, "FINAL_STATUS_SECONDS", 0.01),
                         patch.object(capture, "REOPEN_SECONDS", 0.001),
                         patch.object(capture, "JOIN_SECONDS", FIXTURE_WATCHDOG_SECONDS)]
@@ -168,6 +175,54 @@ class CaptureTests(unittest.TestCase):
     def record(self):
         return json.loads((self.out / "capture.json").read_text())
 
+    def test_running_checkpoint_has_flushed_counters_and_reset_pulse(self):
+        self.backend.observe_reads = True
+        self.backend.data = b"event=STATUS\npartial"
+        checkpoints = []
+        replace = os.replace
+
+        def observe(source, target):
+            replace(source, target)
+            if Path(target) == self.out / "capture.json":
+                checkpoints.append(self.record())
+
+        with patch("os.replace", side_effect=observe), \
+                patch.object(capture, "CHECKPOINT_SECONDS", 0.2, create=True):
+            self.assertEqual(0, self.run_capture(["--board", "FAKE_BOARD", "--reset", "board@1"], seconds=2))
+        checkpoint = next((row for row in checkpoints if row["state"] == "RUNNING"
+                           and row.get("reset_pulses")), None)
+        self.assertIsNotNone(checkpoint)
+        self.assertGreater(checkpoint["checkpoint_monotonic_ns"], checkpoint["started_monotonic_ns"])
+        self.assertIn("+00:00", checkpoint["checkpoint_utc"])
+        info = checkpoint["streams"]["board"]
+        self.assertEqual((len(self.backend.data), 1, 1, 7),
+                         tuple(info[field] for field in ("bytes", "chunks", "newlines", "trailing_bytes")))
+        self.assertIsNotNone(checkpoint["reset_pulses"][0]["ended_monotonic_ns"])
+
+    def test_signal_finalizes_and_closes_ports(self):
+        self.backend.observe_reads = True
+        for signum in (signal.SIGINT, signal.SIGTERM, *([signal.SIGBREAK] if hasattr(signal, "SIGBREAK") else [])):
+            with self.subTest(signum=signum):
+                self.out = self.directory / str(signum)
+                previous = signal.getsignal(signum)
+                original_read = Port.read
+
+                def read(port, size):
+                    chunk = original_read(port, size)
+                    if port.reads == 2 and signal.getsignal(signum) != previous:
+                        signal.raise_signal(signum)
+                    return chunk
+
+                with patch.object(Port, "read", read):
+                    self.assertEqual(130, self.run_capture(seconds=1))
+                record = self.record()
+                self.assertEqual("INTERRUPTED", record["state"])
+                self.assertGreater(record["ended_monotonic_ns"], record["started_monotonic_ns"])
+                self.assertEqual(len(self.backend.data), record["streams"]["board"]["bytes"])
+                self.assertTrue(self.backend.opened[-1].closed.is_set())
+                self.assertEqual([b"status\n"], self.backend.opened[-1].writes)
+                self.assertEqual(previous, signal.getsignal(signum))
+
     def test_duration_over_seven_days_is_rejected_before_open(self):
         for seconds in (604801, int(threading.TIMEOUT_MAX) + 1):
             with self.subTest(seconds=seconds):
@@ -181,7 +236,9 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual([], self.backend.opened)
 
     def test_duration_of_seven_days_is_accepted(self):
-        self.assertEqual(0, self.run_capture(seconds=604800))
+        with patch.object(capture, "CHECKPOINT_SECONDS", 604801), \
+                patch.object(capture, "INTERRUPT_POLL_SECONDS", 604800):
+            self.assertEqual(0, self.run_capture(seconds=604800))
         self.assertEqual(604800, self.record()["requested_seconds"])
 
     def test_pair_raw_timestamps_hashes_and_preopen_modem_lines(self):
@@ -419,7 +476,7 @@ class CaptureTests(unittest.TestCase):
         self.backend.release.set()
 
     def test_final_metadata_failure_leaves_running_marker(self):
-        original = Path.replace
+        original = os.replace
         calls = 0
 
         def replace(path, target):
@@ -428,7 +485,7 @@ class CaptureTests(unittest.TestCase):
             if calls == 2:
                 raise OSError("Simulated final metadata failure")
             return original(path, target)
-        with patch.object(Path, "replace", replace):
+        with patch.object(os, "replace", replace):
             self.assertEqual(1, self.run_capture())
         self.assertEqual("RUNNING", self.record()["state"])
 
