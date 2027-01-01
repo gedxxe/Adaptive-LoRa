@@ -123,6 +123,13 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-274 | The Client keeps its clock measurement over hours with real clocks: after 2 h of Beacons it still sends in the rescue slot 4 h after the last one. |
 | B4 | ERR-275, ERR-276, ERR-277, ERR-278, ERR-279, ERR-280 | Compare rescue reception and the advertised rule after deferrals, a restart, a departed Client, and with hourly reports or fixed SF. |
 
+- ERR-311. Checked on a board on 2027-01-01: `configuration` PASS in
+  `reset-gateway`. The separate startup capture includes `HEALTH` and ends
+  with `log_dropped=0` on both roles. Serial drain timing is NOT MEASURED.
+- ERR-276 (B1). Checked on a board on 2027-01-01: `gateway_reset_recovery`
+  PASS in `reset-gateway`. The first Beacon followed the airtime hold.
+  Overlap on the old grid is NOT MEASURED.
+
 ## Index
 
 `open` and `bench` errors are in the tables above. `closed` means fixed or worked
