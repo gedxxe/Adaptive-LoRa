@@ -94,7 +94,9 @@ class ExperimentEngine(unittest.TestCase):
         for turns in (4, 1):  # The firmware, and the candidate of iteration 099.
             with self.subTest(turns=turns):
                 binary = host_binary(self.work, f"queue_agreement_{turns}")
-                command = [require_host_cxx(), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", f"-DADAPTIVE_LORA_HELD_TURNS={turns}",
+                # The harness uses assert for both actions and checks.
+                command = [require_host_cxx(), "-std=c++17", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Werror",
+                           f"-DADAPTIVE_LORA_HELD_TURNS={turns}",
                            "-Iinclude", "-Isrc", "tools/experiments/engine/queue_agreement_test.cpp",
                            "src/app/payload_queue.cpp", *SOURCES[1:], "-o", str(binary)]
                 build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
