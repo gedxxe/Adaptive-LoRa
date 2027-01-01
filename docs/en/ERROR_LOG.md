@@ -1440,3 +1440,35 @@ The scorer left scheduled recovery NOT MEASURED even when the capture recorded a
 The scorer now uses receipt times and joined DATA and ACK identities to report the reset milestones and apply the runbook's eight-slot limit. It reports the observed variation in receipt times. Absolute serial delay and RF timing remain NOT MEASURED.
 
 `test_v11_scheduled_both_reset_uses_shared_receipt_times` and `test_v11_checkpoint_keeps_reset_recovery_evidence` failed before the repair and passed after it. The scorer also checks a prefix that ends before recovery, missing ACKs and an extra BOOT.
+
+## ERR-340 - Study runners required POSIX process and file locks on Windows
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/v10_joint_study.py` and `tools/v11_unseen_study.py`, wire v11.
+
+A Windows operator could stop at the missing `fcntl` import before creating or reopening a study. The worker and engine launch and timeout paths also used POSIX commands. Windows now uses byte-range locks for the study and its worker slots, native process tree cleanup, and native timing and executable names for plan 9.
+
+`test_fresh_study_builds_both_engines_before_recording_identity` and `test_lost_lock_is_no_failure` failed before the fix and passed after it. A Windows smoke test recorded an error from a simulated plan 8 engine, ended a timed-out plan 9 process with its child, and reused the slot. A short model run also built and started both native plan 9 executables.
+
+## ERR-341 - A transient Windows rename error stopped study publication
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/experiments/study_io.py`, wire v11.
+
+Windows could refuse the atomic move of a staged result folder with access denied. The study now retries access and sharing errors with 0.30 s of total backoff. Plan 8 checks its publication deadline before each attempt. Permanent errors still propagate.
+
+`test_a_kill_after_the_output_keeps_the_study_complete` and `test_publish_retries_a_windows_sharing_violation` failed before the fix and passed after it.
+
+## ERR-342 - Windows line endings disagreed with study hashes
+
+Severity MEDIUM, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/v10_joint_study.py` and `tools/v11_unseen_study.py`, wire v11.
+
+Plan 8 hashed frozen settings with LF, but text mode wrote CRLF on Windows. Plan 9 used the same text mode for scenarios, whose literal bytes are hashed by the engine. The runners now write LF for published study files and plan 9 scenarios.
+
+`test_a_kill_during_the_freeze_does_not_block` failed before the fix and passed after it. `test_engine_receives_the_bytes_used_to_hash_the_scenario` checks the actual scenario bytes at process launch. Both native plan 9 executables also reported the hash of the generated scenario in a short model run.
+
+## ERR-343 - Plan 9 report output failed with redirected Windows stdout
+
+Severity LOW, study tools. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/plan9_record.py`, wire v11.
+
+The report contains a square root sign. With Windows stdout redirected to a pipe or file using code page 1252, the report ended with `UnicodeEncodeError`. Both command forms now write UTF-8 on Windows.
+
+`test_both_ways_to_call_it_work` failed before the fix and passed after it with code page 1252 selected for redirected stdout.
