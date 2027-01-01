@@ -493,19 +493,44 @@ pio device monitor --port COMx --baud 115200
 
 ### 读取屏幕
 
-| 显示 | 含义 |
-|---|---|
-| `SYNC` / `SEARCH` | Beacon 按客户端观察到的间隔到达 / 尚未收到 Beacon，或预期的 Beacon 未到达。1 % 限制下也如此。 |
-| `LAST WAIT` / `LAST STALE` | 尚未收到对方经验证的报文 / 距上一个经验证的报文已达两个 Beacon 间隔。每块板使用最近一次发出或观察到的间隔，因此在 1 % 限制下链路正常时两块板都不显示它。所有客户端的上报间隔都更长时，网关显示它也属正常。 |
-| `TX SF8` | 上次发送 DATA 的 SF。失去联系后仍保留。 |
-| `ACKED DATA SF8` | 上次由网关确认的 DATA 的 SF |
-| `APP OK 5` | 复位以来网关应用接收的样本数：网关显示全部，客户端显示自己已获确认的数量 |
-| `NO TX` | 客户端有时隙和样本，但没有发送 |
-| `SESS HOLD` | 客户端已重启，尚无 Beacon 确认。每次尝试后停顿更久。 |
-| `APP MISSING` / `APP UNKNOWN` | 下一个 Beacon 没有表内时隙中该 DATA 的确认 / 开放时隙中的 DATA 未获确认，或没有 Beacon 告知结果 |
-| `APP NOT ADMITTED` | 样本大于时隙允许的长度 |
-| 第 3 页的 `ACK FRAME`、`SLOTS`、`ACKED`、`ECHOES` | 被确认跨度的第一帧、表内时隙数、已确认的表内时隙数和标签回显数 |
-| `AIR WAIT` | 空口时间限制推迟了下一次发射。客户端即使链路正常，也可能留空时隙。 |
+128 像素宽的屏幕每行可显示 21 个字符。第一行显示页码和最近一次
+DATA 的 SF。网关上的 `RX` 对应最近一次通过验证的 DATA 接收。
+客户端上的 `TX` 对应最近一次射频驱动成功启动的 DATA 发射。
+`--` 表示本机启动以来尚无对应事件。`CR4/5` 是配置的编码率。
+
+第二行显示 `GW`（网关）或 `CL`（客户端）、本机节点 ID，以及页名
+或状态。客户端优先显示最近一次调度遇到的情况。`NO TX` 表示未能在时隙
+内启动发射。`SESS HOLD` 表示启动尚未获确认的客户端在等待下次尝试。
+线协议 v11 不产生 `GROUP WAIT`。`AIR WAIT` 表示本机的空口时间检查
+推迟了发射，可保留至下次尝试。没有上述问题时，客户端可以显示 `SEARCH`。
+状态取代页名后，第一行仍保留页码。
+
+| 页面和字段 | 网关 | 客户端 |
+|---|---|---|
+| LINK · 接收 | 首个通过验证的 DATA 到达前显示 `WAIT FOR DATA`，之后 `LAST DATA P` 显示最近一次的发送方节点 ID。客户端队列为空、等待空口时间或 DATA 丢失都可能使网关长时间收不到 DATA。网关可观测这段间隔和本机的空口时间检查。 | 首个通过验证的 Beacon 到达前显示 `BCN WAIT`，跟随 Beacon 时显示 `BCN SYNC`。丢失锚点或等待超过两个预期 Beacon 间隔与末次接收余量之和时，显示 `BCN SEARCH`。预期间隔由当前跨度和观察到的间隔或初始间隔决定。 |
+| LINK · `RSSI`、`SNR`、`AGE` | 最近一次通过验证的 DATA 的测量值和接收后经过的秒数。 | 最近一次通过验证的 Beacon 的测量值和接收后经过的秒数。新会话的 Beacon 通过验证后重新计时。 |
+| LINK · `FRAME`、`FRAME MS` | 已知时显示本机链路帧号，以及 7,500 ms 的帧网格周期。两个 Beacon 之间可间隔多帧。 | 已知时显示当前链路帧号，帧网格周期相同。 |
+| DATA · `DATA RX` / `DATA TX`、`AUTH DROP` | 通过验证的 DATA 接收次数、验证处理拒绝的 DATA 数。 | 射频驱动成功启动的 DATA 发射次数、验证处理拒绝的 Beacon 数。 |
+| DATA · `APP OK`、`REFUSED`、`EXTRA DATA` | 应用接收的记录数、可重试的应用拒收数，以及时隙已有应答或该客户端在本帧已发来 DATA 时的额外 DATA 数。 | 客户端没有网关的接收应用计数。 |
+| DATA · `DATA ACK`、发送结果、`ACKED DATA SF` | 网关为整个网络发送反馈，见 ACK 页。 | 本机启动以来获确认的 DATA 尝试次数、当前会话最近一次的结果和最近一次获确认的 DATA SF。`ACK CONFIRMED` 表示匹配到肯定确认，网关可对已接收、重复或永久丢弃的记录确认。`ACK MISSING` 表示表内时隙确认位未置位。`ACK UNKNOWN` 表示尝试结果无从确定。`APP NOT ADMITTED` 表示样本超过允许的长度。 |
+| DATA · `RADIO ERR` | 链路的射频错误数。 | 链路的射频错误数。 |
+| ACK · `ACK FRAME`、`TABLE SLOTS`、`TABLE ACKS`、`ECHOES` | 当前会话最近发出的反馈附带被确认跨度的首帧号、表内时隙数、肯定确认的表内时隙数和标签回显数。 | 当前会话最近收到且通过验证的 Beacon 反馈摘要。表内计数涵盖整个网络。 |
+| ACK · `RADIO`、`LOG DROP` | 本机射频驱动的就绪状态、工作状态和丢弃的日志行数。 | 同样显示本机诊断值。 |
+
+`N/A` 表示该字段暂无可用值，即使有 `AGE` 也可能没有接收测量值。
+`AGE` 使用本机接收时间，在 32 位微秒计时边界处继续计时。
+对端复位时，运行中的板卡保留自己的计数。网关进入新会话时清除
+ACK 摘要，直至新反馈出现。关于 1 % 限制下 32 B 载荷的复位等待，
+见[占空比受限的测试](#what-a-duty-cycle-limited-test-looks-like)。
+`AIR WAIT` 与 `BCN SYNC` 同时出现时，客户端仍收到 Beacon，
+本机的空口时间限制推迟了 DATA。
+
+配置无效时，固定的 `PROVISIONING` 屏幕显示错误类别、射频状态、
+串口 `status` 提示和丢弃的日志行数。`RADIO FAULT` 或
+`RESTART HOLD` 屏幕显示本机角色、ID 和同一串口提示。
+正常运行从 LINK 开始，依序切换到 DATA 和 ACK。每页绘制完成后
+至少保留 5 s，1 s 后可刷新。射频活动繁忙时，刷新和换页会推迟，
+直至有时间执行下一步绘制。
 
 <a name="if-the-pair-does-not-deliver"></a>
 
@@ -518,7 +543,7 @@ pio device monitor --port COMx --baud 115200
 | `CONFIG INVALID` | `CONFIG_INVALID` 中的原因。`delivery_store_unavailable` 见[样本存储无法打开时](OPERATIONS.md#if-the-sample-store-does-not-open)。其他原因见[启动错误表](CONFIGURATION.md#start-errors)。 |
 | `RADIO FAULT`、`RADIO_INIT` 的 `result=failed` | USB 供电、板卡型号。保留 `code` 值。 |
 | 网关记录 `V11_BEACON_TX` 的 `result=sent`，客户端却一直显示 `SEARCH` | 频率和 `generation` 是否相同、天线、距离 |
-| `APP MISSING`、`APP UNKNOWN` 或 `SESS HOLD` | 按网关会话、`frame_id` 和时隙比较两份日志。`V11_SLOT` 的 `result=unanswered` 表示网关在表内时隙中没有收到有效 DATA。查客户端日志，确认它是否发送。有 `V11_DATA_RX` 行时，网关已验证 DATA。再查该行的 `result` 和客户端的 `V11_ACK`，区分应用拒收和未获确认。 |
+| `ACK MISSING`、`ACK UNKNOWN` 或 `SESS HOLD` | 按网关会话、`frame_id` 和时隙比较两份日志。`V11_SLOT` 的 `result=unanswered` 表示网关在表内时隙中没有收到有效 DATA。查客户端日志确认它是否发送。有 `V11_DATA_RX` 行时，网关已验证 DATA。比较该行的 `result` 和客户端的 `V11_ACK`。 |
 | `security_launch_late` / `radio_launch_late` | 错过了发送时隙：DATA 加密耗时过长 / 射频未就绪。不是无线丢失。保留日志，反复出现时停止。 |
 
 <a name="run-the-field-test"></a>
@@ -541,7 +566,7 @@ pio device monitor --port COMx --baud 115200
    网关日志只显示 `unanswered`，与丢包时相同，无法单独判断。每 5 min 看一次客户端屏幕，或用第二台电脑采集客户端日志。
 3. 每个位置记录开始和结束时间、距离、天线高度和朝向、障碍物、`RSSI`、`SNR`、`TX SF` 和 `ACKED DATA SF`。
    最近六个 Beacon 内 DATA SF 有变化时，停留更久。
-4. 交付停止时，回到上一个正常位置，确认链路恢复。`SEARCH` 指向 Beacon 丢失，`APP MISSING` 指向 DATA 丢失。
+4. 交付停止时，回到上一个正常位置，确认链路恢复。`SEARCH` 表示未收到预期的 Beacon。出现 `ACK MISSING` 时，在网关日志中查找 DATA 接收记录及其结果。
    Beacon 始终使用 SF9，因此它可能先于 SF10 的 DATA 失效。
 5. 比较两种设置前，在另一天或以相反方向重复。比较模式、SF 规则或功率时，路线、固件提交和客户端设置保持相同。
 
@@ -779,7 +804,7 @@ python tools/bench_acceptance.py "$HOME/alora-private/reset-queue/reset-client" 
 | 运行 | 操作 | `case` | `ID_920_923` 的 `--seconds` |
 |---|---|---|---|
 | 近距离 | 无 | `steady` | 9000 |
-| 网关重启 | 确认两个样本后按 RESET（客户端屏幕上的 `APP OK` 增加了二），或在采集命令中加入 `--reset gateway@600` | `reset-gateway` | 10000 |
+| 网关重启 | 确认两个样本后按 RESET（客户端屏幕上的 `DATA ACK` 增加了二），或在采集命令中加入 `--reset gateway@600` | `reset-gateway` | 10000 |
 | 客户端重启 | 对客户端做同样操作，或加入 `--reset client@600` | `reset-client` | 10000 |
 | 同时重启 | 对两块板同时操作，或加入 `--reset gateway@600 --reset client@600` | `reset-both` | 10000 |
 

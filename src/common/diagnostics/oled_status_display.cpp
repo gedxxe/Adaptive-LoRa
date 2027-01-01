@@ -18,6 +18,7 @@ constexpr uint8_t address = 0x3C;
 constexpr uint32_t busHz = 400000;
 constexpr uint16_t timeoutMs = 3;
 constexpr uint8_t pixelColumns = 128;
+constexpr uint8_t glyphColumns = 6;
 constexpr uint8_t pixelsPerChunk = 24;
 constexpr uint64_t refreshUs = 1000000;
 constexpr uint64_t pageUs = 5000000;
@@ -28,14 +29,27 @@ constexpr auto vextPin = static_cast<gpio_num_t>(Vext);
 constexpr auto resetPin = static_cast<gpio_num_t>(RST_OLED);
 static_assert(SDA_OLED == 17 && SCL_OLED == 18 && RST_OLED == 21 && Vext == 36,
               "OLED build uses the Heltec V3 reference variant");
+static_assert(kOledColumns == pixelColumns / glyphColumns, "OLED rows contain only full glyphs");
 
-const char* linkName(LinkFreshness state) {
-    switch (state) {
-        case LinkFreshness::WAIT: return "WAIT";
-        case LinkFreshness::ONLINE: return "ONLINE";
-        case LinkFreshness::STALE: return "STALE";
+bool hasStatusPages(const DisplaySnapshot& snapshot) {
+    return !snapshot.configError && !snapshot.restartHold && std::strcmp(snapshot.radioState, "FAULT") != 0;
+}
+
+const char* statusSuffix(const DisplaySnapshot& snapshot, bool gateway, const char* page) {
+    const auto& link = snapshot.link;
+    if (!gateway) {
+        // A new scheduling decision can follow a refused airtime check without a TX in between.
+        switch (link.clientIssue) {
+            case ClientScheduleIssue::NO_DATA_TX: return "NO TX";
+            case ClientScheduleIssue::GROUP_WAIT: return "GROUP WAIT";
+            case ClientScheduleIssue::AIRTIME_WAIT: return "AIR WAIT";
+            case ClientScheduleIssue::SESSION_HOLD: return "SESS HOLD";
+            case ClientScheduleIssue::NONE: break;
+        }
     }
-    return "WAIT";
+    if (link.airtimeWaiting) return "AIR WAIT";
+    if (!gateway && snapshot.searchingForBeacon) return "SEARCH";
+    return page;
 }
 
 const char* configErrorLabel(const char* error) {
@@ -81,7 +95,7 @@ constexpr uint8_t digits[10][5] = {
     {0x26,0x49,0x49,0x49,0x3E},
 };
 uint8_t pixel(char c, uint8_t column) {
-    if (column == 5) return 0;
+    if (column == glyphColumns - 1) return 0;
     if (c >= 'A' && c <= 'Z') return letters[c - 'A'][column];
     if (c >= '0' && c <= '9') return digits[c - '0'][column];
     if (c == '-') return 0x08;
@@ -100,8 +114,7 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
     OledText screen;
     auto& r = screen.rows;
     if (s.configError) {
-        const bool second = (nowUs / pageUs) % 2 != 0;
-        std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA %s", second ? "2/2" : "1/2");
+        std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA");
         std::snprintf(r[1], sizeof(r[1]), "PROVISIONING");
         std::snprintf(r[2], sizeof(r[2]), "%s", configErrorLabel(s.configError));
         std::snprintf(r[3], sizeof(r[3]), "RADIO %s", s.radioState);
@@ -110,7 +123,7 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
         return screen;
     }
     const bool gateway = s.config.role == DeviceRole::GATEWAY;
-    if (s.restartHold || !std::strcmp(s.radioState, "FAULT")) {
+    if (!hasStatusPages(s)) {
         std::snprintf(r[0], sizeof(r[0]), "ADAPTIVE-LORA");
         std::snprintf(r[1], sizeof(r[1]), "%s %u", gateway ? "GATEWAY" : "CLIENT", unsigned(s.config.nodeId));
         std::snprintf(r[2], sizeof(r[2]), "%s", s.restartHold ? "RESTART HOLD" : "RADIO FAULT");
@@ -128,52 +141,40 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
     else
         std::snprintf(r[0], sizeof(r[0]), "%u/3 %s -- CR4/%u", page + 1u, direction,
                       unsigned(phy::codingRateDenominator));
-    const char* suffix = title;
-    if (!gateway) {
-        switch (link.clientIssue) {
-            case ClientScheduleIssue::NO_DATA_TX: suffix = "NO TX"; break;
-            case ClientScheduleIssue::GROUP_WAIT: suffix = "GROUP WAIT"; break;
-            case ClientScheduleIssue::AIRTIME_WAIT: suffix = "AIR WAIT"; break;
-            case ClientScheduleIssue::SESSION_HOLD: suffix = "SESS HOLD"; break;
-            case ClientScheduleIssue::NONE: break;
-        }
-    }
-    if (s.searchingForBeacon) suffix = "SEARCH";
-    if (link.airtimeWaiting) suffix = "AIR WAIT";
-    std::snprintf(r[1], sizeof(r[1]), "%s %u%s%s", gateway ? "GATEWAY" : "CLIENT",
-                  unsigned(s.config.nodeId), *suffix ? " " : "", suffix);
+    std::snprintf(r[1], sizeof(r[1]), "%s %u %s", gateway ? "GW" : "CL",
+                  unsigned(s.config.nodeId), statusSuffix(s, gateway, title));
     if (page == 0) {
         if (!gateway) {
-            const char* control = s.searchingForBeacon || !link.frame ? "SEARCH" : "SYNC";
-            std::snprintf(r[2], sizeof(r[2]), "%s LAST %s", control, linkName(link.freshness(nowUs)));
+            std::snprintf(r[2], sizeof(r[2]), "%s",
+                          !peer.seen ? "BCN WAIT" : s.searchingForBeacon ? "BCN SEARCH" : "BCN SYNC");
         } else if (peer.seen)
-            std::snprintf(r[2], sizeof(r[2]), "LAST %s P %u", linkName(link.freshness(nowUs)), unsigned(peer.peer));
+            std::snprintf(r[2], sizeof(r[2]), "LAST DATA P %u", unsigned(peer.peer));
         else
-            std::snprintf(r[2], sizeof(r[2]), "LAST WAIT");
+            std::snprintf(r[2], sizeof(r[2]), "WAIT FOR DATA");
         metric(r[3], "RSSI", peer.rssi, peer.metrics, "DBM");
         metric(r[4], "SNR", peer.snr, peer.metrics, "DB");
         age(r[5], peer, nowUs);
         if (link.frame) std::snprintf(r[6], sizeof(r[6]), "FRAME %" PRIu32, link.frame);
         else std::snprintf(r[6], sizeof(r[6]), "FRAME N/A");
-        if (link.periodUs) std::snprintf(r[7], sizeof(r[7]), "PERIOD %" PRIu32 " MS", link.periodUs / 1000);
-        else std::snprintf(r[7], sizeof(r[7]), "PERIOD N/A");
+        if (link.periodUs) std::snprintf(r[7], sizeof(r[7]), "FRAME MS %" PRIu32, link.periodUs / 1000);
+        else std::snprintf(r[7], sizeof(r[7]), "FRAME MS N/A");
     } else if (page == 1) {
         std::snprintf(r[2], sizeof(r[2]), "%s %" PRIu32, gateway ? "DATA RX" : "DATA TX", link.data);
-        std::snprintf(r[3], sizeof(r[3]), "RETRY %" PRIu32, link.retries);
-        std::snprintf(r[4], sizeof(r[4]), "APP OK %" PRIu32, link.accepted);
+        std::snprintf(r[3], sizeof(r[3]), "AUTH DROP %" PRIu32, link.authDrops);
+        std::snprintf(r[4], sizeof(r[4]), "%s %" PRIu32, gateway ? "APP OK" : "DATA ACK", link.accepted);
         if (gateway) {
             std::snprintf(r[5], sizeof(r[5]), "REFUSED %" PRIu32, link.refused);
-            std::snprintf(r[6], sizeof(r[6]), "DUP %" PRIu32, link.duplicates);
+            std::snprintf(r[6], sizeof(r[6]), "EXTRA DATA %" PRIu32, link.duplicates);
         } else {
-            const char* result = "N/A";
+            const char* result = "ACK RESULT N/A";
             switch (link.result) {
                 case PayloadResult::NONE: break;
-                case PayloadResult::ACCEPTED: result = "ACCEPTED"; break;
-                case PayloadResult::MISSING: result = "MISSING"; break;
-                case PayloadResult::UNKNOWN: result = "UNKNOWN"; break;
-                case PayloadResult::NOT_ADMITTED: result = "NOT ADMITTED"; break;
+                case PayloadResult::ACCEPTED: result = "ACK CONFIRMED"; break;
+                case PayloadResult::MISSING: result = "ACK MISSING"; break;
+                case PayloadResult::UNKNOWN: result = "ACK UNKNOWN"; break;
+                case PayloadResult::NOT_ADMITTED: result = "APP NOT ADMITTED"; break;
             }
-            std::snprintf(r[5], sizeof(r[5]), "APP %s", result);
+            std::snprintf(r[5], sizeof(r[5]), "%s", result);
             if (link.confirmedDataSf)
                 std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF%u", unsigned(link.confirmedDataSf));
             else std::snprintf(r[6], sizeof(r[6]), "ACKED DATA SF N/A");
@@ -182,8 +183,8 @@ OledText formatOledStatus(const DisplaySnapshot& s, uint64_t nowUs, uint8_t page
     } else {
         if (link.ack.frame) {
             std::snprintf(r[2], sizeof(r[2]), "ACK FRAME %" PRIu32, link.ack.frame);
-            std::snprintf(r[3], sizeof(r[3]), "SLOTS %u", unsigned(link.ack.slots));
-            std::snprintf(r[4], sizeof(r[4]), "ACKED %u", unsigned(link.ack.accepted));
+            std::snprintf(r[3], sizeof(r[3]), "TABLE SLOTS %u", unsigned(link.ack.slots));
+            std::snprintf(r[4], sizeof(r[4]), "TABLE ACKS %u", unsigned(link.ack.accepted));
             std::snprintf(r[5], sizeof(r[5]), "ECHOES %u", unsigned(link.ack.echoes));
         } else std::snprintf(r[2], sizeof(r[2]), "ACK N/A");
         std::snprintf(r[6], sizeof(r[6]), "RADIO %s %s", s.radioReady ? "OK" : "ERR", s.radioState);
@@ -226,8 +227,7 @@ bool OledStatusDisplay::needsSnapshot(uint64_t nowUs) const {
 }
 
 void OledStatusDisplay::render(const DisplaySnapshot& snapshot, uint64_t nowUs) {
-    v3Screen_ = !snapshot.configError;
-    rotateAfterDraw_ = v3Screen_;
+    rotateAfterDraw_ = hasStatusPages(snapshot);
     nextPage_ = rotateAfterDraw_ && rotating_
         ? (nowUs >= nextPageAt_ ? (visiblePage_ + 1) % 3 : visiblePage_) : 0;
     desired_ = formatOledStatus(snapshot, nowUs, nextPage_);
@@ -258,9 +258,9 @@ void OledStatusDisplay::finishDraw() {
         return;
     }
     if (refreshIoUs_ > worstRefreshUs_) worstRefreshUs_ = refreshIoUs_;
-    if (v3Screen_) {
+    if (rotateAfterDraw_) {
         const auto now = static_cast<uint64_t>(esp_timer_get_time());
-        if (rotateAfterDraw_ && (!rotating_ || nextPage_ != visiblePage_))
+        if (!rotating_ || nextPage_ != visiblePage_)
             nextPageAt_ = now + pageUs;
         deadlineUs_ = now + refreshUs;
     }
@@ -271,7 +271,7 @@ void OledStatusDisplay::finishDraw() {
 void OledStatusDisplay::drawChunk() {
     const auto physicalRow = [this] {
         // During a split repaint, keep the old title until the new body is drawn.
-        if (v3Screen_) return uint8_t((row_ + 1) % kOledRows);
+        if (rotateAfterDraw_) return uint8_t((row_ + 1) % kOledRows);
         return row_;
     };
     // Unchanged text pages need no bus transfer. The first frame writes all
@@ -293,7 +293,8 @@ void OledStatusDisplay::drawChunk() {
     const auto textLength = std::strlen(desired_.rows[row]);
     for (unsigned i = 0; i < count; ++i) {
         const unsigned x = col_ + i;
-        if (x / 6 < textLength) chunk[7 + i] = pixel(desired_.rows[row][x / 6], x % 6);
+        if (x / glyphColumns < textLength)
+            chunk[7 + i] = pixel(desired_.rows[row][x / glyphColumns], x % glyphColumns);
     }
     if (!write(chunk, 7 + count)) return;
     col_ += count;

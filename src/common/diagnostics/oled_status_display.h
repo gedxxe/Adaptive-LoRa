@@ -49,7 +49,6 @@ private:
     uint64_t nextPageAt_ = 0;
     uint8_t nextPage_ = 0;
     uint8_t visiblePage_ = 0;
-    bool v3Screen_ = false;
     bool rotateAfterDraw_ = false;
     bool rotating_ = false;
     bool busReady_ = false;

@@ -60,6 +60,8 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B10 | ERR-139 | The real time on air stays within the reserved charge just below, at and above the limit. Until then do not deploy on the word of the host tests. The authorized test of one pair is not blocked. |
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
+| B1 | ERR-319, ERR-320, ERR-321, ERR-322, ERR-323, ERR-324, ERR-325 | During Client airtime wait, the Gateway shows time since its last DATA and the Client distinguishes Beacon reception from the local send hold. Check both DATA and ACK pages against the capture during steady delivery and after each board resets. Check the full wait labels at the largest node ID. |
+| B6, B11 | ERR-326, ERR-327 | Provisioning has one screen. A radio fault or restart hold stays in place until recovery, then LINK is the first status page. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
 | B1 | ERR-085, ERR-091 | `auto_sample=1`, `loop_watchdog=1` and delivery without typing `probe`, also after a Gateway restart. |
@@ -1358,3 +1360,73 @@ Expected: a new queue process can resume at the interrupted step and preserve th
 Repair: `tools/bench_queue.py` records step attempts, exit codes and a 30 s heartbeat. It detaches when requested, waits for surviving steps, reuses their completed receipts, and gives a new directory to a retried capture. A `STOP` file pauses before the next step.
 
 Check: `tools/test_bench_queue.py` covers resume, stop, the Windows breakaway fallback and a forced queue-process exit with a surviving fake capture command. Real uploads and radio measurements remain untested.
+
+## ERR-319 - The Gateway treated old DATA as a stale link
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+The Gateway stamps the latest validated DATA reception. The display used two Beacon gaps as a deadline for DATA, so a healthy Client with an empty queue or an airtime hold could make it show `LAST STALE`. A 311 s silence with a stored pace of 75 s reproduces the label. The cause of the owner's long bench observation has yet to be measured.
+
+The Gateway now displays `WAIT FOR DATA` or `LAST DATA P` with the sender's ID, reception metrics and age. `gateway_reports_data_age_across_a_quiet_client_interval` in `test_display` failed before the repair and passed after it.
+
+## ERR-320 - The Client could show SYNC and STALE together
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+The Client's freshness label switched at two Beacon gaps. The search state allowed extra time for the last Beacon, so at exactly 30 s after a Beacon with a 15 s pace the display could show `SYNC LAST STALE`. DATA airtime deferral is independent of Beacon reception.
+
+LINK now says `BCN WAIT`, `BCN SYNC` or `BCN SEARCH` using the Client's reception history and actual search state. The local send issue has its own row. `client_beacon_state_is_independent_of_data_airtime` in `test_display` failed before the repair and passed after it.
+
+## ERR-321 - Old airtime and search flags could hide a newer Client issue
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+After a refused airtime check, a Client can skip a later slot while it waits for confirmation. The old `AIR WAIT` flag hid the newer `SESS HOLD`. `SEARCH` also overwrote Client scheduling issues, and the formatter accepted a Client search flag on a Gateway snapshot even though the link already guards it (ERR-316).
+
+The status row gives the latest Client scheduling issue priority, then the local airtime flag, then Client-only search. The LINK page still shows the Beacon state. `latest_client_blocker_takes_priority_over_search_and_old_airtime` and `gateway_ignores_client_only_status` in `test_display` failed before the repair and passed after it.
+
+## ERR-322 - The status row could cut off the reason for a wait
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+The panel fits 21 full characters at 6 pixels each. At node ID 65534, `GATEWAY 65534 AIR WAIT` took 22 characters and the row buffer dropped the final character. Long Client wait labels also exceeded 21 characters.
+
+The status row uses `GW` and `CL` and keeps the full ID and reason. `role_id_and_longest_status_fit_on_one_row` in `test_display` failed before the repair and passed after it.
+
+## ERR-323 - RETRY showed zero without counting retries
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+Wire v11 never increments the field behind `RETRY`. It still showed zero when a Client attempted a record again after missing feedback. The DATA page now displays `AUTH DROP`, a populated counter on both roles, and labels the Gateway's extra DATA counter `EXTRA DATA`.
+
+`data_page_reports_counted_events` in `test_display` failed before the repair and passed after it.
+
+## ERR-324 - The Client presented acknowledgments as application acceptance
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+The Client can match a positive ACK for an accepted, duplicate or permanently discarded record. The same match incremented `APP OK` and displayed `APP ACCEPTED` for all three outcomes.
+
+The Client now shows `DATA ACK` and labels the last ACK outcome. The Gateway keeps `APP OK` for its local application count. `client_ack_is_not_a_claim_of_sink_acceptance` in `test_display` failed before the repair and passed after it.
+
+## ERR-325 - The ACK page could show feedback from the previous session
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `MulticlientLink`, firmware 0.4.0-alpha.1, wire v11.
+
+After a Gateway restart, its first verified Beacon could give the Client a new session without feedback. The ACK page retained the previous session's frame. The Gateway could also retain older feedback when it rolled over its frame numbering.
+
+The link clears the ACK summary when the Gateway starts a session or the Client accepts a Beacon in a newer session. The Client clears the previous session's last ACK outcome and confirmed DATA SF. Local cumulative counters are kept. `client_ack_page_drops_feedback_from_an_old_gateway_session` and `gateway_ack_page_starts_empty_after_session_rollover` in `test_runtime` failed before the repair and passed after it.
+
+## ERR-326 - Provisioning advertised a second page with the same body
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+The provisioning title alternated `1/2` and `2/2` every five seconds while both pages showed the same reason and instructions. Provisioning now uses a single unnumbered screen. `provisioning_has_one_screen` in `test_display` failed before the repair and passed after it.
+
+## ERR-327 - Fault and restart hold advanced hidden status pages
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `OledStatusDisplay`, firmware 0.4.0-alpha.1, wire v11.
+
+If a radio fault began after DATA, the rotation could advance to ACK while the fault screen covered it. Recovery could resume at that hidden page. Fault and restart hold now suspend page rotation and recovery starts at LINK.
+
+`exceptional_screens_restart_the_page_cycle_at_link` in `test_display` failed before the repair and passed after it.

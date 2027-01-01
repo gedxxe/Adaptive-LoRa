@@ -562,19 +562,49 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
 
-| Display | Meaning |
-|---|---|
-| `SYNC` / `SEARCH` | Beacons arrive at the spacing that the Client has seen / none yet, or Beacons are missing. This holds at 1 % too. |
-| `LAST WAIT` / `LAST STALE` | Nothing verified from the other side yet / the last verified packet is at least two Beacon spacings old. Each board takes the last spacing that it sent or saw, so on a working link at 1 % neither shows it. On the Gateway it is also normal when every Client reports more rarely than that. |
-| `TX SF8` | SF of the last DATA sent. It stays after a loss of contact. |
-| `ACKED DATA SF8` | SF of the last DATA that the Gateway confirmed |
-| `APP OK 5` | Samples accepted by the Gateway application since the reset: on the Gateway all of them, on a Client its confirmed ones |
-| `NO TX` | The Client had a slot and a sample but did not send |
-| `SESS HOLD` | The Client restarted and no Beacon has confirmed it yet. It pauses longer after each attempt. |
-| `APP MISSING` / `APP UNKNOWN` | The next Beacon has no acknowledgment for the DATA in a table slot / DATA in an open slot was not acknowledged, or no Beacon told the result |
-| `APP NOT ADMITTED` | The sample is larger than the slot allows |
-| `ACK FRAME`, `SLOTS`, `ACKED`, `ECHOES` on page 3 | First frame of the acknowledged span, table slots, acknowledged table slots and tag echoes |
-| `AIR WAIT` | The airtime limit holds the next transmission. On a Client it means that slots stay empty although the link can be good. |
+The 128 px panel fits 21 characters per row. The first row shows the page
+number and the last DATA SF. `RX` on the Gateway means the last validated
+DATA reception. `TX` on the Client means the last DATA launch accepted by
+the radio driver. `--` means no such event since local boot. `CR4/5` is
+the configured coding rate.
+
+The second row shows `GW` or `CL`, the local node ID and the page name or a
+status. The Client shows its latest scheduling issue first. `NO TX` means
+it could not launch DATA in a slot. `SESS HOLD` is the delay before an
+unconfirmed Client can try again. `GROUP WAIT` has no producer in wire v11.
+`AIR WAIT` means a local airtime check deferred a transmission. It can
+remain until the next attempt. If none of those issues applies, the Client
+can show `SEARCH`. The page number stays visible when a status replaces
+the page name.
+
+| Page and field | Gateway | Client |
+|---|---|---|
+| LINK · Reception | `WAIT FOR DATA` before the first validated DATA. `LAST DATA P` gives the last sender's node ID. A quiet interval can come from an empty Client queue, a Client airtime wait or missed DATA. The Gateway can observe the interval and its own airtime checks. | `BCN WAIT` before the first verified Beacon. `BCN SYNC` while the Client follows Beacons. `BCN SEARCH` after it loses its anchor or waits longer than two expected Beacon gaps plus the final Beacon receive allowance. The gap uses the current span and learned or initial pace. |
+| LINK · `RSSI`, `SNR`, `AGE` | Measurements of the last validated DATA and seconds since its reception. | Measurements of the last verified Beacon and seconds since its reception. A verified Beacon from a new session starts the age again. |
+| LINK · `FRAME`, `FRAME MS` | Local link frame number when known, and the 7,500 ms frame grid. Beacon gaps can span many frames. | Current link frame number when known, and the same frame grid. |
+| DATA · `DATA RX` / `DATA TX`, `AUTH DROP` | Validated DATA receptions and DATA rejected by the authentication path. | DATA launches accepted by the radio driver and Beacons rejected by the authentication path. |
+| DATA · `APP OK`, `REFUSED`, `EXTRA DATA` | Accepted application records, retryable sink refusals, and extra DATA candidates in an answered slot or from a Client already heard in the frame. | The Client has no Gateway sink counters. |
+| DATA · `DATA ACK`, result, `ACKED DATA SF` | The Gateway sends feedback for a whole network. See ACK. | Confirmed DATA attempts since local boot, last outcome and last confirmed DATA SF in the current session. `ACK CONFIRMED` means the Client matched a positive acknowledgment. The Gateway can acknowledge an accepted, duplicate or permanently discarded record. `ACK MISSING` means the table ACK bit was clear. `ACK UNKNOWN` means the attempt had no conclusive feedback. `APP NOT ADMITTED` means the sample exceeded the permitted size. |
+| DATA · `RADIO ERR` | Link radio errors. | Link radio errors. |
+| ACK · `ACK FRAME`, `TABLE SLOTS`, `TABLE ACKS`, `ECHOES` | First frame of the acknowledged span, number of table slots, positive table ACK bits and tag echoes in the last feedback sent in the current session. | Same summary from the last verified Beacon with feedback in the current session. The table counts cover the whole network. |
+| ACK · `RADIO`, `LOG DROP` | Driver readiness and state, and number of dropped local log lines. | Same local diagnostics. |
+
+`N/A` means the link has no value for that field. Reception metrics may be
+unavailable even when `AGE` is known. `AGE` uses elapsed local time since
+reception and continues through the 32-bit microsecond boundary. The
+surviving board keeps its counters when its peer resets. A new Gateway
+session clears the ACK summary until it carries feedback. For the 1 %
+Client startup wait with a 32 B payload, see [the duty-cycle test](#what-a-duty-cycle-limited-test-looks-like).
+`AIR WAIT` with `BCN SYNC` means the Client still receives Beacons while its
+local airtime limit defers DATA.
+
+With an invalid configuration, the fixed `PROVISIONING` screen gives the
+error category, radio state, serial `status` hint and log drops. `RADIO FAULT`
+or `RESTART HOLD` gives the local role, ID and the same serial hint.
+Normal operation starts at LINK and advances to DATA and ACK in order.
+Each normal page stays for at least 5 s after its repaint. Refresh is due
+after 1 s. Radio activity can delay a refresh or page change until there
+is time for the next display step.
 
 ### If the pair does not deliver
 
@@ -585,7 +615,7 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 | `CONFIG INVALID` | Reason in `CONFIG_INVALID`. For `delivery_store_unavailable` see [If the sample store does not open](OPERATIONS.md#if-the-sample-store-does-not-open). For any other reason follow the [error table](CONFIGURATION.md#start-errors). |
 | `RADIO FAULT`, `RADIO_INIT` with `result=failed` | USB power, board variant. Keep the `code` value. |
 | Client stays on `SEARCH` although the Gateway logs `V11_BEACON_TX` with `result=sent` | Same frequency and `generation`, antenna, distance |
-| `APP MISSING`, `APP UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session, `frame_id` and slot. `V11_SLOT` with `result=unanswered` means that the Gateway received no valid DATA in a table slot: check in the Client log whether it sent. With a `V11_DATA_RX` line the Gateway has the DATA: its `result` and the `V11_ACK` of the Client tell a refusal by the application from a lost acknowledgment. |
+| `ACK MISSING`, `ACK UNKNOWN` or `SESS HOLD` | Compare both logs by Gateway session, `frame_id` and slot. `V11_SLOT` with `result=unanswered` means the Gateway received no valid DATA in a table slot. Check the Client log for a send. With a `V11_DATA_RX` line the Gateway has the DATA. Compare its `result` with the Client's `V11_ACK`. |
 | `security_launch_late` / `radio_launch_late` | The send slot was missed: the encryption of DATA took too long / the radio was not ready. Not a radio loss. Keep the log. If it repeats, stop. |
 
 ## Run the field test
@@ -618,7 +648,8 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
    orientation, obstacles, `RSSI`, `SNR`, `TX SF` and `ACKED DATA SF`. Stay
    longer if the DATA SF changed since the last six Beacons.
 4. When delivery stops, go back to the last good position and check that
-   the link returns. `SEARCH` points to lost Beacons, `APP MISSING` to lost DATA.
+   the link returns. `SEARCH` points to missing Beacons. For `ACK MISSING`,
+   check the Gateway log for DATA reception and its result.
    The Beacon always uses SF9, so it can fail before DATA at SF10 does.
 5. Repeat the series on another day or in the other direction before you
    compare two settings. Compare modes, SF rules or power on the same
@@ -910,7 +941,7 @@ already run, so that their first BOOT is not in it. The four runs take
 | Run | Action | `case` | `--seconds` with `ID_920_923` |
 |---|---|---|---|
 | Close range | None | `steady` | 9000 |
-| Gateway restart | Press RESET after two confirmed samples (`APP OK` on the Client display has risen by two), or add `--reset gateway@600` to the capture command | `reset-gateway` | 10000 |
+| Gateway restart | Press RESET after two confirmed samples (`DATA ACK` on the Client display has risen by two), or add `--reset gateway@600` to the capture command | `reset-gateway` | 10000 |
 | Client restart | Same on the Client, or add `--reset client@600` | `reset-client` | 10000 |
 | Both restart | Same on both at once, or add `--reset gateway@600 --reset client@600` | `reset-both` | 10000 |
 
