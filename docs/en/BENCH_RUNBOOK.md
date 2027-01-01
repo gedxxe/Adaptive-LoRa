@@ -810,16 +810,19 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
-The capture stores the raw serial bytes of each board, a time journal and
-`capture.json` with checksums. It sends `status` at the start, and `health` and then
-`status` at the end. A capture that you stop with Ctrl+C has no final lines, and
-the joining tool leaves out a last line that is cut.
+The capture stores each board's raw serial bytes and receipt times. Every 60 s it
+atomically replaces `capture.json` with the current stream counts and reset pulses.
+The capture sends `status` at the start, then requests `health` and `status` after
+the measurement window. Ctrl+C, POSIX SIGTERM, and Windows Ctrl+Break or console close
+request an early stop. A clean early stop closes the ports, writes `INTERRUPTED`
+with the final counts and checksums, and exits with code 130. Forced termination
+leaves the last committed `RUNNING` manifest.
 
 If a board loses its USB power, its port closes. The capture goes on with the other
 boards and opens the port again when the board is back. Use the same USB socket and
 check that the port name is the same. `gaps` in `capture.json` holds the times. If the port
 closed in the middle of a line, the capture ends that line with `,capture=cut`. Such a run
-can be joined and read, but not scored. Do not edit or rename these files. Add the filled
+can be joined. A completed capture with a port gap is invalid for acceptance. Keep the files and names as written. Add the filled
 [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
 
 `capture_join.py` produces one row per Client `V11_DATA_TX` start. It joins Gateway evidence by
@@ -876,6 +879,57 @@ Read the lines with care:
   with `result=airtime_wait`. In the other lines it is `boot_id` of the last `V11_BEACON_RX`.
 - A missing line alone does not tell what happened. Exclude incomplete
   spans at both ends of the capture.
+
+## Queue the reset runs
+
+Use the queue after the owner confirms the boards, ports, upload and RF setup. Close
+serial monitors. Copy [the example plan](../../tools/plans/reset-runs.example.json)
+to `reset-runs.json` in your private bench folder. Replace `PORT_GATEWAY` and
+`PORT_CLIENT` throughout the copy and check the upload environments. Prepare the
+three operator metadata files named in the plan. Use the metadata fields below and
+the matching `case` in each file. Relative metadata paths start at the plan folder.
+
+The example uploads each board, captures 120 s of startup and waits 480 s. It
+then runs three 3600 s captures, with Gateway, Client and simultaneous resets
+at 600 s. Each reset capture is joined and scored before the next one starts.
+
+```sh
+python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/alora-private/reset-queue" --detach
+```
+
+Use the bench Python environment. Set `--pio` to the PlatformIO executable if
+`PIO` and the `pio` on `PATH` do not identify it. The launcher prints a PID.
+On Windows, if job breakaway fails, the launcher warns that the parent job can
+still end the queue. Start it from a terminal outside that job to get breakaway.
+
+- Read `queue.log` for the step output and exit codes. `queue-heartbeat.json`
+  records the queue PID and a UTC timestamp every 30 s. `queue-state.json`
+  records each attempt. A finished plan writes `queue-done.json`. With
+  `"on_failure": "stop"`, the first failed step writes `queue-failed.json`.
+- To pause, create a file named `STOP` inside `reset-queue`. The active step
+  finishes before the queue stops. Remove `STOP` when ready to resume.
+- To resume after a stop or process loss, run the same command with the same plan
+  file and output directory. Keep the plan unchanged. The queue skips completed
+  steps and waits for any surviving step. A capture that needs a fresh attempt
+  gets a new directory ending in `-retry1`, `-retry2`, and so on. The original
+  capture remains available and later steps use the completed attempt.
+
+### Score an incomplete capture
+
+After the capture process has stopped, join and score the same recovered prefix.
+Use a fresh CSV name if an earlier join already exists.
+
+```sh
+python tools/capture_join.py "$HOME/alora-private/reset-queue/reset-client" --allow-incomplete --out "$HOME/alora-private/reset-queue/reset-client/frames-incomplete.csv"
+python tools/bench_acceptance.py "$HOME/alora-private/reset-queue/reset-client" "$HOME/alora-private/reset-queue/reset-client/frames-incomplete.csv" --allow-incomplete
+```
+
+An `INTERRUPTED` capture uses its final manifest. A killed `RUNNING` capture uses
+the last checkpoint, or the complete lines on disk if no checkpoint exists. In
+that case elapsed time comes from the last journaled complete line, or is shown as
+0 s if no such receipt time exists. The scorer prints the checks and `INCOMPLETE
+capture: scored <seconds> s of <requested> s`. A partial score exits with code 1
+even when every scored check passes. Default acceptance requires `COMPLETE`.
 
 ## Score a hardware acceptance run
 

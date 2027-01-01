@@ -703,12 +703,14 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
-采集保存每块板的原始串口字节、时间记录和含校验和的 `capture.json`。采集工具在开始时发送 `status`，结束时先发 `health`，再发 `status`。用 Ctrl+C 提前停止时没有这些结束日志，合并工具会略去末尾不完整的一行。
+采集保存每块板的原始串口字节和接收时间。采集工具每 60 s 原子替换 `capture.json`，记录各数据流的计数和复位脉冲。
+工具在开始时发送 `status`，在测量窗口结束后请求 `health` 和 `status`。Ctrl+C、POSIX 的 SIGTERM、Windows 的 Ctrl+Break 或关闭控制台事件请求提前停止。
+正常提前停止时，工具关闭端口，写入 `INTERRUPTED`、最终计数和校验和，并以代码 130 退出。强制终止时会保留最后一次写入的 `RUNNING` 记录。
 
 板卡失去 USB 供电时，其端口关闭。采集继续记录其他板卡，并在该板恢复后重新打开端口。使用同一个 USB 插口，并确认端口名未变。
 `capture.json` 中的 `gaps` 记录时间。如果端口在一行中间关闭，采集工具以 `,capture=cut` 结束该行。
-这样的运行可以合并和阅读，但不能评分。
-不要编辑或重命名这些文件。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
+这样的运行可以合并。带有端口缺口的已完成采集不符合验收要求。
+保留原始文件和文件名。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
 
 `capture_join.py` 为每次客户端 `V11_DATA_TX` 开始发送保留一行，按会话、帧、时隙、客户端和启动号合并网关证据。
 若开放区汇总完整且没有匹配的接收行，可标为 `lost_open`。`unknown` 表示网关证据不完整。
@@ -757,6 +759,42 @@ python tools/capture_join.py "$HOME/alora-private/distance1-join" --out "$HOME/a
 - 仅凭缺少一行不能判断原因。排除采集首尾不完整的跨度。
 
 <a name="score-a-hardware-acceptance-run"></a>
+
+## 将复位测试加入队列
+
+由所有者确认板卡、端口、烧录和射频设置后再启动队列。关闭串口监视器，复制[示例计划](../../tools/plans/reset-runs.example.json)
+到私有测试目录的 `reset-runs.json`。在副本中替换所有 `PORT_GATEWAY` 和 `PORT_CLIENT`，核对烧录环境。
+按下节的字段准备计划中指定的三个元数据文件。各文件的 `case` 应对应测试场景。相对元数据路径以计划文件所在的目录为基准。
+
+示例先烧录两块板，采集 120 s 的启动日志，再等待 480 s。随后采集三次，每次 3600 s，分别在第 600 s 复位网关、客户端和两块板。
+每次复位采集完成后，先合并和评分，再开始下一次采集。
+
+```sh
+python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/alora-private/reset-queue" --detach
+```
+
+使用测试用的 Python 环境。如果 `PIO` 和 `PATH` 中的 `pio` 都未指向所需的 PlatformIO，使用 `--pio` 指定可执行文件。
+启动程序会打印 PID。Windows 拒绝脱离作业对象时，启动程序会提示父作业仍可能终止队列。改用该作业外部的终端启动。
+
+- `queue.log` 记录每步的输出和退出码。`queue-heartbeat.json` 每 30 s 写入队列 PID 和 UTC 时间。`queue-state.json` 记录每次尝试。
+  计划结束后写入 `queue-done.json`。设置 `"on_failure": "stop"` 时，第一步失败就写入 `queue-failed.json`。
+- 在 `reset-queue` 中创建 `STOP` 文件可暂停队列。当前步骤结束后队列才停止。准备继续时删除该文件。
+- 暂停或进程丢失后，使用同一个计划文件和输出目录重新运行原命令。保留计划内容。队列会跳过已完成的步骤，并等待仍在运行的步骤。
+  需要重新采集时，队列使用带 `-retry1`、`-retry2` 等后缀的新目录。旧目录会保留，后续步骤使用已完成的采集。
+
+### 对不完整采集评分
+
+采集进程停止后，合并并评分同一段可恢复的日志。如果已生成过合并结果，使用新的 CSV 文件名。
+
+```sh
+python tools/capture_join.py "$HOME/alora-private/reset-queue/reset-client" --allow-incomplete --out "$HOME/alora-private/reset-queue/reset-client/frames-incomplete.csv"
+python tools/bench_acceptance.py "$HOME/alora-private/reset-queue/reset-client" "$HOME/alora-private/reset-queue/reset-client/frames-incomplete.csv" --allow-incomplete
+```
+
+`INTERRUPTED` 采集使用最终记录。被强制终止的 `RUNNING` 采集使用最后一个检查点；如果没有检查点，就使用磁盘上完整的日志行。
+此时，持续时间取自最后一条有接收时间记录的完整行。没有这种时间记录时显示 0 s。评分器输出各项检查和
+`INCOMPLETE capture: scored <seconds> s of <requested> s`。即使已评分的项目全部通过，部分评分也以代码 1 退出。
+默认验收要求采集状态为 `COMPLETE`。
 
 ## 硬件验收评分
 

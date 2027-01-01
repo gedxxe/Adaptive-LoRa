@@ -125,7 +125,7 @@ jobs:
           . tools/ci/runbook.ps1
           . (Get-Block 'function esppython' @{ 'cd C:\Adaptive-LoRa' = '' })
           cp -Recurse tools/fixtures/bench/host-v11-reset "$HOME/alora-private"
-          . (Get-Block 'python tools/bench_acceptance.py' @{
+          . (Get-Block 'python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"' @{
               'python tools/capture_bench.py --gateway GATEWAY_PORT --client CLIENT_PORT --seconds 9000 --metadata "$HOME/alora-private/steady.json" --out "$HOME/alora-private/run2"' = ''
               'alora-private/run2' = 'alora-private/host-v11-reset' })
           . (Get-Block 'Select-String -Pattern' @{ 'alora-private/run2' = 'alora-private/host-v11-reset' })

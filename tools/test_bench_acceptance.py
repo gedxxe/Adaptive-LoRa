@@ -176,6 +176,50 @@ class AcceptanceTests(unittest.TestCase):
                     self.assertEqual("PASS", results["client_reset_recovery"])
                     self.assertEqual("PASS", results["gateway_reset_recovery"])
 
+    def test_running_checkpoint_scores_only_the_same_prefix_as_the_join(self):
+        self.fixtures("host-adaptive")
+        started = 1_000_000_000
+        self.manifest.update(state="RUNNING", started_monotonic_ns=started, requested_seconds=3600,
+                             checkpoint_monotonic_ns=started + 60_000_000_000)
+        # A complete line after the checkpoint would introduce a second wire version.
+        for log in self.run.glob("*.log"):
+            with log.open("ab") as output:
+                output.write(b"event=V8_DATA_TX,result=sent\npartial")
+        self.score_incomplete(60)
+
+    def test_killed_legacy_capture_recovers_complete_lines_and_ignores_a_torn_journal_row(self):
+        self.fixtures("host-adaptive")
+        started = 1_000_000_000
+        self.manifest.update(state="RUNNING", started_monotonic_ns=started, requested_seconds=3600)
+        for name, info in self.manifest["streams"].items():
+            raw = self.run / info["raw_file"]
+            journal = self.run / f"{name}.chunks.jsonl"
+            info.update(bytes=0, sha256=None, chunk_file=journal.name)
+            journal.write_text(json.dumps(dict(offset=0, length=raw.stat().st_size,
+                                               monotonic_ns=started + 90_000_000_000)) + "\n{\"offset\":")
+            with raw.open("ab") as output:
+                output.write(b"event=V8_DATA_TX,result=sen")
+        self.score_incomplete(90)
+
+    def test_interrupted_capture_scores_finalized_prefix(self):
+        self.fixtures("host-adaptive")
+        started = 1_000_000_000
+        self.manifest.update(state="INTERRUPTED", started_monotonic_ns=started, requested_seconds=3600,
+                             measurement_stop_monotonic_ns=started + 24_000_000_000)
+        self.score_incomplete(24)
+
+    def score_incomplete(self, seconds):
+        (self.run / "capture.json").write_text(json.dumps(self.manifest), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, join_main([str(self.run), "--allow-incomplete", "--out", str(self.joined)]))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(2, main([str(self.run), str(self.joined)]))
+            self.assertIn("Invalid or incomplete evidence", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(1, main([str(self.run), str(self.joined), "--allow-incomplete"]))
+        self.assertRegex(out.getvalue(), r"(?m)^PASS\s+capture_join\s+")
+        self.assertTrue(out.getvalue().endswith(f"INCOMPLETE capture: scored {seconds} s of 3600 s\n"))
+
     def test_the_first_span_after_a_gateway_reset_only_listens(self):
         # From its second session on, an Adaptive Gateway listens for the old frame grid and logs no slot of its first span.
         evaluate_run = self.fixtures("host-v11-reset")
