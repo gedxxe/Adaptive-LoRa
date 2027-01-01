@@ -1339,9 +1339,9 @@ Repair: `searchingForBeacon` is false on a Gateway.
 
 Check: `a_gateway_never_searches_for_a_beacon` in `test_wire_v9_span` failed before the repair.
 
-## ERR-330 - A killed capture leaves its recorded serial logs unscorable
+## ERR-317 - A killed capture leaves its recorded serial logs unscorable
 
-Severity MEDIUM, bench capture and scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 105. Found during a Client reset run.
+Severity MEDIUM, bench capture and scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found during a Client reset run.
 
 Expected: an operator can recover diagnostic results for the part of a long capture that reached disk. Observed: the capture process disappeared about 88 minutes into the run. `capture.json` was still `RUNNING` with zero byte counts. The scorer refused it with exit code 2 even though raw logs were present. The Windows parent job is a suspected cause of process loss.
 
@@ -1349,9 +1349,9 @@ Repair: `tools/capture_bench.py` atomically checkpoints stream progress and rese
 
 Check: the checkpoint, signal and incomplete-score regressions in `tools/test_capture_bench.py` and `tools/test_bench_acceptance.py` failed before the repair. The suites pass with fake ports and synthetic logs. A live Windows console close on boards remains untested.
 
-## ERR-331 - A stopped bench queue loses its place and leaves later runs pending
+## ERR-318 - A stopped bench queue loses its place and leaves later runs pending
 
-Severity MEDIUM, bench automation. Status CLOSED - VERIFIED (`HOST`). Iteration 105. Found during an overnight reset plan.
+Severity MEDIUM, bench automation. Status CLOSED - VERIFIED (`HOST`). Iteration 104. Found during an overnight reset plan.
 
 Expected: a new queue process can resume at the interrupted step and preserve the attempt. Observed: after the process disappeared, the shell script left no exit code for the active capture and never started the remaining capture. Its own lifetime may have depended on the parent Windows job.
 
