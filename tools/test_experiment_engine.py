@@ -5,7 +5,6 @@
 import csv
 import itertools
 import math
-import os
 from pathlib import Path
 import random
 import re
@@ -13,6 +12,8 @@ import statistics
 import subprocess
 import tempfile
 import unittest
+
+from tools._host_compiler import host_binary, require_host_cxx
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,11 +46,12 @@ def contract_policies(doc):
 
 
 def build_engine(directory):
-    binary = directory / ("lora_experiment.exe" if os.name == "nt" else "lora_experiment")
-    build = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc", *SOURCES, "-o", str(binary)]
+    binary = host_binary(directory, "lora_experiment")
+    build = [require_host_cxx(), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc", *SOURCES,
+             "-o", str(binary)]
     result = subprocess.run(build, cwd=ROOT, text=True, capture_output=True, timeout=120)
     if result.returncode:
-        raise RuntimeError(f"g++ exited {result.returncode}\n{result.stdout}{result.stderr}")
+        raise RuntimeError(f"Host compiler exited {result.returncode}\n{result.stdout}{result.stderr}")
     return binary
 
 
@@ -91,8 +93,10 @@ class ExperimentEngine(unittest.TestCase):
     def test_span_queue_matches_firmware(self):
         for turns in (4, 1):  # The firmware, and the candidate of iteration 099.
             with self.subTest(turns=turns):
-                binary = self.work / f"queue_agreement_{turns}"
-                command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", f"-DADAPTIVE_LORA_HELD_TURNS={turns}",
+                binary = host_binary(self.work, f"queue_agreement_{turns}")
+                # The harness uses assert for both actions and checks.
+                command = [require_host_cxx(), "-std=c++17", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Werror",
+                           f"-DADAPTIVE_LORA_HELD_TURNS={turns}",
                            "-Iinclude", "-Isrc", "tools/experiments/engine/queue_agreement_test.cpp",
                            "src/app/payload_queue.cpp", *SOURCES[1:], "-o", str(binary)]
                 build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
@@ -101,8 +105,8 @@ class ExperimentEngine(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_dense_calendar_launches_within_the_guard_that_it_pays(self):
-        binary = self.work / "calendar_launch"
-        command = ["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
+        binary = host_binary(self.work, "calendar_launch")
+        command = [require_host_cxx(), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-Iinclude", "-Isrc",
                    "tools/experiments/engine/calendar_launch_test.cpp", *SOURCES[1:], "-o", str(binary)]
         build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(build.returncode, 0, build.stderr)
@@ -674,8 +678,8 @@ int main(int, char** argv) {
 """, encoding="ascii")
         scenario = self.work / "probe.txt"
         scenario.write_text("frame_format=v10\nclients=1\nqueue_depth=1\nnewest_first=1\ncount_refused=1\nhold_newest=1\n", encoding="ascii")
-        binary = self.work / "probe"
-        subprocess.run(["g++", "-std=c++17", "-O0", "-Iinclude", "-Isrc", str(probe), *SOURCES[1:], "-o", str(binary)],
+        binary = host_binary(self.work, "probe")
+        subprocess.run([require_host_cxx(), "-std=c++17", "-O0", "-Iinclude", "-Isrc", str(probe), *SOURCES[1:], "-o", str(binary)],
                        cwd=ROOT, check=True, timeout=120)
         result = subprocess.run([str(binary), str(scenario)], check=True, capture_output=True, text=True, timeout=45)
         # RecordNumbers::kMaxSkipped is 32,000: samples 32,002 and 32,003 get no number, and the next queued one gets it.

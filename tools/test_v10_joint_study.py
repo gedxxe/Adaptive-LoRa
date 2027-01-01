@@ -265,6 +265,26 @@ class Stages(unittest.TestCase):
         with self.assertRaises(study.Stopped):
             study.freeze(self.out, IDENTITY, [], finalists, winners | {"P01-L0": study.SETTINGS[1]})
 
+    def test_publish_retries_a_windows_sharing_violation(self):
+        path = self.out / "settings.json"
+        path.write_bytes(b"old")
+        original = Path.replace
+        busy = PermissionError("sharing violation")
+        busy.winerror = 32
+        attempts = []
+
+        def replace(source, destination):
+            attempts.append(source)
+            if len(attempts) == 1:
+                self.assertEqual(path.read_bytes(), b"old")
+                raise busy
+            return original(source, destination)
+
+        with mock.patch.object(Path, "replace", replace):
+            study.publish(path, "new\n")
+        self.assertEqual(path.read_bytes(), b"new\n")
+        self.assertEqual(len(attempts), 2)
+
 
 @unittest.skipUnless(os.name == "posix", "process groups")
 class Workers(unittest.TestCase):

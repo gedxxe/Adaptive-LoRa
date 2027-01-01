@@ -4,6 +4,7 @@
 import csv
 import gzip
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -54,9 +55,12 @@ class Plan9RecordTest(unittest.TestCase):
 
     def test_both_ways_to_call_it_work(self):
         root = Path(plan9_record.__file__).resolve().parents[1]
+        env = os.environ | ({"PYTHONIOENCODING": "cp1252"} if os.name == "nt" else {})
         for call in (["tools/plan9_record.py"], ["-m", "tools.plan9_record"]):
             with self.subTest(call):
-                subprocess.run([sys.executable, *call, "--check"], cwd=root, check=True, capture_output=True)
+                result = subprocess.run([sys.executable, *call, "--check"], cwd=root, check=True, capture_output=True,
+                                        env=env, encoding="utf-8")
+                self.assertIn("√", result.stdout)
 
     def test_each_cell_stands_in_one_class_of_each_pair(self):
         section = self.tables.split("### Age ratio with each interval")[1].split("###")[0].strip().splitlines()

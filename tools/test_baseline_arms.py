@@ -2,11 +2,12 @@
 # Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 """Reference arms, absent Clients and live Client metrics of the experiment engine."""
 import csv
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+
+from tools._host_compiler import host_binary, require_host_cxx
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ("tools/experiments/engine/lora_experiment.cpp", "src/app/adr_policy.cpp",
@@ -22,8 +23,8 @@ class BaselineArms(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="baseline-arms-")
         cls.addClassCleanup(work.cleanup)
         cls.work = Path(work.name)
-        cls.binary = cls.work / ("engine.exe" if os.name == "nt" else "engine")
-        build = [os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", *SOURCES,
+        cls.binary = host_binary(cls.work, "engine")
+        build = [require_host_cxx(), "-std=c++17", "-O2", "-Wall", "-Wextra", "-Iinclude", "-Isrc", *SOURCES,
                  "-o", str(cls.binary)]
         subprocess.run(build, cwd=ROOT, check=True, capture_output=True, timeout=120)
 
