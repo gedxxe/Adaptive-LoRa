@@ -61,6 +61,7 @@ The [open work](../agents/STATE.md#on-boards) describes each bench item.
 | B1 | ERR-033 | The Client display shows a page before the first Beacon. |
 | B1 | ERR-034, ERR-036, ERR-037 | The pages of both displays follow in order. With the Gateway off past the Beacon search deadline the Client pages keep changing and show `SEARCH`. After its return the Client delivers without a reset. |
 | B1 | ERR-319, ERR-320, ERR-321, ERR-322, ERR-323, ERR-324, ERR-325 | During Client airtime wait, the Gateway shows time since its last DATA and the Client distinguishes Beacon reception from the local send hold. Check both DATA and ACK pages against the capture during steady delivery and after each board resets. Check the full wait labels at the largest node ID. |
+| B1 | ERR-332 | After a confirmed DATA, let a later attempt lose its feedback and the Client lose its Beacon anchor. The DATA page shows `ACK UNKNOWN`. |
 | B6, B11 | ERR-326, ERR-327 | Provisioning has one screen. A radio fault or restart hold stays in place until recovery, then LINK is the first status page. |
 | B1, B9 | ERR-084 | A first installation and a migration write only `alora_nvs`, and the installer's readback agrees. |
 | B1 | ERR-170 | Under a duty-cycle limit the Beacons of an hour are evenly spaced. |
@@ -1440,3 +1441,43 @@ The scorer left scheduled recovery NOT MEASURED even when the capture recorded a
 The scorer now uses receipt times and joined DATA and ACK identities to report the reset milestones and apply the runbook's eight-slot limit. It reports the observed variation in receipt times. Absolute serial delay and RF timing remain NOT MEASURED.
 
 `test_v11_scheduled_both_reset_uses_shared_receipt_times` and `test_v11_checkpoint_keeps_reset_recovery_evidence` failed before the repair and passed after it. The scorer also checks a prefix that ends before recovery, missing ACKs and an extra BOOT.
+
+## ERR-329 - Resume skipped an interrupted queue step
+
+Severity MEDIUM, bench queue. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_queue.py`.
+
+With `on_failure=continue`, a Ctrl+C in a sleep step recorded exit 130 as a failure. The queue ran the next step and skipped the unfinished wait on resume. The same classification applied to interrupted joins, scores and uploads.
+
+The queue pauses on an interrupted step and retries it on resume. It recognizes exit 130, signal exits and the Windows Ctrl+C exit status. `test_interrupted_sleep_is_retried_even_with_continue_policy` failed before the repair and passed after it.
+
+## ERR-330 - The reset scorer counted buffered DATA from before BOOT
+
+Severity LOW, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_acceptance.py`, wire v11.
+
+One USB receipt chunk can contain the end of a Client DATA line from the old boot and the new BOOT line. The scorer gave both the same receipt time and reported the old DATA as the first post-reset transmission.
+
+The scorer uses Client stream order to select the post-BOOT Beacon, DATA, airtime wait and matching ACK. It still reports elapsed time from the receipt clock. `test_v11_client_data_milestone_uses_rows_after_boot` failed before the repair and passed after it.
+
+## ERR-331 - Missing feedback hid an exhausted recovery window
+
+Severity MEDIUM, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_acceptance.py`, wire v11.
+
+The Gateway supplied eight eligible table slots and sent a later Beacon. The Client missed that Beacon and the following Beacons and had no matching ACK. The complete capture continued past the feedback transmission, but the recovery check returned NOT MEASURED.
+
+The scorer can close the window from the Gateway's later Beacon transmission and a complete Client stream that continues past it. `test_v11_missing_feedback_beacons_after_eighth_slot_fail_complete_capture` failed before the repair and passed after it.
+
+## ERR-332 - The DATA page kept an old result after the Client lost its anchor
+
+Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `MulticlientLink`, firmware 0.4.0-alpha.1, wire v11.
+
+A Client confirmed one DATA, sent a later record and lost its Beacon anchor before receiving feedback. The payload port ended the pending attempt with an unknown result. The DATA page still showed `ACK CONFIRMED` for the earlier attempt.
+
+Finishing pending attempts on anchor loss now also sets the display result to `ACK UNKNOWN`. A new Gateway session clears the outcome again. `client_data_page_reports_unknown_when_pending_ack_expires` in `test_runtime` failed before the repair and passed after it.
+
+## ERR-333 - Resume reran a finalized capture when its runner died
+
+Severity MEDIUM, bench queue. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_queue.py`.
+
+The capture process completed and published `capture.json`. If the runner died before it wrote its receipt, the queue treated the capture as unfinished. On resume it recorded a second capture, including a second scheduled reset.
+
+When the runner receipt is missing, the queue accepts a finalized `COMPLETE` manifest for the current capture directory. A `RUNNING` or `INTERRUPTED` capture still needs a retry. `test_resume_keeps_a_finalized_capture_without_a_runner_receipt` failed before the repair and passed after it.

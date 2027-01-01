@@ -1412,6 +1412,35 @@ void gateway_ack_page_starts_empty_after_session_rollover() {
     TEST_ASSERT_EQUAL_UINT64(before.peer.atUs, display.link.peer.atUs);
 }
 
+void client_data_page_reports_unknown_when_pending_ack_expires() {
+    LinkPair pair(1, [](void*, const PayloadDelivery&) { return SinkResult::ACCEPTED; }, nullptr);
+    uint8_t record[kRecordHeaderBytes + 1]{};
+    put32(record, 1);
+    put16(record + 4, 1);
+    auto& client = pair.client();
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(record, sizeof(record))));
+    pair.runFrames(12);
+    const auto before = client.link->telemetry();
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::ACCEPTED), int(before.result));
+
+    put16(record + 4, 2);
+    TEST_ASSERT_EQUAL_INT(int(SubmitResult::QUEUED), int(client.port->submit(record, sizeof(record))));
+    const auto limit = pair.now + 12 * uint64_t(beacon_frame::v10::kFrameUs);
+    while (client.link->telemetry().data == before.data && pair.now < limit) pair.tick();
+    TEST_ASSERT_EQUAL_UINT32(before.data + 1, client.link->telemetry().data);
+    pair.power(0, false);
+    pair.now += kBeaconAnchorLifetimeUs;
+    pair.tick();
+
+    DisplaySnapshot display;
+    display.config = role(DeviceRole::CLIENT, 2);
+    display.link = client.link->telemetry();
+    TEST_ASSERT_EQUAL_UINT32(before.session, display.link.session);
+    TEST_ASSERT_EQUAL_UINT32(before.accepted, display.link.accepted);
+    TEST_ASSERT_EQUAL_INT(int(PayloadResult::UNKNOWN), int(client.port->result()));
+    TEST_ASSERT_EQUAL_STRING("ACK UNKNOWN", formatOledStatus(display, pair.now, 1).rows[5]);
+}
+
 // Two signed Beacons, one own slot, then a Gateway that is off. The display draws only where the Client neither
 // sends nor waits for a Beacon, and it goes on through its pages during the search. The title is written only for a new page (ERR-034, ERR-036, ERR-038).
 void client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search() {
@@ -1699,6 +1728,7 @@ int main() {
     RUN_TEST(client_shows_its_first_page_before_it_listens);
     RUN_TEST(client_ack_page_drops_feedback_from_an_old_gateway_session);
     RUN_TEST(gateway_ack_page_starts_empty_after_session_rollover);
+    RUN_TEST(client_data_page_reports_unknown_when_pending_ack_expires);
     RUN_TEST(client_display_keeps_out_of_its_radio_windows_and_goes_on_in_search);
     RUN_TEST(display_starts_again_after_a_bus_error_during_the_search);
     RUN_TEST(display_step_over_its_budget_stops_the_display);

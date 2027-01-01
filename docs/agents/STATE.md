@@ -13,9 +13,9 @@ the records. Keep the row names.
 | Wire version | `11` |
 | Schedule revision | `8` |
 | Last iteration | 103 |
-| Last error entry | ERR-328 |
+| Last error entry | ERR-333 |
 | Last decision | ADR-131 |
-| Next numbers | Iteration 104, ERR-329, ADR-132 |
+| Next numbers | Iteration 104, ERR-334, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -26,6 +26,8 @@ the records. Keep the row names.
 Iteration 104 also serves G5 with Gateway and Client OLED diagnostics for reception, local transmit waits, ACK sessions and fixed screens (ERR-319 to ERR-327). Board checks remain open.
 
 For G5 the bench scorer uses host serial receipt times to check scheduled wire v11 reset recovery (ERR-328).
+
+The G5 review repaired queue resume, reset recovery milestones and the verdict after a missed feedback Beacon (ERR-329 to ERR-331 and ERR-333). It also corrected the Client's DATA page after anchor loss (ERR-332). The OLED check on boards remains open.
 
 | Part | Gate | Done when |
 |---|---|---|
