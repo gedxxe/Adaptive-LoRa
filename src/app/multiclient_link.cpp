@@ -399,7 +399,9 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
         // Without open slots for the listed Clients a longer span only delays the next turn.
         const auto longest = std::min(framesLeft, ss::kEveryLength);
         beacon_.frames = uint8_t(std::clamp<uint32_t>(gap(kLongestBeaconAirUs), v10::kMinFrames, longest));
-        selectRotation(echoes);
+        ss::packRotation(beacon_, population_, cursor_, echoes, rate);
+        std::fill_n(spareEntries_, beacon_.n, false);
+        spare_ = false;
         nextTurns_ = turns_;
     }
 
@@ -414,31 +416,6 @@ void MulticlientLink::selectRoster(BeaconIdentity next) {
             break;
         }
     }
-}
-
-void MulticlientLink::selectRotation(uint8_t echoReserve) {
-    uint8_t maxSlots = v10::kMaxEntries;
-    while (maxSlots && !v10::fits(maxSlots, 0, beacon_.frames, beacon_.m, beacon_.o, echoReserve)) --maxSlots;
-    const auto maxAir = v10::beaconAir(maxSlots, 0, beacon_.frames, beacon_.m, beacon_.o, echoReserve);
-    const auto reserve = bf::kVerifyGapUs + v10::kReservedOpen * v10::reservedSlotUs(ceiling_);
-    const auto budget = v10::kOpenEndUs - reserve;
-    uint32_t used = maxAir;
-    uint8_t offset = 0;
-    while (beacon_.n < population_ && beacon_.n < maxSlots && offset < beacon_.frames) {
-        const auto p = uint8_t((cursor_ + beacon_.n) % population_);
-        const bf::Entry entry{p, adaptDataSf_ ? ds::linkSf(peers_[p].link, demand_[p]) : kBaseSf, ceiling_};
-        const auto duration = v10::spanSlotUs(entry);
-        if (beacon_.count[offset] == v10::kMaxFrameSlots || used + duration > budget) {
-            ++offset;
-            used = 0;
-            continue;
-        }
-        spareEntries_[beacon_.n] = false;
-        beacon_.entries[beacon_.n++] = entry;
-        ++beacon_.count[offset];
-        used += duration;
-    }
-    spare_ = false;
 }
 
 void MulticlientLink::prepareBeacon(uint64_t now) {

@@ -1520,3 +1520,13 @@ Severity MEDIUM, bench queue. Status CLOSED - VERIFIED (`HOST`). Iteration 104, 
 The capture process completed and published `capture.json`. If the runner died before it wrote its receipt, the queue treated the capture as unfinished. On resume it recorded a second capture, including a second scheduled reset.
 
 When the runner receipt is missing, the queue accepts a finalized `COMPLETE` manifest for the current capture directory. A `RUNNING` or `INTERRUPTED` capture still needs a retry. `test_resume_keeps_a_finalized_capture_without_a_runner_receipt` failed before the repair and passed after it.
+
+## ERR-338 - Schedule replay gave a generic failure for a capture opened mid-session
+
+Severity LOW, schedule replay. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `test_schedule_replay`, wire v10 and v11.
+
+A capture opened during an active span can begin with open summaries or DATA results before its first logged Beacon. Replay needs the session start and first Beacon to reconstruct the schedule. With a DATA result first, it reported a null replay object instead of explaining which input was missing.
+
+Replay now gives the same session-start diagnostic for a leading open summary, a slot result before the first Beacon, or a sent Beacon without its session-start event. `replay_requires_a_gateway_session_start` failed before the repair and passed after it. Replay still fails on a capture that starts mid-session and yields no conformance result.
+
+2027-01-02 correction. A wire-v11 capture can start mid-session and still include a usable later session after a Gateway reset. Replay starts at the last session-start event and prints its line number. It keeps the RF profile and schedule configuration logged before that event and skips the earlier schedule events. A capture without a session start still gives the same diagnostic. `capture_replays_the_latest_gateway_session_after_a_reset` failed before this change and passed after it.

@@ -87,6 +87,32 @@ inline uint8_t echoLimit(const ds::Client* clients, uint16_t count, uint16_t tur
 // A span has room for the slots of a longer SF when the table holds every sample due, or when the
 // Gateway limit makes the span longer than the minimum. A lost answer then costs more than airtime.
 constexpr bool timeIsFree(bool complete, uint8_t frames) { return complete || frames > kMinFrames; }
+
+// Fill the empty table of a Rotation Beacon in registry order.
+template <typename Rate>
+void packRotation(bf::v10::Beacon& beacon, uint16_t population, uint16_t cursor, uint8_t echoReserve, Rate rate) {
+    namespace v10 = bf::v10;
+    uint8_t maxSlots = v10::kMaxEntries;
+    while (maxSlots && !v10::fits(maxSlots, 0, beacon.frames, beacon.m, beacon.o, echoReserve)) --maxSlots;
+    const auto maxAir = v10::beaconAir(maxSlots, 0, beacon.frames, beacon.m, beacon.o, echoReserve);
+    const auto reserve = bf::kVerifyGapUs + v10::kReservedOpen * v10::reservedSlotUs(beacon.ceiling);
+    const auto budget = v10::kOpenEndUs - reserve;
+    uint32_t used = maxAir;
+    uint8_t offset = 0;
+    while (beacon.n < population && beacon.n < maxSlots && offset < beacon.frames) {
+        const auto p = uint8_t((cursor + beacon.n) % population);
+        const bf::Entry entry{p, rate(p), beacon.ceiling};
+        const auto duration = v10::spanSlotUs(entry);
+        if (beacon.count[offset] == v10::kMaxFrameSlots || used + duration > budget) {
+            ++offset;
+            used = 0;
+            continue;
+        }
+        beacon.entries[beacon.n++] = entry;
+        ++beacon.count[offset];
+        used += duration;
+    }
+}
 // Answers lower the thresholds by at most 1 dB. In a span of minutes a loss waits for the next Beacon.
 constexpr demand_schedule::LinkParams linkParams() {
     demand_schedule::LinkParams p;
