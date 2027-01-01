@@ -1430,3 +1430,13 @@ Severity LOW, display. Status FIXED — UNVERIFIED on boards. Iteration 104, `Ol
 If a radio fault began after DATA, the rotation could advance to ACK while the fault screen covered it. Recovery could resume at that hidden page. Fault and restart hold now suspend page rotation and recovery starts at LINK.
 
 `exceptional_screens_restart_the_page_cycle_at_link` in `test_display` failed before the repair and passed after it.
+
+## ERR-328 - Wire v11 reset recovery ignored the capture clock
+
+Severity LOW, bench scorer. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `tools/bench_acceptance.py`, wire v11.
+
+The scorer left scheduled recovery NOT MEASURED even when the capture recorded a reset pulse and the serial journals timestamped the affected boards on the same host clock.
+
+The scorer now uses receipt times and joined DATA and ACK identities to report the reset milestones and apply the runbook's eight-slot limit. It reports the observed variation in receipt times. Absolute serial delay and RF timing remain NOT MEASURED.
+
+`test_v11_scheduled_both_reset_uses_shared_receipt_times` and `test_v11_checkpoint_keeps_reset_recovery_evidence` failed before the repair and passed after it. The scorer also checks a prefix that ends before recovery, missing ACKs and an extra BOOT.

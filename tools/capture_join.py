@@ -154,12 +154,15 @@ def span_gateway_events(events, wire):
 
 
 def span_client_events(lines, wire):
+    events = ("BOOT", f"V{wire}_BEACON_RX", f"V{wire}_DATA_TX", f"V{wire}_ACK")
+    return span_client_event_rows((fields(line) for line in lines
+                                   if any(f"event={event}," in line for event in events)), wire)
+
+
+def span_client_event_rows(rows, wire):
     """DATA uses the last heard Gateway session and its own DATA frame number."""
     sent, acks, session = {}, {}, None
-    for line in lines:
-        if not any(f"event={event}," in line for event in ("BOOT", f"V{wire}_BEACON_RX", f"V{wire}_DATA_TX", f"V{wire}_ACK")):
-            continue
-        row = fields(line)
+    for row in rows:
         event = row.get("event")
         if event == "BOOT":
             session = None
