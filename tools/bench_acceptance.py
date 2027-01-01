@@ -14,12 +14,14 @@ import re
 
 try:
     from .capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from .capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix
     from . import model_span_frame as span
     from .model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from .model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
     from .regional_profiles import NO_DUTY_LIMIT, PROFILES, access_rules, check as check_rf, eirp_ddbm
 except ImportError:  # Direct script entry point.
     from capture_join import COLUMNS, SPAN_OPEN_BASE, MixedWireVersions, capture_wire, fields, join, listening_spans, log_lines, rescue_frame, span_gateway_events, span_open_slot_logged
+    from capture_join import INCOMPLETE_STATES, incomplete_logs, journal_prefix
     import model_span_frame as span
     from model_beacon_frame import FRAME_US as PERIOD_US, LAUNCH_US as FRAME_LAUNCH_US, RETUNE_US
     from model_beacon_frame import MAX_ECHOES, MAX_SLOTS, PACKET_LIMIT, beacon_bytes, beacon_us
@@ -975,9 +977,23 @@ def revisit_check(frames, nodes, meta, holes):
                  f"in a session, {violations} roster/gap violations")
 
 
-def receipt_times(directory, record, name, raw):
+def receipt_times(directory, record, name, raw, *, incomplete=False):
     """Map each complete line to the host timestamp of its terminating byte."""
     info = record["streams"][name]
+    if incomplete:
+        chunks = iter(journal_prefix(directory, info, name, len(raw)))
+        end = offset = stamp = 0
+        times = []
+        for line in raw.splitlines(keepends=True):
+            offset += len(line)
+            while end < offset:
+                chunk = next(chunks, None)
+                if chunk is None:
+                    return None
+                end, stamp = chunk
+            if log_lines(line)[0]:
+                times.append(stamp)
+        return times
     require(info["chunk_file"] == f"{name}.chunks.jsonl", "unexpected journal name")
     ends, stamps = [], []
     with (directory / info["chunk_file"]).open(encoding="utf-8") as file:
@@ -1001,7 +1017,7 @@ def receipt_times(directory, record, name, raw):
     return result
 
 
-def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames, confirmed, profile):
+def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames, confirmed, profile, *, incomplete=False):
     results = []
     reset_client = meta.get("reset_client_id")
     if meta["case"] in ("reset-client", "reset-both"):
@@ -1011,7 +1027,10 @@ def recovery_checks(directory, record, logs, streams, meta, names, nodes, frames
     boot_events = {}
     for name, events in logs.items():
         if meta["evidence"] == "PHYSICAL" and meta["case"].startswith("reset-"):
-            times = receipt_times(directory, record, name, streams[name])
+            times = receipt_times(directory, record, name, streams[name], incomplete=incomplete)
+            if times is None:
+                return [missing(f"{role}_reset_recovery", "serial receipt times are incomplete")
+                        for role in ("gateway", "client")]
         else:
             # HOST reset fixtures use the LinkPair shared clock.
             times = [int(row.get("uptime_us", "0")) * 1000 for row in events]
@@ -1190,13 +1209,18 @@ def age_check(path, nodes, meta):
                  + (", " + ", ".join(summaries) if summaries else ""))
 
 
-def evaluate(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None,
-             timebase_path=None):
+def score_capture(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None,
+                  timebase_path=None, *, allow_incomplete=False):
     record = json.loads((directory / "capture.json").read_text(encoding="utf-8-sig"))
     meta = record["operator_metadata"]
     nodes, profile = requested_configuration(meta)
     names = stream_names(nodes)
-    streams = load_capture(directory, record, names)
+    window = None
+    if allow_incomplete and record["state"] in INCOMPLETE_STATES:
+        streams, seconds, requested = incomplete_logs(directory, record, names)
+        window = (seconds, requested)
+    else:
+        streams = load_capture(directory, record, names)
     lines, logs, cut, damaged = parse_logs(streams)
     clients = [lines[name] for name in names[1:]]
     wire = capture_wire(lines["gateway"], clients)
@@ -1212,7 +1236,7 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
         results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
         results.extend(reliability_checks(reliability_path, wire=wire, profile=meta["rf_profile"]))
         results.append(age_check(age_path, nodes, meta))
-        return meta["evidence"], results
+        return meta["evidence"], results, window
     frames, beacons, apps, orphan = gateway_frames(logs["gateway"])
     complete, holes = completed_frames(frames, beacons, logs["gateway"])
     repeats = {(row["session"], row["frame_id"], row["node_id"], row["client_boot"]) for row in computed_join
@@ -1225,11 +1249,19 @@ def evaluate(directory, joined_path, timing_path=None, instrument_path=None, rel
     if meta["evidence"] == "PHYSICAL":
         measured = physical_airtime_evidence(measured, probes, timebase_path)
     results.extend((serial, slots, accounted, measured))
-    results.extend(recovery_checks(directory, record, logs, streams, meta, names, nodes, complete, confirmed, profile))
+    results.extend(recovery_checks(directory, record, logs, streams, meta, names, nodes, complete, confirmed, profile,
+                                   incomplete=window is not None))
     results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
     results.extend(reliability_checks(reliability_path))
     results.append(age_check(age_path, nodes, meta))
-    return meta["evidence"], results
+    return meta["evidence"], results, window
+
+
+def evaluate(directory, joined_path, timing_path=None, instrument_path=None, reliability_path=None, age_path=None,
+             timebase_path=None, *, allow_incomplete=False):
+    evidence, results, _ = score_capture(directory, joined_path, timing_path, instrument_path, reliability_path,
+                                         age_path, timebase_path, allow_incomplete=allow_incomplete)
+    return evidence, results
 
 
 def main(argv=None):
@@ -1241,10 +1273,12 @@ def main(argv=None):
     parser.add_argument("--instruments", type=Path, help="per-board supply, RF power and timing summary CSV")
     parser.add_argument("--reliability", type=Path, help="A1–A8 numeric fault fixture evidence CSV")
     parser.add_argument("--deliveries", type=Path, help="P1 application sample generation and delivery CSV")
+    parser.add_argument("--allow-incomplete", action="store_true", help="score a recoverable prefix, always exit nonzero")
     args = parser.parse_args(argv)
     try:
-        evidence, results = evaluate(args.capture, args.joined_csv, args.timing, args.instruments,
-                                     args.reliability, args.deliveries, args.timebase)
+        evidence, results, window = score_capture(args.capture, args.joined_csv, args.timing, args.instruments,
+                                                   args.reliability, args.deliveries, args.timebase,
+                                                   allow_incomplete=args.allow_incomplete)
     except MixedWireVersions as exc:
         print(f"FAIL          input                 {exc}")
         return 2
@@ -1255,6 +1289,9 @@ def main(argv=None):
     print(f"Evidence: {evidence}")
     for result in results:
         print(f"{result.status:13} {result.name:21} {result.detail}")
+    if window is not None:
+        print(f"INCOMPLETE capture: scored {window[0]} s of {window[1]} s")
+        return 1
     return int(any(result.status in ("FAIL", "BLOCKED") for result in results))
 
 

@@ -1,0 +1,48 @@
+{
+  "on_failure": "stop",
+  "steps": [
+    {"type": "upload", "name": "upload-gateway", "env": "heltec_wifi_lora_32_V3_secure", "port": "PORT_GATEWAY"},
+    {"type": "upload", "name": "upload-client", "env": "heltec_wifi_lora_32_V3_secure", "port": "PORT_CLIENT"},
+    {
+      "type": "capture",
+      "name": "startup",
+      "gateway": "PORT_GATEWAY",
+      "clients": ["PORT_CLIENT"],
+      "seconds": 120
+    },
+    {"type": "sleep", "seconds": 480},
+    {
+      "type": "capture",
+      "name": "reset-gateway",
+      "gateway": "PORT_GATEWAY",
+      "clients": ["PORT_CLIENT"],
+      "seconds": 3600,
+      "resets": ["gateway@600"],
+      "metadata": "reset-gateway.json"
+    },
+    {"type": "join", "capture": "reset-gateway"},
+    {"type": "acceptance", "capture": "reset-gateway"},
+    {
+      "type": "capture",
+      "name": "reset-client",
+      "gateway": "PORT_GATEWAY",
+      "clients": ["PORT_CLIENT"],
+      "seconds": 3600,
+      "resets": ["client@600"],
+      "metadata": "reset-client.json"
+    },
+    {"type": "join", "capture": "reset-client"},
+    {"type": "acceptance", "capture": "reset-client"},
+    {
+      "type": "capture",
+      "name": "reset-both",
+      "gateway": "PORT_GATEWAY",
+      "clients": ["PORT_CLIENT"],
+      "seconds": 3600,
+      "resets": ["gateway@600", "client@600"],
+      "metadata": "reset-both.json"
+    },
+    {"type": "join", "capture": "reset-both"},
+    {"type": "acceptance", "capture": "reset-both"}
+  ]
+}

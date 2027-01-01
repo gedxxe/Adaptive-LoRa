@@ -9,6 +9,8 @@ Wire v8 produces one row per Gateway table slot for historical captures.
 import argparse
 from collections import Counter, defaultdict
 import csv
+import hashlib
+import json
 from pathlib import Path
 import re
 import sys
@@ -378,19 +380,114 @@ def log_lines(raw):
     return lines, cut, damaged
 
 
+INCOMPLETE_STATES = {"RUNNING", "INTERRUPTED"}
+
+
+def journal_prefix(directory, info, name, bytes_needed):
+    """Chunk ends and receipt times up to the byte limit, tolerating a torn tail."""
+    filename = f"{name}.chunks.jsonl"
+    if info.get("chunk_file") != filename or not bytes_needed:
+        return
+    offset = 0
+    previous_stamp = 0
+    try:
+        with (directory / filename).open("rb") as journal:
+            for line in journal:
+                if not line.endswith(b"\n"):
+                    return
+                try:
+                    row = json.loads(line)
+                    stamp, length = row["monotonic_ns"], row["length"]
+                    if (type(stamp) is not int or stamp < previous_stamp or type(length) is not int
+                            or length <= 0 or row["offset"] != offset):
+                        return
+                except (ValueError, TypeError, KeyError):
+                    return
+                offset += length
+                previous_stamp = stamp
+                yield offset, stamp
+                if offset >= bytes_needed:
+                    return
+    except FileNotFoundError:
+        return
+
+
+def incomplete_logs(directory, record, names):
+    """Read a fixed captured prefix and return its measured and requested durations."""
+    if (record["capture_schema"] != 2 or record["state"] not in INCOMPLETE_STATES
+            or record["run_id"] != directory.name or set(record["streams"]) != set(names)):
+        raise ValueError("invalid incomplete capture metadata")
+    start, requested = record["started_monotonic_ns"], record["requested_seconds"]
+    if type(start) is not int or start < 0 or type(requested) is not int or requested <= 0:
+        raise ValueError("invalid capture start or duration")
+    interrupted = record["state"] == "INTERRUPTED"
+    bound = record.get("measurement_stop_monotonic_ns" if interrupted else "checkpoint_monotonic_ns")
+    if interrupted and bound is None:
+        bound = record.get("ended_monotonic_ns")
+    if bound is not None and (type(bound) is not int or bound < start):
+        raise ValueError("invalid capture end or checkpoint")
+
+    streams, latest_stamp = {}, start
+    for name in names:
+        info = record["streams"][name]
+        if info["raw_file"] != f"{name}.log":
+            raise ValueError("invalid raw stream name")
+        length = info["bytes"] if interrupted or bound is not None else None
+        if length is not None and (type(length) is not int or length < 0):
+            raise ValueError("invalid stream byte count")
+        try:
+            with (directory / info["raw_file"]).open("rb") as raw_file:
+                raw = raw_file.read() if length is None else raw_file.read(length)
+        except FileNotFoundError:
+            if length or info["bytes"]:
+                raise
+            raw = b""  # The capture may have stopped before opening this stream.
+        if length is not None and len(raw) != length:
+            raise ValueError("raw stream shorter than the checkpoint")
+        if interrupted and (digest := info.get("sha256")) and hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("raw stream hash does not match the interrupted capture")
+        raw = raw[:raw.rfind(b"\n") + 1]
+        streams[name] = raw
+        if bound is None:
+            # The initial RUNNING record (including legacy captures) has no useful byte count.
+            # Report elapsed receipt time only when a journal row covers a complete line.
+            last_line = 0
+            for end, stamp in journal_prefix(directory, info, name, len(raw)):
+                newline = raw.rfind(b"\n", last_line, end)
+                if newline >= 0:
+                    last_line = newline + 1
+                    latest_stamp = max(stamp, latest_stamp)
+    end = latest_stamp if bound is None else bound
+    seconds = min(requested, (end - start) // 1_000_000_000)
+    return streams, seconds, requested
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("capture", type=Path, help="directory written by capture_bench.py")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", type=Path, help="new CSV file")
     action.add_argument("--slots", type=int, metavar="CLIENT", help="print the mean number of table slots of this Client")
+    parser.add_argument("--allow-incomplete", action="store_true", help="join the recoverable prefix of a stopped capture")
     args = parser.parse_args(argv)
     gateway = args.capture / "gateway.log"
-    if not gateway.is_file():
+    streams = None
+    if args.allow_incomplete:
+        try:
+            record = json.loads((args.capture / "capture.json").read_text(encoding="utf-8-sig"))
+            if record["state"] in INCOMPLETE_STATES:
+                names = sorted(record["streams"], key=lambda name: (name != "gateway", len(name), name))
+                if not names or names[0] != "gateway" or any(
+                        not re.fullmatch(r"client(?:-[2-8])?", name) for name in names[1:]):
+                    raise ValueError("invalid Gateway or Client stream")
+                streams, _, _ = incomplete_logs(args.capture, record, names)
+        except (OSError, ValueError, KeyError, TypeError):
+            parser.exit(1, "Cannot read incomplete capture metadata or logs.\n")
+    if streams is None and not gateway.is_file():
         parser.exit(1, "The capture directory has no gateway.log.\n")
     if args.slots is not None:
         try:
-            lines, _, damaged = log_lines(gateway.read_bytes())
+            lines, _, damaged = log_lines(gateway.read_bytes() if streams is None else streams["gateway"])
             if damaged:
                 raise ValueError(f"the log has {len(damaged)} damaged lines")
             counts = slot_count(lines, args.slots)
@@ -399,9 +496,12 @@ def main(argv=None):
         print(f"Client {args.slots}: {sum(counts) / len(counts):.3f} table slots per Beacon, "
               f"{sum(count > 0 for count in counts) / len(counts):.1%} of {len(counts)} Beacons with a slot")
         return 0
-    clients = sorted(args.capture.glob("client*.log"), key=lambda path: (len(path.stem), path.stem))
     try:
-        logs = [log_lines(path.read_bytes()) for path in (gateway, *clients)]
+        if streams is None:
+            clients = sorted(args.capture.glob("client*.log"), key=lambda path: (len(path.stem), path.stem))
+            logs = [log_lines(path.read_bytes()) for path in (gateway, *clients)]
+        else:
+            logs = [log_lines(raw) for raw in streams.values()]
         rows = join(args.capture.name, logs[0][0], [lines for lines, _, _ in logs[1:]])
     except InvalidRescueInterval as error:
         parser.error(str(error))
@@ -414,7 +514,7 @@ def main(argv=None):
             writer.writerows(rows)
     except OSError as error:
         parser.exit(1, f"Cannot write {args.out}: {error}\n")
-    print(f"Joined {len(rows)} slots from {len(clients)} Client logs.", file=sys.stderr)
+    print(f"Joined {len(rows)} slots from {len(logs) - 1} Client logs.", file=sys.stderr)
     cut, damaged = (sum(len(log[kind]) for log in logs) for kind in (1, 2))
     if cut or damaged:
         print(f"Left out {cut} cut and {damaged} damaged lines.", file=sys.stderr)

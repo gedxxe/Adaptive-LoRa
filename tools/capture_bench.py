@@ -10,8 +10,11 @@ Opening a port can reset some boards despite preconfigured DTR/RTS; finish backu
 Run with the Python environment of the bench runbook, which includes pyserial.
 """
 import argparse
+import copy
 import hashlib
 import json
+import os
+import signal
 import sys
 import threading
 import time
@@ -28,6 +31,9 @@ except ImportError:  # Direct script entry point.
 
 FINAL_STATUS_SECONDS = 1.0
 JOIN_SECONDS = 5.0
+CHECKPOINT_SECONDS = 60
+INTERRUPT_POLL_SECONDS = 0.2
+INTERRUPTED_EXIT = 130
 REOPEN_SECONDS = 0.5
 MAX_CLIENT_PORTS = 8
 MAX_CAPTURE_SECONDS = 604_800
@@ -37,6 +43,42 @@ NS_PER_SECOND = 1_000_000_000
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def install_interrupt_handlers(stack, interrupt):
+    # A Python signal handler can run while the main thread holds a lock.
+    # It only marks the interruption; the normal capture path does the I/O.
+    for signum in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGBREAK", None)):
+        if signum is not None:
+            previous = signal.signal(signum, interrupt)
+            stack.callback(signal.signal, signum, previous)
+    if os.name != "nt":
+        return
+
+    # Python has no signal number for CTRL_CLOSE_EVENT. Windows runs this
+    # callback on another thread and can terminate us when it returns.
+    import ctypes
+    from ctypes import wintypes
+
+    finalized = threading.Event()
+    handler_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+    register = ctypes.WinDLL("kernel32", use_last_error=True).SetConsoleCtrlHandler
+    register.argtypes = (handler_type, wintypes.BOOL)
+    register.restype = wintypes.BOOL
+
+    @handler_type
+    def console_handler(event):
+        if event != 2:  # CTRL_CLOSE_EVENT
+            return False
+        interrupt()
+        finalized.wait(4.0)  # Leave margin within the usual 5 s OS timeout.
+        return True
+
+    if not register(console_handler, True):
+        print(f"Cannot install console-close handler: {ctypes.WinError(ctypes.get_last_error())}", file=sys.stderr)
+        return
+    stack.callback(register, console_handler, False)
+    stack.callback(finalized.set)
 
 
 def port_key(port):
@@ -133,8 +175,15 @@ def main(argv=None):
         return 1
 
     stop = threading.Event()
+    interrupted = False
+
+    def interrupt(*_):
+        nonlocal interrupted
+        interrupted = True
+
     reason = {"value": "RUNNING"}
     reset_lock = threading.Lock()
+    state_lock = threading.Lock()
     reset_links = {}
     streams = {role: {"port": port, "bytes": 0, "chunks": 0, "newlines": 0,
                       "trailing_bytes": 0, "sha256": None, "error": None,
@@ -154,10 +203,21 @@ def main(argv=None):
     if reset_schedule:
         record["reset_pulses"] = []
 
-    def save_record():
+    def save_record(checkpoint=False):
+        with state_lock:
+            snapshot = copy.deepcopy(record)
+            if checkpoint:
+                snapshot.update(checkpoint_utc=utc_now(), checkpoint_monotonic_ns=time.monotonic_ns())
         temporary = args.out / "capture.json.tmp"
-        temporary.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(args.out / "capture.json")
+        temporary.write_text(json.dumps(snapshot, indent=2) + "\n", encoding="utf-8")
+        for attempt in range(5):
+            try:
+                os.replace(temporary, args.out / "capture.json")
+                break
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                    raise
+                time.sleep(0.02)  # A reader may momentarily hold the old Windows file open.
 
     try:
         save_record()  # A hard-killed run retains RUNNING, never a completed claim.
@@ -189,13 +249,15 @@ def main(argv=None):
 
         try:
             open_port()
-            state["opened_utc"] = utc_now()
+            with state_lock:
+                state["opened_utc"] = utc_now()
             with (args.out / state["raw_file"]).open("xb") as output, \
                     (args.out / state["chunk_file"]).open("x", encoding="utf-8") as journal:
                 def request(command):
                     line = command.encode() + b"\n"
                     written = link.write(line)
-                    state["status_requests"].append({"utc": utc_now(), "command": command, "written": written})
+                    with state_lock:
+                        state["status_requests"].append({"utc": utc_now(), "command": command, "written": written})
                     if written != len(line):
                         raise OSError(f"Short {command} command write")
 
@@ -212,10 +274,11 @@ def main(argv=None):
                     at = chunk.rfind(b"\n")
                     if at >= 0:
                         last_newline_end = state["bytes"] + at + 1
-                    state["bytes"] += len(chunk)
-                    state["chunks"] += 1
-                    state["newlines"] += chunk.count(b"\n")
-                    state["trailing_bytes"] = state["bytes"] - last_newline_end
+                    with state_lock:
+                        state["bytes"] += len(chunk)
+                        state["chunks"] += 1
+                        state["newlines"] += chunk.count(b"\n")
+                        state["trailing_bytes"] = state["bytes"] - last_newline_end
 
                 def read_chunk():
                     chunk = link.read(4096)
@@ -227,11 +290,12 @@ def main(argv=None):
                     detach_reset_link()
                     gap = {"closed_utc": utc_now(), "closed_monotonic_ns": time.monotonic_ns(), "reopened_utc": None,
                            "reopened_monotonic_ns": None, "reason": str(reason)}
-                    state["gaps"].append(gap)
+                    with state_lock:
+                        state["gaps"].append(gap)
                     print(f"{role}: port closed, waiting for it", file=sys.stderr)
                     if state["trailing_bytes"]:
                         store(CUT_LINE.encode() + b"\n")
-                    while not stop.is_set():
+                    while not stop.is_set() and not interrupted:
                         try:
                             link.close()
                         except OSError:
@@ -241,7 +305,8 @@ def main(argv=None):
                         except OSError:  # SerialException is one too.
                             time.sleep(REOPEN_SECONDS)
                             continue
-                        gap.update(reopened_utc=utc_now(), reopened_monotonic_ns=time.monotonic_ns())
+                        with state_lock:
+                            gap.update(reopened_utc=utc_now(), reopened_monotonic_ns=time.monotonic_ns())
                         print(f"{role}: port open again", file=sys.stderr)
                         return True
                     return False
@@ -249,7 +314,7 @@ def main(argv=None):
                 present = True
                 if not args.no_status:
                     request("status")
-                while present and not stop.is_set():
+                while present and not stop.is_set() and not interrupted:
                     try:
                         read_chunk()
                     except serial.SerialException as exc:
@@ -258,53 +323,79 @@ def main(argv=None):
                     # One at a time: firmware before ERR-311 had a 16-line log queue that both answers together overflowed.
                     # status comes last, so its log_dropped covers the health lines too.
                     for command in ("health", "status"):
+                        if interrupted:
+                            break
                         request(command)
                         until = time.monotonic() + FINAL_STATUS_SECONDS
-                        while time.monotonic() < until:
+                        while not interrupted and time.monotonic() < until:
                             read_chunk()
         except Exception as exc:
-            state["error"] = f"{type(exc).__name__}: {exc}"
+            with state_lock:
+                state["error"] = f"{type(exc).__name__}: {exc}"
             stop.set()
         finally:
-            state["sha256"] = digest.hexdigest()
+            with state_lock:
+                state["sha256"] = digest.hexdigest()
             if link is not None:
                 detach_reset_link()
                 try:
                     link.close()
                 except Exception as exc:
-                    state["error"] = f"Close {type(exc).__name__}: {exc}"
+                    with state_lock:
+                        state["error"] = f"Close {type(exc).__name__}: {exc}"
                     stop.set()
-            state["closed_utc"] = utc_now()
+            with state_lock:
+                state["closed_utc"] = utc_now()
 
     workers = {role: threading.Thread(target=capture, args=(role, port), daemon=True)
                for role, port in ports.items()}
 
+    checkpoint_interval = int(CHECKPOINT_SECONDS * NS_PER_SECOND)
+    next_checkpoint = record["started_monotonic_ns"] + checkpoint_interval
+
     def wait_until(second):
+        nonlocal next_checkpoint
         deadline = record["started_monotonic_ns"] + second * NS_PER_SECOND
-        return stop.wait(max(0, (deadline - time.monotonic_ns()) / NS_PER_SECOND))
+        while not interrupted and not stop.is_set():
+            now = time.monotonic_ns()
+            if now >= deadline:
+                return False
+            if now >= next_checkpoint:
+                try:
+                    save_record(checkpoint=True)
+                except OSError as exc:
+                    print(f"Cannot write capture checkpoint: {exc}", file=sys.stderr)
+                next_checkpoint = now + checkpoint_interval
+            delay = (min(deadline, next_checkpoint) - now) / NS_PER_SECOND
+            stop.wait(min(delay, INTERRUPT_POLL_SECONDS))
+        return True
 
     reset_error = None
+    started_workers = []
+    handlers = ExitStack()
     try:
+        install_interrupt_handlers(handlers, interrupt)
         for worker in workers.values():
+            if interrupted:
+                break
             worker.start()
+            started_workers.append(worker)
         if reset_schedule:
             for second, roles in sorted(reset_schedule.items()):
                 if wait_until(second):
                     break
                 # Keep the handles open through the pulse. Readers do not need this lock.
                 with reset_lock:
-                    if stop.is_set():
+                    if stop.is_set() or interrupted:
                         break
                     missing = [role for role in roles if role not in reset_links]
                     if missing:
                         raise OSError(f"Port unavailable at {second} s for {', '.join(missing)}")
                     pulse_reset_group({role: reset_links[role] for role in roles}, second, record["reset_pulses"])
-            stopped = wait_until(args.seconds)
-        else:
-            stopped = stop.wait(args.seconds)
+        stopped = wait_until(args.seconds)
         reason["value"] = "ERROR" if stopped else "COMPLETE"
     except KeyboardInterrupt:
-        reason["value"] = "INTERRUPTED"
+        interrupt()
     except OSError as exc:
         reset_error = f"Scheduled reset: {exc}"
         reason["value"] = "ERROR"
@@ -312,14 +403,16 @@ def main(argv=None):
         record["measurement_stop_utc"] = utc_now()
         record["measurement_stop_monotonic_ns"] = time.monotonic_ns()
         stop.set()
-        for worker in workers.values():
-            worker.join(JOIN_SECONDS)
+        join_deadline = time.monotonic() + JOIN_SECONDS
+        for worker in started_workers:
+            worker.join(max(0, join_deadline - time.monotonic()))
         alive = [role for role, worker in workers.items() if worker.is_alive()]
         errors = [f"{role}: {state['error']}" for role, state in streams.items() if state["error"]]
         if reset_error:
             errors.append(reset_error)
         errors += [f"{role}: worker did not close within shutdown budget" for role in alive]
-        record.update(state="ERROR" if errors else reason["value"], errors=errors,
+        state = "INTERRUPTED" if interrupted else "ERROR" if errors else reason["value"]
+        record.update(state=state, errors=errors,
                       unjoined_workers=alive, ended_utc=utc_now(), ended_monotonic_ns=time.monotonic_ns())
         record["quality_flags"] = [f"{role}: {flag}" for role, state in streams.items()
                                    for flag, present in (("empty_stream", not state["bytes"]),
@@ -329,9 +422,15 @@ def main(argv=None):
             record["quality_flags"].append("Unjoined writers: hashes/lengths are not finalized")
         try:
             save_record()
+            # A signal may arrive during the final atomic write.
+            if interrupted and record["state"] != "INTERRUPTED":
+                record["state"] = "INTERRUPTED"
+                save_record()
         except OSError as exc:
             print(f"Cannot finalize capture metadata: {exc}", file=sys.stderr)
             return 1
+        finally:
+            handlers.close()
     for error in record["errors"]:
         print(error, file=sys.stderr)
     for role, state in streams.items():
@@ -340,7 +439,7 @@ def main(argv=None):
     print(f"Capture {record['state']}: {args.out}")
     if record["state"] == "ERROR":
         return 1
-    return 130 if record["state"] == "INTERRUPTED" else 0
+    return INTERRUPTED_EXIT if record["state"] == "INTERRUPTED" else 0
 
 
 if __name__ == "__main__":
