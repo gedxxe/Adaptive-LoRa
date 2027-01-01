@@ -3,7 +3,8 @@
 // Replays a Gateway log through the schedule and compares every slot table.
 // The default is the example capture. For a board set
 // ADAPTIVE_LORA_REPLAY_LOG to gateway.log of a run that includes the session
-// start and first Beacon. Wire v11 uses the scheduler named by the Gateway.
+// start and first Beacon. Wire v11 replays from the last session start and
+// uses the scheduler named by the Gateway.
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -41,41 +42,60 @@ void requireReplayStart(bool hasStart) {
     if (!hasStart) throw std::runtime_error("Capture must include the Gateway session-start event and first Beacon");
 }
 
-std::set<unsigned> wireVersions(std::istream& log) {
+struct SpanReplayConfig {
+    Fields rf, schedule;
+
+    void read(const std::string& event, const Fields& fields) {
+        if (event == "RF_PROFILE") rf = fields;
+        if (event == "SCHEDULE_CONFIG") schedule = fields;
+    }
+};
+
+struct CaptureInput {
     std::set<unsigned> versions;
+    size_t startLine = 0;
+    SpanReplayConfig config;
+};
+
+CaptureInput inspectCapture(std::istream& log) {
+    CaptureInput capture;
+    SpanReplayConfig config;
+    size_t lineNumber = 0;
     for (std::string line; std::getline(log, line);) {
+        ++lineNumber;
         const auto fields = parse(line);
         const auto event = fields.find("event");
         if (event == fields.end()) continue;
+        const auto& name = event->second;
+        if (name == "BOOT") config = {};
+        config.read(name, fields);
+        const auto result = fields.find("result");
+        if (name == "V11_SESSION" && result != fields.end() && result->second == "started") {
+            // Startup configuration can precede the session marker after a reset.
+            capture.config = config;
+            capture.startLine = lineNumber;
+            capture.versions.clear();
+        }
         for (const unsigned wire : {8, 9, 10, 11})
-            if (event->second.rfind("V" + std::to_string(wire) + "_", 0) == 0) versions.insert(wire);
+            if (name.rfind("V" + std::to_string(wire) + "_", 0) == 0) capture.versions.insert(wire);
     }
-    return versions;
+    return capture;
 }
 
-unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigned* firstFrames = nullptr) {
+unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigned* firstFrames = nullptr,
+                     SpanReplayConfig config = {}) {
     const auto prefix = "V" + std::to_string(wire) + "_";
     std::unique_ptr<SpanScheduleReplay> rule;
-    const regulatory::Profile* profile = nullptr;
     uint32_t begun = 0, session = 0, beacon = 0;
-    uint16_t population = 0;
-    bool adaptiveSf = true, rotation = false;
+    bool rotation = false;
     unsigned spans = 0, sessionSpans = 0, lines = 0;  // Spans of this session, and slot lines of the last span.
     for (std::string line; std::getline(log, line);) {
         const auto fields = parse(line);
         const auto event = fields.find("event");
         if (event == fields.end()) continue;
         const auto& name = event->second;
-        if (name == "SCHEDULE_CONFIG") {
-            const auto& scheduler = fields.at("scheduler");
-            rotation = wire == 11 && scheduler == "rotation";
-            TEST_ASSERT_TRUE_MESSAGE(rotation || scheduler == "adaptive", "Unsupported capture scheduler");
-            population = uint16_t(number(fields, "registered_count"));
-            adaptiveSf = !fields.count("sf_policy") || fields.at("sf_policy") == "DATA_SNR";
-        } else if (name == "RF_PROFILE") {
-            for (const auto& candidate : regulatory::kProfiles)
-                if (candidate.name == fields.at("profile")) profile = &candidate;
-        } else if (name == prefix + "SESSION" && fields.at("result") == "started") {
+        config.read(name, fields);
+        if (name == prefix + "SESSION" && fields.at("result") == "started") {
             begun = number(fields, "session");
         } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
@@ -83,8 +103,18 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
             if (!rotation && next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
             if (next != session) {
                 sessionSpans = 0;
+                TEST_ASSERT_TRUE_MESSAGE(config.schedule.count("scheduler"), "Capture must include SCHEDULE_CONFIG");
+                const auto& scheduler = config.schedule.at("scheduler");
+                rotation = wire == 11 && scheduler == "rotation";
+                TEST_ASSERT_TRUE_MESSAGE(rotation || scheduler == "adaptive", "Unsupported capture scheduler");
+                const auto population = uint16_t(number(config.schedule, "registered_count"));
+                const bool adaptiveSf = !config.schedule.count("sf_policy") || config.schedule.at("sf_policy") == "DATA_SNR";
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
-                TEST_ASSERT_NOT_NULL(profile);
+                TEST_ASSERT_TRUE_MESSAGE(config.rf.count("profile"), "Capture must include RF_PROFILE");
+                const regulatory::Profile* profile = nullptr;
+                for (const auto& candidate : regulatory::kProfiles)
+                    if (candidate.name == config.rf.at("profile")) profile = &candidate;
+                TEST_ASSERT_NOT_NULL_MESSAGE(profile, "Unsupported capture RF profile");
                 rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
                     regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false), wire, rotation));
                 session = next;
@@ -194,29 +224,44 @@ std::ifstream open() {
     return log;
 }
 
-void logged_slot_tables_follow_the_schedule() {
-    auto log = open();
-    const auto versions = wireVersions(log);
+unsigned replayCapture(std::istream& log) {
+    const auto capture = inspectCapture(log);
+    const auto& versions = capture.versions;
     TEST_ASSERT_FALSE_MESSAGE(versions.empty(), "Capture contains no supported wire events");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1, versions.size(), "Capture contains more than one wire version");
     const auto wire = *versions.begin();
     log.clear();
     log.seekg(0);
+    // Skip whole lines to avoid seeking to a text-mode offset.
+    for (size_t lineNumber = 1; lineNumber < capture.startLine; ++lineNumber) {
+        std::string skipped;
+        std::getline(log, skipped);
+    }
     if (wire >= 10) {
         unsigned spans = 0;
         try {
-            spans = replaySpans(log, 1, wire);
+            if (wire == 11) {
+                requireReplayStart(capture.startLine != 0);
+                std::printf("REPLAY_SESSION,start_line=%zu\n", capture.startLine);
+            }
+            spans = replaySpans(log, 1, wire, nullptr, capture.config);
         } catch (const std::runtime_error& error) {
             TEST_FAIL_MESSAGE(error.what());
         }
         std::printf("REPLAY,spans=%u,differences=0\n", spans);
         TEST_ASSERT_GREATER_THAN_UINT(3, spans);
-        return;
+        return spans;
     }
     TEST_ASSERT_EQUAL_UINT_MESSAGE(8, wire, "Schedule replay supports wire v8, v10 and v11");
     const auto frames = replay(log, 1);
     std::printf("REPLAY,frames=%u,differences=0\n", frames);
     TEST_ASSERT_GREATER_THAN_UINT(3, frames);
+    return frames;
+}
+
+void logged_slot_tables_follow_the_schedule() {
+    auto log = open();
+    replayCapture(log);
 }
 
 void answers_build_the_same_span_tables(bool restarted) {
@@ -379,7 +424,7 @@ void recorded_lists_of_first_frames_build_the_same_span_tables() {
 void wire_detection_reads_the_entire_log() {
     std::stringstream mixed("event=V11_BEACON_TX,result=sent\n"
                             "LOG INFO event=V10_SLOT,result=unanswered\n");
-    const auto versions = wireVersions(mixed);
+    const auto versions = inspectCapture(mixed).versions;
     TEST_ASSERT_EQUAL_UINT(2, versions.size());
     TEST_ASSERT_EQUAL_UINT(10, *versions.begin());
     TEST_ASSERT_EQUAL_UINT(11, *versions.rbegin());
@@ -400,6 +445,24 @@ void replay_requires_a_gateway_session_start() {
         }
     }
 }
+
+void capture_replays_the_latest_gateway_session_after_a_reset() {
+    std::stringstream log;
+    log << "event=V11_DATA_RX,session=1,beacon_frame=20\n"
+           "event=V11_SESSION,result=started,session=2\n"
+           "event=V11_BEACON_TX,result=sent,session=2\n"
+           "event=BOOT\n"
+           "event=RF_PROFILE,profile=US_FCC_15_249\n"
+           "event=SCHEDULE_CONFIG,registered_count=1,scheduler=rotation,sf_policy=FIXED_SF\n"
+           "LOG INFO event=V11_SESSION,result=started,session=3\n";
+    for (unsigned frame : {1, 3, 5, 7}) {
+        log << "event=V11_BEACON_TX,result=sent,session=3,frame_id=" << frame
+            << ",frames=2,entries=1,slots=1,ceiling=32\n";
+        log << "event=V11_SLOT,result=not_heard,session=3,beacon_frame=" << frame
+            << ",frame_id=" << frame << ",slot=0,source_id=2,sf=7,spare=0\n";
+    }
+    TEST_ASSERT_EQUAL_UINT(4, replayCapture(log));
+}
 }  // namespace
 
 void setUp() {}
@@ -415,5 +478,6 @@ int main() {
     RUN_TEST(recorded_lists_of_first_frames_build_the_same_span_tables);
     RUN_TEST(wire_detection_reads_the_entire_log);
     RUN_TEST(replay_requires_a_gateway_session_start);
+    RUN_TEST(capture_replays_the_latest_gateway_session_after_a_reset);
     return UNITY_END();
 }
