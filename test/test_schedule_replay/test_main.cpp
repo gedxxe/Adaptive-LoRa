@@ -10,6 +10,7 @@
 #include <memory>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <Arduino.h>
 #include <esp_random.h>
@@ -34,6 +35,10 @@ Fields parse(const std::string& line) {
         at = end + 1;
     }
     return fields;
+}
+
+void requireReplayStart(bool hasStart) {
+    if (!hasStart) throw std::runtime_error("Capture must include the Gateway session-start event and first Beacon");
 }
 
 std::set<unsigned> wireVersions(std::istream& log) {
@@ -72,10 +77,10 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
             begun = number(fields, "session");
         } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
+            requireReplayStart(next && next == begun);
             if (next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
             if (next != session) {
                 sessionSpans = 0;
-                TEST_ASSERT_EQUAL_UINT_MESSAGE(begun, next, "Capture must include the start of the session");
                 TEST_ASSERT_TRUE(population && population <= multiclient::kPopulationLimit);
                 TEST_ASSERT_NOT_NULL(profile);
                 rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
@@ -88,10 +93,11 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
             ++sessionSpans;
             lines = 0;
         } else if (name == prefix + "OPEN") {
+            requireReplayStart(bool(rule));
             ++lines;
         } else if (name == prefix + "SLOT" || name == prefix + "DATA_RX") {
+            requireReplayStart(bool(rule));
             ++lines;
-            TEST_ASSERT_NOT_NULL(rule);
             TEST_ASSERT_EQUAL_UINT(session, number(fields, "session"));
             TEST_ASSERT_EQUAL_UINT(beacon, number(fields, "beacon_frame"));
             SlotResult r;
@@ -194,7 +200,12 @@ void logged_slot_tables_follow_the_schedule() {
     log.clear();
     log.seekg(0);
     if (wire >= 10) {
-        const auto spans = replaySpans(log, 1, wire);
+        unsigned spans = 0;
+        try {
+            spans = replaySpans(log, 1, wire);
+        } catch (const std::runtime_error& error) {
+            TEST_FAIL_MESSAGE(error.what());
+        }
         std::printf("REPLAY,spans=%u,differences=0\n", spans);
         TEST_ASSERT_GREATER_THAN_UINT(3, spans);
         return;
@@ -333,6 +344,22 @@ void wire_detection_reads_the_entire_log() {
     TEST_ASSERT_EQUAL_UINT(10, *versions.begin());
     TEST_ASSERT_EQUAL_UINT(11, *versions.rbegin());
 }
+
+void replay_requires_a_gateway_session_start() {
+    for (const char* first : {
+             "event=V11_OPEN,session=1,beacon_frame=1\n",
+             "event=V11_DATA_RX,session=1,beacon_frame=1\n",
+             "event=V11_BEACON_TX,result=sent,session=1\n",
+         }) {
+        std::stringstream log(first);
+        try {
+            replaySpans(log, 1, 11);
+            TEST_FAIL_MESSAGE("A capture starting mid-session must be refused");
+        } catch (const std::runtime_error& error) {
+            TEST_ASSERT_EQUAL_STRING("Capture must include the Gateway session-start event and first Beacon", error.what());
+        }
+    }
+}
 }  // namespace
 
 void setUp() {}
@@ -345,5 +372,6 @@ int main() {
     RUN_TEST(recorded_rescue_data_is_no_answer_to_a_slot);
     RUN_TEST(recorded_lists_of_first_frames_build_the_same_span_tables);
     RUN_TEST(wire_detection_reads_the_entire_log);
+    RUN_TEST(replay_requires_a_gateway_session_start);
     return UNITY_END();
 }
