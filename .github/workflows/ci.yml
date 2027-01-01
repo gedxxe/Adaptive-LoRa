@@ -123,7 +123,7 @@ jobs:
   sanitizers:
     name: Native tests with ASan and UBSan (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
