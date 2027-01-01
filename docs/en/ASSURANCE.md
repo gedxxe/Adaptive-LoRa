@@ -45,7 +45,7 @@ commit and the decision of the owner. [CI](CI.md#release)
 | Area | Evidence now | Missing | Item |
 |---|---|---|---|
 | Provisioning, `alora_nvs` | Host test | Installation, migration, an erased default `nvs` | B9, B6 |
-| One pair | `BENCH`, confirmed delivery and Gateway restart | OLED pages and time to the first `STATUS` line | B1 |
+| One pair | `BENCH`, close-range confirmed delivery and Gateway restart on `695badbf`, steady delivery on `b07dd535` | Gateway restart in Adaptive Mode on the current image, OLED pages and time to the first `STATUS` line | B1 |
 | Security timing and memory | `BENCH`, both roles recorded timing and memory, and Client verification passed the 300 ms limit | | B2 |
 | Radio timing | `HOST_SM` | Retune, receive start, drift, time for the application | B3 |
 | Several Clients | `HOST_SM` | Four and eight Clients with restarts, and matched fixed-SF7 Gateway | B4 |

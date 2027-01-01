@@ -123,6 +123,8 @@ public:
 
     unsigned firstFrames = 0;  // Spans with a list of first frames.
 
+    bool tableCompared() const { return checked_ == expected_.slots; }
+
     void start(uint32_t frame, unsigned frames, unsigned entries, unsigned slots) {
         TEST_ASSERT_EQUAL_UINT_MESSAGE(expected_.slots, checked_, beaconContext_);
         std::snprintf(beaconContext_, sizeof(beaconContext_), "Beacon frame %lu", static_cast<unsigned long>(frame));
