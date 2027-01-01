@@ -338,3 +338,34 @@ Branch `claude/104-night-audit` from `574d96af`, with the worker branches `codex
 - `tools/capture_bench.py --reset ROLE@SECONDS` pulses EN through RTS with DTR low for 100 ms on the open port and records the pulse in `capture.json`. `--seconds` is limited to 604,800.
 - An audit of the secure link (DATA key and nonce, epochs, session and boot counters, tag compares, Beacon signature) found no fault. Read by one reviewer only.
 - Checks on Windows: the native suites `test_delivery`, `test_runtime` and `test_serial_logger` pass 148/148 with a Zig compiler in place of MinGW 6.3, the capture, join and scorer tests pass, consistency passes. CI on Linux is the reference.
+
+## Board records for the current iteration
+
+### Iteration 104 board runs
+
+2027-01-01. One V3.4 Gateway and one V3.4 Client ran at close range on
+one desk with their antennas. The site was authorized under B8. Both ran
+Adaptive Mode with `ID_920_923` on image `695badbf`, with the same `src/`
+as `37dc22af`. The startup capture had `log_dropped=0` on both roles.
+`tools/bench_acceptance.py` exited 0 on each of the four scored captures.
+
+| Run | Capture | Acceptance |
+|---|---:|---|
+| `reset-gateway` | 3,600 s | PASS. Gateway reset at 600 s. Gateway BOOT met the scorer limit. The first Beacon TX followed the startup airtime hold. The Client received a Beacon and sent DATA at the first of 8 eligible opportunities. The Client accepted the matching ACK. |
+| `reset-client` | 3,600 s | PASS. Client reset at 600 s. |
+| `reset-both` | 3,600 s | PASS. Both boards reset at 600 s. |
+| `steady` | 21,600 s | PASS for every measured check. 274 Beacons, 2,873 closed frames, 960 joined slots and 0 accounted airtime violations. Both roles reported HEALTH OK and `log_dropped=0`, with 0 BOOT events and 0 radio restarts. |
+
+The scorer uses host receipt times for reset recovery. Recovery times and
+cross-board receipt jitter are recorded with the paper evidence. Absolute
+serial delay is NOT MEASURED. In the steady run, Client verification passed
+the B2 limit of 300 ms. Both roles logged `SECURITY_TIMING` and
+`SECURITY_MEMORY`. Timing values and memory reserves are recorded with the
+paper evidence. Range, several Clients and RF instrument checks are NOT
+MEASURED.
+
+Related pull requests cover the [bench queue](https://github.com/gedxxe/Adaptive-LoRa/pull/83),
+[OLED diagnostics](https://github.com/gedxxe/Adaptive-LoRa/pull/84),
+[reset recovery scoring](https://github.com/gedxxe/Adaptive-LoRa/pull/85),
+[Windows tools](https://github.com/gedxxe/Adaptive-LoRa/pull/86)
+and the [G5 review](https://github.com/gedxxe/Adaptive-LoRa/pull/87).

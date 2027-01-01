@@ -8,8 +8,11 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 The firmware has wire v11 (ADR-122). The firmware image, the native tests and the Python tests in the table are of the source of `f849e8d1`, with the repairs of ADR-131. Each log names the commit of its part. The commits after it change only tests and documents. The saved full-suite sanitizer result is for wire v9. At `c899a078`, with the repair of ERR-294, ASan and UBSan reported nothing in 18 fault-injection tests, 60 span-evidence tests, 24 virtual-bench tests and one nine-Client fault run ([fault runs](../../logs/test/iteration-098-fault-runs.log)). At `2255544`, before the change of the planner, they reported nothing in both modes in 79 delivery, 41 runtime, 22 recovery and 93 radio-driver tests (no saved log for these four). The Beacon codec suite did not link in the light build. CI runs the sanitizers for each change. In iteration 095 a second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
-**HARDWARE VALIDATION PENDING.** The current release has no saved
-measurement on boards or in the field.
+One Gateway and one Client passed the measured acceptance checks at close
+range in Adaptive Mode with `ID_920_923`. The checks cover steady delivery
+and Gateway, Client and simultaneous resets. Range, several Clients and RF
+instrument checks are NOT MEASURED.
+[Board runs](BUILD_MEMORY.md#iteration-104-board-runs)
 
 <!-- current-state:start -->
 | Check | Result |
@@ -29,24 +32,23 @@ measurement on boards or in the field.
 | `ANALYTICAL` | Frame capacity, bound on the wait for a slot or an open reception, Beacon spacing and the wait after a reset under a duty limit. [Protocol](SCHEDULED_LINK.md#frame-capacity) |
 | `MODEL` | Both modes against other access methods over a modeled channel. [Research report](../research/README.md) |
 | `HOST_SM` | The firmware state machines with up to 128 Clients over a simulated channel, with loss, stalls, replays and resets. `test_virtual_bench` runs the complete firmware runtime of a Gateway and several Clients, each with its own clock. `tools/compare_bench_model.py` compares it with the engine of the study (ADR-117). In the saved wire v10 comparison, with 128 Clients at 60 s and 1 % and without loss, both send the same packets once the draws are common and the named differences are matched: seeds 1 to 4 for 1 h, seeds 1 and 2 for 3 h ([log](../../logs/test/iteration-094-event-agreement.md)). The [log of one live Client](../../logs/test/iteration-089-one-live-client.log) is for wire v8 and names no commit and no exit code. It was added in `909204b`. |
-| `BENCH` | None. On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
+| `BENCH` | [Close-range delivery, reset recovery and security diagnostics on one pair](BUILD_MEMORY.md#iteration-104-board-runs). On earlier wire-v7 images both roles loaded their credentials, and the Gateway signed in 121.595 ms and 121.653 ms (ERR-075). |
 | `FIELD` | None. |
 
 ## Readiness
 
-The release is ready for the test of one pair (B1) after the site is
-authorized (B8). It is not ready for a pilot. That needs at least B1 to B4,
-B6 to B8, B10 and a decision on flash rollback (F12). A release tag also
-needs a passed CI and nightly run of the exact commit and the decision of
-the owner. [CI](CI.md#release)
+The close-range test of one pair ran after site authorization (B8). A pilot
+requires at least B1 to B4, B6 to B8, B10 and a decision on flash rollback
+(F12). A release tag also needs a passed CI and nightly run of the exact
+commit and the decision of the owner. [CI](CI.md#release)
 
 | Area | Evidence now | Missing | Item |
 |---|---|---|---|
 | Provisioning, `alora_nvs` | Host test | Installation, migration, an erased default `nvs` | B9, B6 |
-| One pair | Host test | Three deliveries and one Gateway restart | B1 |
-| Security timing and memory | Earlier image only | Client verification, stack, heap | B2 |
+| One pair | `BENCH`, confirmed delivery and Gateway restart | OLED pages and time to the first `STATUS` line | B1 |
+| Security timing and memory | `BENCH`, both roles recorded timing and memory, and Client verification passed the 300 ms limit | | B2 |
 | Radio timing | `HOST_SM` | Retune, receive start, drift, time for the application | B3 |
-| Several Clients | `HOST_SM` | One, four and eight Clients with restarts | B4 |
+| Several Clients | `HOST_SM` | Four and eight Clients with restarts, and matched fixed-SF7 Gateway | B4 |
 | SF rule | `MODEL`, `HOST_SM` | SNR at 50 % loss for each SF | B4, H27 |
 | Range and antenna | None | Walk test, antenna gain and matching | B4, M7 |
 | Watchdog and radio faults | Host test | A stopped loop and a silent radio on a board | B6 |
