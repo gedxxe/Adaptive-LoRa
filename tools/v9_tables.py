@@ -162,7 +162,7 @@ def bound_table():
         text.append([label(cell) + (f", {names[extra[0]]}" if extra else ""), f"{value('received_with_blockage'):.3f}", f"**{value('bound'):.3f}**",
                      f"{value('greedy_without_gateway'):.3f}", ratio("v9"), ratio("calendar"),
                      min((ratio(arm) for arm in ("aloha", "slotted")), key=lambda x: float(x.split()[0]))])
-    return markdown(["Clients, limit", "Every packet received", "**Relaxation estimate**", "Greedy, no Gateway", "Adaptive", "Calendar", "Better ALOHA"], text)
+    return markdown(["Clients, limit", "Every packet received", "**Relaxation estimate**", "Greedy, no Gateway", "Adaptive", "Static TDMA", "Better ALOHA"], text)
 
 
 TABLES = {"map": map_table, "calendar": calendar_table, "knowledge": knowledge_table, "changes": change_table, "service": service_table, "parts": part_table, "bound": bound_table}

@@ -7,7 +7,7 @@
 
 A Gateway with one half-duplex LoRa radio has to send control packets on the same channel as the data it receives. We examine when online grants and acknowledgments are worth that airtime. In wire v11, one signed Beacon assigns slots and spreading factors over a span of 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes each span from its transmit-time limit and known demand, including the Clients' announced sampling times.
 
-In [Plan 9](#wire-v11-in-unseen-networks-plan-9), the model compared the frozen rule with static TDMA tuned for each of 20 unseen networks under joint disturbances. With eight records the geometric mean of paired age ratios was 1.813 [1.742, 1.886] over 24 paired seeds and 1.813 [1.412, 2.327] over the networks. Static TDMA led below and from a 1 % Gateway limit and delivered a larger share of the generated samples, 58.7 % against 45.3 %. The age ratio was 1.451 [1.360, 1.549] with only the newest sample queued. Wire v11 improved on wire v10 with the same planner and eight-record queue, with a ratio of 0.519 [0.486, 0.554].
+In [Plan 9](#wire-v11-in-unseen-networks-plan-9), the model compared the frozen rule with static TDMA tuned for each of 20 unseen networks under joint disturbances. With eight records the geometric mean of paired age ratios was 1.813 [1.742, 1.886] over 24 paired seeds and 1.813 [1.412, 2.327] over the networks. Static TDMA led both below a 1 % Gateway limit and from 1 % on, and it delivered a larger share of the generated samples, 58.7 % against 45.3 %. The age ratio was 1.451 [1.360, 1.549] with only the newest sample queued. Wire v11 improved on wire v10 with the same planner and eight-record queue, with a ratio of 0.519 [0.486, 0.554]. In a later run on the same networks with development seeds, tuned pure ALOHA also had younger data than wire v11, by an age ratio of 1.972 [1.901, 2.046], while it delivered fewer records.
 
 Development runs found younger data with the adaptive rule in some stable periodic networks. The gain narrowed after static TDMA was tuned again, and a second simulator left the age comparison open with 128 Clients at 0.7 %. These comparisons use modeled channels. One pair of boards has exchanged data at close range. Network performance on air is NOT MEASURED.
 
@@ -470,7 +470,9 @@ If each Beacon is lost independently with probability $`\varepsilon`$, the next 
 
 <a name="bound-on-the-wait"></a>
 
-### Bound on the wait in sent Beacons with completed calendars
+<a name="bound-on-the-wait-in-sent-beacons-with-completed-calendars"></a>
+
+### Bound on the wait in sent Beacons with completed tables
 
 The wait of a Client counts sent Beacons. It starts with the session, and again with each table slot that was not [taken back](#dead-spans) and with each authenticated DATA from it. The rank of a Client counts from its last turn. Neither DATA in a rescue slot nor an empty slot for older records renews this turn. The Builder first tries the Clients whose last turn is more than $`W=16`$ Beacons ago, the oldest turn first, with one entry of one slot for each, before it tries anything else.
 
@@ -528,7 +530,7 @@ $`J`$ is the age (4) and $`\mathcal T_i`$ the simulation time with power. $`B_i`
 
 The program estimates the priced optima by backward induction over frames. It distinguishes sending an older available sample at the start of a frame from waiting for a new sample. It uses a finite history and 10 Gauss–Hermite nodes for the fading integral. These values are numerical estimates of the relaxation. The quadrature has no certified error bound here. The ALOHA columns are descriptive references, since unrestricted random access can attempt more than one packet per frame.
 
-| Clients, limit | Every packet received | **Relaxation estimate** | Greedy, no Gateway | Adaptive | Calendar | Better ALOHA |
+| Clients, limit | Every packet received | **Relaxation estimate** | Greedy, no Gateway | Adaptive | Static TDMA | Better ALOHA |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 16, 0.5 % | 0.501 | **0.508** | 0.539 | 0.577 (1.14) | 0.573 (1.13) | 0.613 (1.21) |
 | 16, 1 % | 0.501 | **0.501** | 0.502 | 0.531 (1.06) | 0.534 (1.07) | 0.536 (1.07) |
@@ -722,7 +724,7 @@ Plan 9 is the confirming study of wire v11 (`MODEL`). It compares the frozen rul
 | Newest only | Tuned static TDMA | Ten from 1 % on | 1.329 [1.247, 1.416] | 2 / 6 / 2 |
 | Newest only | Wire v10 | All 20 | 0.574 [0.541, 0.608] | 18 / 1 / 1 |
 
-The headline uses an unadjusted interval and the other comparisons use intervals adjusted for the 867 tests. The arithmetic mean ages over the 20 cells are 24.9 periods with v11, 16.5 with static TDMA and 49.7 with v10. The ratio of the first two is 1.51, because this ratio weights each cell by the age of the static TDMA: the five cells with the oldest static TDMA data hold 65 % of the sum, and their ratio is 1.47. Figure 5 shows the cells with eight records, of which N11 and N12 are open against the calendar. With only the newest sample v11 is younger in N11 and N16, and N01, N06, N12 and N13 are open.
+The headline uses an unadjusted interval and the other comparisons use intervals adjusted for the 867 tests. The arithmetic mean ages over the 20 cells are 24.9 periods with v11, 16.5 with static TDMA and 49.7 with v10. The ratio of the first two is 1.51, because this ratio weights each cell by the age of the static TDMA: the five cells with the oldest static TDMA data hold 65 % of the sum, and their ratio is 1.47. Figure 5 shows the cells with eight records, of which N11 and N12 are open against static TDMA. With only the newest sample v11 is younger in N11 and N16, and N01, N06, N12 and N13 are open.
 
 ![Age ratio of wire v11 to tuned static TDMA and to wire v10 in each of the 20 networks of Plan 9](figures/adaptive-results-v11.svg)
 
@@ -743,7 +745,7 @@ These are point estimates of the complete policies. Paired by seed, the ratio wi
 
 The largest ratios are in N15 (7.64, limit 3 %) and N05 (5.03, limit 0.95 %), where all Clients are weak. v11 delivers 19 % there against 76 %, and 12 % against 69 %.
 
-**Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The static table remains usable for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it. Later development runs on four of these used cells (`MODEL`, seeds 902001 to 902012) show that the Beacon at SF9 is one cause and not the only one: with a Beacon at SF10 the age in N15 is 0.540 [0.500, 0.584] times that of stock v11, still 4.026 [3.665, 4.422] times that of the calendar. Rescue-slot collisions also contribute. If one contender of a rescue slot always gets through, the ratio is 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15. Open-slot collisions were counted as a possible contributor. Their share is unknown. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
+**Exploratory, a possible cause.** Weak Clients start in the SF10 link band, but the Beacon goes at SF9 and a table slot holds for one span only. The static table remains usable for up to 2 h after one sync and may repeat a sample in up to 2 to 15 of its next slots, as tuned. This is consistent with the curves and with the idealized runs of [iteration 095](../../logs/test/iteration-095-root-cause.md) on wire v10 in the cells of Plan 8. Plan 9 has not isolated it. Later development runs on four of these used cells (`MODEL`, seeds 902001 to 902012) show that the Beacon at SF9 is one cause and not the only one: with a Beacon at SF10 the age in N15 is 0.540 [0.500, 0.584] times that of stock v11, still 4.026 [3.665, 4.422] times that of static TDMA. Rescue-slot collisions also contribute. If one contender of a rescue slot always gets through, the ratio is 0.686 [0.660, 0.712] in N05 and 0.914 [0.889, 0.939] in N15. Open-slot collisions were counted as a possible contributor. Their share is unknown. [Runs](../../logs/test/iteration-095-weak-client-cause.md)
 
 There is no stable network in Plan 9. Wire v11 ran later in the networks of [Plan 7](#wire-v11-in-the-networks-of-plan-7). On air: NOT MEASURED. [All cells, metrics and absolute means](../../logs/test/iteration-095-plan-9.md)
 
@@ -949,7 +951,7 @@ Proceed from timing and conformance with one pair to a matched network compariso
 
 ## 13. Conclusion
 
-Under joint disturbances tuned static TDMA policy gave younger updates and delivered more records than the adaptive rule in Plan 9. The longer-lived table and its prior information are part of that comparison. A Beacon that grants several frames and shares feedback can give younger data in some stable periodic networks, especially where the transmit-time limit leaves enough control airtime. Retuned static TDMA and the independent simulator narrow the conditions supported by that result. The wait bound concerns grants or authenticated reception under its premises. A trial must measure the radio timing and compare both age and record delivery under matched conditions.
+Under the joint disturbances of Plan 9, tuned static TDMA gave younger data and delivered more records than the adaptive rule. Tuned pure ALOHA also gave younger data in those networks, with fewer records delivered. The longer-lived table and its prior information are part of that comparison. A Beacon that grants several frames and shares feedback can give younger data in some stable periodic networks, especially where the transmit-time limit leaves enough control airtime. Retuned static TDMA and the independent simulator narrow the conditions supported by that result. The wait bound concerns grants or authenticated reception under its premises. A trial must measure the radio timing and compare both age and record delivery under matched conditions.
 
 ## Reproduction
 
@@ -959,8 +961,8 @@ each claim to its files.
 ```sh
 python tools/model_span_frame.py              # Capacity
 python -m tools.plan9_record --check          # Tables of Plan 9, from its archived rows
-python -m tools.v10_tables                    # Tables 5 to 13, from the archived run of wire v10
-python -m tools.v9_tables                     # Table 14, the table of the bound and all tables of wire v9
+python -m tools.v10_tables                    # Result tables of wire v10, from its archived run
+python -m tools.v9_tables                     # Table 14, the table of the bound and the other tables of wire v9
 python -m tools.experiments.bounds.wait_bound # Bound on the wait
 python -m tools.experiments.claims --check
 ```
