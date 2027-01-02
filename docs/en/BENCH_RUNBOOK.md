@@ -569,49 +569,48 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
 
-The 128 px panel fits 21 characters per row. The first row shows the page
-number and the last DATA SF. `RX` on the Gateway means the last validated
-DATA reception. `TX` on the Client means the last DATA launch accepted by
-the radio driver. `--` means no such event since local boot. `CR4/5` is
-the configured coding rate.
+The 128 px panel fits 21 characters per row. The first row gives the page
+number, last DATA SF and coding rate (`CR4/5`). `RX` is validated DATA on
+the Gateway and `TX` is a Client launch accepted by its driver. `--`
+means neither event has occurred for that role since local boot.
 
-The second row shows `GW` or `CL`, the local node ID and the page name or a
-status. The Client shows its latest scheduling issue first. `NO TX` means
-it could not launch DATA in a slot. `SESS HOLD` is the delay before an
-unconfirmed Client can try again. `GROUP WAIT` has no producer in wire v11.
-`AIR WAIT` means a local airtime check deferred a transmission. It can
-remain until the next attempt. If none of those issues applies, the Client
-can show `SEARCH`. The page number stays visible when a status replaces
-the page name.
+The second row gives `GW` or `CL`, node ID and page or status. The page
+number stays visible while the Client shows its latest scheduling issue.
+
+| Client status | Meaning |
+|---|---|
+| `NO TX` | Failed to launch DATA in its slot |
+| `SESS HOLD` | Unconfirmed Client waiting to retry |
+| `GROUP WAIT` | No producer in wire v11 |
+| `AIR WAIT` | Local airtime deferred TX, possibly until the next attempt. With `BCN SYNC`, Beacons still arrive. [Startup wait for 32 B at 1 %](#what-a-duty-cycle-limited-test-looks-like) |
+| `SEARCH` | Searching when no higher-priority issue applies |
 
 | Page and field | Gateway | Client |
 |---|---|---|
-| LINK · Reception | `WAIT FOR DATA` before the first validated DATA. `LAST DATA P` gives the last sender's node ID. A quiet interval can come from an empty Client queue, a Client airtime wait or missed DATA. The Gateway can observe the interval and its own airtime checks. | `BCN WAIT` before the first verified Beacon. `BCN SYNC` while the Client follows Beacons. `BCN SEARCH` after it loses its anchor or waits longer than two expected Beacon gaps plus the final Beacon receive allowance. The gap uses the current span and learned or initial pace. |
-| LINK · `RSSI`, `SNR`, `AGE` | Measurements of the last validated DATA and seconds since its reception. | Measurements of the last verified Beacon and seconds since its reception. A verified Beacon from a new session starts the age again. |
-| LINK · `FRAME`, `FRAME MS` | Local link frame number when known, and the 7,500 ms frame grid. Beacon gaps can span many frames. | Current link frame number when known, and the same frame grid. |
-| DATA · `DATA RX` / `DATA TX`, `AUTH DROP` | Validated DATA receptions and DATA rejected by the authentication path. | DATA launches accepted by the radio driver and Beacons rejected by the authentication path. |
-| DATA · `APP OK`, `REFUSED`, `EXTRA DATA` | Accepted application records, retryable sink refusals, and extra DATA candidates in an answered slot or from a Client already heard in the frame. | The Client has no Gateway sink counters. |
-| DATA · `DATA ACK`, result, `ACKED DATA SF` | The Gateway sends feedback for a whole network. See ACK. | Confirmed DATA attempts since local boot, last outcome and last confirmed DATA SF in the current session. `ACK CONFIRMED` means the Client matched a positive acknowledgment. The Gateway can acknowledge an accepted, duplicate or permanently discarded record. `ACK MISSING` means the table ACK bit was clear. `ACK UNKNOWN` means the attempt had no conclusive feedback. `APP NOT ADMITTED` means the sample exceeded the permitted size. |
-| DATA · `RADIO ERR` | Link radio errors. | Link radio errors. |
-| ACK · `ACK FRAME`, `TABLE SLOTS`, `TABLE ACKS`, `ECHOES` | First frame of the acknowledged span, number of table slots, positive table ACK bits and tag echoes in the last feedback sent in the current session. | Same summary from the last verified Beacon with feedback in the current session. The table counts cover the whole network. |
-| ACK · `RADIO`, `LOG DROP` | Driver readiness and state, and number of dropped local log lines. | Same local diagnostics. |
+| LINK · Reception | `WAIT FOR DATA` until valid DATA. `LAST DATA P` gives the last sender's ID. Silence can mean an empty queue, Client airtime wait or missed DATA. The Gateway sees the silence and its own airtime checks. | `BCN WAIT` before first verified Beacon, `BCN SYNC` while following Beacons, and `BCN SEARCH` after anchor loss or two expected gaps plus final receive allowance. The gap uses the current span and learned or initial pace. |
+| LINK · `RSSI`, `SNR`, `AGE` | Last valid DATA metrics and seconds since reception | Last verified Beacon metrics and age. Age restarts on a verified new session. |
+| LINK · `FRAME`, `FRAME MS` | Local frame when known, on the 7,500 ms grid. Beacon gaps can span many frames. | Current frame when known, same grid |
+| DATA · `DATA RX` / `DATA TX`, `AUTH DROP` | Valid DATA and DATA rejected by authentication | DATA launches accepted by the driver and Beacons rejected by authentication |
+| DATA · `APP OK`, `REFUSED`, `EXTRA DATA` | Accepted records, retryable sink refusals and extra DATA candidates in an answered slot or from a Client already heard in the frame | Gateway only |
+| DATA · `DATA ACK`, result, `ACKED DATA SF` | Network feedback on ACK page | Confirmed attempts since boot, last outcome and last ACKed SF in current session |
+| DATA · `RADIO ERR` | Local link radio errors | Same |
+| ACK · `ACK FRAME`, `TABLE SLOTS`, `TABLE ACKS`, `ECHOES` | First acknowledged frame, table slots, positive bits and echoes from the last feedback sent in the current session | Same network summary from the last verified Beacon carrying feedback in the current session |
+| ACK · `RADIO`, `LOG DROP` | Local driver state and dropped log lines | Same |
 
-`N/A` means the link has no value for that field. Reception metrics may be
-unavailable even when `AGE` is known. `AGE` uses elapsed local time since
-reception and continues through the 32-bit microsecond boundary. The
-surviving board keeps its counters when its peer resets. A new Gateway
-session clears the ACK summary until it carries feedback. For the 1 %
-Client startup wait with a 32 B payload, see [the duty-cycle test](#what-a-duty-cycle-limited-test-looks-like).
-`AIR WAIT` with `BCN SYNC` means the Client still receives Beacons while its
-local airtime limit defers DATA.
+`ACK CONFIRMED` means a positive match, including accepted, duplicate or
+permanently discarded records. `ACK MISSING` means a clear table bit,
+`ACK UNKNOWN` inconclusive feedback and `APP NOT ADMITTED` excess size.
 
-With an invalid configuration, the fixed `PROVISIONING` screen gives the
-error category, radio state, serial `status` hint and log drops. `RADIO FAULT`
-or `RESTART HOLD` gives the local role, ID and the same serial hint.
-Normal operation starts at LINK and advances to DATA and ACK in order.
-Each normal page stays for at least 5 s after its repaint. Refresh is due
-after 1 s. Radio activity can delay a refresh or page change until there
-is time for the next display step.
+`N/A` means the link has no value. `AGE` can be known without reception
+metrics and continues across the 32-bit microsecond boundary. Counters
+survive a peer reset. The ACK summary clears in a new Gateway session
+until the first feedback.
+
+The fixed `PROVISIONING` screen shows error category, radio state, the
+serial `status` hint and log drops. `RADIO FAULT` and `RESTART HOLD`
+show role, ID and the same hint. Normal pages cycle LINK, DATA and ACK.
+They stay at least 5 s after repaint, refresh after 1 s and defer either
+advance or refresh while radio work takes priority.
 
 ### If the pair does not deliver
 
@@ -665,16 +664,15 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
 
 ### Change the power
 
-This procedure deletes the samples that wait on the Client, and the erase
-cannot be undone. Use it only for test samples (`auto_sample=1`) that nobody
-needs. For real samples use the
-[drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
-Connect one board at a time, and find its port again each time with
-`pio device list`. If a step fails, do not go on to the next one. With the
-Rotation Mode image add `--build-dir .pio/build/heltec_rotation` to every
-installer command. The commands show the first change, from `gen1` to `gen2`.
-For a later one write the newest installed folder after `--previous` and a
-new folder in place of `gen2`.
+**This permanently erases the Client's queued samples.** Use it only for
+unneeded test samples (`auto_sample=1`). For real samples
+[drain the queue](OPERATIONS.md#replace-or-revoke-credentials).
+
+Connect one board at a time, identify its port with `pio device list`
+and stop at the first failed step. For Rotation Mode add
+`--build-dir .pio/build/heltec_rotation` to every installer command.
+For later changes give `--previous` the newest installed generation and
+replace `gen2` with a new directory.
 
 1. Send `status` to both boards. Take the higher of `session` on the Gateway
    and `session_floor` on the Client and add 10, because each reset of the
@@ -826,24 +824,17 @@ for acceptance.
 
 ### Capture files and interruptions
 
-The capture stores each board's raw serial bytes and receipt times. Every 60 s it
-atomically replaces `capture.json` with the current stream counts and reset pulses.
-The capture sends `status` at the start, then requests `health` and `status` after
-the measurement window. Ctrl+C, POSIX SIGTERM, and Windows Ctrl+Break or console close
-request an early stop. A clean early stop closes the ports, writes `INTERRUPTED`
-with the final counts and checksums, and exits with code 130. Forced termination
-leaves the last committed `RUNNING` manifest.
+| Capture event | What to expect |
+|---|---|
+| Normal capture | Raw serial bytes and receipt times per board. The tool sends `status` at the start and `health` and `status` at the end. Every 60 s it atomically checkpoints stream counts and reset pulses in `capture.json`. |
+| Ctrl+C, POSIX SIGTERM, Windows Ctrl+Break or console close | A clean stop closes ports and writes `INTERRUPTED` with final counts and checksums. Exit code 130. A forced stop leaves the last `RUNNING` checkpoint. |
+| USB power loss | Other streams continue. Reconnect to the same USB socket and verify the port name. `gaps` records the outage and `,capture=cut` marks any cut line. The join can read the run. |
 
-If a board loses its USB power, its port closes. The capture goes on with the other
-boards and opens the port again when the board is back. Use the same USB socket and
-check that the port name is the same. `gaps` in `capture.json` holds the times. If the port
-closed in the middle of a line, the capture ends that line with `,capture=cut`. Such a run
-can be joined. A completed capture with a port gap is invalid for acceptance.
-
-`capture_join.py` produces one row per Client `V11_DATA_TX` start. It joins Gateway evidence by
-session, frame, slot, Client and boot. A complete open summary can support `lost_open` when no
-matching RX exists. `unknown` means Gateway evidence is incomplete. The scorer checks the
-original logs and the CSV. The replay compares the Adaptive Mode table with the Gateway log.
+The join emits one row per Client `V11_DATA_TX` start, matching Gateway
+evidence by session, frame, slot, Client and boot. `lost_open` needs a full
+open summary and no matching RX. `unknown` means incomplete Gateway
+evidence. The scorer uses the original logs and CSV. The replay checks
+the Adaptive Mode table against the Gateway log.
 
 | Line | Board | Meaning |
 |---|---|---|
@@ -897,16 +888,16 @@ Read the lines with care:
 
 ## Queue the reset runs
 
-Use the queue after the owner confirms the boards, ports, upload and RF setup. Close
-serial monitors. Copy [the example plan](../../tools/plans/reset-runs.example.json)
-to `reset-runs.json` in your private bench folder. Replace `PORT_GATEWAY` and
-`PORT_CLIENT` throughout the copy and check the upload environments. Prepare the
-three operator metadata files named in the plan. Use the metadata fields below and
-the matching `case` in each file. Relative metadata paths start at the plan folder.
+After the owner confirms boards, ports, upload and RF setup, close serial
+monitors. Copy [the example plan](../../tools/plans/reset-runs.example.json)
+as `reset-runs.json` in the private bench folder. Replace `PORT_GATEWAY`
+and `PORT_CLIENT` and check the upload environments. Make the three
+metadata files named in the plan with the corresponding `case`; paths
+are relative to the plan folder.
 
-The example uploads each board, captures 120 s of startup and waits 480 s. It
-then runs three 3600 s captures, with Gateway, Client and simultaneous resets
-at 600 s. Each reset capture is joined and scored before the next one starts.
+The example uploads both boards, captures 120 s of startup, waits 480 s
+and captures each reset case for 3600 s with a reset at 600 s. It joins
+and scores each capture before the next.
 
 ```sh
 python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/alora-private/reset-queue" --detach
@@ -976,7 +967,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
 | Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and 73 without a limit, or 33 and 35 if no slot is taken back. At 1 % and without rescue DATA it is 31, or 21. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
-| Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
+| Serial schedule and probes | No reported timing faults, a valid span schedule and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
@@ -995,39 +986,19 @@ For wire v11 with a recorded `--reset` pulse, the scorer checks:
 - two Gateway sessions in the capture for `reset-gateway` and `reset-both`,
   one for `reset-client`.
 
-The scorer uses the host receipt of the Gateway Beacon for each slot. In
-`reset-client` it starts counting at the Client BOOT receipt plus the startup
-airtime allowance. The allowance comes from the RF profile and the DATA
-ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, and is zero
-without an airtime limit. DATA sent in a slot announced before counting
-starts can pass with a matching ACK. For the other reset cases it counts
-from the applicable BOOT receipt.
+| Reset timing | How to read it |
+|---|---|
+| Start of eligible slot count | Host receipt of applicable BOOT, then Gateway Beacon receipt times for table slots. In `reset-client`, add the Client startup allowance from the RF profile and DATA ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, or zero with no airtime limit. An earlier-announced slot can pass with a matching ACK. |
+| Recovery lines | From the end of the pulse to BOOT, first sent Gateway Beacon after Gateway reset, matching Client Beacon reception, first Client DATA start after Client reset, and confirmed DATA and its ACK. The Client line adds its startup allowance and last logged airtime deferral when present. Only the eight eligible slots set a pass limit. |
+| Clock | Capture host monotonic clock, timestamp of the chunk containing the last byte of each line. Variation is the range of host receipt minus firmware uptime per boot. Absolute firmware log queue and USB delay are unknown. For button resets or missing journals, use a common clock to check reset and Beacon observations by hand. |
 
-The recovery lines report elapsed seconds from the end of each pulse to
-BOOT, the first sent Gateway Beacon after a Gateway reset, the first
-matching Client Beacon reception, the first Client DATA start after a Client
-reset, and the first confirmed DATA reception and its matching ACK. The
-Client line also reports the profile allowance and the last logged airtime
-deferral before its first DATA start, when present. The pass limit is eight
-eligible slots. Individual elapsed times have no pass limit.
-
-The pulse and all serial chunks use the capture host's monotonic clock.
-Each line takes the timestamp of the chunk containing its final byte.
-The scorer bounds observed variation using the range of host receipt minus
-firmware uptime within each board boot. Absolute delay through the firmware
-log queue and USB is unknown. For button resets or missing journals,
-check the list by hand with a common clock for the reset and Beacon
-observations.
-
-The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
-code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
-that the files could not be read. Without instrument files it leaves
-`tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED. A recovery check with insufficient capture evidence also prints
-NOT MEASURED. A BOOT line at the start of the
-capture means that opening the port reset the board. The reset check then fails: repeat the run with a
-connection that does not reset the board, or report the failure and its
-cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
+The scorer prints PASS, FAIL, BLOCKED or NOT MEASURED per check. Exit code
+0 means no failure, 1 means FAIL or BLOCKED, and 2 means unreadable files.
+Without [instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer),
+`tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and
+fault tests are NOT MEASURED, as is reset recovery with insufficient evidence.
+A BOOT at capture start fails the reset check. Open the port without resetting
+the board and repeat, or report the failure and its cause.
 
 On virtual captures of all four cases, made by the complete firmware on a PC with a simulated channel, the scorer
 returned 0 (`HOST_SM`). After a reset the first span of the Gateway has no slot lines, because the
@@ -1066,26 +1037,21 @@ Take the last `SECURITY_TIMING` and the last `SECURITY_MEMORY` line of each log.
 
 ## What a duty-cycle-limited test looks like
 
-The airtime account starts empty at reset. At 1 % a 237 B Beacon and its 2 s watchdog reserve
-take about 347 s to earn. The first Beacon can be shorter. At 1 % an illustrative Beacon with
-64 entries, 64 ACK bits and no open acknowledgments or echoes needs 112.5 s between starts.
-32 repeating entries giving 128 slots can fit the same spacing. The full Beacon needs 135 s.
-Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
-[Analytical budgets](RF_PROFILES.md#beacon-pacing)
+The airtime account starts empty after every reset, including resets
+when opening a serial port. At 1 %, a full 237 B Beacon plus the 2 s
+watchdog reserve takes about 347 s to earn. A shorter first Beacon can
+start sooner. Reset both boards within a minute. Each Client waits for
+its own airtime, 233 s at SF7 to 311 s at SF10 for 32 B (ANALYTICAL).
 
-- The first verified Beacon can set the Client's time reference and log `V11_BEACON_RX`
-  with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
-- A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
-  At 1 %, the Client caps the observed spacing at 135 s and uses at least the length of the last announced span as its pace. [States](OPERATIONS.md#failure-states)
-- A sent Beacon logs `V11_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
-  A pacing gap may be longer than `frames`. The airtime account logs
-  `result=airtime_wait` once when it begins waiting.
+| What to look for | Meaning |
+|---|---|
+| `V11_BEACON_TX`, `result=sent` | A Beacon with `entries`, `slots` and `frames`. At 1 %, a Beacon with 64 entries, 64 ACK bits and no open ACKs or echoes needs 112.5 s between starts. So does one with 32 repeating entries for 128 slots. A full Beacon needs 135 s. Rotation caps spans at 16 frames, and a pacing gap can extend past the span. |
+| `result=airtime_wait` | The airtime account logs the wait when it begins. A Client also logs `V11_DATA_TX` with this result for slots it cannot use yet. |
+| `V11_BEACON_RX`, `result=anchor_only` | The first verified Beacon can set time. Later verified Beacons can acknowledge DATA. |
+| `LINK_LOST` | Three missed expected Beacons and at least 60 s without one. At 1 % the Client caps the observed spacing at 135 s and uses at least the last announced span length. [Exact thresholds](SCHEDULED_LINK.md#link-loss-threshold) |
 
-- A reset of either board starts its wait again. Opening a serial port
-  can reset a board.
-- Reset both boards within a minute. The Client has its own hourly limit and
-  cannot send DATA before its own 233 s at SF7 to 311 s at SF10 have passed (32 B, ANALYTICAL).
-  Until then it logs `V11_DATA_TX` with `result=airtime_wait` for its slots.
+[Analytical budgets](RF_PROFILES.md#beacon-pacing) · [States](OPERATIONS.md#failure-states)
+
 ### Keep the computer awake
 
 - Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
