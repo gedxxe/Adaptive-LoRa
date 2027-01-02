@@ -84,45 +84,26 @@ or `schedule_client_frame_exceeds_access_rule`.
 
 ## Airtime accounting
 
-`RadioDriver::transmit` is the only path to SET_TX. It first asks the
-[airtime account](../../src/common/radio/airtime_accountant.h), so every
-packet is counted, including DATA sent again in a later frame. A refused
-transmission returns `txAirtimeRefused`, the link logs `airtime_refused`,
-and the radio is not touched.
+Every packet, including retries, enters SET_TX through
+`RadioDriver::transmit` and its
+[airtime account](../../src/common/radio/airtime_accountant.h).
+An airtime refusal returns `txAirtimeRefused`, logs `airtime_refused`
+and leaves the radio untouched.
 
-- **Limits.** A profile gives each role up to two limits: transmit time per
-  duty-cycle window and channel dwell per dwell window.
-- **Token bucket.** For a window longer than one minute the account earns airtime at the constant
-  rate $`(D-b)/H`$, with the limit $`D`$ in the window $`H`$. It holds at most
-  $`b`$, the airtime of the longest packet of this role plus the 2 s TX watchdog. Each packet is charged in full
-  before it starts. The rate has a margin of 100 ppm for a fast clock. The airtime in any window is then at
-  most $`D`$, for any number of resets. [Proof](../research/README.md#airtime-account)
-- **Rolling account.** A dwell rule with a shorter window, or a limit that is too small for $`b`$, uses
-  64 buckets. A packet counts in the bucket in which it ends, and the sum covers 65 buckets,
-  so the account can refuse early.
-- **Reserved time.** Before a packet the driver reserves its nominal airtime
-  plus the 2 s TX watchdog. If the packet certainly did not start, the
-  reservation is returned.
-- **Charged time.** After TX_DONE and standby the driver charges the time
-  from the start call to standby, at least the nominal airtime and at most
-  the reservation. A timeout or an uncertain transmission keeps the whole
-  reservation, so `tx_us` can include up to 2 s per packet that was not on
-  air. The real RF duration is NOT MEASURED (ADR-094).
-- **Frames.** The Gateway admits one Beacon, and the Client admits one DATA.
-  Each adds the 2 s TX watchdog reserve. With insufficient airtime the
-  Gateway skips the grid point and the Client keeps the record. The account
-  also checks each packet when it transmits.
-- **Reset.** A reset loses the history. The token bucket starts empty, so the first packet waits until its airtime and the
-  2 s reserve are earned. At 1 % this takes 347 s for a full Beacon, and 233 to 311 s for DATA of 32 B at SF7 to
-  SF10. The rolling account starts with the full limit charged.
-- **First start after an update.** Images of wire v8 and older did not count this way. Wire v8 shows the same release, `0.4.0-alpha.1`, so check `protocol` in `STATUS`. After such a board has
-  sent, keep its radio silent for one window before the new firmware may transmit.
+| Accounting rule | Operation |
+|---|---|
+| Per-role limits | At most two, duty cycle and channel dwell. |
+| Token bucket | For windows over one minute, earn $`(D-b)/H`$ with a 100 ppm fast-clock margin. $`D`$ is the limit per window $`H`$. Capacity $`b`$ is the role's longest packet plus the 2 s TX watchdog. Charge before TX. The total in any window is at most $`D`$ regardless of resets. [Proof](../research/README.md#airtime-account) |
+| Rolling account | For shorter dwell windows or limits too small for $`b`$, use 64 buckets, charge at packet end and sum 65 buckets, allowing early refusal. |
+| Reservation and charge | Reserve nominal airtime plus 2 s. Return the reservation if TX certainly did not start. After TX_DONE and standby, charge start call to standby within nominal airtime and the reservation. Keep the full reservation on timeout or uncertainty, so `tx_us` can include 2 s off air (ADR-094). Actual RF time is NOT MEASURED. |
+| Frame admission | Gateway checks one Beacon, Client one DATA, each with the 2 s reserve. A Gateway short of airtime skips the grid point. The Client keeps its record. Check again at TX. |
+| Reset | Discard history. The rolling account starts fully charged and the token bucket starts empty. At 1 %, earning packet airtime plus reserve takes 347 s for a full Beacon and 233 to 311 s for 32 B DATA at SF7 to SF10. |
+| Update from wire v8 or earlier | The old accounting differs. Check `protocol` in `STATUS`, since v8 also prints `0.4.0-alpha.1`. Keep a board that has sent silent for one window before transmitting with the new image. |
 
-The `AIRTIME` line reports charged time (`tx_us`), the worst case of the
-started frames (`reserved_tx_us`), their schedule time (`calendar_us`),
-`refused`, `frames_deferred`, `available_us` and `airtime_wait`. The display
-shows `AIR WAIT`. `RF_PROFILE` can show `tx_allowed=1` while no airtime is
-available.
+`AIRTIME` reports charged time (`tx_us`), worst-case airtime and
+schedule time of started frames (`reserved_tx_us`, `calendar_us`),
+`refused`, `frames_deferred`, `available_us` and `airtime_wait`.
+The display can show `AIR WAIT` while `RF_PROFILE` says `tx_allowed=1`.
 
 ## Beacon pacing
 
@@ -233,13 +214,11 @@ Two independent computations checked it on the host:
 
 ## Sources
 
-The documents were retrieved on 2026-12-12 from the regulator or the
-standards body and compared with this page again on 2026-12-26. The
-Indonesian decree is a scan, and its table was read from the page images. On
-2026-12-26 the EUR-Lex page did not open. Its band 48 row and its one-hour
-duty-cycle definition were compared with the text of the amending
-Implementing Decision (EU) 2025/105. On 2026-12-31 every document of the table opened, also the EUR-Lex page, and
-the limits agree with it.
+The regulator or standards-body documents were retrieved on 2026-12-12
+and rechecked on 2026-12-26 and 2026-12-31. The Indonesian decree's table
+was read from its scan. When EUR-Lex was unavailable on 2026-12-26, band
+48 and the one-hour window were checked in Decision (EU) 2025/105. All
+documents opened and agreed with the table on 2026-12-31.
 
 | Profile | Limit | Document and clause |
 |---|---|---|
