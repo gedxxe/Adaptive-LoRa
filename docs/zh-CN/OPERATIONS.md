@@ -142,7 +142,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 | 客户端沉默 | 获得的时隙越来越少，另可使用其他客户端不需要的位置。每三个中有一个使用 SF10。 | 现场检查，或用[新代次](#replace-or-revoke-credentials)移除 |
 | 复位记录 | 一份损坏：使用另一份。两份都丢失，例如擦除默认 `nvs` 后：重新计数。 | 无。角色和凭据在 `alora_nvs` 中。 |
 
-每次复位也清除空口时间记录。有占空比限制时，板卡启动时没有积累的发射时间，须等待其增长到足够。
+每次复位也清除空口时间记录。受占空比限值约束时，板卡启动时没有积累的发射时间，须等待其增长到足够。
 `ID_920_923` 下载荷为 32 B 时，客户端在 SF7 下 233 s 后、SF10 下 311 s 后可以发送，网关约 5 至 6 min 后发送第一个 Beacon（ANALYTICAL）。
 不要为了加快而复位正在等待的板卡。[空口时间核算](RF_PROFILES.md#airtime-accounting)
 
@@ -157,7 +157,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 而旧凭据的样本会使客户端停止，因此必须在更换前发完。[交付模式](CONFIGURATION.md#delivery-mode)
 
 1. 在网络仍运行时清空队列。向每个客户端发送 `delivery off`，保持监视器打开，直到 `DELIVERY_CHANGE` 显示 `result=saved` 或 `result=unchanged`（原来已是 `off`）。
-   若需切换模式，客户端不再接收新样本，发完已存样本后重启。有占空比限制时可能需要许多分钟，Beacon 或 DATA 丢失时更久。
+   若需切换模式，客户端不再接收新样本，发完已存样本后重启。受占空比限值约束时可能需要许多分钟，Beacon 或 DATA 丢失时更久。
    `workload=application` 时，先停止样本来源。重启后客户端在 RAM 中保留一个样本，断电时该样本丢失。
 2. 向每块板发送 `status`。记下网关的 `session` 和每个客户端的 `session_floor`。命令中的 `SESSION_FLOOR` 为其中最大值加 10，
    因为网关每次复位使 `session` 加一。工具接受 0 至 4294967294。相加后超出范围，或某个值远大于至今的复位次数时，
@@ -212,7 +212,7 @@ event=HEALTH,state=OK,reset=watchdog,abnormal_streak=1,abnormal_total=1,watchdog
 2. 在新板上[烧录固件](BENCH_RUNBOOK.md#flash-the-firmware)，并安装当前代次中同一客户端 ID 的镜像。
    安装工具会拒绝，因为该镜像属于旧板。在两条命令中都加上 `--allow-second-board`。
 3. 在网关上按 RESET。新板的启动号从随机值开始。若它小于旧板的启动号，运行中的网关会拒绝新板的所有 DATA，`auth_drops` 随之增长。
-   只有新的网关会话才能结束这种状态。有占空比限制时，按 1 % 计算，所有客户端都要等待[约 5 至 6 分钟](#recovery-procedures)才有第一个 Beacon。
+   只有新的网关会话才能结束这种状态。受占空比限值约束时，按 1 % 计算，所有客户端都要等待[约 5 至 6 分钟](#recovery-procedures)才有第一个 Beacon。
 4. 确认新板有一个样本被接收：`V11_ACK` 显示 `result=accepted`。
 
 <a name="installer-refusals"></a>
@@ -322,7 +322,7 @@ esppython -m esptool --chip esp32s3 --port COMx --after no-reset erase-region 0x
 因此重新启动网络前，先把网关和客户端的所有板卡都烧录完，并在所有板卡上使用同一调度模式（[原因](CONFIGURATION.md#build-options)）。空口 v7 至 v10 的凭据以及 NVS 中的记录仍然有效。
 不同空口版本的镜像可能显示相同的版本 `0.4.0-alpha.1`，因此须比较 `STATUS` 中的 `protocol`。
 
-旧固件以另一种方式核算空口时间。有占空比限制时，在旧固件最后一次发射与本固件首次启动之间，须让射频关闭一个窗口，仅一次，
+旧固件以另一种方式核算空口时间。受占空比限值约束时，在旧固件最后一次发射与本固件首次启动之间，须让射频关闭一个窗口，仅一次，
 `ID_920_923` 下为 1 h。[空口时间核算](RF_PROFILES.md#airtime-accounting)
 
 **更新。** `0.3.0` 之前配置的板卡先备份旧数据再上传，并[迁移受支持的旧版空口 v7 记录](BENCH_RUNBOOK.md#migrate-a-board-provisioned-before-030)。
@@ -343,7 +343,7 @@ python -c "from pathlib import Path; import sys; print('Region is empty') if Pat
 
 **回退。** 保存采集数据。先发完所有已存记录，再把两种角色切换到旧镜像支持的[交付模式](CONFIGURATION.md#delivery-mode)。
 旧镜像必须支持角色 schema 3、`AL08` 凭据和相同的分区表。否则擦除板卡，用该提交的工具重新配置，并只在隔离的台架上使用：
-旧镜像不执行空口时间限制。不要恢复旧的闪存副本，它会带回已撤销的密钥和旧会话号。
+旧镜像不执行空口时间限额。不要恢复旧的闪存副本，它会带回已撤销的密钥和旧会话号。
 
 <a name="add-a-regional-rf-profile-to-an-older-record"></a>
 

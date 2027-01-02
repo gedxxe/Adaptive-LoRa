@@ -1,0 +1,23 @@
+{
+  "description": "Example values for host and comparison tests, without tuning or measured readings.",
+  "gateway_id": 1,
+  "profile": "ID_920_923",
+  "gateway_duty_ppm": 10000,
+  "client_duty_ppm": 10000,
+  "payload_ceiling": 32,
+  "sync_ms": 60000,
+  "period_weight": 0.5,
+  "slot_weight": 0.5,
+  "guard_us": 180000,
+  "hold_ms": 900000,
+  "repeats": 1,
+  "queue_records": 1,
+  "airtime_spacing": true,
+  "clients": [
+    {
+      "id": 2,
+      "report_ms": 60000,
+      "sf": 7
+    }
+  ]
+}

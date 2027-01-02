@@ -4,6 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 
+#if (defined(ADAPTIVE_LORA_STATIC_TDMA) && ADAPTIVE_LORA_STATIC_TDMA) || defined(ADAPTIVE_LORA_NATIVE_TEST)
+#define ALORA_HAS_STATIC_TDMA 1
+#else
+#define ALORA_HAS_STATIC_TDMA 0
+#endif
+
 namespace adaptive_lora {
 constexpr char kFirmwareVersion[] = "0.4.0-alpha.1";
 constexpr char kBuildId[] = "adaptive-lora";

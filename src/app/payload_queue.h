@@ -71,7 +71,12 @@ public:
 enum class QueuePolicy : uint8_t { LATEST_VALUE, ORDERED, STORE_AND_FORWARD };
 // What a full ORDERED queue does with a new sample. STORE_AND_FORWARD
 // accepts only REJECT_NEW: the queue never drops a durable record to make room.
-enum class OverflowRule : uint8_t { REJECT_NEW, DROP_OLDEST };
+enum class OverflowRule : uint8_t {
+    REJECT_NEW, DROP_OLDEST
+#if ALORA_HAS_STATIC_TDMA
+    , DROP_OLDEST_REPEAT
+#endif
+};
 
 struct QueueSettings {
     QueuePolicy policy = QueuePolicy::ORDERED;
@@ -94,7 +99,7 @@ struct QueueCounters {
     uint32_t rejectedFull = 0;  // submit() returned QUEUE_FULL.
     uint32_t storeFailed = 0;   // submit() returned STORE_FAILED.
     uint32_t superseded = 0;    // LATEST_VALUE: replaced by a newer value.
-    uint32_t evicted = 0;       // DROP_OLDEST removed it to make room.
+    uint32_t evicted = 0;       // Dropped to make room for a new submission.
     uint32_t delivered = 0;     // The Gateway's ACK (PayloadResult::ACCEPTED).
     uint32_t retried = 0;       // MISSING or UNKNOWN; sent again in a later frame.
     uint32_t expired = 0;       // Reached the attempt limit without an ACK.
@@ -139,6 +144,7 @@ public:
     void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
 
     uint8_t depth() const { return count_; }
+    const QueueSettings& settings() const { return settings_; }
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }

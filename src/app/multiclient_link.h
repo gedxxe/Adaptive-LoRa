@@ -14,11 +14,23 @@ namespace adaptive_lora {
 #define ADAPTIVE_LORA_ROTATION 0
 #endif
 static_assert(ADAPTIVE_LORA_ROTATION == 0 || ADAPTIVE_LORA_ROTATION == 1);
-enum class ScheduleMode : uint8_t { ADAPTIVE, ROTATION };
-constexpr auto kScheduleMode = ADAPTIVE_LORA_ROTATION ? ScheduleMode::ROTATION : ScheduleMode::ADAPTIVE;
+#ifndef ADAPTIVE_LORA_STATIC_TDMA
+#define ADAPTIVE_LORA_STATIC_TDMA 0
+#endif
+static_assert(ADAPTIVE_LORA_STATIC_TDMA == 0 || ADAPTIVE_LORA_STATIC_TDMA == 1);
+static_assert(!(ADAPTIVE_LORA_STATIC_TDMA && ADAPTIVE_LORA_ROTATION));
+enum class ScheduleMode : uint8_t { ADAPTIVE, ROTATION, STATIC_TDMA };
+constexpr auto kScheduleMode = ADAPTIVE_LORA_STATIC_TDMA ? ScheduleMode::STATIC_TDMA :
+    ADAPTIVE_LORA_ROTATION ? ScheduleMode::ROTATION : ScheduleMode::ADAPTIVE;
 constexpr const char* scheduleModeName(ScheduleMode mode) {
+    if constexpr (ALORA_HAS_STATIC_TDMA)
+        if (mode == ScheduleMode::STATIC_TDMA) return "static_tdma";
     return mode == ScheduleMode::ADAPTIVE ? "adaptive" : "rotation";
 }
+
+#if ALORA_HAS_STATIC_TDMA
+namespace static_tdma { struct FrameSlots; }
+#endif
 
 class MulticlientLink {
 public:
@@ -76,6 +88,12 @@ private:
     void snapshotFeedback(uint8_t maxEchoes, uint8_t* order, uint8_t& count) const;
     void beginData(uint64_t at);
     void beginFrame(uint8_t offset);
+#if ALORA_HAS_STATIC_TDMA
+    void beginStaticFrame(uint64_t frame, uint64_t now);
+    bool staticSendAllowed(uint64_t now, const static_tdma::FrameSlots& planned) const;
+    void finishStaticAttempt(uint32_t token);
+#endif
+    bool staticTdma() const { return ALORA_HAS_STATIC_TDMA && mode_ == ScheduleMode::STATIC_TDMA; }
     void beginOpen();
     void waitForBeacon(uint64_t now);
     void gatewaySlot(uint64_t now, const RadioEvent& event);

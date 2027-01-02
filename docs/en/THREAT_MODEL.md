@@ -145,7 +145,7 @@ Board checks are pending.
 
 | ID | Requirement | Implementation | Tests |
 |---|---|---|---|
-| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid schedule | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
+| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid Beacon table | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
 | SR2 | The Gateway accepts DATA only under the key of the named Client. DATA is encrypted and authenticated. | `inspectSpanData`, `openSpanData` | `revoked_or_wrong_key_cannot_open_data`, `wire_round_trip_and_authenticated_data_fields`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
 | SR3 | An acknowledgment counts only for the matching DATA that the Client sent since its last Beacon | `SpanAttempts::acknowledged` | `ack_binds_span_count_slot_session_and_confirmation_at_tx`, `signed_old_beacon_pair_cannot_confirm_a_restarted_client` |
 | SR4 | No CCM key and nonce pair covers two plaintexts. The boot number is stored before its first use. | `allocateClientBoot`, `newBoot`, `sealSpanData` | `power_loss_after_counter_write_before_tx`, `a_counter_that_reads_back_wrong_is_never_used`, `new_counter_leaves_room_for_half_a_million_resets`, `incarnation_rollover_and_exhaustion` |
@@ -175,6 +175,7 @@ Board checks are pending.
 | RR8 | IDs, sizes, times, SF and the announced sample time are visible on air | The schedule needs them | Accepted |
 | RR9 | No signed firmware, and no update of firmware or credentials over the air | Not part of the prototype | Depends on Secure Boot |
 | RR10 | The console has no password | Physical access already exposes the flash | As RR1 |
+| RR11 | In static TDMA Mode a Client never confirms a session, so its stored floor does not rise. After a restart it follows any correctly signed Sync whose session is not below the stored floor, also a recorded one, and sends by its plan until the hold ends. The protection of TH3 is then weaker than in Adaptive and Rotation Mode. | The Gateway sends no acknowledgments in this mode, so the Client gets no echo of its tag | Accepted for comparison tests only ([ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image)). Do not deploy this image. |
 
 Security checks on boards have not run.
 [Procedure](OPERATIONS.md#security-checks)

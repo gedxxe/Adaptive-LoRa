@@ -412,3 +412,18 @@ Checks at `3a3f92f6` on macOS arm64: both images build ([log](../../logs/build/i
 - Several pages still said that no board had run the firmware, and some called ERR-293 open. They now name the [board runs](#iteration-104-board-runs) and the accepted limit.
 - Dated records (this page, the error log, the decisions, the study plans and `logs/`) were not rewritten.
 - The Python tests pass on macOS arm64, 533 of 534 with one skipped ([log](../../logs/test/iteration-106-python.log)).
+
+## Iteration 107 static TDMA comparison image
+
+2027-01-02. Three Codex workers wrote the image, the comparison tools and the wording on their own branches, and a Claude supervisor reviewed and joined them. Wire, PHY, parameters, NVS schema and the rule of wire v11 unchanged.
+
+The eight-Client test needs the baseline of Plan 9 on the same boards. Before, static TDMA existed only in the model. [ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image) adds a third build for comparison tests, in which both roles follow one plan from flash. Static TDMA on air is NOT TESTED.
+
+- **The cycle keeps the capacity of the model.** The model plans without end, and the image repeats a cycle of up to 1,024 frames. The first generator lost up to 41.5 % of the slots at the seam. Now 1, 8, 30, 60 and 128 Clients keep 99.5 %, 98.8 %, 98.6 %, 98.1 % and 98.7 %. The supervisor measured the same ratios with own inputs. No Client gains or loses more than 0.1 percentage points of the slots.
+- **The Client queue follows the model.** Records that were never sent go first, and a full queue drops the oldest record that waits for a repeat. An earlier form refused the new record and made static TDMA weaker than in Plan 9.
+- **Two differences from the model stay.** The image allows one DATA per Client in a frame, because the boot and frame number may be used only once, while the model can allow more. And the model reserves airtime for the next periodic sample, which the image does not.
+- **Host runs of the complete firmware.** Eight Clients delivered under a limit of 1 % with clocks 100 ppm apart. After a simulated Gateway reset the first Sync went out at 337.5 s, all Clients delivered again by 517.1 s, and one overlap of old and new packets occurred.
+- **Tools.** `bench_acceptance.py` and `capture_join.py` read captures of the new mode, and `compare_bench_modes.py` compares the data age of three modes in paired blocks. It needs a test application that stamps generation and arrival on a common clock. The repository does not have one yet, so data age on air cannot be measured so far. [P1](EXPERIMENT_PROCEDURES.md#age-of-the-data-with-eight-clients)
+- **Words.** The documents and figures use one [glossary](../agents/README.md). The code and the logs keep "calendar" for the baseline.
+
+The Adaptive and Rotation images keep their size of 512,496 B and differ from `d7152e65` only in the embedded digests and the checksum. On macOS arm64 the three [images](../../logs/build/iteration-107-build.log) build, all native suites pass in [Adaptive](../../logs/test/iteration-107-native.log) and [Rotation Mode](../../logs/test/iteration-107-native-rotation.log) (729/729 each), the [static TDMA cases](../../logs/test/iteration-107-native-static-tdma.log) pass 5/5, and the [Python tests](../../logs/test/iteration-107-python.log) 545/545. CI runs the static TDMA cases too.

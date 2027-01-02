@@ -204,6 +204,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 |---|---|
 | `heltec_wifi_lora_32_V3_secure` | Adaptive Mode, default |
 | `heltec_rotation` | Rotation Mode, adds `ADAPTIVE_LORA_ROTATION=1` |
+| `heltec_static_tdma` | Static TDMA comparison image, adds `ADAPTIVE_LORA_STATIC_TDMA=1` |
 | `native` | Host tests |
 
 ### Firmware options
@@ -211,16 +212,51 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | Macro | Values | Default | Effect | Serial status |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
+| `ADAPTIVE_LORA_STATIC_TDMA` | `0`, `1` | `0` | Uses the static TDMA plan on both roles. Set only when `ADAPTIVE_LORA_ROTATION=0`. | `scheduler=static_tdma`, `plan_hash` |
 | `ADAPTIVE_LORA_HELD_TURNS` | 1 or more | `4` | DATA of the stored records after a held sample. `1` reproduces the refused study variant of [ADR-130](DECISIONS.md#adr-130---newest-sample-and-stored-records-take-turns-one-by-one). For studies only. | none |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
-Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have run on one pair of boards at close range. Which mode gives younger data
+Adaptive and Rotation Clients accept table slots from either of those modes. An Adaptive Gateway also offers rescue slots. Both modes have run on one pair of boards at close range. Which mode gives younger data
 on air, and how either behaves with several Clients, is NOT MEASURED. [Board runs](BUILD_MEMORY.md#iteration-104-board-runs) In networks with joint disturbances that the rule had not seen, tuned static TDMA has younger data than Adaptive Mode (`MODEL`). Code and logs call this model baseline the calendar. Rotation Mode is the board-test baseline. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
-Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
+With a transmit-time limit, Adaptive and Rotation Mode [space their Beacons](RF_PROFILES.md#beacon-pacing).
+
+### Build static TDMA for a comparison
+
+Choose the [one-Client example](../../tools/plans/static-tdma-1.json) or the
+[eight-Client example](../../tools/plans/static-tdma-8.json) as a starting
+point. Both use example values without tuning and a 32 B payload ceiling. Set
+the Client IDs, reporting periods and SF or initial SNR, then regenerate the
+flash plan and use the same build on all boards.
+
+```sh
+python tools/static_tdma_plan.py tools/plans/static-tdma-8.json include/static_tdma_plan.h
+pio run -e heltec_static_tdma
+```
+
+The generator prints the cycle length, the ratio of slots per frame and the
+change in each Client's slot share against an unwrapped model run. It rounds
+the Sync distance up to the frame grid and applies the Gateway airtime limit.
+Set `hold_ms` to cover at least one Sync interval and size `guard_us` for the
+timing error over that hold. The plan can tighten either role's `*_duty_ppm`
+within the profile. Match the provisioned region, registry, IDs, payload
+ceiling and Client report period to the plan. Both roles report
+`scheduler=static_tdma` and `plan_hash` in `STATUS` and valid
+`SCHEDULE_CONFIG` lines. A mismatch leaves the radio disabled and appears in
+`CONFIG_INVALID`.
+
+Set `queue_records` to `1` to keep the newest sample or to `8` to queue eight
+records. Both roles report this setting in `SCHEDULE_CONFIG`. The eight-record
+queue sends fresh records before repeats and takes the newest in each group.
+When full, it drops the oldest record waiting for a repeat to make room. If
+none can leave, submission returns `QUEUE_FULL`. The built-in sampler then
+holds the refused sample, as an external application can do with
+`holdSample()`. The Client uses a volatile queue so that a reset cannot
+restore a record with its repeat count lost. Turn flash delivery off before
+switching an existing Client to this image.
 
 ### Build an option image
 

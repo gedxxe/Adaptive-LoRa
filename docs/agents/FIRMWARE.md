@@ -61,7 +61,7 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
   packet limit. Check Beacon size, positions that are unique in each frame, ACK entries and schedule
   before signing. DATA payload ceiling is at most 64 B.
 - An ACK retires a record after sink acceptance, a known duplicate or permanent refusal. Match all attempts since the last heard Beacon before applying the new table. Require each unconfirmed attempt to have a tag echo. A Beacon can carry at most six.
-- Seal at most one DATA per frame. `SpanAttempts` tracks up to 64 outcomes awaiting feedback, including attempts in reserved slots. A tracked record can go out once between heard Beacons. The 65th attempt evicts the oldest, whose record can then go out again.
+- Seal at most one DATA per frame. `SpanAttempts` tracks up to 64 outcomes awaiting feedback, including attempts in reserved open slots. A tracked record can go out once between heard Beacons. The 65th attempt evicts the oldest, whose record can then go out again.
 - The namespace `beacon_frame::v10` in `beacon_frame.*` contains the current wire v11 format and schedule. The rest of the file is
   wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
   update the fixed vectors and refusal tests of `test_beacon_frame_v9`.

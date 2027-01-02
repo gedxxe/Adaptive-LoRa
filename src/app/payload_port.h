@@ -66,6 +66,9 @@ private:
         std::memcpy(bytes_, bytes, size);
         pending_ = true;
         committed_ = false;
+#if ALORA_HAS_STATIC_TDMA
+        heldAttempts_ = 0;
+#endif
         ++revision_;
         return true;
     }
@@ -91,6 +94,9 @@ private:
     uint8_t size_ = 0;
     bool pending_ = false;
     bool committed_ = false;
+#if ALORA_HAS_STATIC_TDMA
+    uint8_t heldAttempts_ = 0;
+#endif
     PayloadResult result_ = PayloadResult::NONE;
     uint32_t revision_ = 0;
     uint64_t nextSampleAt_ = 0;

@@ -116,7 +116,7 @@ Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存�
 
 | 编号 | 要求 | 实现与检查 |
 |---|---|---|
-| SR1 | 客户端只接受本代次网关签名且时隙安排有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v10_span_envelope_and_open_data_authenticate`。 |
+| SR1 | 客户端只接受本代次网关签名且时隙表有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v10_span_envelope_and_open_data_authenticate`。 |
 | SR2 | 网关只接受发件客户端密钥下加密且经认证的 DATA | `inspectSpanData`、`openSpanData`。见 `test_wire_v9_security` 及 CCM、HKDF 已知答案测试。 |
 | SR3 | 确认只作用于客户端自上次 Beacon 后的对应发送 | `SpanAttempts::acknowledged`、`ack_binds_span_count_slot_session_and_confirmation_at_tx`。 |
 | SR4 | 同一 CCM 密钥和 nonce 对只覆盖一个明文，首次使用前保存启动号 | `allocateClientBoot`、`newBoot`、`sealSpanData`。测试计数器写入后断电、读回错误（`a_counter_that_reads_back_wrong_is_never_used`）及启动号耗尽。 |
@@ -148,5 +148,6 @@ Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存�
 | RR8 | 调度所需的 ID、长度、时间、SF 和采样提示在空口可见。 |
 | RR9 | 原型没有签名固件，也没有空口更新固件或凭据。 |
 | RR10 | 控制台无密码。物理访问也可读取闪存，处理同 RR1。 |
+| RR11 | 静态 TDMA 模式下网关不发送确认，客户端从不确认会话，已存的会话下限不会提高。重启后，只要会话号不低于该下限，客户端就会跟随任何签名正确的 Sync，包括录制的旧 Sync，并按计划发送直到保持时间结束，因此 TH3 的防护弱于自适应和轮转模式。该镜像仅用于对比测试，不得部署（[ADR-132](../en/DECISIONS.md#adr-132---static-tdma-comparison-image)）。 |
 
 尚未在板卡上运行安全检查。[步骤](OPERATIONS.md#security-checks)

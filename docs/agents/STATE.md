@@ -13,10 +13,10 @@ Wire v11 is frozen. The confirming study found older data than tuned static TDMA
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 106 |
+| Last iteration | 107 |
 | Last error entry | ERR-340 |
-| Last decision | ADR-131 |
-| Next numbers | Iteration 107, ERR-341, ADR-132 |
+| Last decision | ADR-132 |
+| Next numbers | Iteration 108, ERR-341, ADR-133 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -41,8 +41,8 @@ The report gives the stable-network and tuned ALOHA results, and the queue rules
 | Recorded checks for `main` at `604b267f` | Result |
 |---|---|
 | [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/53299074853) of pull request 92, 2 January 2027 | Every job that ran passed, with the tools on Linux, macOS and Windows. The dependency review is off ([H23](#on-the-host)). |
-| Native suites | 31 suites, 729/729 in each mode on macOS |
-| Python tests | 534 run, 533 passed, one skipped (the comparison with RadioLib) |
+| Native suites | 31 suites, 729/729 in Adaptive and Rotation Mode on macOS, and the static TDMA cases 5/5 (iteration 107) |
+| Python tests | 545/545 (iteration 107) |
 | Default image | 66,760 B static RAM, 4,920 B under the cap, and 497,848 B flash |
 | [Nightly tests](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015266) and [setup on Windows](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015152) of the head of pull request 75 | Passed. No board was connected. |
 | 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
@@ -73,7 +73,7 @@ Nothing to resume from an unmerged branch. Start from `main`. The records of clo
 ## Next
 
 1. When the owner is ready, run the remaining [pair checks](../en/BENCH_RUNBOOK.md#the-first-tests-in-order). Repeat the Adaptive Mode Gateway restart on the current image and inspect both OLEDs (ERR-319 to ERR-327). Then check range (B4) and repeat the schedule comparison with a registry of 128 (B14), which requires new credentials and the owner's approval. Close-range delivery, the processor times of B2 and B3, B7 through B9 and the reset runs already have [pair evidence](../en/BUILD_MEMORY.md#iteration-104-board-runs).
-2. Compare Adaptive Mode with Rotation Mode on air when enough boards are available (B13), then proceed to the wider trial. [Board checks](#on-boards)
+2. Write the test application that stamps generation and arrival on a common clock. [P1](../en/EXPERIMENT_PROCEDURES.md#age-of-the-data-with-eight-clients) needs it to measure data age. Then compare Adaptive, Rotation and static TDMA Mode on air when enough boards are available (B13), then proceed to the wider trial. [Board checks](#on-boards)
 3. The owner handles the remaining CI settings (H23). [CI owner settings](../en/CI.md#owner-settings)
 
 Boards on wire v7 to v10 are incompatible with the current image. A board that transmitted with older firmware must stay off for 1 h first. [Runbook](../en/BENCH_RUNBOOK.md)
@@ -179,10 +179,9 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
-- **B13. Adaptive Mode against Rotation Mode on air.** Same Clients, places,
-  payload and reporting mix, both Gateway images alternated in time. The
-  comparison needs at least eight live Clients and six pairs of runs. With three
-  pairs the smallest two-sided p of the signed-rank test is 0.25.
+- **B13. Adaptive Mode against Rotation and static TDMA Mode on air.** Same Clients, places,
+  payload and reporting mix. The comparison needs eight live Clients, the test
+  application and six blocks, each with all three modes in a different order.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots

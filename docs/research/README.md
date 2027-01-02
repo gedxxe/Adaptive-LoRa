@@ -5,7 +5,7 @@
 
 ## Abstract
 
-A Gateway with one half-duplex LoRa radio has to send control packets on the same channel as the data it receives. We examine when online grants and acknowledgments are worth that airtime. In wire v11, one signed Beacon assigns slots and spreading factors over a span of 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes each span from its transmit-time limit and known demand, including the Clients' announced sampling times.
+A Gateway with one half-duplex LoRa radio has to send control packets on the same channel as the data it receives. We examine when online grants and acknowledgments are worth that airtime. In wire v11, one signed Beacon assigns slots and spreading factors over a span of 2 to 32 frames of 7.5 s and acknowledges the previous span. The Gateway sizes each span from its airtime limit and known demand, including the Clients' announced sampling times.
 
 In [Plan 9](#wire-v11-in-unseen-networks-plan-9), the model compared the frozen rule with static TDMA tuned for each of 20 unseen networks under joint disturbances. With eight records the geometric mean of paired age ratios was 1.813 [1.742, 1.886] over 24 paired seeds and 1.813 [1.412, 2.327] over the networks. Static TDMA led both below a 1 % Gateway limit and from 1 % on, and it delivered a larger share of the generated samples, 58.7 % against 45.3 %. The age ratio was 1.451 [1.360, 1.549] with only the newest sample queued. Wire v11 improved on wire v10 with the same planner and eight-record queue, with a ratio of 0.519 [0.486, 0.554]. In a later run on the same networks with development seeds, tuned pure ALOHA also had younger data than wire v11, by an age ratio of 1.972 [1.901, 2.046], while it delivered fewer records.
 
@@ -13,9 +13,9 @@ Development runs found younger data with the adaptive rule in some stable period
 
 ## 1. Introduction
 
-A single-radio Gateway can receive at one spreading factor (SF) on the channel at a time and cannot receive while it transmits. Time division keeps assigned transmissions apart when the radios and clocks meet their timing budgets. The same channel carries the grants and acknowledgments, and a 1 % transmit-time limit allows the Gateway 36 s per hour for all of them. When a Client misses a grant it loses the use of its assigned slots, which can make updates older even if the data link still works.
+A single-radio Gateway can receive at one spreading factor (SF) on the channel at a time and cannot receive while it transmits. Time division keeps assigned transmissions apart when the radios and clocks meet their timing budgets. The same channel carries the grants and acknowledgments, and a 1 % airtime limit allows the Gateway 36 s per hour for all of them. When a Client misses a grant it loses the use of its assigned slots, which can make updates older even if the data link still works.
 
-Static TDMA makes a different use of the channel. A fixed table can remain usable after a missed synchronization packet, and without acknowledgments the Gateway pays no airtime per delivered record. In the model the table can use information available before a run, such as the initial links and reporting periods. Adaptive TDMA uses the registry and learns the demand and links online. Its grants and acknowledgments share a Beacon so that each transmission can serve several frames. The comparison asks when that design improves freshness under the information, airtime and queue policy of each arm. Code and archived records call static TDMA the calendar.
+Static TDMA makes a different use of the channel. A Client can keep using its static slots after missing a sync, and without acknowledgments the Gateway pays no airtime per delivered record. In the model the table can use information available before a run, such as the initial links and reporting periods. Adaptive TDMA uses the registry and learns the demand and links online. Its grants and acknowledgments share a Beacon so that each transmission can serve several frames. The comparison asks when that design improves freshness under the information, airtime and queue policy of each arm. Code and archived records call static TDMA the calendar.
 
 ## 2. Research questions and contributions
 
@@ -25,7 +25,7 @@ data at the Gateway in reporting periods ([Section 4](#objective)).
 
 | | Question | Not supported when | Evidence needed |
 |---|---|---|---|
-| RQ1 | How many slots can one Beacon and one half-duplex radio serve, and what does a transmit-time limit of the Gateway cost in slots, in waiting time and in age? | The firmware needs more time than the schedule reserves | `ANALYTICAL`, then `BENCH` |
+| RQ1 | How many slots can one Beacon and one half-duplex radio serve, and what does an airtime limit of the Gateway cost in slots, in waiting time and in age? | The firmware needs more time than the schedule reserves | `ANALYTICAL`, then `BENCH` |
 | RQ2 | Under which limit, number of Clients, loss and traffic does a schedule with grants and acknowledgments give younger data than static TDMA and ALOHA without feedback? | The hypotheses of the plan fail | `MODEL`, then `FIELD` |
 | RQ3 | What do the length of the span, repeated slots, the announced sample time, the open slots, the order of the slots and the SF rule each contribute? | The hypotheses of the plan fail | `MODEL` |
 | RQ4 | Do the results hold on air? | The test in [Section 12](#11-from-the-model-to-an-industrial-trial) fails | `BENCH`, then `FIELD` |
@@ -37,7 +37,7 @@ The schedule comparisons use modeled links. The scope of the close-range board e
 
 ### What is new
 
-The contribution is one control exchange that adapts both the length of the grant and its contents. At each Beacon a single LoRa radio grants access for several frames and acknowledges reception in the preceding span. The transmit-time limit of the Gateway and the samples it expects, including those announced by Clients, determine the span. The Gateway can use entries or a compact list to encode the grants. The closest precedents separate these choices, as [Section 3](#3-lora-technology-and-related-work) explains.
+The contribution is one control exchange that adapts both the length of the grant and its contents. At each Beacon a single LoRa radio grants access for several frames and acknowledges reception in the preceding span. The airtime limit of the Gateway and the samples it expects, including those announced by Clients, determine the span. The Gateway can use entries or a compact list to encode the grants. The closest precedents separate these choices, as [Section 3](#3-lora-technology-and-related-work) explains.
 
 1. **Schedule and protocol.** One Beacon coordinates up to 128 registered Clients. A grant assigns a time slot and SF, and Clients without a grant have shared access. Feedback is tied to a transmission attempt so that the Client can retain a record until acknowledgment.
 2. **Analysis.** The airtime account bounds the charged transmission time. Propositions 2 and 3 give an affordable span and a conditional wait in sent Beacons. Proposition 4 gives a lower bound for a relaxation that excludes Gateway feedback airtime. The numerical estimate of that relaxation has no certified error bound.
@@ -79,7 +79,7 @@ airtime, and a weak link needs a high one.
 
 Two properties shape a network with one radio. The SX1262 receives one SF at a time,
 while a concentrator receives several. The Gateway must therefore know the SF of each
-packet before it arrives. A transmit-time limit, the duty cycle, applies to each
+packet before it arrives. An airtime limit, set by the duty cycle, applies to each
 transmitter: at 1 % a radio may send 36 s in an hour. A Gateway that sends control
 packets for many Clients reaches this limit first.
 
@@ -95,7 +95,7 @@ packets for many Clients reaches this limit first.
 
 **Recovery and link adaptation.** Shared cells and compact group encodings have precedents in minimal 6TiSCH [80] and scheduled LoRa [86]. Offset control that changes a link threshold after observed successes and failures is also used in cellular networks [38]. The SF rule here combines reception and unanswered polls with a loss floor. Its parameters and the role of rescue access are given in [Section 5](#5-adaptive-schedule).
 
-**Freshness and feedback.** Age of information measures time since generation of the newest update at the receiver [4]. Age-aware scheduling can use the probability of a successful transmission and the change in age a transmission would produce [2], [3], [6], [37]. Those results depend on their arrival and feedback assumptions. Replacing or serving the newest update first can improve age [45], while keeping old records gives the application a different delivery service. Under a transmit-time limit, Badia and Munari [46] study feedback for a single source and Metin et al. [25] measure fresher LoRa updates without Gateway feedback in their configuration. DCCTA [22] uses slotted random access for age under a duty constraint. An ideal carrier-sense arm is a reference for the model. Actual LoRa channel activity detection has its own performance limits [84].
+**Freshness and feedback.** Age of information measures time since generation of the newest update at the receiver [4]. Age-aware scheduling can use the probability of a successful transmission and the change in age a transmission would produce [2], [3], [6], [37]. Those results depend on their arrival and feedback assumptions. Replacing or serving the newest update first can improve age [45], while keeping old records gives the application a different delivery service. Under an airtime limit, Badia and Munari [46] study feedback for a single source and Metin et al. [25] measure fresher LoRa updates without Gateway feedback in their configuration. DCCTA [22] uses slotted random access for age under a duty constraint. An ideal carrier-sense arm is a reference for the model. Actual LoRa channel activity detection has its own performance limits [84].
 
 The [reference index](../references/README.md#literature-search) gives the search scope and which sources were read. The numbered references at the end preserve the distinction between full text, abstracts and records.
 
@@ -176,9 +176,9 @@ Beacon counts from an older one, up to 480 s ago, and does not know the launch t
 Clients to check the signature, 400 ms at the end, and 220 ms to sign the next Beacon and set the radio. The
 time budgets are taken from the firmware. The processor of one pair of boards met them, and timing at the antenna is NOT MEASURED.
 
-![The span of one Beacon without a limit and at 1 %, each on its own time scale](figures/adaptive-frame.svg)
+![The span of one Beacon without an airtime limit and at 1 %, each on its own time scale](figures/adaptive-frame.svg)
 
-**Figure 3.** Wire v11 spans without a transmit-time limit and at 1 %, each on its own time scale. Orange is packet airtime, dashed and grey boxes are whole slots.
+**Figure 3.** Wire v11 spans without an airtime limit and at 1 %, each on its own time scale. Orange is packet airtime, dashed and grey boxes are whole slots.
 
 **Open part.** The time of a frame that the table leaves free is divided into slots at SF9 that
 belong to nobody. A Client with a sample and without a slot of its own later in the span picks one at random. The model treats simultaneous transmissions in one open slot as a collision with no reception. The table never takes the last two slots of a frame. A Client that missed the Beacon
@@ -203,7 +203,7 @@ Table 2 follows from (1) and (2) with 32 B of payload (`ANALYTICAL`,
 
 **Table 2.** Slots in a frame. Only the first frame holds the Beacon, here of 237 B.
 
-Without a transmit-time limit, two frames hold 28, 21, 12 or 7 table slots in 15 s, with at least four open slots. At 1 % the Beacon is the bottleneck: it announces 8.5 table slots per 15 s, or 17.1 if each entry has four slots ([Section 6](#6-analysis)).
+Without an airtime limit, two frames hold 28, 21, 12 or 7 table slots in 15 s, with at least four open slots. At 1 % the Beacon is the bottleneck: it announces 8.5 table slots per 15 s, or 17.1 if each entry has four slots ([Section 6](#6-analysis)).
 
 A network is overloaded when there are not enough slots for the samples. With the mean
 reporting period $`T_i`$, the share $`\rho_i`$ of slots that deliver, and $`Q`$ slots that the Beacons can announce in a second,
@@ -243,7 +243,7 @@ factor close to this floor says little, so the tables give the ages as well.
 
 Algorithm 1 shows the Gateway of wire v11.
 
-<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
+<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the airtime limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
 
 | Symbol | Meaning |
 |---|---|
@@ -263,7 +263,7 @@ Algorithm 1 shows the Gateway of wire v11.
 
 ### Length of the span
 
-Under a transmit-time limit the Gateway earns airtime at a constant rate. A Beacon of airtime
+Under an airtime limit the Gateway earns airtime at a constant rate. A Beacon of airtime
 $`T_{\mathrm{B}}`$ is affordable once in
 
 ```math
@@ -378,7 +378,7 @@ $`\Gamma_\sigma`$ the assumed threshold of SF $`\sigma`$ (−7.5, −10, −12.5
 **Why.** A rule that counts each loss takes interference for a weak link, and answers with longer packets. With 10 % of the DATA lost at random the earlier rule moved $`b_i`$ to its limit.
 Now a poll moves $`b_i`$ only as far as the margin leaves its result open. The SF decodes with probability $`u`$, by a curve of width $`\omega=1`$ dB, and a share $`\varphi=0.2`$ of the polls is assumed to
 fail for other reasons. Each result gives a gradient step of $`\delta=0.5`$ dB on its likelihood ([Section 6](#correction-of-the-thresholds)).
-At most two misses of a run count, and only if the next DATA has the same boot number. For announced samples all polls of one Client under one Beacon count as one miss, because they share that Beacon. One case escapes this rule: after DATA in a reserved slot each later miss of the span counts ([ERR-295](../en/ERROR_LOG.md), open).
+At most two misses of a run count, and only if the next DATA has the same boot number. For announced samples all polls of one Client under one Beacon count as one miss, because they share that Beacon. One case escapes this rule: after DATA in a reserved open slot each later miss of the span counts ([ERR-295](../en/ERROR_LOG.md), open).
 
 When the planner marks the table complete or the span exceeds two frames, the SF also needs $`\zeta=2`$ dB over the corrected threshold, because a lost packet waits for the next Beacon. For a short incomplete table it needs none, since a longer slot takes the place of others. Completeness comes from the planner and its fill rules.
 Every two unanswered due polls in a row raise the SF of the next slot by one step. A silent Client gets SF10 when the number of its unanswered polls leaves 2 after division by 3. An SNR margin cannot show interference that hit only the lost packet.
@@ -466,7 +466,7 @@ The list raises what a Beacon can announce, not what a Client may send. Turns ar
 
 Wire v8 announced 4.57 slots in 15 s at 1 % with the same account. Feedback takes a part of the Beacon: before airtime rounding, an additional open acknowledgment costs the equivalent of 4.55 ms once the open list is present, and an echo costs 40.96 ms, the equivalent of about 6.5 single-slot entries. At 1 % a wire v11 Beacon in 16 frames has 54 entries with $`o=16`$, $`e=1`$, 43 with $`o=31`$, $`e=1`$, and 10 with $`o=31`$, $`e=6`$.
 
-If each Beacon is lost independently with probability $`\varepsilon`$, the next one that a Client hears comes $`\varepsilon/(1-\varepsilon)`$ spans later in the mean. So of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved slots.
+If each Beacon is lost independently with probability $`\varepsilon`$, the next one that a Client hears comes $`\varepsilon/(1-\varepsilon)`$ spans later in the mean. So of two spans that serve every due sample the shorter one has the shorter wait after a lost Beacon. *Limits:* the table must also fit the frames in time, and the mean wait ignores the reserved open slots.
 
 <a name="bound-on-the-wait"></a>
 
@@ -476,13 +476,13 @@ If each Beacon is lost independently with probability $`\varepsilon`$, the next 
 
 The wait of a Client counts sent Beacons. It starts with the session, and again with each table slot that was not [taken back](#dead-spans) and with each authenticated DATA from it. The rank of a Client counts from its last turn. Neither DATA in a rescue slot nor an empty slot for older records renews this turn. The Builder first tries the Clients whose last turn is more than $`W=16`$ Beacons ago, the oldest turn first, with one entry of one slot for each, before it tries anything else.
 
-**Proposition 3 (conditional bound).** In Adaptive Mode, fix the registry at up to 128 Clients and the payload ceiling at 32 B. Assume a single Gateway session, at least two frames between sent Beacons, an SF10 spacing $`\psi`$ of a Client of at most 33 frames and the full 32-frame search range. Assume completed Beacon calendars: the Gateway processes the calendar of each counted Beacon to the end of its last frame. It counts the Beacons since the last turn of a Client in 16 bits, and we assume that this count wraps for no Client. This holds in any session of fewer than 65,536 sent Beacons, so in any session shorter than 11 days. Let the Clients have the same one-hour limit as the Gateway, with no separate dwell limit.
+**Proposition 3 (conditional bound).** In Adaptive Mode, fix the registry at up to 128 Clients and the payload ceiling at 32 B. Assume a single Gateway session, at least two frames between sent Beacons, an SF10 spacing $`\psi`$ of a Client of at most 33 frames and the full 32-frame search range. Assume completed spans. The Gateway follows the schedule of each counted Beacon to the end of its last frame. It counts the Beacons since the last turn of a Client in 16 bits, and we assume that this count wraps for no Client. This holds in any session of fewer than 65,536 sent Beacons, so in any session shorter than 11 days. Let the Clients have the same one-hour limit as the Gateway, with no separate dwell limit.
 
 A Client is *overdue* if its last turn is more than 16 Beacons ago. The overdue Clients form the group. A Client of the group is *blocked* at a Beacon if fewer than $`\psi`$ frames passed since the last send time that the Gateway holds for it (`sent_`). The Builder may then refuse it a slot at SF10, though it can still place it, for example as an entry with a steady rate. In the group only DATA in a rescue slot can cause this. The *wait* starts and ends with the events above, so a rescue reception ends it but does not change the rank. A slot is *taken back* if the Gateway undoes the polls of its frame. It can do so at the end of a later frame of the span, and a later answer does not restore them.
 
 Then the wait of each Client ends within the calculated number $`H_{\mathrm r}`$ of sent Beacons if no slot is taken back during the wait. If in addition no Client is blocked at any Beacon after the first 16 of this wait, it ends within $`H`$. With slots taken back, in whole spans or in a part of a span, the bounds are $`16+3(H_{\mathrm r}-16)`$ and $`16+3(H-16)`$.
 
-| Transmit-time limit | SF10 spacing $`\psi`$ of a Client, frames | $`H`$, no Client blocked | $`H_{\mathrm r}`$, also with blocked Clients | $`H`$ with slots taken back | $`H_{\mathrm r}`$ with slots taken back | Longest wait in the hostile search | The same, two of three spans taken back |
+| Airtime limit | SF10 spacing $`\psi`$ of a Client, frames | $`H`$, no Client blocked | $`H_{\mathrm r}`$, also with blocked Clients | $`H`$ with slots taken back | $`H_{\mathrm r}`$ with slots taken back | Longest wait in the hostile search | The same, two of three spans taken back |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 0.5 % | 28 | 21 | 48 | 31 | 112 | 18 | 21 |
 | 0.7 % | 19 | 21 | 39 | 31 | 85 | 18 | 21 |
@@ -492,7 +492,7 @@ Then the wait of each Client ends within the calculated number $`H_{\mathrm r}`$
 
 *Proof.* We follow one Client through its wait. *Entry.* Take the 17th Beacon after the start of the wait, and let no event have ended the wait before. The last turn of the Client is at least 17 Beacons old, so it is overdue. Its last send time is not later than the event that began the wait, and that lies at least one frame before the first of these Beacons. The 17th comes at least $`2\cdot16=32`$ frames after the first. So the last send time is at least 33 frames old, and the Client is not blocked. The same holds at each later Beacon. A Client whose wait began with rescue DATA or with an empty slot for older records kept its rank and can be in the group earlier. The Clients ahead can be blocked. Later entrants follow all of them. A slot for an entry of the group, or DATA in a table or open slot, removes a Client ahead. A rescue reception does not.
 
-*Entries.* For each size of the feedback, up to 216 acknowledged slots, 31 open receptions and one echo, let the Builder reserve the airtime of the largest table that it permits. Let $`c_f`$ be the number of SF10 slots that fit in frame $`f`$ beside it. While fewer than $`\sum_fc_f`$ entries are placed, some frame holds fewer than $`c_f`$ of them, and each takes at most the time of an SF10 slot in this frame. So one more slot of any SF fits there. The guard of a slot depends on its frame but not on its Client, which keeps this count valid. Let $`g`$ be the smaller of the entry cap and $`\sum_fc_f`$. The Builder goes through the group by rank. It can skip a blocked Client at any time, even with an empty table, but it skips no Client that is free to send before $`g`$ entries of the group are placed. The time kept free for open slots and the repeats of Clients with random samples do not matter here, because both apply only after the group is placed. Within one session the rescue packet uses the room of the reserved slots, which no table takes. After a restart the old grid can overlap the new one. [Frame grid](../en/SCHEDULED_LINK.md#frame-grid)
+*Entries.* For each size of the feedback, up to 216 acknowledged slots, 31 open receptions and one echo, let the Builder reserve the airtime of the largest table that it permits. Let $`c_f`$ be the number of SF10 slots that fit in frame $`f`$ beside it. While fewer than $`\sum_fc_f`$ entries are placed, some frame holds fewer than $`c_f`$ of them, and each takes at most the time of an SF10 slot in this frame. So one more slot of any SF fits there. The guard of a slot depends on its frame but not on its Client, which keeps this count valid. Let $`g`$ be the smaller of the entry cap and $`\sum_fc_f`$. The Builder goes through the group by rank. It can skip a blocked Client at any time, even with an empty table, but it skips no Client that is free to send before $`g`$ entries of the group are placed. The time kept free for open slots and the repeats of Clients with random samples do not matter here, because both apply only after the group is placed. Within one session the rescue packet uses the room of the reserved open slots, which no table takes. After a restart the old grid can overlap the new one. [Frame grid](../en/SCHEDULED_LINK.md#frame-grid)
 
 *Choice.* Let $`E`$ Clients of the group be free to send. The first pass ends early only at a table that serves the whole group, blocked Clients included, which needs room for at least $`E`$ slots. So the pass reaches every length in its order up to the first one that could hold $`E`$ slots at SF7. If no length ends it, it also reaches the table of 32 frames with a pause. These are the required candidates. The Builder may skip one without building it, but only if the most slots it could hold give no higher score than the best table so far, so the score of that table bounds it. Each of the others serves all $`E`$ free Clients or holds at least $`g`$ entries of the group, so its score is at least $`\min(E,g)`$ divided by the square of its largest gap. In both cases the best score after this candidate is at least this value. Repeats and list slots can only raise it. One rule can lower it again: a complete table of at most eight frames becomes the best one also with a lower score. It serves the group, so it holds at least $`E`$ slots, and only a length that could hold $`E`$ slots at SF7 can do this. Its score is at least $`E`$ divided by the square of the largest gap of its length. A table with a list that comes later in the search has to beat only this score. So the *floor* is the smaller of two values: the best guaranteed score among the required candidates, and the least $`E/G_{\max}^2`$ over the lengths up to eight frames that could hold $`E`$ slots at SF7, where $`G_{\max}`$ is the largest gap that the length allows. A table of turns replaces the best table only if it serves the whole group. Now take a table that leaves out the followed Client, which is free. If the guaranteed number $`g`$ of its length is the entry cap, it holds single slots of the group and nothing else: with fewer than 64 entries less than ten bits are left, and with 64 entries no list is allowed. Its score is therefore known, and it is ruled out if this is below the floor. For a length with a smaller guaranteed number nothing is ruled out, because a Client that waits for an SF10 slot can find no room where later ones at SF7 still fit. Every other table of entries, also with a list of first frames, places the group first and gives at least its guaranteed number. This says nothing about a table that leaves out blocked Clients only. Such a table can hold other slots after the group, but it serves the followed Client. A table of turns, with or without a pause after it, is refused if it leaves out any Client of the group, and a Client of the group is never a member of the list. So a chosen table of turns serves the whole group. A complete table of up to eight frames does so too.
 
@@ -552,7 +552,7 @@ In the periodic cells with permanent power and no blockage the estimates are clo
 
 *What the bound shows.* Proposition 4 gives a lower bound under A1 to A3. The numerical estimate of it has no certified error. It does not show that the adaptive schedule is near the best one. A periodic report has a mean age of at least 0.5 with any access, and in most cells the estimate is close to this floor, so the ratio of whole ages looks small in any case. With 128 Clients at 1 % the adaptive age of wire v9 is 0.554 and the estimate 0.503. The absolute excess over 0.5 is 0.054 periods for the schedule and 0.003 for the relaxation estimate. Their difference is 0.051 periods, or 94 % of the schedule's excess. How much of it a real Gateway could remove is unknown. The adaptive column of the table is wire v9. In the [confirming run of wire v10](#cost-and-service), on seeds 9900 to 9939, the geometric mean age is 0.539 with 16 or 64 Clients at 1 %, 0.543 and 0.532 with 128 at 1 and 2 %, and 0.524 and 0.531 with 64 and 128 without a limit. That is 5 to 8 % above the estimates. With 128 Clients it is 0.572 at 0.7 % and 0.689 at 0.5 %, 13 and 34 % above. The seeds differ from those of the table, so this is no paired comparison.
 
-The estimate leaves out the transmit-time limit of the Gateway, the Beacons, the shared channel and the delay until a result is known. A price on the shared channel would hardly raise it: 128 Clients make 4.05 samples in a frame in the mean, and their SF7 packets take 0.58 s of 7.5 s. The cost that is left out is the feedback, and a bound with it needs a model of what a Beacon must carry. We do not have one.
+The estimate leaves out the airtime limit of the Gateway, the Beacons, the shared channel and the delay until a result is known. A price on the shared channel would hardly raise it: 128 Clients make 4.05 samples in a frame in the mean, and their SF7 packets take 0.58 s of 7.5 s. The cost that is left out is the feedback, and a bound with it needs a model of what a Beacon must carry. We do not have one.
 
 The quadrature has no certified error. In three cells with seed 1, 20 and 40 nodes in place of 10 changed the estimate by at most 0.0003. The values need the fading and the seeds of the model. Among the 325 archived arm and seed results none fell below the estimate. The smallest ratio rounded to 1.02.
 
@@ -560,7 +560,7 @@ The quadrature has no certified error. In three cells with seed 1, 20 and 40 nod
 
 This proposition covers confirmed Clients using stale SF9 access after their last known span, outside rescue frames. The last span must be longer than two frames, and the launch window must end at or before 480 s after Beacon start.
 
-**Proposition 5 (reserved slots).** For a tagged sender that missed the Beacon, let the number of other such contenders be Poisson with mean $`\varepsilon\nu`$, where $`\nu`$ is the mean number of samples that the Clients take in one frame, $`\varepsilon`$ is an independent miss probability, and samples left from earlier frames are not counted. Assume independent uniform slot choices, including those of $`h`$ Clients that heard the Beacon and choose among all $`s`$ open slots. The Gateway must be listening in the reserved slots. Without capture a Client that missed the Beacon succeeds with probability
+**Proposition 5 (reserved open slots).** For a tagged sender that missed the Beacon, let the number of other such contenders be Poisson with mean $`\varepsilon\nu`$, where $`\nu`$ is the mean number of samples that the Clients take in one frame, $`\varepsilon`$ is an independent miss probability, and samples left from earlier frames are not counted. Assume independent uniform slot choices, including those of $`h`$ Clients that heard the Beacon and choose among all $`s`$ open slots. The Gateway must be listening in the reserved open slots. Without capture a Client that missed the Beacon succeeds with probability
 
 ```math
 q\,e^{-\varepsilon\nu/2}(1-1/s)^h ,
@@ -580,7 +580,7 @@ The Poisson illustration assumes independent misses. A common Beacon outage can 
 
 ### Rescue slot
 
-The room of the two reserved slots is 1,656.128 ms at a 32 B ceiling. The SF10 packet takes 862.208 ms, the usual slot budget 140 ms (launch of the Client 60, receive work 60, retune 20) and the launch of the two Beacons that the devices count from 120 ms. The slack is
+The room of the two reserved open slots is 1,656.128 ms at a 32 B ceiling. The SF10 packet takes 862.208 ms, the usual slot budget 140 ms (launch of the Client 60, receive work 60, retune 20) and the launch of the two Beacons that the devices count from 120 ms. The slack is
 
 ```math
 1656.128-862.208-140-120=533.920\ \mathrm{ms},
@@ -662,7 +662,7 @@ The central experiment compares wire v11 with tuned static TDMA in networks wher
 
 ### Static TDMA
 
-Static TDMA packs fixed slots into the frame and reserves time for a synchronization packet only in frames that have one. It learns the nominal reporting periods and initial link SNR before the run. It has no sampling phases, later link states or uplink outcomes. Clients use their previous valid sync until its hold expires and repeat records blindly. In Plan 9 a Client reads its queue at launch. The table can enforce the Client's minimum airtime spacing when assigning successive slots.
+Static TDMA packs fixed slots into the frame and reserves time for its sync only in frames that carry that timing Beacon. The baseline learns the nominal reporting periods and initial link SNR before the run. It has no sampling phases, later link states or uplink outcomes. Clients use their previous valid sync until its hold expires and repeat records blindly. In Plan 9 a Client reads its queue at launch. The table can enforce the Client's minimum airtime spacing when assigning successive slots. The engine and archived results use calendar identifiers for this baseline.
 
 The slot of Client $`i`$ has duration $`l_i`$, the airtime for DATA at the ceiling plus 140 ms and the clock guard. The guard is 32 or 200 µs for each second of hold $`H`$ in Plan 9. The fixed SF starts from the smallest one with 3 dB margin at the initial SNR over the unshifted thresholds, plus the tuned number of steps, up to SF10. The following is the base table construction from Plans 7 and 8. Plan 9 adds the optional spacing constraint and fits the launch to the hold.
 
@@ -689,7 +689,7 @@ Plan 9 used 20 joint cells and 24 evaluation seeds per cell. Ten cells had airti
 
 Each simulation ran for 24 h with a 4 h warm-up, 32 B records, periodic sampling with random phases, continuous power, 1 dB fading and a modeled Client clock error of 16 ppm. The arms shared traffic and channel inputs by seed. Both wire formats were run with the same planner, launch-time queue selection and queue policy, in newest-only mode (model depth 0) and at the default depth of eight records. The wire v10 arm used the older rescue rule. [Run settings and freeze](../../logs/test/iteration-095-plan-9.md)
 
-The adaptive arm used one rule across the cells. For static TDMA, the search selected repeats, SF steps, weights for period and slot length, hold, distance of syncs, clock guard and use of the airtime constraint in the table. Six searches evaluated their candidates on the first three tuning seeds, the best 12 on the first eight and the best four on all 20. The lowest mean log age among finalists determined the setting for each cell and queue depth, before evaluation. The freeze and the engine revisions are recorded separately. [Tuning plan](../../tools/experiments/configs/STUDY_PLANS.md#calendar-tuning)
+The adaptive arm used one rule across the cells. For static TDMA, the search selected repeats, SF steps, weights for period and slot length, hold, sync interval, clock guard and use of the airtime constraint in the table. Six searches evaluated their candidates on the first three tuning seeds, the best 12 on the first eight and the best four on all 20. The lowest mean log age among finalists determined the setting for each cell and queue depth, before evaluation. The freeze and the engine revisions are recorded separately. [Tuning plan](../../tools/experiments/configs/STUDY_PLANS.md#calendar-tuning)
 
 ### Outcomes and statistics
 
@@ -809,11 +809,11 @@ In host state-machine tests after the restart repair, old rescue packets overlap
 
 ### Queue retention and recovery
 
-**Eight-record queue.** In 40 joint cells on 24 paired judgement seeds (896001 to 896024), the mean powered age of baseline wire v11 is 3.090 [2.699, 3.537] times the age with tuned static TDMA (`v11:0` / `calendar:0`). It is 3.533 [3.098, 4.047] below a 1 % Gateway limit and 2.624 [2.113, 3.245] at 1 % or above. The overall delivered-share ratio is 0.949 [0.837, 1.066]. Intervals resample the 20 profiles, or the profiles in each subset. These are `MODEL` results. The static TDMA may release a record after sending it when a new sample needs space. The schedule keeps the record until its ACK, so a full queue can refuse new samples while waiting. Both arms count refused samples. This comparison gives age and distinct delivery under two different retention policies.
+**Eight-record queue.** In 40 joint cells on 24 paired judgement seeds (896001 to 896024), the mean powered age of baseline wire v11 is 3.090 [2.699, 3.537] times the age with tuned static TDMA (`v11:0` / `calendar:0`). It is 3.533 [3.098, 4.047] below a 1 % Gateway limit and 2.624 [2.113, 3.245] at 1 % or above. The overall delivered-share ratio is 0.949 [0.837, 1.066]. Intervals resample the 20 profiles, or the profiles in each subset. These are `MODEL` results. Static TDMA may release a record after sending it when a new sample needs space. The schedule keeps the record until its ACK, so a full queue can refuse new samples while waiting. Both arms count refused samples. This comparison gives age and distinct delivery under two different retention policies.
 
 **Final rule and refusal.** With the turns in both scheduled arms, v11/v10 mean powered age is 0.640 [0.590, 0.701] and delivered share is 1.010 [0.996, 1.026]. Against original v10, age is 0.397 [0.359, 0.444] and delivered share is 1.053 [1.031, 1.078]. Age against original v11 is 0.415 [0.373, 0.465]. Giving the held sample priority in every slot produced lower age against original v11 (0.333 [0.298, 0.376]), but in a one-hour `HOST_SM` run it delivered no stored record, against 917 with the final rule and 1,095 without held samples.
 
-**Cost.** In the judged run, the final v11/v10 best-half age ratio is 0.966 [0.917, 1.011] with the rule in both arms. Against original v10 it is 1.053 [0.959, 1.162] overall, 1.126 [1.010, 1.301] at Gateway limits of 1 % and above, and 1.757 [1.717, 1.798] in P11-L0. Against tuned static TDMA with the same queue depth and hold option, mean age is 1.397 [1.210, 1.632]. Below 1 % it is 1.768 [1.498, 2.111]. At 1 % and above it is 1.048 [0.984, 1.121], but 1.703 [1.545, 1.876] in the unseen networks of Plan 9. The refused candidate was closer to the static TDMA with a ratio of 1.120 [1.023, 1.227].
+**Cost.** In the judged run, the final v11/v10 best-half age ratio is 0.966 [0.917, 1.011] with the rule in both arms. Against original v10 it is 1.053 [0.959, 1.162] overall, 1.126 [1.010, 1.301] at Gateway limits of 1 % and above, and 1.757 [1.717, 1.798] in P11-L0. Against tuned static TDMA with the same queue depth and hold option, mean age is 1.397 [1.210, 1.632]. Below 1 % it is 1.768 [1.498, 2.111]. At 1 % and above it is 1.048 [0.984, 1.121], but 1.703 [1.545, 1.876] in the unseen networks of Plan 9. The refused candidate was closer to static TDMA with a ratio of 1.120 [1.023, 1.227].
 
 The final rule misses two of its ten limits, on development seeds. Against original v11, the four-Client runs at 1 % with 20 % Beacon loss give a geometric mean of 1.237 and a maximum of 1.448. The 21 stable eight-record cells give a mean of 1.064 and a maximum of 1.252 in 128-05. Most of the increase in the stable cells is below a 1 % Gateway limit. Original v11 kept age down by leaving older records in the full store. The one-place `LATEST_VALUE` queue has no stored records, so the rule does not change it.
 
@@ -832,7 +832,7 @@ On air: NOT MEASURED. [Both candidates and all ten limits](../../logs/test/itera
 | Slots known for 2 h without a Beacon | 1.038 [0.892, 1.209] |
 | ACK bits use no airtime | 1.160 [1.078, 1.253] |
 
-The point estimate of every tested wire v11 planner variant stays above 1. Choosing the youngest of eight variants in each cell on its own development seeds, which favours the choice, still gives 1.154 [1.007, 1.298], and [0.992, 1.342] with the t interval. This result covers the tested planners. A grant that survives a missed Beacon requires another wire design. In a separate sweep with all 40 cells at each transmit-time limit for both roles, three development seeds and lighter static TDMA tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %, where a Student t interval holds 1. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit. Plan 9 did not confirm a crossover: of its six cells at limits of 1.4 to 3 %, with only the newest sample, the static TDMA is younger in five and N13 is open.
+The point estimate of every tested wire v11 planner variant stays above 1. Choosing the youngest of eight variants in each cell on its own development seeds, which favours the choice, still gives 1.154 [1.007, 1.298], and [0.992, 1.342] with the t interval. This result covers the tested planners. A grant that survives a missed Beacon requires another wire design. In a separate sweep with all 40 cells at each airtime limit for both roles, three development seeds and lighter static TDMA tuning than Plan 8 (best of nine settings on two other seeds), the age ratio is 1.040 [0.963, 1.124] at 1 %, 0.997 [0.934, 1.063] at about 1.3 %, and 0.941 [0.885, 0.998] at 2 %, where a Student t interval holds 1. The point estimates cross near 1.3 % in this sweep. The intervals do not establish a single crossover for all cells or a win at every higher limit. Plan 9 did not confirm a crossover: of its six cells at limits of 1.4 to 3 %, with only the newest sample, the static TDMA is younger in five and N13 is open.
 
 In the iteration 096 host restart tests (`HOST_SM`, 24 seeds), listening through the first span reduces overlap from 15.6 to 10.4 % with one blind Client and from 12.5 to 5.7 % with two when the rescue slot comes every frame. With one blind Client and a slot every third frame it goes from 19.8 to 18.8 %, a difference of −1.0 [−2.6, 0.0] points. See ADR-124 for the restart delay and the shorter hold that was refused. On air: NOT MEASURED.
 
@@ -884,13 +884,13 @@ The final v9 run judged the following hypotheses.
 
 | | Hypothesis | Passed |
 |---|---|---:|
-| `H1` | With 64 and 128 Clients and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has younger data than the calendar. At 0.5 % the calendar has the younger data. | 13 of 13 |
+| `H1` | With 64 and 128 Clients and a limit of 1 % or more, or none, and with 128 at 0.7 %, the adaptive schedule has younger data than static TDMA. At 0.5 % static TDMA has the younger data. | 13 of 13 |
 | `H2` | The first part holds with spread periods, with power on and off, and with lost Beacons and blockage, at 64 Clients and 2 % and at 128 Clients and 2 % or no limit. | 9 of 9 |
-| `H3` | Against a calendar with equal slots it also holds with 64 Clients at 0.7 %. | 12 of 12 |
-| `H4` | With random samples the calendar has the younger data in all eight cells. | 8 of 8 |
+| `H3` | Against static TDMA with equal slots it also holds with 64 Clients at 0.7 %. | 12 of 12 |
+| `H4` | With random samples static TDMA has the younger data in all eight cells. | 8 of 8 |
 | `H5` | In the cells of the plane with 64 and 128 Clients the adaptive schedule is younger than both forms of ALOHA at every limit. | 28 of 28 |
 | `H6` | Announced samples, the variable span and the open slots each make the data younger over the plane, the open slots also with random samples, repeats and spans above 16 frames where the limit is tight. The order by the index differs from the order by due time by less than 1 % in the mean over the plane. | 7 of 7 |
-| `H7` | With drifting links the calendar has the younger mean age in all eight cells. | 8 of 8 |
+| `H7` | With drifting links static TDMA has the younger mean age in all eight cells. | 8 of 8 |
 
 The two largest original-to-corrected age ratios were 1.43 [0.98, 2.07] and 1.22 [1.17, 1.28] in the first slotted ALOHA run. [Paired rows](../../logs/test/iteration-092-wire-v9-first-run-aloha.csv)
 
@@ -915,7 +915,7 @@ The two largest original-to-corrected age ratios were 1.43 [0.98, 2.07] and 1.22
 
 ## 10. Discussion
 
-The expected gain from feedback depends on whether a Client can use each new grant. The frozen rule improves on the older rescue format yet falls behind the fixed table in the joint networks. Clients have to hear the SF9 Beacon to use table slots, and a missed Beacon costs those grants for the span. A static TDMA Client can continue for its synchronization hold, and blind repeats can deliver a newer record while a scheduled Client waits for the next Beacon or clears its backlog. Tuning, initial link knowledge and record retention all contribute to the policy comparison. The study varies some of them individually and does not identify a single explanation.
+The expected gain from feedback depends on whether a Client can use each new grant. The frozen rule improves on the older rescue format yet falls behind static TDMA in the joint networks. Clients have to hear the SF9 Beacon to use table slots, and a missed Beacon costs those grants for the span. A static TDMA Client can continue for its sync hold, and blind repeats can deliver a newer record while a scheduled Client waits for the next Beacon or clears its backlog. Tuning, initial link knowledge and record retention all contribute to the policy comparison. The study varies some of them individually and does not identify a single explanation.
 
 **Where the loss comes from.** The weak-share experiments isolate one input at two networks. The SF10 Beacon and collision idealizations show that the Beacon link and rescue-slot contention contribute. The share due to open-slot collisions is unknown. At tight limits, removing the Gateway limit or ensuring that every Client hears a Beacon changes age more than varying the tested planners. The changes are overlapping idealizations, so their results do not add. The larger airtime cost of control also depends on the length-sensitive reception model.
 
@@ -951,7 +951,7 @@ Proceed from timing and conformance with one pair to a matched network compariso
 
 ## 13. Conclusion
 
-Under the joint disturbances of Plan 9, tuned static TDMA gave younger data and delivered more records than the adaptive rule. Tuned pure ALOHA also gave younger data in those networks, with fewer records delivered. The longer-lived table and its prior information are part of that comparison. A Beacon that grants several frames and shares feedback can give younger data in some stable periodic networks, especially where the transmit-time limit leaves enough control airtime. Retuned static TDMA and the independent simulator narrow the conditions supported by that result. The wait bound concerns grants or authenticated reception under its premises. A trial must measure the radio timing and compare both age and record delivery under matched conditions.
+Under the joint disturbances of Plan 9, tuned static TDMA gave younger data and delivered more records than the adaptive rule. Tuned pure ALOHA also gave younger data in those networks, with fewer records delivered. The longer-lived table and its prior information are part of that comparison. A Beacon that grants several frames and shares feedback can give younger data in some stable periodic networks, especially where the airtime limit leaves enough control airtime. Retuned static TDMA and the independent simulator narrow the conditions supported by that result. The wait bound concerns grants or authenticated reception under its premises. A trial must measure the radio timing and compare both age and record delivery under matched conditions.
 
 ## Reproduction
 

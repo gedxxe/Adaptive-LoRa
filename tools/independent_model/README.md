@@ -1,6 +1,6 @@
 # Independent stable-periodic model
 
-This standard-library Python simulator checks whether the age comparison survives a separate implementation. It models one LoRa Gateway, 64 or 128 periodic Clients and a latest-value queue. With matched 0.75 dB decoding curves and a detailed static TDMA baseline, the ratio with 128 Clients at 0.7 % is 0.992 [0.968, 1.017]. The result leaves the comparison open where the main engine shows younger data with adaptive TDMA. The simulator covers stable traffic. Network performance on air is NOT MEASURED. [Matched-curve follow-up](../../logs/test/iteration-102-calendar-retuned.md)
+This standard-library Python simulator checks whether the age comparison survives a separate implementation. It models one LoRa Gateway, 64 or 128 periodic Clients and a latest-value queue. With matched 0.75 dB decoding curves and a detailed static TDMA baseline, the ratio with 128 Clients at 0.7 % is 0.992 [0.968, 1.017]. The result leaves the comparison open where the main engine shows younger data with adaptive TDMA. The simulator covers stable traffic. Network performance on air is NOT MEASURED. The archived filenames use calendar for static TDMA. [Matched-curve follow-up](../../logs/test/iteration-102-calendar-retuned.md)
 
 ## Provenance
 

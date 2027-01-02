@@ -22,7 +22,7 @@ import model_span_frame as span  # noqa: E402
 
 from tools import plan9_record, v10_tables, v11_unseen_study, v9_tables  # noqa: E402
 
-from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure, width  # noqa: E402
+from .ieee import GROUPS, INK, ROOT, PAPER, RULE, SOFT, Figure  # noqa: E402
 
 MEMORY_LOG = "logs/build/iteration-100-build.log"
 
@@ -165,7 +165,7 @@ def frame():
     rescue_offsets = range(span.RESCUE_EVERY - 1, frames, span.RESCUE_EVERY)  # The first frame has ID 1.
     b = calendar(many, span.beacon_us(len(group), frames, len(group), 4) / second, rescue_offsets)
 
-    f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without a transmit-time limit and at 1 %, to scale",
+    f = Figure("adaptive-frame", 1200, 520, "Span of one Beacon without an airtime limit and at 1 %, to scale",
                f"Example of the time between two Beacons, 32 B payload. Each part is to scale, but the time axis of (b) covers about seven times as much. (a) Without a limit: 2 frames, {n} table slots. Blue is the Beacon, orange is a DATA packet in a table slot without the guard time of the slot, and a "
                f"dashed box is a whole open slot at SF9. The last two slots are reserved. In (b) one SF10 rescue slot, the grey box, replaces them in frames whose number is divisible by 3. If the Beacon sets often, every frame uses that slot. (b) At a limit of 1 % for the Gateway: one Beacon with {len(group)} slots for {frames} frames. "
                "The next Beacon can acknowledge the DATA of the span.")
@@ -271,19 +271,19 @@ def airtime():
 
 def results():
     """Age ratio of wire v9 to four designs over the limit, from the archived run."""
-    f = Figure("adaptive-results", 1200, 470, "Wire v9 against calendars and ALOHA",
-               "Age with wire v9 divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, 40 seeds). "
-               "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % the calendar is younger, with 64 or 128 Clients and 1 % or more it is older. "
-               "The calendar and ALOHA have their best setting for each limit and send without acknowledgment.")
-    styles = {"calendar": ("circle", "Calendar", "#1f64b5", None), "even-calendar": ("circle", "Calendar, equal slots", "#1f64b5", "6 4"),
+    f = Figure("adaptive-results", 1200, 470, "Wire v9 against static TDMA and ALOHA",
+               "Age with wire v9 divided by the age with another design, for 16, 64 and 128 Clients and seven airtime limits (MODEL, 40 seeds). "
+               "Below 1 the adaptive schedule has the younger data. With a limit of 0.5 % static TDMA is younger, with 64 or 128 Clients and 1 % or more it is older. "
+               "Static TDMA and ALOHA have their best setting for each limit and send without acknowledgment.")
+    styles = {"calendar": ("circle", "Static TDMA", "#1f64b5", None), "even-calendar": ("circle", "Static TDMA, equal slots", "#1f64b5", "6 4"),
               "aloha": ("triangle", "ALOHA", "#12784f", None), "slotted": ("square", "Slotted ALOHA", "#b9501c", "2 4")}
     panels = [(f"{n} Clients", list(v9_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v9_tables.LIMITS]) for n in v9_tables.CLIENTS]
     ratio_panels(f, panels, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "calendar", lambda cell, arm: v9_tables.pooled([cell], arm), 340, 372,
-                 ((1.15, "other design younger"), (0.55, "adaptive younger")))
+                 ((1.15, "other design younger"), (0.55, "adaptive younger")), (110, 257.8, 481.5, 627.5))
     f.save()
 
 
-def ratio_panels(f, panels, ticks, styles, main, values, wide, base, notes):
+def ratio_panels(f, panels, ticks, styles, main, values, wide, base, notes, legend_x):
     """Panels of the age ratio over the limit. A panel is a title, the names of the limits and the cells. `main` has intervals.
     `notes` are texts at a ratio."""
     top, bottom, gap = 74, base, 34
@@ -321,43 +321,42 @@ def ratio_panels(f, panels, ticks, styles, main, values, wide, base, notes):
                 if arm == main:
                     f.line([(x(i), y(lower)), (x(i), y(upper))], colour, 1.4)
                 mark(arm, x(i), y(mean))
-    f.text(92 + (len(panels) * (wide + gap) - gap) / 2, bottom + 50, "Transmit-time limit, % of each hour. Tested values, not to scale", 16, anchor="middle")
+    f.text(92 + (len(panels) * (wide + gap) - gap) / 2, bottom + 50, "Airtime limit, % of each hour. Tested values, not to scale", 16, anchor="middle")
     f.text(30, (top + bottom) / 2, "Age, adaptive / other design", 16, anchor="middle", rotate=-90)
     for ratio, note in notes:
         f.text(102, y(ratio) + 5, note, 14, SOFT)
-    at = 110
-    for arm, (_, name, colour, dash) in styles.items():
+    # Keep legend swatches on the published grid when label widths change.
+    for (arm, (_, name, colour, dash)), at in zip(styles.items(), legend_x, strict=True):
         f.line([(at, 24), (at + 40, 24)], colour, 1.8, dash)
         mark(arm, at + 20, 24)
         f.text(at + 50, 29, name, 16)
-        at += 90 + width(name, 16)
 
 
 def results_v10():
     """Age ratio of wire v10 over the limit, in the plane and by the load, from the archived run of plan 7."""
     values = lambda cell, arm: v10_tables.pooled([cell], arm)
-    f = Figure("adaptive-results-v10", 1200, 470, "Wire v10 against the dense calendar, ALOHA and ideal carrier sense",
-               "Age with wire v10 divided by the age with another design, for 16, 64 and 128 Clients and seven transmit-time limits (MODEL, plan 7, archived run, 40 seeds). "
-               "Below 1 wire v10 has the younger data. The dense calendar is younger with 16 Clients at every limit and with 128 Clients at 0.5 %, and older in the "
+    f = Figure("adaptive-results-v10", 1200, 470, "Wire v10 against tuned static TDMA, ALOHA and ideal carrier sense",
+               "Age with wire v10 divided by the age with another design, for 16, 64 and 128 Clients and seven airtime limits (MODEL, plan 7, archived run, 40 seeds). "
+               "Below 1 wire v10 has the younger data. Tuned static TDMA is younger with 16 Clients at every limit and with 128 Clients at 0.5 %, and older in the "
                "other cells. Ideal carrier sense is younger nearly everywhere. The baselines have their best setting for each limit.")
-    styles = {"dense": ("circle", "Dense calendar", "#1f64b5", None), "sense": ("square", "Ideal carrier sense", "#b9501c", "2 4"),
+    styles = {"dense": ("circle", "Tuned static TDMA", "#1f64b5", None), "sense": ("square", "Ideal carrier sense", "#b9501c", "2 4"),
               "aloha": ("triangle", "ALOHA", "#12784f", None)}
     panels = [(f"{n} Clients", list(v10_tables.LIMITS.values()), lambda arm, n=n: [f"{n}-{limit}" for limit in v10_tables.LIMITS])
               for n in v10_tables.CLIENTS]
     ratio_panels(f, panels, (0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2), styles, "dense", values, 340, 372,
-                 ((1.15, "other design younger"), (0.65, "adaptive younger")))
+                 ((1.15, "other design younger"), (0.65, "adaptive younger")), (110, 298.2, 504.6))
     f.save()
 
-    f = Figure("adaptive-results-load", 1200, 470, "Wire v10 against the dense calendar by the load",
-               "Age with wire v10 divided by the age with the dense calendar, for 64 and 128 Clients, four transmit-time limits and four shares of Clients with a "
-               "period of 60 s, the others 900 s (MODEL, plan 7, archived run, 40 seeds). Below 1 wire v10 has the younger data. With all 128 Clients at 60 s the calendar is younger at "
+    f = Figure("adaptive-results-load", 1200, 470, "Wire v10 against tuned static TDMA by the load",
+               "Age with wire v10 divided by the age with tuned static TDMA, for 64 and 128 Clients, four airtime limits and four shares of Clients with a "
+               "period of 60 s, the others 900 s (MODEL, plan 7, archived run, 40 seeds). Below 1 wire v10 has the younger data. With all 128 Clients at 60 s static TDMA is younger at "
                "every limit, 1.40 to 1.63.")
     limits = ("05", "1", "2", "none")
     styles = {"-all60": ("square", "All at 60 s", "#b9501c", None), "-half60": ("triangle", "Half at 60 s", "#12784f", None),
               "": ("circle", "20 % at 60 s, the plane", "#1f64b5", None), "-all900": ("circle", "None at 60 s", "#666666", "6 4")}
     panels = [(f"{n} Clients", [v10_tables.LIMITS[limit] for limit in limits], lambda load, n=n: [f"{n}-{limit}{load}" for limit in limits]) for n in (64, 128)]
     ratio_panels(f, panels, (0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7), styles, "", lambda cell, _: values(cell, "dense"), 527, 372,
-                 ((1.65, "calendar younger"), (0.85, "adaptive younger")))
+                 ((1.65, "static TDMA younger"), (0.85, "adaptive younger")), (110, 266.2, 430.4, 665.7))
     f.save()
 
 
@@ -367,9 +366,9 @@ def results_v11():
     entries = {(e["subset"], e["baseline"]): e for e in result["comparisons"] if e["depth"] == 8 and e["metric"] == "age"}
     cells = sorted(v11_unseen_study.JOINT, key=lambda c: (v11_unseen_study.CELLS[c]["ppm"] >= 10000, entries[c, "dense"]["estimate"]))
     below = sum(v11_unseen_study.CELLS[c]["ppm"] < 10000 for c in cells)
-    f = Figure("adaptive-results-v11", 1200, 470, "Wire v11 against the tuned calendar and wire v10 in unseen networks",
+    f = Figure("adaptive-results-v11", 1200, 470, "Wire v11 against tuned static TDMA and wire v10 in unseen networks",
                "Age with wire v11 divided by the age with another design in the 20 networks of plan 9 with joint disturbances (MODEL, eight records, geometric mean over 24 seeds). "
-               "Bars are 95 % intervals, adjusted for 867 comparisons. The scale is logarithmic. In each part the networks are in the order of the ratio to the calendar. "
+               "Bars are 95 % intervals, adjusted for 867 comparisons. The scale is logarithmic. In each part the networks are in the order of the ratio to tuned static TDMA. "
                "Above 1 wire v11 has the older data.")
     left, right, top, bottom = 92, 1180, 60, 372
     y = lambda ratio: bottom - (bottom - top) * math.log(ratio / 0.1) / math.log(11 / 0.1)
@@ -395,7 +394,7 @@ def results_v11():
         f.text((x(a) + x(b)) / 2, bottom + 50, name, 16, anchor="middle")
     f.text(30, (top + bottom) / 2, "Age, wire v11 / other design", 16, anchor="middle", rotate=-90)
     f.parts.append('<circle cx="120" cy="24" r="5" fill="#1f64b5" stroke="#1f64b5" stroke-width="1.6"/>')
-    f.text(134, 29, "Tuned calendar", 16)
+    f.text(134, 29, "Tuned static TDMA", 16)
     f.parts.append(f'<rect x="275.5" y="19.5" width="9" height="9" fill="{PAPER}" stroke="#b9501c" stroke-width="1.6"/>')
     f.text(294, 29, "Wire v10", 16)
     f.save()

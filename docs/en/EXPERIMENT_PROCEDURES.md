@@ -9,7 +9,7 @@ quantity the run does not measure.
 
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
-| [P1](#p1-compare-the-group-selection-rules) Adaptive Mode against Rotation Mode, age of the data | Eight Clients, a test application | No |
+| [P1](#p1-compare-the-group-selection-rules) Data age in Adaptive, Rotation and static TDMA Mode | Eight Clients and a test application | No |
 | [P1, two boards](#two-board-conformance-test) Slots of a live Client among absent ones, and slot tables of the board against the host code | None | Slots: yes. Slot tables: yes, with `test_schedule_replay` on the host. |
 | [P2](#p2-measure-energy-per-delivered-sample) Energy per accepted sample | Needs a power analyzer, or a current and a voltage probe | No |
 | [P3](#p3-check-slot-timing) Slot timing | Needs a logic analyzer | Serial check only |
@@ -57,18 +57,19 @@ Serial lines used below. The Gateway lines `V11_BEACON_TX` with `result=sent`, `
 
 <a name="p1-compare-the-group-selection-rules"></a>
 
-## P1. Compare Adaptive Mode and Rotation Mode
+## P1. Compare Adaptive, Rotation and static TDMA Mode
 
-Choose the two-board test for slot assignment and replay conformance,
-or the eight-Client test to compare data age. Both modes use the same
-packet format and up to 64 entries per Beacon. The Gateway image chooses
-the table rule, and the Client image controls sample-time announcements
-and open-slot use after its last table slot.
+Choose the two-board test for slot assignment and replay conformance, or
+the eight-Client test to compare data age. Adaptive and Rotation Mode use
+the same packet format and can send up to 64 entries per Beacon. In static
+TDMA Mode the Sync is a Beacon without a slot table or acknowledgments.
+Both roles use the same plan in flash.
 
-| Mode | How the Gateway assigns table slots |
+| Mode | How the Gateway assigns slots |
 |---|---|
 | Rotation Mode | One slot per registered Client in turn, up to 64 per Beacon, including absent Clients |
 | Adaptive Mode | Rarely assigns slots to silent Clients and fills free places with older records of live Clients |
+| static TDMA Mode | Looks up the Client, time and spreading factor in the flash plan. The engine and recorded logs use the term calendar for this baseline. |
 
 ### Two-board conformance test
 
@@ -164,46 +165,134 @@ a log of every registered Client.
 
 ### Age of the data with eight Clients
 
-Needs eight Clients that work and a test application, which this repository
-does not contain. Until it exists the sample age is NOT MEASURED, and a
-comparison with the default firmware can report only the time between
-deliveries, ACKs and airtime.
+Use one Gateway and eight Clients, all in the registry. The repository needs
+an instrumented test application for this procedure, so on-air data age
+and the comparison with static TDMA are NOT MEASURED.
 
-1. Use a registry of 64 with eight live Clients. Keep Gateway, positions, power,
-   and payload limit the same. Give Clients 2 and 3 a report period of 60 s and the
-   others 900 s.
-2. Build the test application on `FirmwareRuntime` without the managed
-   delivery store, on Gateway and Clients. The default `Esp32Firmware`
-   always attaches that store and refuses a second queue in record delivery
-   (`delivery_queue_conflict`). The queue needs `recordHeader`, else the Client does not
-   start (`record_queue_required`). Use
-   `workload=application`, a `LATEST_VALUE` queue of capacity 1, the default
-   attempt limit, and 14 B records: the 6 B header and an 8 B sample. Call
-   `setNextSampleAt` for each sample. Log the sample ID and
-   generation time on the Client side and the acceptance time in the Gateway
-   callback, in RAM, both on one common clock ([P4](#p4-measure-relative-clock-drift)).
-   Second 0 is the start of the workload after all boards may transmit.
-   Give each Client the same phase in both runs of a pair.
-3. Write the predicted difference, from the model with the same registry and power
-   pattern, into the plan before the first run.
-4. Run at least six pairs of runs and alternate which
-   mode goes first. With three pairs a two-sided signed-rank test cannot give
-   a p-value below 0.25, with six the lowest is 0.031. Use 900 s of warm-up and at
-   least 2700 s of observation. Extend both runs of a pair equally until the
-   observation has 80 sent Beacons and six generated samples per slow Client. Every
-   Client needs an accepted sample in the warm-up. At 1 %, 80 spans of 32 frames
-   take 5 h 20 min. Use the observed Beacon count to end the run.
-5. Export `deliveries.csv` with `node_id,period_s,sample_id,rx_s,generated_s`
-   in seconds from second 0, warm-up included, and score it with `--deliveries`
-   and `"case":"mixed"`. The tool calculates the mean age divided by the period
-   and the share of time above twice the period for each Client. For a longer
-   observation set `mixed_observation_seconds` in the run description of both
-   runs. The other checks of the scorer expect a log of every registered Client and
-   do not apply.
+1. Confirm the permitted frequency, EIRP and airtime using the
+   [runbook](BENCH_RUNBOOK.md#confirm-the-site). Keep the same boards, IDs,
+   credentials, antennas, positions and orientation, supplies, RF profile,
+   TX power, workload, payload ceiling and record size in all modes. Use
+   the same report periods and phase for each Client. For example, give
+   Clients 2 and 3 a 60 s period and Clients 4 to 9 a 900 s period. Choose
+   one volatile queue depth for the campaign, either 1 or 8, and use it on
+   all arms. Use the Adaptive, Rotation and static TDMA build environments
+   `heltec_wifi_lora_32_V3_secure`, `heltec_rotation` and `heltec_static_tdma`
+   with this same application.
+2. Run a separate pilot at the chosen positions. Set each plan entry's
+   `report_ms` to its fixed report period and `initial_snr_db` to an initial
+   DATA SNR estimate from the pilot, using the same estimator for every
+   Client. Use the [initial SF rule and tuning design](../research/README.md#static-tdma)
+   to choose the Sync distance, hold, guard, repeats, weights and airtime
+   spacing from pilot or model data. Set `queue_records` to the chosen
+   depth and keep the plan limits equal to the other arms' profile limits.
+   [Generate and build the plan](CONFIGURATION.md#build-static-tdma-for-a-comparison),
+   save its JSON input, generated header, hash and pilot record, then
+   install the same static TDMA image on all boards for that arm. Freeze
+   the plan before the first judged block and keep pilot captures out of
+   the comparison.
+3. Before the judged runs, record the hypothesis, the outcome and its
+   decision limits, the planned number and order of blocks, and the validity
+   and safety limits. The primary outcome is the time mean of age divided
+   by the report period for each Client, then the arithmetic mean over
+   Clients. Use the Adaptive to static TDMA age ratio with a two-sided
+   95 % interval and write the rule for judging it in advance. The
+   Rotation ratio, share of generated samples delivered and airtime of
+   both roles are secondary. Schedule six blocks, each containing the
+   three modes, using each of their six orders once in a shuffled block
+   order fixed in advance. Run each block at comparable times and under
+   comparable conditions.
+4. Build the test application on `FirmwareRuntime` in `workload=application`
+   without the managed delivery store on either role. Use `recordHeader`
+   and 14 B records with the 6 B header and an 8 B sample. For a depth of
+   one use `LATEST_VALUE`, and for eight use the comparable volatile queue
+   configuration. An application queue in static TDMA needs the plan's
+   depth, policy, `REJECT_NEW` overflow rule and attempt limit of one plus
+   the repeats. Call `setNextSampleAt` and stamp each generation before
+   queue admission, including refused samples. Stamp acceptance in the
+   Gateway callback and use the same application sample ID on both roles.
+5. Record each board's generation, acceptance and power markers against
+   the common acquisition clock using the [P4 calibration](#p4-measure-relative-clock-drift).
+   Take sample time from the Client's monotonic clock at generation and
+   arrival time from the Gateway's monotonic clock at acceptance. Apply
+   each boot's fit to the common clock and express time in seconds from
+   `started_monotonic_ns` in the capture. Retain the calibration residuals
+   and resolution. The age error includes the errors of both clock fits
+   and timestamp placement in the application. USB line arrival has
+   buffering and scheduling delay, so use it only to select logged TX
+   events for the nominal airtime totals. The scorer estimates Sync launch
+   by subtracting the nominal ToA from its completion-line receipt time.
+   Note packets close to the counting boundaries and use [P3](#p3-check-slot-timing)
+   for measured timing or airtime.
+6. Allow the same warm-up and observation time in all runs. Choose the
+   duration in advance using the pilot, for example 900 s of warm-up
+   followed by 5400 s for six periods of a 900 s Client. Capture the
+   warm-up and exclude it from the outcome while carrying forward the
+   newest sample received by the start. Keep the workload running to the
+   predetermined observation end in each mode. Follow the
+   [runbook stop conditions](BENCH_RUNBOOK.md#stop-conditions). Judge
+   validity before computing the outcomes. Reject a block with a wrong
+   setup, missing evidence, an unplanned reset or a failed airtime limit.
+   Repeat the whole invalid block at most once in its assigned order and
+   save both attempts. Stop after six valid blocks or a second invalid
+   attempt at the same block. A lost DATA packet is a delivery result, and
+   a Client with no arrival contributes its elapsed age from power-on.
+7. Use `capture_bench.py` as in [Save the results](BENCH_RUNBOOK.md#save-the-results),
+   giving one `--client` per Client in ascending ID order. Start capturing
+   before the first Sync or Beacon and set `--seconds` to cover warm-up,
+   observation and a fixed trailing allowance for serial output. Set
+   `case` to `mixed`, `scheduler` to `adaptive`, `rotation` or
+   `static_tdma`, and `p1_queue_records` to the queue depth in the operator
+   JSON. Join each capture with `capture_join.py` and run
+   `bench_acceptance.py` as in [Score a hardware acceptance run](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run).
+   Pass `--static-plan` with the exact saved header for static TDMA. Check
+   Gateway delivery, the plan hash on every board, planned slot and SF
+   identities, one DATA per Client per session frame, the Sync hold and airtime of
+   both roles. The Beacon table and ACK checks show `not applicable` in
+   static TDMA. Serial timing checks use logged times and identities.
+8. Export the common-clock application ledger as `p1.csv` in each
+   capture directory. Number the acquisition records consecutively from
+   1 before export and include an `end` record at or after observation
+   ends. A missing line or arrival without a generation makes the ledger
+   invalid. Use `power_on` and `power_off` at measured boundaries, including
+   an initial `power_on` at zero for a Client already powered. Use blank
+   sample IDs for power events and blank Client and sample IDs for `end`.
+   Each `generated` row needs a Client and an ID unique for that Client
+   across resets. Use `received` for each acceptance with the same ID.
+   Repeated receipts count once, and the age starts again at zero with
+   each Client power-on, excluding time when it is off. Keep zero-traffic
+   intervals in the ledger. The comparison counts samples generated
+   during observation and first received before its end, including queue
+   refusals in the denominator.
 
-Accept the comparison when every live Client delivers, no sample ID repeats,
-each ACK has an acceptance on the Gateway, and the airtime of both runs stays in
-the limit. Report the difference per pair and per Client.
+```text
+line,event,node_id,time_s,sample_id
+```
+
+List each judged block in a manifest with paths relative to the manifest.
+Use the same time origin and seconds in every ledger. This example lists
+one block with the example periods and duration.
+
+```json
+{
+  "warmup_s": 900,
+  "observation_s": 5400,
+  "queue_records": 8,
+  "periods_s": {"2": 60, "3": 60, "4": 900, "5": 900, "6": 900, "7": 900, "8": 900, "9": 900},
+  "blocks": [
+    {"adaptive": "block-1-adaptive", "rotation": "block-1-rotation", "static_tdma": "block-1-static"}
+  ]
+}
+```
+
+Run `python tools/compare_bench_modes.py blocks.json` and keep the JSON
+lines with the run record. Each block line gives per-Client age, mean age,
+generation and arrival counts, delivery share, nominal airtime for the
+Gateway and all Clients, and age ratios to static TDMA. The last line gives
+the geometric mean of each paired age ratio and its Student t interval on
+the log ratios, exponentiated back to the ratio scale. A ratio above 1
+means older data in the numerator mode. With fewer than three blocks the
+interval is `null`.
 
 ## P2. Measure energy per delivered sample
 
@@ -452,7 +541,9 @@ stream,supply_v_min,supply_capacity_ma,idle_ma,tx_ma,requested_dbm,conducted_dbm
 `--reliability`: `case,metric,value` for the
 [fault tests](#record-the-fault-tests), with integer values.
 
-`--deliveries`: the file of P1.
+`--deliveries`: a legacy P1 acceptance-only ledger with
+`node_id,period_s,sample_id,rx_s,generated_s`. The three-mode comparison
+uses the generation and arrival ledger in [P1](#age-of-the-data-with-eight-clients).
 
 ### Record the fault tests
 
