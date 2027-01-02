@@ -1406,6 +1406,7 @@ void scenario_from_the_environment(const char* text) {
     bench.run();
     bench.report("scenario");
 }
+#if ADAPTIVE_LORA_STATIC_TDMA
 Settings staticTdmaSettings() {
     Settings settings;
     settings.registered = settings.live = std::size(static_tdma::kClients);
@@ -1513,6 +1514,7 @@ void static_tdma_rejects_a_mismatched_role_before_radio_start() {
     TEST_ASSERT_FALSE(wrongId.linked(0));
     TEST_ASSERT_NOT_EQUAL(std::string::npos, wrongId.status(0).find("static_tdma_gateway_id"));
 }
+#endif
 
 }  // namespace
 
@@ -1520,14 +1522,14 @@ void setUp() { Serial.reset(); host_clock::set(0); soak::soakEntropyCalls = 0; }
 void tearDown() {}
 
 int main() {
-    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
-        UNITY_BEGIN();
-        RUN_TEST(static_tdma_delivers_with_clocks_at_the_guard_limit);
-        RUN_TEST(static_tdma_waits_without_a_sync_and_recovers_after_resets);
-        RUN_TEST(static_tdma_stops_repeating_a_record_without_an_ack);
-        RUN_TEST(static_tdma_rejects_a_mismatched_role_before_radio_start);
-        return UNITY_END();
-    }
+#if ADAPTIVE_LORA_STATIC_TDMA
+    UNITY_BEGIN();
+    RUN_TEST(static_tdma_delivers_with_clocks_at_the_guard_limit);
+    RUN_TEST(static_tdma_waits_without_a_sync_and_recovers_after_resets);
+    RUN_TEST(static_tdma_stops_repeating_a_record_without_an_ack);
+    RUN_TEST(static_tdma_rejects_a_mismatched_role_before_radio_start);
+    return UNITY_END();
+#endif
     if (const char* scenario = std::getenv("ADAPTIVE_LORA_BENCH_SCENARIO")) {
         scenario_from_the_environment(scenario);
         return 0;
