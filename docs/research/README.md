@@ -176,7 +176,7 @@ Beacon counts from an older one, up to 480 s ago, and does not know the launch t
 Clients to check the signature, 400 ms at the end, and 220 ms to sign the next Beacon and set the radio. The
 time budgets are taken from the firmware. The processor of one pair of boards met them, and timing at the antenna is NOT MEASURED.
 
-![The span of one Beacon without a limit and at 1 %, each on its own time scale](figures/adaptive-frame.svg)
+![The span of one Beacon without an airtime limit and at 1 %, each on its own time scale](figures/adaptive-frame.svg)
 
 **Figure 3.** Wire v11 spans without an airtime limit and at 1 %, each on its own time scale. Orange is packet airtime, dashed and grey boxes are whole slots.
 
@@ -243,7 +243,7 @@ factor close to this floor says little, so the tables give the ages as well.
 
 Algorithm 1 shows the Gateway of wire v11.
 
-<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the transmit-time limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
+<img src="figures/adaptive-algorithm-gateway.png" alt="Algorithm 1. Choose the span and its table under the airtime limit, use a compact list if entries cannot serve the demand, send the Beacon and learn from each slot." width="620">
 
 | Symbol | Meaning |
 |---|---|

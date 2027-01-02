@@ -20,7 +20,7 @@ The Gateway broadcasts a signed *Beacon* at SF9. It grants slots, tells each lis
 
 A *span* is the 2 to 32 frames, or 15 to 240 s, covered by one Beacon. Sending Beacons less often saves Gateway airtime, at the cost of waiting longer for acknowledgments and schedule changes. Before transmitting, the Gateway looks for the shortest affordable span of at most eight frames that serves every reading known to be due. When none fits, it weighs the number of available slots against the time until the next Beacon. If a table of individual slots cannot meet demand, the Beacon can instead carry a compact list from which the boards compute the slots.
 
-![Spans and frames of wire v11 without a limit and at 1 %, each on its own time scale](docs/research/figures/adaptive-frame.svg)
+![Spans and frames of wire v11 without an airtime limit and at 1 %, each on its own time scale](docs/research/figures/adaptive-frame.svg)
 
 Open slots at the end of a frame serve Clients without an assigned slot. Adaptive Mode also provides an SF10 *rescue slot* for a Client that has been missing Beacons, subject to the timing and airtime rules. The last Beacon the Client heard tells it when the rescue slot is available. [Open and rescue slots](docs/en/SCHEDULED_LINK.md#rescue-slot)
 
