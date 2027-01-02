@@ -123,13 +123,13 @@ def join_v8(run_id, gateway_lines, client_logs):
     return output
 
 
-def span_gateway_events(events, wire):
+def span_gateway_events(events, wire, *, static_tdma=False):
     """Index authenticated receptions, unanswered table slots and closed open parts."""
     rx, slots, opens, beacons, segments = {}, {}, {}, {}, {}
     for row in events:
         event = row.get("event")
         if event == f"V{wire}_BEACON_TX" and row.get("result") == "sent":
-            if wire >= 11:
+            if wire >= 11 and not static_tdma:
                 rescue_interval(row)
             values = beacons
             key = (row["session"], row["frame_id"])
@@ -208,7 +208,9 @@ def span_open_slot_logged(wire, slot, count, rescue=False):
 def join_span(run_id, gateway_lines, client_logs, wire):
     gateway_events = [fields(line) for line in gateway_lines
                       if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line]
-    rx, slots, opens, beacons, segments = span_gateway_events(gateway_events, wire)
+    static_tdma = wire == 11 and any(row.get("scheduler") == "static_tdma" for row in gateway_events
+                                     if row.get("event") == "SCHEDULE_CONFIG")
+    rx, slots, opens, beacons, segments = span_gateway_events(gateway_events, wire, static_tdma=static_tdma)
     adaptive = any(row.get("scheduler") == "adaptive" for row in gateway_events
                    if row.get("event") == "SCHEDULE_CONFIG")
     open_base = SPAN_OPEN_BASE[wire]
@@ -219,7 +221,7 @@ def join_span(run_id, gateway_lines, client_logs, wire):
     # Frame IDs can repeat after a Gateway restart. Without a Gateway BOOT in the capture there is one
     # session, so a DATA_TX logged before the Client heard a Beacon can only belong to it.
     sessions = {session for session, *_ in rx} | {session for session, _ in beacons}
-    only_session = (next(iter(sessions)) if len(sessions) == 1
+    only_session = (next(iter(sessions)) if not static_tdma and len(sessions) == 1
                     and not any("event=BOOT," in line for line in gateway_lines) else None)
     output, seen = [], set()
     for lines in client_logs:
@@ -236,17 +238,18 @@ def join_span(run_id, gateway_lines, client_logs, wire):
             is_open = int(slot) >= open_base
             opened = opens.get((session, frame), {}) if is_open else {}
             beacon = beacons.get((session, (reception or table).get("beacon_frame")), {})
-            rescue = is_open and rescue_frame(wire, beacon or beacons.get((session, opened.get("beacon_frame")), {}), int(frame)) and (
+            rescue = not static_tdma and is_open and rescue_frame(wire, beacon or beacons.get((session, opened.get("beacon_frame")), {}), int(frame)) and (
                 adaptive or int(tx["sf"]) == RESCUE_SF)
             open_lost = (opened and span_open_slot_logged(wire, int(slot), int(opened["slots"]), rescue)
                          and opened.get("authenticated") == str(open_rx[session, frame]))
             outcome = "received" if reception else table.get("result", "lost_open" if open_lost else "unknown")
             output.append({
                 "run_id": run_id, "session": session or "unknown", "frame_id": frame, "slot": slot,
-                "slots": (opened if is_open else beacon).get("slots", "unknown"), "node_id": node,
+                "slots": "unknown" if static_tdma else (opened if is_open else beacon).get("slots", "unknown"), "node_id": node,
                 "client_boot": boot, "data_sf": tx["sf"], "outcome": outcome,
                 "app_result": reception.get("result", "none"), "client_tx": "yes",
-                "client_ack": acks.get(original, {}).get("result", "unknown") if session is not None else "unknown",
+                "client_ack": ("not applicable" if static_tdma else
+                               acks.get(original, {}).get("result", "unknown") if session is not None else "unknown"),
                 "fresh": reception.get("fresh", "unknown"), "next_sample": reception.get("next", "unknown"),
                 "spare": "0" if is_open else table.get("spare", "unknown"),
                 "rssi_dbm": reception.get("rssi_dbm", "N/A").replace("nan", "N/A"),
@@ -295,6 +298,8 @@ def slot_count(gateway_lines, node):
         raise ValueError("the slot count needs a capture of wire v10 or v11")
     events = [fields(line) for line in gateway_lines
               if f"event=V{wire}_" in line or "event=SCHEDULE_CONFIG," in line or "event=STATUS," in line or "event=AIRTIME," in line]
+    if any(row.get("scheduler") == "static_tdma" for row in events):
+        raise ValueError("Beacon table slot counts are not applicable to static TDMA")
     adaptive = any(row.get("scheduler") == "adaptive" for row in events)
     sent = [(i, row) for i, row in enumerate(events) if row.get("event") == f"V{wire}_BEACON_TX" and row.get("result") == "sent"]
     session = sent[0][1]["session"] if sent else None

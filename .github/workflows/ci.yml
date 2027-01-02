@@ -256,6 +256,8 @@ jobs:
             flags: -DADAPTIVE_LORA_SECURE_APP_ONLY=1
           - variant: rotation
             preset: heltec_rotation
+          - variant: static-tdma
+            preset: heltec_static_tdma
           - variant: no-watchdog
             flags: -DADAPTIVE_LORA_LOOP_WATCHDOG=0
           - variant: fixed-sf7

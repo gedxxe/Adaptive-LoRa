@@ -852,15 +852,17 @@ def check_build(root, config):
     errors = []
     environments = {name[4:] for name in config.sections() if name.startswith("env:")}
     if (config["platformio"].get("default_envs", "").strip() != FIRMWARE_ENV
-            or environments != {FIRMWARE_ENV, "heltec_rotation", "native"}):
-        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_rotation and native")
+            or environments != {FIRMWARE_ENV, "heltec_rotation", "heltec_static_tdma", "native"}):
+        errors.append(f"platformio.ini: expected only {FIRMWARE_ENV} (default), heltec_rotation, heltec_static_tdma and native")
         return errors, environments
-    rotation = config["env:heltec_rotation"]
-    if (set(rotation) != {"extends", "build_src_flags"}
-            or rotation.get("extends") != f"env:{FIRMWARE_ENV}"
-            or rotation.get("build_src_flags", "").split()
-            != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", "-DADAPTIVE_LORA_ROTATION=1"]):
-        errors.append("platformio.ini: heltec_rotation must inherit the default and enable only Rotation Mode")
+    for name, macro, mode in (("heltec_rotation", "ADAPTIVE_LORA_ROTATION", "Rotation Mode"),
+                              ("heltec_static_tdma", "ADAPTIVE_LORA_STATIC_TDMA", "static TDMA")):
+        variant = config[f"env:{name}"]
+        if (set(variant) != {"extends", "build_src_flags"}
+                or variant.get("extends") != f"env:{FIRMWARE_ENV}"
+                or variant.get("build_src_flags", "").split()
+                != [f"${{env:{FIRMWARE_ENV}.build_src_flags}}", f"-D{macro}=1"]):
+            errors.append(f"platformio.ini: {name} must inherit the default and enable only {mode}")
     firmware = config[f"env:{FIRMWARE_ENV}"]
     if any("ADAPTIVE_LORA_" in firmware.get(key, "") for key in ("build_flags", "build_src_flags")):
         errors.append("platformio.ini: the default image sets no build option, their defaults are in the source")

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #include "firmware_runtime.h"
+#if ALORA_HAS_STATIC_TDMA
+#include "static_tdma.h"
+#endif
 #include "board_profile.h"
 #include "common/config/rf_compliance.h"
 #if !defined(ADAPTIVE_LORA_NATIVE_TEST)
@@ -92,6 +95,12 @@ void FirmwareRuntime::status() {
         radio_.initialized() ? (radio_.healthy() ? "ready" : "fault") : "disabled",
         radio_.initialized() ? radio_.chip() : "N/A", kFirmwareVersion, unsigned(v10::kWireVersion), kBuildId,
         static_cast<int>(esp_reset_reason()), log_.dropped(), profile, unsigned(kLoopWatchdog));
+#if ALORA_HAS_STATIC_TDMA
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        const auto used = std::strlen(line);
+        std::snprintf(line + used, sizeof(line) - used, ",scheduler=static_tdma,plan_hash=%s", static_tdma::kHash);
+    }
+#endif
     log_.text(line);
     const bool legacyCredentials = security_.population() && !security_.profileBound();
     std::snprintf(line, sizeof(line),
@@ -112,8 +121,24 @@ void FirmwareRuntime::status() {
         unsigned(phy::codingRateDenominator), unsigned(phy::preambleSymbols), unsigned(phy::privateSyncWord),
         unsigned(phy::controlSf), unsigned(phy::dataSf), unsigned(phy::maxDataSf), board::txCurrentLimitMa,
         board::bandLowKhz, board::bandHighKhz, loadError_ ? "inactive" :
+#if ALORA_HAS_STATIC_TDMA
+            kScheduleMode == ScheduleMode::STATIC_TDMA ? "plan" :
+#endif
             loaded_.role == DeviceRole::CLIENT ? "gateway_slot" : adaptDataSf ? "DATA_SNR" : "FIXED_SF");
     log_.text(line);
+#if ALORA_HAS_STATIC_TDMA
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        if (!loadError_) {
+            std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
+                ",registered_count=%u,payload_ceiling_bytes=%u,sf_policy=plan,scheduler=static_tdma,"
+                "plan_hash=%s,cycle_frames=%u,sync_stride=%" PRIu32 ",hold_us=%" PRIu64 ",guard_us=%" PRIu32 ",repeats=%u",
+                v10::kFrameUs, unsigned(security_.population()), unsigned(loaded_.payloadCeiling),
+                static_tdma::kHash, static_tdma::kCycleFrames, static_tdma::kSyncStride,
+                static_tdma::kHoldUs, static_tdma::kGuardUs, unsigned(static_tdma::kAttemptLimit - 1));
+            log_.text(line);
+        }
+    } else
+#endif
     if (!loadError_ && loaded_.role == DeviceRole::GATEWAY) {
         std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                       ",registered_count=%u,max_group=%u,payload_ceiling_bytes=%u,sf_policy=%s,scheduler=%s"
@@ -166,13 +191,26 @@ void FirmwareRuntime::setup() {
     Serial.begin(kSerialBaud);
     loadError_ = store_.load(loaded_);
     if (!loadError_) loadError_ = security_.load(storage_, loaded_, entropy_);
+#if ALORA_HAS_STATIC_TDMA
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        if (!loadError_) loadError_ = static_tdma::configError(loaded_, security_.population(), loaded_.payloadCeiling);
+        if (!loadError_ && queue_ && (queue_->usesStore() || queue_->attemptLimit() != static_tdma::kAttemptLimit))
+            loadError_ = "static_tdma_queue";
+    }
+#endif
     if (!loadError_) {
         // validateConfig accepted the regional profile. The network must also
         // fit its access rules, and every transmission is then accounted.
         const auto& profile = *regulatory::find(loaded_.site.profile);
         const bool gateway = loaded_.role == DeviceRole::GATEWAY;
-        const auto gatewayRules = regulatory::accessRules(profile, true);
-        const auto clientRules = regulatory::accessRules(profile, false);
+        auto gatewayRules = regulatory::accessRules(profile, true);
+        auto clientRules = regulatory::accessRules(profile, false);
+#if ALORA_HAS_STATIC_TDMA
+        if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+            gatewayRules = static_tdma::rules(gatewayRules, true);
+            clientRules = static_tdma::rules(clientRules, false);
+        }
+#endif
         // Open slots use SF9 and rescue slots SF10, also in an image with table slots of a fixed SF (ERR-255).
         loadError_ = v10::admissionError(gatewayRules, clientRules, loaded_.payloadCeiling, phy::maxDataSf);
         if (!loadError_) {
@@ -194,6 +232,13 @@ void FirmwareRuntime::setup() {
             QueueSettings settings;
             settings.policy = QueuePolicy::LATEST_VALUE;
             settings.capacity = 1;  // A new sample replaces the old one, also while that waits for its ACK.
+#if ALORA_HAS_STATIC_TDMA
+            if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+                settings.policy = QueuePolicy::ORDERED;
+                settings.capacity = kPayloadQueueDepth;
+                settings.attemptLimit = static_tdma::kAttemptLimit;
+            }
+#endif
             managedQueue_.emplace();
             if (managedQueue_->begin(settings, loaded_.payloadCeiling, recordStream_)) queue_ = &*managedQueue_;
             else loadError_ = "volatile_queue_unavailable";
@@ -401,6 +446,13 @@ void FirmwareRuntime::beginDelivery() {
         return;
     }
     if (!delivery_->enabled() || loaded_.role == DeviceRole::GATEWAY) return;
+#if ALORA_HAS_STATIC_TDMA
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        // The flash store does not persist attempt counts across a power cut.
+        loadError_ = "static_tdma_delivery_enabled";
+        return;
+    }
+#endif
     if (loaded_.payloadCeiling <= kRecordHeaderBytes) {
         loadError_ = "delivery_payload_ceiling";
         return;
@@ -431,6 +483,11 @@ void FirmwareRuntime::reportSkippedSectors() {
 }
 
 void FirmwareRuntime::deliveryMode(bool enabled) {
+#if ALORA_HAS_STATIC_TDMA
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        if (enabled) return log_.event("DELIVERY_CHANGE", "static_tdma_requires_volatile_queue");
+    }
+#endif
     if (!delivery_ || !delivery_->healthy() || rebootPending_) {
         log_.event("DELIVERY_CHANGE", "unavailable");
         return;

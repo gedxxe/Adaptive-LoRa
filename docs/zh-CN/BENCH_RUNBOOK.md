@@ -29,6 +29,7 @@
 | B2 和 B3 时序 | 运行[硬件验收评分](#score-a-hardware-acceptance-run)中的 `steady`，然后[阅读时序行](#read-the-timing-lines) | `serial_schedule` 和 `application_delivery` 为 PASS，各值低于限值 | `late_tx` 大于 0、`not_heard` 多于一次、出现 BOOT 行 | 目录 `run2` | 采集 2 h 30 min，无需人员 |
 | 重启 | 同一节的三次 `reset` 运行。`reset-gateway` 也是 B1 所需的重启。 | 同上为 PASS，且满足复位运行的列表 | 直到结束仍有板卡未恢复交付 | 每次运行一个目录 | 每次采集 2 h 47 min |
 | B14 调度 | [两板一致性测试（英文）](../en/EXPERIMENT_PROCEDURES.md#two-board-conformance-test) | `capture_join.py --slots 2` 输出结果。回放可以之后进行，差异必须为 0 | 一次运行两次无效 | 每次运行一个目录 | 八次运行，每次 5 h |
+| B13 数据年龄 | [P1：一个网关和八个客户端（英文）](../en/EXPERIMENT_PROCEDURES.md#age-of-the-data-with-eight-clients)。自适应、轮转和静态 TDMA 模式使用相同布置和定时负载，各区组采用不同运行顺序。 | 核对静态 TDMA 的计划哈希和 DATA 时隙，按运行前记录的限值报告配对年龄比、样本交付比例和发射空中时间。 | 六个有效区组、一个区组两次无效，或触发现场停止条件 | 预试记录、冻结的计划、每次采集的九份日志和一份应用台账，以及配对结果 | 所有模式的预热和观测时长相同，运行前定好 |
 
 B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，报文的开始、结束和收发转换时间以及电流和功率保持 NOT MEASURED。
 

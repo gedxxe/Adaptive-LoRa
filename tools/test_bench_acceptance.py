@@ -15,7 +15,7 @@ import unittest
 from bench_acceptance import (LINK_LOST_BEACONS, TX_COLUMNS, age_check, airtime_checks, beacon_airtime_matches, check, config_check, evaluate, gateway_frames,
                               instruments, known_repeats, last_beacon_us, main, peak_airtime, physical_airtime_evidence, reliability_checks,
                               privacy, probe_checks, revisit_check, slot_checks, span_airtime_checks, span_delivery_checks,
-                              span_launch_windows, span_schedule_check, span_spacing, tx_events)
+                              span_launch_windows, span_schedule_check, span_spacing, static_results, tx_events)
 from capture_join import fields, main as join_main
 import model_span_frame as span
 from regional_profiles import NO_DUTY_LIMIT, PROFILES
@@ -24,6 +24,64 @@ FIXTURES = Path(__file__).parent / "fixtures" / "bench"
 
 
 class AcceptanceTests(unittest.TestCase):
+    def test_static_plan_hash_slots_hold_and_both_airtime_accounts(self):
+        configuration = ("event=SCHEDULE_CONFIG,scheduler=static_tdma,registered_count=1,period_us=7500000,"
+                         "plan_hash=0123456789ab,cycle_frames=2,sync_stride=2,hold_us=15000000,"
+                         "guard_us=180000,repeats=1,payload_ceiling_bytes=32,queue_records=1")
+        sync = ("event=V11_BEACON_TX,result=sent,session=8,frame_id=1,airtime_us=615424,ceiling=32,"
+                "entries=0,slots=0,ack_back=0,ack_slots=0,open_acks=0,echoes=0,rescue_every=0,rescue_choices=0")
+        tx = ("event=V11_DATA_TX,result=started,source_id=2,node_id=2,boot_id=3,frame_id=2,sequence=0,"
+              "uptime_us=7600000,toa_us=60000,sf=7,schedule_version=8,bw_khz=125,code=0")
+        logs = {"gateway": [fields(row) for row in (
+                    configuration, sync,
+                    "event=APP_PAYLOAD,source_id=2,boot_id=3,frame_id=2,bytes=32",
+                    "event=V11_DATA_RX,result=accepted,session=8,frame_id=2,slot=0,source_id=2,client_boot=3,sf=7,fresh=1",
+                    "event=AIRTIME,window_limit_us=36000000,window_used_us=615424")],
+                "client": [fields(row) for row in (
+                    configuration, "event=V11_BEACON_RX,result=accepted,boot_id=8,frame_id=1,uptime_us=300000", tx,
+                    "event=AIRTIME,window_limit_us=18000000,window_used_us=60000")]}
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory, "plan.h")
+            plan.write_text("""inline constexpr char kHash[] = "0123456789ab";
+inline constexpr uint8_t kCeiling = 32;
+inline constexpr uint32_t kSyncStride = 2;
+inline constexpr uint32_t kGuardUs = 180000;
+inline constexpr uint64_t kHoldUs = 15000000ULL;
+inline constexpr uint8_t kAttemptLimit = 2;
+inline constexpr uint8_t kQueueRecords = 1;
+inline constexpr uint64_t kWindowUs = 3600000000ULL;
+inline constexpr uint64_t kGatewayLimitUs = 36000000ULL;
+inline constexpr uint64_t kClientLimitUs = 18000000ULL;
+inline constexpr Client kClients[] = {
+    {2, 60000, 7},
+};
+inline constexpr Slot kSlots[] = {
+    {0, 13000},
+};
+inline constexpr uint16_t kFrameStarts[] = {
+    0, 0, 1,
+};
+""", encoding="ascii")
+            meta = {"rf_profile": "ID_920_923", "evidence": "HOST"}
+
+            def score():
+                return {row.name: row.status for row in static_results(logs, [], [2], meta, None, None, plan)}
+
+            results = score()
+            for key in ("application_delivery", "plan_hash", "plan_slots", "sync_hold", "one_data_per_frame",
+                        "accounted_airtime", "sync_only"):
+                self.assertEqual(results[key], "PASS", key)
+            self.assertEqual(results["serial_schedule"], "not applicable")
+            self.assertEqual(results["acknowledgment"], "not applicable")
+            logs["client"][0]["plan_hash"] = "fedcba987654"
+            logs["client"][2]["uptime_us"] = "15500000"
+            logs["client"][2]["sf"] = "8"
+            logs["client"].append(dict(fields(tx), uptime_us="15800000"))
+            logs["client"][3]["window_used_us"] = "18000001"
+            results = score()
+            for key in ("plan_hash", "plan_slots", "sync_hold", "one_data_per_frame", "accounted_airtime"):
+                self.assertEqual(results[key], "FAIL", key)
+
     def test_wire9_span_timing_checks_repeats_open_counts_and_spacing(self):
         body = span.SpanBeacon(32, (((0, 9, 1),), ()))
         air = span.beacon_us(1, 2, repeats=1)
