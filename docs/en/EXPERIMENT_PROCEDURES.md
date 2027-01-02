@@ -238,7 +238,9 @@ and the comparison with static TDMA are NOT MEASURED.
    attempt at the same block. A lost DATA packet is a delivery result, and
    a Client with no arrival contributes its elapsed age from power-on.
 7. Use `capture_bench.py` as in [Save the results](BENCH_RUNBOOK.md#save-the-results),
-   giving one `--client` per Client in ascending ID order. Set
+   giving one `--client` per Client in ascending ID order. Start capturing
+   before the first Sync or Beacon and set `--seconds` to cover warm-up,
+   observation and a fixed trailing allowance for serial output. Set
    `case` to `mixed`, `scheduler` to `adaptive`, `rotation` or
    `static_tdma`, and `p1_queue_records` to the queue depth in the operator
    JSON. Join each capture with `capture_join.py` and run
