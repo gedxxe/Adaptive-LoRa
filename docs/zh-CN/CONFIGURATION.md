@@ -111,16 +111,10 @@ event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calen
 
 ## 修改设置
 
-修改在离线状态下进行，重启后生效。
-
-1. **网络。** 用 `tools/secure_provision.py` 生成新记录，用 `tools/install_secure_nvs.py` 安装，
-   步骤见[安装与现场测试](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、发射功率、载荷上限或区域配置时，
-   每块活动板卡都需要新的凭据代次。对已经运行过的网络，请按
-   [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作，该步骤同时延续会话号。
-2. **单块板卡。** 在配置模式下，`config set <键> <值>` 暂存修改，`config show` 显示修改，
-   `config save` 校验整条角色记录、写入并要求重启。控制台只写角色记录。使用 `AL08` 时，
-   四项绑定字段须保持该代次的值。重启后检查 `status`。运行中的板卡以 `secure_config_install_offline`
-   拒绝 `config save`。
+| 修改对象 | 操作 |
+|---|---|
+| 频率、发射功率、载荷上限或区域配置 | 用 `tools/secure_provision.py` 生成新代次，再用 `tools/install_secure_nvs.py` 安装到每块活动板卡。新网络按[首次配置](BENCH_RUNBOOK.md#provision-a-new-network)操作，已运行的网络按[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)延续会话号。 |
+| 单块板卡的角色记录 | 在配置模式下用 `config set <键> <值>` 暂存，`config show` 核对，`config save` 校验并保存。使用 `AL08` 时保留绑定字段的代次值。重启后查 `status`。运行中的板卡以 `secure_config_install_offline` 拒绝保存。 |
 
 <a name="deployment-profiles"></a>
 
@@ -227,7 +221,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
-两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，针对每个网络单独调优的固定时隙表，其数据比自适应模式更新鲜（`MODEL`）。该固定时隙表是模型中的基线，不是轮换模式。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，按网络调优的静态 TDMA 比自适应模式的数据更新鲜（`MODEL`）。代码和日志将这项模型基线称为 calendar。轮换模式用于板卡基线测试。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 

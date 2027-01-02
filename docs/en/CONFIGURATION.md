@@ -108,28 +108,16 @@ The console refuses a command without a change to the stored record:
 
 ## Changing a setting
 
-A change is made offline and takes effect after a reboot.
-
-1. **Network.** Generate new records with `tools/secure_provision.py` and
-   install them with `tools/install_secure_nvs.py`, as in the
-   [setup guide](BENCH_RUNBOOK.md#provision-a-new-network). A new frequency,
-   TX power, payload ceiling or regional profile needs a new credential
-   generation on every active board. For a network that already ran, follow
-   [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials),
-   which also carries the session number over.
-2. **One board.** In provisioning, `config set <key> <value>` stages a
-   change, `config show` prints it and `config save` validates the whole
-   role record, writes it and asks for a reboot. The console writes only the
-   role record. With `AL08`, keep the four bound fields at the values of the
-   generation. Check `status` after the reboot. A running board refuses
-   `config save` with `secure_config_install_offline`.
+| What changes | Procedure |
+|---|---|
+| Frequency, power, payload ceiling or regional profile | Create a new generation for every active board with `tools/secure_provision.py` and `tools/install_secure_nvs.py`. For a new network, [provision it](BENCH_RUNBOOK.md#provision-a-new-network). For an existing network, [replace credentials](OPERATIONS.md#replace-or-revoke-credentials) to carry over the session number. |
+| Role record on one board | In provisioning, use `config set <key> <value>` to stage and `config show` to check. `config save` validates and writes the role record. Keep `AL08` fields at their generation values. Reboot and check `status`. A running board refuses the save with `secure_config_install_offline`. |
 
 ## Deployment profiles
 
-A deployment profile is a JSON file that describes one network for
-`tools/secure_provision.py`. It holds no secrets. The tool checks the
-settings against the firmware rules for both roles and writes them into
-every record. The Gateway record always names the `application` workload.
+Give `tools/secure_provision.py` one JSON profile per network. It contains
+no secrets. The tool validates both roles and writes the settings into
+their records, using workload `application` for the Gateway.
 
 ```json
 {
@@ -162,29 +150,27 @@ every record. The Gateway record always names the `application` workload.
 | `workload` | No | Client workload, default `synthetic` |
 | `interval_ms` | No | Report interval, default 3000 |
 
-An unknown, missing or repeated field, a value outside its range, or a
-network that the regional profile does not permit stops the tool before it
-creates the output directory. `--check` in place of `--bin --out` validates
-the settings and writes nothing. For a rotation, use `--previous` and edit
-`revoke`.
+Use `--check` instead of `--bin --out` for validation with no writes.
+Missing, unknown, duplicate, out-of-range or prohibited settings stop
+generation before directory creation. For rotation, use `--previous`
+and edit `revoke`.
 
 ```sh
 python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
 ```
 
-[`tools/profiles/`](../../tools/profiles/) holds two examples: a bench pair
-under `US_FCC_15_249` at −5 dBm, and eight application Clients under
-`ID_920_923` at 921.5 MHz. Both assume a 2.0 dBi antenna. Confirm the
-frequency, EIRP and airtime for the site first. The third file,
-`site-template.json.example`, is blank, and the tool refuses it until its
-values are filled in.
+The [profiles directory](../../tools/profiles/) has a `US_FCC_15_249`
+bench pair at −5 dBm and eight `ID_920_923` application Clients at
+921.5 MHz, both assuming 2.0 dBi. Fill in `site-template.json.example`
+and confirm the permitted frequency, EIRP and airtime for the site.
 
-Without `--profile`, the options `--clients`, `--frequency-khz`,
-`--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi` and
-`--feeder-loss-db` are required, and `--payload-bytes`, `--workload`,
-`--interval-ms`, `--band-filter` and `--revoke` are optional. `--network` and
-`--gateway` default to 1. The tool refuses network options together with
-`--profile`.
+| Options without `--profile` | Fields |
+|---|---|
+| Required | `--clients`, `--frequency-khz`, `--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi`, `--feeder-loss-db` |
+| Optional | `--payload-bytes`, `--workload`, `--interval-ms`, `--band-filter`, `--revoke` |
+| Default to 1 | `--network`, `--gateway` |
+
+Use either the network options or `--profile`.
 
 ## Delivery mode
 
@@ -193,27 +179,20 @@ Without `--profile`, the options `--clients`, `--frequency-khz`,
 | Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
 | Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
 
-`alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for
-the header-only record to settle and returns `BUSY` to another submission. The mode changes only the Client: a Gateway stores the setting, but it accepts Clients of
-either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
-A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
-Check the partition table and the stored identity before trying again.
+`alora_fifo` holds plaintext payloads in 256 KiB at `0x680000`. A
+Client keeps the link off when storage is missing or unreadable, or
+its newest entry is damaged. It drops older damaged entries. A Gateway
+starts and shows `DELIVERY_MODE` `blocked` for these storage errors.
+Check the partition table and identity before retrying. At a 6 B ceiling
+the direct port returns `BUSY` while its header-only record is pending.
 
-`delivery on` and `delivery off` stop new samples, wait until the local
-pending samples are sent, store the setting and restart. The command for the
-current mode cancels a pending change. `health` shows the queue depth of a Client that is still
-sending.
+| Task | What to do |
+|---|---|
+| Change or cancel the mode | Send `delivery on` or `delivery off`. The board stops new submissions, sends pending records, saves and restarts. Sending the current mode cancels a pending change. Check Client queue depth with `health`. The Gateway accepts either Client mode. |
+| Change generation or network, node or Gateway ID | Drain the queues first. An old identity with stored records causes `delivery_store_unavailable`. An empty queue starts in default mode `on`; set `off` again if used. |
+| Roll back to firmware without record delivery | Set Clients to `off` first and the Gateway last. Keep the partition table and NVS. Use the old application only with matching application offsets. |
 
-Before a return to a firmware without record delivery, switch the Clients to
-`off` first and the Gateway last. Keep the new partition table and NVS, and use the older
-application image only if its application offsets are the same. Send all
-stored records before you install a new credential generation or change the
-network, node or Gateway ID. Stored records of the old identity stop the
-board with `delivery_store_unavailable`. With an empty queue the board
-starts, but in the default mode `on`, so set `off` again if the network uses
-it. Flash timing, wear and power-loss recovery on the board are NOT
-MEASURED.
+Flash timing, wear and power-loss recovery on the board are NOT MEASURED.
 
 ## Build options
 
@@ -239,7 +218,7 @@ sample time and uses an open slot only if it has no table slot in the whole span
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
 Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. In networks with joint disturbances that the rule had not seen, a fixed calendar tuned for each network has younger data than Adaptive Mode (`MODEL`). That calendar is a baseline of the model and not Rotation Mode. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+are NOT MEASURED on air. In networks with joint disturbances that the rule had not seen, tuned static TDMA has younger data than Adaptive Mode (`MODEL`). Code and logs call this model baseline the calendar. Rotation Mode is the board-test baseline. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
