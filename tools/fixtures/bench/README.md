@@ -1,9 +1,10 @@
 # Example captures from host tests
 
-The first four retained wire-v8 inputs for `tools/bench_acceptance.py` came from the native test
-`test_bench_acceptance`. The firmware link, security and log code ran on a
-PC with a simulated radio. Resets and transmission edges are simulated. The
-files are `HOST_SM` evidence, not a measurement.
+Use these captures to exercise `tools/bench_acceptance.py` on `HOST_SM`
+inputs. The first four directories retain wire-v8 captures from the native
+test `test_bench_acceptance`. The firmware link, security and log code ran
+on a PC with a simulated radio, including simulated resets and transmission
+edges.
 
 | Directory | Run |
 |---|---|
@@ -13,18 +14,26 @@ files are `HOST_SM` evidence, not a measurement.
 | `host-repeat` | One Client that sends a record again, once after a lost Beacon and once after its own reset |
 | `host-v11-reset` | Wire v11, complete firmware of one Gateway and one Client with `ID_920_923`, 2000 s, both boards reset at once. It has no `timing.csv`. |
 
-Score one of them from the repository root with a new CSV name:
+## Score a retained capture
+
+From the repository root, join and score the Rotation Mode capture with a
+new CSV name.
 
 ```sh
 python tools/capture_join.py tools/fixtures/bench/host-rotation --out frames.csv
 python tools/bench_acceptance.py tools/fixtures/bench/host-rotation frames.csv --timing tools/fixtures/bench/host-rotation/timing.csv
 ```
 
-To generate equivalent captures in the current wire format, create the four directories in a temporary
-directory, set `ADAPTIVE_LORA_BENCH_FIXTURE_DIR` to it and run
-`pio test -e native -f test_bench_acceptance`. The test writes the logs and `timing.csv`, but no
-`capture.json`. Make it from the retained one of the same name, with the size and SHA-256 of the new
-logs. Save this as a file and run it from the repository root with the temporary directory as argument:
+## Generate captures in the current wire format
+
+1. Create the four test directories under one temporary directory and set
+   `ADAPTIVE_LORA_BENCH_FIXTURE_DIR` to that parent.
+2. Run `pio test -e native -f test_bench_acceptance`. It writes the logs and
+   `timing.csv`.
+3. Create each `capture.json` from the retained manifest of the same name,
+   with the byte counts and SHA-256 values of the new logs. Save the script
+   below and run it from the repository root with the temporary directory
+   as its argument.
 
 ```python
 import hashlib, json, sys
