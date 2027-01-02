@@ -2,11 +2,14 @@
 
 [Home](../../README.md) · [Security policy](../../SECURITY.md) · [Operations](OPERATIONS.md) · [Protocol](SCHEDULED_LINK.md) · [Assurance](ASSURANCE.md)
 
-Threats to firmware `0.4.0-alpha.1`, wire v11 (`schedule_version=8`), the
-controls against them and what stays open. IEC 62443-4-2, IEC 62443-3-3
-and ETSI EN 303 645 were used as lists of topics. The project claims no
-conformity or security level under any of them, and nobody independent has
-assessed it.
+The trust boundaries and assumptions below define which threats the
+controls address in firmware `0.4.0-alpha.1`, wire v11
+(`schedule_version=8`). The requirements table traces those controls to
+host evidence, and the residual risks describe what remains open.
+
+IEC 62443-4-2, IEC 62443-3-3 and ETSI EN 303 645 supplied the topics.
+The project makes no claim of conformity or security level under any of
+them, and has had no independent assessment.
 
 ## System and trust boundaries
 
@@ -120,30 +123,6 @@ The list, the 216 slots, the rescue slot and its rule are inside the signed body
 | TH15 | Jamming, also of the open or rescue slots only | None. Health lines show the loss. | Open. If nobody answers in a span, its misses do not raise the SF, for at most two spans in a row. |
 | TH16 | T2 sends in open slots without a key | The checks of TH5. A packet without a valid tag is not acknowledged and does not use one of the 31 open acknowledgments. | Nothing is accepted. It can collide as in TH15, and each packet with a plausible header costs one tag check. |
 
-## Security requirements traceability
-
-The result of every row is a host test. The type of evidence is `HOST_SM`
-or a unit test of the module. Nothing in this table was checked on a board.
-A test shows the behavior for its cases, under the assumptions above.
-
-| ID | Requirement | Implementation | Tests |
-|---|---|---|---|
-| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid calendar | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
-| SR2 | The Gateway accepts DATA only under the key of the named Client. DATA is encrypted and authenticated. | `inspectSpanData`, `openSpanData` | `revoked_or_wrong_key_cannot_open_data`, `wire_round_trip_and_authenticated_data_fields`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
-| SR3 | An acknowledgment counts only for the matching DATA that the Client sent since its last Beacon | `SpanAttempts::acknowledged` | `ack_binds_span_count_slot_session_and_confirmation_at_tx`, `signed_old_beacon_pair_cannot_confirm_a_restarted_client` |
-| SR4 | No CCM key and nonce pair covers two plaintexts. The boot number is stored before its first use. | `allocateClientBoot`, `newBoot`, `sealSpanData` | `power_loss_after_counter_write_before_tx`, `a_counter_that_reads_back_wrong_is_never_used`, `new_counter_leaves_room_for_half_a_million_resets`, `incarnation_rollover_and_exhaustion` |
-| SR5 | A replay inside a session is refused or shifts the slot by at most the limit in TH2 | `receiveBeacon`, `receiveData` | `missed_beacon_replay_moves_data_at_most_by_the_tolerance`, `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers`, `replayed_packets_are_never_delivered` |
-| SR6 | Beacons of older Gateway sessions are refused across resets when the confirmed floor of the Client was saved | `confirmSession`, `inspectSpan` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
-| SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_renews_epoch_before_frame_wrap`, `gateway_session_numbers_persist_and_fail_closed`, wrap points in `test_recovery` |
-| SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` |
-| SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed`, `damaged_gateway_session_number_never_starts_again`. Not covered: damage that makes NVS drop the whole entry before it is read ([ERR-254](ERROR_LOG.md)) |
-| SR10 | Every parser refuses malformed input or decodes it without a change | `beacon_frame.h`, `secure_link.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_beacon_frame_v9`, libFuzzer targets in `tools/ci/fuzz/` |
-| SR11 | No key or payload bytes in the diagnostic log. The separate application output contains the samples. | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
-| SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` |
-| SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `data_to_an_unconfirmed_session_backs_off`, `test_fault_injection` |
-| SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
-| SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
-
 ## ESP32-S3 platform security
 
 The chip supports the following features. This build uses none of them,
@@ -163,6 +142,30 @@ on.
 Mbed TLS uses the AES, SHA and big-number hardware. The prebuilt SDK would
 write core dumps to flash. The firmware replaces those functions, and the
 link fails if the SDK writer is included.
+
+## Security requirements traceability
+
+Each row cites host evidence from `HOST_SM` or a module unit test.
+The evidence applies to the tested cases under the stated assumptions.
+Board checks are pending.
+
+| ID | Requirement | Implementation | Tests |
+|---|---|---|---|
+| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid schedule | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
+| SR2 | The Gateway accepts DATA only under the key of the named Client. DATA is encrypted and authenticated. | `inspectSpanData`, `openSpanData` | `revoked_or_wrong_key_cannot_open_data`, `wire_round_trip_and_authenticated_data_fields`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
+| SR3 | An acknowledgment counts only for the matching DATA that the Client sent since its last Beacon | `SpanAttempts::acknowledged` | `ack_binds_span_count_slot_session_and_confirmation_at_tx`, `signed_old_beacon_pair_cannot_confirm_a_restarted_client` |
+| SR4 | No CCM key and nonce pair covers two plaintexts. The boot number is stored before its first use. | `allocateClientBoot`, `newBoot`, `sealSpanData` | `power_loss_after_counter_write_before_tx`, `a_counter_that_reads_back_wrong_is_never_used`, `new_counter_leaves_room_for_half_a_million_resets`, `incarnation_rollover_and_exhaustion` |
+| SR5 | A replay inside a session is refused or shifts the slot by at most the limit in TH2 | `receiveBeacon`, `receiveData` | `missed_beacon_replay_moves_data_at_most_by_the_tolerance`, `relayed_beacons_shift_the_reference_slowly_and_the_client_recovers`, `replayed_packets_are_never_delivered` |
+| SR6 | Beacons of older Gateway sessions are refused across resets when the confirmed floor of the Client was saved | `confirmSession`, `inspectSpan` | `gateway_session_numbers_persist_and_fail_closed`, `client_session_floor_survives_a_reset`, `replayed_old_session_beacons_are_refused_by_the_session_floor` |
+| SR7 | Counters cannot wrap into reuse | Session renewal at the frame limit; session limit refuses | `gateway_renews_epoch_before_frame_wrap`, `gateway_session_numbers_persist_and_fail_closed`, wrap points in `test_recovery` |
+| SR8 | A stuck or biased entropy source keeps the radio off | `entropyHealthy`, `Crypto::initialEntropy` | `stuck_or_biased_entropy_keeps_the_radio_off`, `failed_read_and_invalid_provisioning_keep_radio_off` |
+| SR9 | Missing or damaged credentials or profile keep the radio off. An unreadable or used-up Gateway session number stops the Gateway from sending. | `SecureLink::load`, `validateConfig`, `newBoot` | `failed_read_and_invalid_provisioning_keep_radio_off`, `invalid_or_newer_records_fail_closed`, `gateway_session_numbers_persist_and_fail_closed`, `damaged_gateway_session_number_never_starts_again`. Not covered: damage that makes NVS drop the whole entry before it is read ([ERR-254](ERROR_LOG.md)) |
+| SR10 | Every parser refuses malformed input or decodes it without a change | `beacon_frame.h`, `secure_link.cpp`, `device_config.cpp`, `provisioning_console.cpp`, `SecureLink::load` | `test_fuzz` (five targets, seeded), `test_beacon_frame_v9`, libFuzzer targets in `tools/ci/fuzz/` |
+| SR11 | No key or payload bytes in the diagnostic log. The separate application output contains the samples. | `SerialLogger` fields | `secure_logs_carry_no_payload_or_credential_bytes` |
+| SR12 | Installation cannot restore an older generation or a revoked Client without an explicit override; images match their manifest | `secure_provision.py`, `install_secure_nvs.py` (`check_lineage`, `verified_manifest`) | `LineageTests`, `test_manifest_records_lineage_revocations_and_digests`, `test_install_refuses_a_generation_that_does_not_descend_from_the_board` |
+| SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `data_to_an_unconfirmed_session_backs_off`, `test_fault_injection` |
+| SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
+| SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
 
 ## Residual risks
 

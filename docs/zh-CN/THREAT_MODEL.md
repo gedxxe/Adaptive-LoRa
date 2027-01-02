@@ -2,8 +2,10 @@
 
 [首页](../../README.zh-CN.md) · [安全政策（英文）](../../SECURITY.md) · [操作](OPERATIONS.md) · [协议](SCHEDULED_LINK.md) · [保障（英文）](../en/ASSURANCE.md) · [English](../en/THREAT_MODEL.md)
 
-本文列出固件 `0.4.0-alpha.1`、空口 v11（`schedule_version=8`）的威胁、防护和剩余风险。
-IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目未声明符合这些标准，也未经独立评估。
+下文的信任边界和假设界定了固件 `0.4.0-alpha.1`、空口 v11（`schedule_version=8`）所针对的威胁。
+需求追踪表给出各项防护的主机证据，剩余风险一节列出仍待处理或已接受的风险。
+
+IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用于确定讨论议题。项目未声明符合这些标准，也未经独立评估。
 
 <a name="system-and-trust-boundaries"></a>
 
@@ -91,11 +93,28 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 | TH15 | 无线干扰，包括仅干扰开放时隙或救援时隙 | 无防护，健康日志显示丢失。风险仍在。若一个跨度内无人应答，其丢失不会提高 SF，最多连续两个跨度。 |
 | TH16 | 无密钥者在开放时隙发送 | 无有效标签时不接收，也不占 31 个开放确认之一。仍可能冲突，且合理的报头可能触发标签校验。 |
 
+<a name="esp32-s3-platform-security"></a>
+
+## ESP32-S3 平台安全
+
+研究镜像关闭 Secure Boot、闪存和 NVS 加密、回滚保护以及 JTAG 和下载模式的永久禁用功能（ADR-074）。
+这些功能需要 eFuse 或安全启动支持。本项目不写 eFuse。检测到 Secure Boot、安全下载或闪存加密时，安装器停止。
+
+| 芯片功能 | 对应机制 |
+|---|---|
+| Secure Boot v2 | RSA-3072，三个密钥摘要 |
+| 闪存加密 | XTS-AES-128 或 256 |
+| NVS 加密 | eFuse HMAC 密钥或闪存加密 |
+| 回滚防护 | eFuse 中的 `secure_version` |
+| 禁用 JTAG 和下载模式 | eFuse 位 |
+
+Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存转储函数，若 SDK 的原始写入函数仍参与链接，构建失败。
+
 <a name="security-requirements-traceability"></a>
 
 ## 安全需求追踪
 
-证据来自模块测试或 `HOST_SM`，适用于测试用例和上述假设。完整实现和用例见[英文追踪表](../en/THREAT_MODEL.md#security-requirements-traceability)。
+每项要求都列出模块测试或 `HOST_SM` 证据，适用于上述假设下的测试用例。完整实现和用例见[英文追踪表](../en/THREAT_MODEL.md#security-requirements-traceability)。
 
 | 编号 | 要求 | 实现与检查 |
 |---|---|---|
@@ -114,23 +133,6 @@ IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用作议题清单。项目
 | SR13 | 队列、空口时间和验签前检查受所述限制 | 固定容量、空口时间账户、头部检查和会话退避。见 `test_delivery` 和 `test_fault_injection`。 |
 | SR14 | 每个客户端密钥独立生成，并绑定其角色及 ID | `test_matching_credentials_bound_to_role_and_revocation`。 |
 | SR15 | 控制台不能写凭据，输入行不得超过上限 | `ProvisioningConsole`、`FirmwareRuntime` 和主机控制台测试。 |
-
-<a name="esp32-s3-platform-security"></a>
-
-## ESP32-S3 平台安全
-
-研究镜像关闭 Secure Boot、闪存和 NVS 加密、回滚保护以及 JTAG 和下载模式的永久禁用功能（ADR-074）。
-这些功能需要 eFuse 或安全启动支持。本项目不写 eFuse。检测到 Secure Boot、安全下载或闪存加密时，安装器停止。
-
-| 芯片功能 | 对应机制 |
-|---|---|
-| Secure Boot v2 | RSA-3072，三个密钥摘要 |
-| 闪存加密 | XTS-AES-128 或 256 |
-| NVS 加密 | eFuse HMAC 密钥或闪存加密 |
-| 回滚防护 | eFuse 中的 `secure_version` |
-| 禁用 JTAG 和下载模式 | eFuse 位 |
-
-Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存转储函数，若 SDK 的原始写入函数仍参与链接，构建失败。
 
 <a name="residual-risks"></a>
 
