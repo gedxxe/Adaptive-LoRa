@@ -175,6 +175,7 @@ Board checks are pending.
 | RR8 | IDs, sizes, times, SF and the announced sample time are visible on air | The schedule needs them | Accepted |
 | RR9 | No signed firmware, and no update of firmware or credentials over the air | Not part of the prototype | Depends on Secure Boot |
 | RR10 | The console has no password | Physical access already exposes the flash | As RR1 |
+| RR11 | In static TDMA Mode a Client never confirms a session, so its stored floor does not rise. After a restart it follows any correctly signed Sync whose session is not below the stored floor, also a recorded one, and sends by its plan until the hold ends. The protection of TH3 is then weaker than in Adaptive and Rotation Mode. | The Gateway sends no acknowledgments in this mode, so the Client gets no echo of its tag | Accepted for comparison tests only ([ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image)). Do not deploy this image. |
 
 Security checks on boards have not run.
 [Procedure](OPERATIONS.md#security-checks)
