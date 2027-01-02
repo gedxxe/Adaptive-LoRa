@@ -2,15 +2,14 @@
 
 [Home](../../README.md) · [Configuration](CONFIGURATION.md) · [Protocol](SCHEDULED_LINK.md) · [Setup and field test](BENCH_RUNBOOK.md) · [简体中文](../zh-CN/RF_PROFILES.md)
 
-Every role record names a regional RF profile. The firmware checks the
-record against the profile and the board before the radio starts, and counts
-every transmission against the airtime limits of the profile. Without a
-valid profile the radio stays off.
+Choose a profile for the board and site, then use the startup checks below
+to interpret any refusal. Every role record needs a valid profile before
+the firmware enables the radio. Each transmission counts against that
+profile's airtime limits.
 
-These checks do not establish regulatory compliance. Type approval, spurious
-emissions, licence conditions and the installed antenna are the
-responsibility of the operator. Confirm the permitted frequency, EIRP and
-airtime for the site.
+Confirm the permitted frequency, EIRP and airtime for the site. The operator
+is responsible for type approval, spurious emissions, licence conditions
+and the installed antenna. The firmware checks cover the limits it stores.
 
 ## Profiles
 
@@ -27,9 +26,7 @@ holds the same values with a source for each limit, and the
 | `US_FCC_15_247_FHSS`, 2 | 902–928 MHz | ≤ 500 kHz (20 dB) | 36 / 36 dBm, derived | 30 dBm, reduced dB for dB above 6 dBi antenna gain | 0.4 s per channel in 20 s, at least 50 channels | `rf_hopping_required`: the firmware uses one channel |
 | `EU_868_SRD`, 2 | 868.0–868.6 MHz | Channel inside the band | 16.1 / 16.1 dBm, derived | none | Duty cycle 1 % over 1 h | `rf_band_outside_board`: outside the 902–928 MHz RF variant |
 
-All four rows are marked verified, which means that each limit has a source
-below. The table shows the limits that the firmware stores. The clauses
-below can offer other combinations: for § 15.247 the firmware stores the 500
+All four rows are marked verified because every limit has a [source](#sources). The table shows the limits that the firmware stores. The cited clauses can offer other combinations. For § 15.247 the firmware stores the 500
 kHz ceiling together with the 50-channel rule, which the regulation applies
 below 250 kHz. A record must name one profile, and no profile is the
 default. A record with an older revision keeps the radio off.
@@ -47,30 +44,6 @@ huruf A angka 3 defines a Gateway as a device with a backhaul of another
 technology, so the Gateway role of the firmware alone does not show that the
 26 dBm limit applies to a board.
 [Decree](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf)
-
-### Sources
-
-The documents were retrieved on 2026-12-12 from the regulator or the
-standards body and compared with this page again on 2026-12-26. The
-Indonesian decree is a scan, and its table was read from the page images. On
-2026-12-26 the EUR-Lex page did not open. Its band 48 row and its one-hour
-duty-cycle definition were compared with the text of the amending
-Implementing Decision (EU) 2025/105. On 2026-12-31 every document of the table opened, also the EUR-Lex page, and
-the limits agree with it.
-
-| Profile | Limit | Document and clause |
-|---|---|---|
-| `ID_920_923` | Band, channel width, EIRP, duty cycle | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS ≤ 100 mW EIRP, Gateway/BS ≤ 400 mW EIRP, ≤ 250 kHz, Uplink ≤ 1 %, Downlink ≤ 1 %. [postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | Duty-cycle window | The same decree, Bab III angka 3 huruf c, refers to ETSI EN 300 220-1. V3.1.1 (2017-02), clauses 5.4.1 and 5.4.2: 1 hour unless otherwise specified. [etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | Class licence | PM 2/2023 Pasal 11 requires certified equipment that meets the technical standard. PM 2/2025 Pasal I angka 2 replaces the annexes, and Lampiran II bagian II nomor 2 keeps the 920–923 MHz row. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
-| `US_FCC_15_249` | Band, field strength | 47 CFR (10-1-25 Edition) 15.249(a) and (c): 902–928 MHz, 50 mV/m at 3 m. EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm in the far field, rounded down to −1.3 dBm. This conversion is not regulatory text. Compliance is a field-strength measurement. [§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
-| `US_FCC_15_249` | Other limits | § 15.249 sets no separate limit for channel width, conducted power, dwell, duty cycle, hopping or listen before talk (LBT). § 15.249(d) covers out-of-band emissions. Equipment authorization for both US routes: [§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
-| `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | § 15.247(a)(1)(i): at least 50 channels and 0.4 s per channel in 20 s below 250 kHz (20 dB width); at least 25 channels and 0.4 s in 10 s from 250 kHz to 500 kHz. § 15.247(b)(2) and (b)(4): 1 W conducted with at least 50 channels, reduced dB for dB above 6 dBi. [§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
-| `EU_868_SRD` | Band, power, access | Decision 2006/771/EC, Annex, Table 2, band 48: 868–868.6 MHz, 25 mW ERP, and the 1 % duty-cycle option over one hour. 25 mW ERP is 16.1 dBm EIRP with 2.15 dB dipole gain, rounded down. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
-
-**ANALYTICAL.** The 237 B Beacon at SF9 takes 1.168 s and the 113 B DATA
-packet at SF10 takes 1.108 s. Both exceed 0.4 s under § 15.247(a)(1)(i), so hopping alone would not permit them. The
-digital-modulation route of § 15.247(a)(2) requires a measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
 
 ## Checks before the radio starts
 
@@ -101,28 +74,13 @@ The 1.0 dB allowance is a provisional assumption. The conducted power is NOT
 MEASURED. Replace the allowance with the largest excess found in the
 [bench validation](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench).
 
-## Airtime engine
+## Schedule feasibility
 
-[`include/lora_airtime.h`](../../include/lora_airtime.h) computes time on air
-for payloads of 0–255 B, SF5–SF12, the ten SX1262 LoRa bandwidths, CR
-4/5–4/8, any preamble length, CRC on or off, explicit or implicit header,
-and low-data-rate optimization automatic (symbols of at least 16.384 ms) or
-forced. It follows section 6.1.4 of the SX1261/2 datasheet and AN1200.13,
-with 6.25 synchronization symbols and no "+8" term at SF5 and SF6. Each
-bandwidth is 500 kHz divided by an integer, so every result is a whole
-number of microseconds.
-
-Two independent computations checked it on the host:
-
-- `tools/lora_airtime.py`, with rational arithmetic, agrees on 3,932,160
-  points: SF5–SF12, 10 bandwidths, CR 4/5–4/8, preamble 1, 8, 12 and 65535,
-  CRC, header, three optimization modes and 0–255 B (digest
-  `0xCE7D839B6343B31C`).
-- RadioLib 7.8.1 agrees at 31.25, 62.5, 125, 250 and 500 kHz in a grid of
-  327,680 cases. At the other five bandwidths RadioLib rounds the symbol
-  time, with a largest difference of 359,730 µs at 7.8 kHz. The firmware
-  uses 125 kHz only.
-  [Log](../../logs/test/iteration-054-rf-airtime-airtime-crosscheck.log)
+At boot the admission case uses a Beacon with one slot, one ACK bit and one
+tag echo, and DATA at the configured ceiling and maximum SF. Each radio checks
+its packet airtime plus the 2 s watchdog reserve. Errors are
+`schedule_invalid_network`, `schedule_gateway_frame_exceeds_access_rule`
+or `schedule_client_frame_exceeds_access_rule`.
 
 ## Airtime accounting
 
@@ -165,14 +123,6 @@ started frames (`reserved_tx_us`), their schedule time (`calendar_us`),
 `refused`, `frames_deferred`, `available_us` and `airtime_wait`. The display
 shows `AIR WAIT`. `RF_PROFILE` can show `tx_allowed=1` while no airtime is
 available.
-
-## Schedule feasibility
-
-At boot the admission case uses a Beacon with one slot, one ACK bit and one
-tag echo, and DATA at the configured ceiling and maximum SF. Each radio checks
-its packet airtime plus the 2 s watchdog reserve. Errors are
-`schedule_invalid_network`, `schedule_gateway_frame_exceeds_access_rule`
-or `schedule_client_frame_exceeds_access_rule`.
 
 ## Beacon pacing
 
@@ -255,5 +205,52 @@ The radio is half duplex. After TX_DONE or an error the link starts receiving at
 next loop, or after 1 s if the start fails. A transmission that passes the 2 s timeout
 is charged in full. The DIO1 interrupt only stores a timestamp. Turnaround, retune,
 IRQ latency, BUSY time and drift are NOT MEASURED.
-[Calendar](SCHEDULED_LINK.md#schedule-timing) ·
+[Schedule timing](SCHEDULED_LINK.md#schedule-timing) ·
 [Timing procedure](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+
+## Airtime engine
+
+[`include/lora_airtime.h`](../../include/lora_airtime.h) computes time on air
+for payloads of 0–255 B, SF5–SF12, the ten SX1262 LoRa bandwidths, CR
+4/5–4/8, any preamble length, CRC on or off, explicit or implicit header,
+and low-data-rate optimization automatic (symbols of at least 16.384 ms) or
+forced. It follows section 6.1.4 of the SX1261/2 datasheet and AN1200.13,
+with 6.25 synchronization symbols and no "+8" term at SF5 and SF6. Each
+bandwidth is 500 kHz divided by an integer, so every result is a whole
+number of microseconds.
+
+Two independent computations checked it on the host:
+
+- `tools/lora_airtime.py`, with rational arithmetic, agrees on 3,932,160
+  points: SF5–SF12, 10 bandwidths, CR 4/5–4/8, preamble 1, 8, 12 and 65535,
+  CRC, header, three optimization modes and 0–255 B (digest
+  `0xCE7D839B6343B31C`).
+- RadioLib 7.8.1 agrees at 31.25, 62.5, 125, 250 and 500 kHz in a grid of
+  327,680 cases. At the other five bandwidths RadioLib rounds the symbol
+  time, with a largest difference of 359,730 µs at 7.8 kHz. The firmware
+  uses 125 kHz only.
+  [Log](../../logs/test/iteration-054-rf-airtime-airtime-crosscheck.log)
+
+## Sources
+
+The documents were retrieved on 2026-12-12 from the regulator or the
+standards body and compared with this page again on 2026-12-26. The
+Indonesian decree is a scan, and its table was read from the page images. On
+2026-12-26 the EUR-Lex page did not open. Its band 48 row and its one-hour
+duty-cycle definition were compared with the text of the amending
+Implementing Decision (EU) 2025/105. On 2026-12-31 every document of the table opened, also the EUR-Lex page, and
+the limits agree with it.
+
+| Profile | Limit | Document and clause |
+|---|---|---|
+| `ID_920_923` | Band, channel width, EIRP, duty cycle | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2: End Node/SS ≤ 100 mW EIRP, Gateway/BS ≤ 400 mW EIRP, ≤ 250 kHz, Uplink ≤ 1 %, Downlink ≤ 1 %. [postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
+| `ID_920_923` | Duty-cycle window | The same decree, Bab III angka 3 huruf c, refers to ETSI EN 300 220-1. V3.1.1 (2017-02), clauses 5.4.1 and 5.4.2: 1 hour unless otherwise specified. [etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
+| `ID_920_923` | Class licence | PM 2/2023 Pasal 11 requires certified equipment that meets the technical standard. PM 2/2025 Pasal I angka 2 replaces the annexes, and Lampiran II bagian II nomor 2 keeps the 920–923 MHz row. [PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
+| `US_FCC_15_249` | Band, field strength | 47 CFR (10-1-25 Edition) 15.249(a) and (c): 902–928 MHz, 50 mV/m at 3 m. EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm in the far field, rounded down to −1.3 dBm. This conversion is not regulatory text. Compliance is a field-strength measurement. [§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
+| `US_FCC_15_249` | Other limits | § 15.249 sets no separate limit for channel width, conducted power, dwell, duty cycle, hopping or listen before talk (LBT). § 15.249(d) covers out-of-band emissions. Equipment authorization for both US routes: [§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
+| `US_FCC_15_247_FHSS` | Channels, dwell, width, power, antenna | § 15.247(a)(1)(i): at least 50 channels and 0.4 s per channel in 20 s below 250 kHz (20 dB width); at least 25 channels and 0.4 s in 10 s from 250 kHz to 500 kHz. § 15.247(b)(2) and (b)(4): 1 W conducted with at least 50 channels, reduced dB for dB above 6 dBi. [§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
+| `EU_868_SRD` | Band, power, access | Decision 2006/771/EC, Annex, Table 2, band 48: 868–868.6 MHz, 25 mW ERP, and the 1 % duty-cycle option over one hour. 25 mW ERP is 16.1 dBm EIRP with 2.15 dB dipole gain, rounded down. [EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
+
+**ANALYTICAL.** The 237 B Beacon at SF9 takes 1.168 s and the 113 B DATA
+packet at SF10 takes 1.108 s. Both exceed 0.4 s under § 15.247(a)(1)(i), so hopping alone would not permit them. The
+digital-modulation route of § 15.247(a)(2) requires a measured 6 dB bandwidth of at least 500 kHz, which BW125 does not have.
