@@ -165,7 +165,7 @@ replace with a measurement.
 | Clock guard of a table slot | 1.5 to 48 ms | 2 × 100 ppm of the time since the Beacon, 1.5 ms for each frame of the span | Provisional |
 | Clock guard of an open slot | 48 ms, with the work 188 ms | 2 × 100 ppm of 240 s | Provisional |
 | Added to a reserved open slot | 168 ms | 2 × 60 ms launch window of the Beacons + 48 ms clocks | From provisional terms |
-| Room left in the rescue slot | 653.9 ms at 32 B | The two reserved slots less one SF10 slot with its 140 ms | From provisional terms |
+| Room left in the rescue slot | 653.9 ms at 32 B | The two reserved open slots less one SF10 slot with its 140 ms | From provisional terms |
 | Gap after the Beacon | 340 ms | 300 ms verification + 40 ms | From provisional terms |
 | Preparation of the next Beacon | 220 ms | 200 ms signature + 20 ms retune | From provisional terms |
 | Tail after the last slot | 400 ms | Assumed | Provisional |
@@ -174,7 +174,7 @@ replace with a measurement.
 | Hardware TX timeout | 2 s | Longest packet, a Beacon of 1.168 s | Checked at build time for DATA |
 
 A table slot is at most 240 s after its Beacon, and a reserved open slot at most 480 s after the last Beacon that
-the Client heard. The full clock guard covers 100 ppm over 240 s in both directions, and a reserved slot has it twice.
+the Client heard. The full clock guard covers 100 ppm over 240 s in both directions, and a reserved open slot has it twice.
 The rescue slot covers the same error over 2,400 s. With a clock estimate the same room can cover up to 4 h, depending on the Beacon baseline. [Rescue budget](../research/README.md#rescue-slot) · [Clock estimate](SCHEDULED_LINK.md#measured-clock)
 
 The prediction of the next Beacon drifts over

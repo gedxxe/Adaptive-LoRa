@@ -50,7 +50,7 @@ The development runs reuse networks. Use the record for the replay command, arm 
 
 ## Iteration 096 queue judgement
 
-To verify the archived judgement tables, follow the [record check](../../logs/test/iteration-096-default-queue.md#reproduction). Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the baseline comparison alone. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
+To verify the archived judgement tables, follow the [record check](../../logs/test/iteration-096-default-queue.md#reproduction). Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the static TDMA comparison alone, using its archived calendar arm identifier. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
 
 ## Independent stable-periodic model
 

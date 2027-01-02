@@ -8,9 +8,9 @@ One Gateway with a single radio polls a registry of up to 128 Clients on one LoR
 
 The Gateway broadcasts a signed SF9 Beacon covering a span of 2 to 32 frames of 7.5 s each. The Beacon grants slots and acknowledges DATA from the previous span. Clients send encrypted DATA at the assigned SF. New readings go first, with regular turns for stored readings (ADR-126). Unscheduled Clients can use SF9 open slots, and Adaptive Mode can provide an SF10 rescue slot. A Client accepts acknowledgment of a matching attempt and requires a tag echo while its boot is unconfirmed.
 
-### The two modes
+### Build modes
 
-Adaptive Mode (`heltec_wifi_lora_32_V3_secure`) chooses the shortest affordable span of up to 8 frames that serves known demand. For longer spans it weighs slots against the square of the gap to the next Beacon. Rotation Mode (`heltec_rotation`) fills slots in registry order. [Slot selection and SF](../en/SCHEDULED_LINK.md#slot-selection)
+Adaptive Mode (`heltec_wifi_lora_32_V3_secure`) chooses the shortest affordable span of up to 8 frames that serves known demand. For longer spans it weighs slots against the square of the gap to the next Beacon. Rotation Mode (`heltec_rotation`) fills slots in registry order. Static TDMA (`heltec_static_tdma`) uses a plan in flash for comparison tests. [Slot selection and SF](../en/SCHEDULED_LINK.md#slot-selection)
 
 ### Scope
 
@@ -200,13 +200,16 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 | Term | Meaning |
 |---|---|
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
-| Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames |
-| Table, table slot | The Beacon's entries. Each table slot serves one Client. A repeating entry gives several slots. |
-| Open slot, reserved slot | A slot at SF9 in the free time of a frame. Two are reserved for use after a missed Beacon. In a rescue frame one SF10 slot takes their place. [Rules](../en/SCHEDULED_LINK.md#rescue-slot) |
-| Sent Beacon | A Beacon that was completed in time. A turn in the code. |
+| Schedule, span | A schedule assigns slots. A span is the 2 to 32 frames covered by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames. |
+| Beacon table, table slot | The Beacon's slot assignments. Each table slot serves one Client. A repeating entry gives a Client one slot in each of several frames. The code also calls the Beacon table a roster. |
+| Open slot, reserved open slot, rescue slot | An open slot at SF9 has no assigned Client. Two are reserved for use after a missed Beacon. In a rescue frame one SF10 rescue slot takes their place. [Rules](../en/SCHEDULED_LINK.md#rescue-slot) |
+| Beacon, sent Beacon, sync | A Beacon is the signed control packet. A sent Beacon was completed in time and counts as a turn in the code. A sync is the Beacon that static TDMA sends for timing. |
+| Static TDMA, plan | Static TDMA assigns slots before operation. The plan is the slot table in flash. The model engine and archived results use calendar identifiers for the static TDMA baseline. |
+| Sample, record, queue | A sample is a reading from the application. A record carries a sample and its delivery identity. The queue holds records pending transmission or acknowledgment according to the mode. |
+| Data age | Time since generation of the latest sample received. Age at delivery is measured when a sample arrives. |
+| Airtime limit, airtime account | The limit constrains transmission time. The account tracks airtime to enforce the limit. |
 | Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |
 | Registry, position | The list of up to 128 Client IDs that a Gateway serves. Position is a Client's index in that list. |
-| Roster | The table of one Beacon. A Client can be in it several times, once for each frame. |
 | Poll | One table slot of a given Client that the Gateway listened to. The SF policy counts polls, not seconds. |
 | Poll gap, delivery gap | Poll gap is the number of frames between two polls of a Client. Delivery gap is the time between two accepted DATA packets. |
 | Sweep | One pass of Rotation Mode over the whole registry |

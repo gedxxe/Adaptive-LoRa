@@ -20,11 +20,11 @@ Adaptive-LoRa 是一套 LoRa 研究固件。一台网关从登记表中的客户
 
 一个 Beacon 覆盖的 2 至 32 帧称为*跨度*，时长为 15 至 240 s。延长 Beacon 的发送间隔可节省网关的空口时间，但也会推迟确认和调整时隙的时机。发送前，网关在八帧以内寻找满足空口时间限额、又能服务所有已知到期读数的最短跨度。如果找不到，就在可用时隙数和距下一个 Beacon 的时间之间权衡。逐项列出时隙的表无法满足需求时，Beacon 也可以发送一份紧凑名单，由各块板卡据此算出时隙。
 
-![空口 v11 在没有限制和限制为 1 % 时的跨度和帧，两部分的时间比例不同](docs/research/figures/adaptive-frame.svg)
+![空口 v11 在没有空口时间限额和限额为 1 % 时的跨度和帧，两部分的时间比例不同](docs/research/figures/adaptive-frame.svg)
 
 每帧末尾设有开放时隙，供尚未分到时隙的客户端使用。在自适应模式下，一直漏收 Beacon 的客户端还可按时序和空口时间规则使用 SF10 的*救援时隙*。救援时隙何时可用，以客户端最后一次收到的 Beacon 为准。[开放时隙和救援时隙](docs/zh-CN/SCHEDULED_LINK.md#rescue-slot)
 
-默认的闪存队列最多存八条读数，队列中的读数会保留到得到确认为止。新读数优先发送，旧读数也会定期在救援时隙之外获得发送机会。只需要最新读数的应用可以选用容量为一条的队列。[`LATEST_VALUE` 和队列规则](docs/zh-CN/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)
+默认的闪存队列最多存八条记录，队列中的记录会保留到得到确认为止。新样本优先发送，旧记录也会定期在救援时隙之外获得发送机会。只需要最新读数的应用可以选用容量为一条的队列。[`LATEST_VALUE` 和队列规则](docs/zh-CN/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)
 
 固件和模型用同一份代码计算报文长度、时隙表、SF 和空口时间。回放网关日志可以验证板卡和主机选出的时隙是否一致。研究报告给出了调度算法、等待分配时隙的理论上界，以及与既有工作的比较。[调度规则（英文）](docs/research/README.md#5-adaptive-schedule) · [等待上界（英文）](docs/research/README.md#bound-on-the-wait) · [既有工作（英文）](docs/research/README.md#what-is-new)
 
@@ -34,7 +34,7 @@ Adaptive-LoRa 是一套 LoRa 研究固件。一台网关从登记表中的客户
 
 计划 9 将空口 v11 与*静态 TDMA* 比较。静态 TDMA 在运行前分配固定时隙，根据初始链路和上报周期为各个网络分别调优。v11 对所有网络采用同一规则，在运行中学习这些信息。静态 TDMA 可以不等确认就重复发送，也可以在发出后丢弃读数。代码和存档日志把这个基线称为 calendar。
 
-验证性研究（`MODEL`）覆盖 20 个此前未见的网络，每个网络有 40 至 128 个客户端，使用 24 个配对种子。链路漂移、接收门限提高、突发干扰和额外的 Beacon 丢失同时发生。场景、种子和判定规则在运行前已确定。同一网络内，客户端与网关的发射时间限额相同。
+验证性研究（`MODEL`）覆盖 20 个此前未见的网络，每个网络有 40 至 128 个客户端，使用 24 个配对种子。链路漂移、接收门限提高、突发干扰和额外的 Beacon 丢失同时发生。场景、种子和判定规则在运行前已确定。同一网络内，客户端与网关的空口时间限额相同。
 
 数据年龄是从最新收到的读数采集时算起的时间，以该客户端的上报周期为单位。表中是配对年龄之比的几何平均，每个网络权重相同。比值大于 1 表示空口 v11 的数据更旧。
 
@@ -47,7 +47,7 @@ Adaptive-LoRa 是一套 LoRa 研究固件。一台网关从登记表中的客户
 
 采用默认队列时，v11 在 18 个网络中的数据比静态 TDMA 更旧，另两个网络的结果未定。v11 送达 45.3 % 的读数，静态 TDMA 则为 58.7 %。送达时的平均年龄分别为 481 s 和 64 s。只保留最新读数时，v11 在两个网络中更新鲜，在 14 个网络中更旧，其余四个未定。[计划 9 完整结果及区间（英文）](docs/research/README.md#wire-v11-in-unseen-networks-plan-9)
 
-弱链路会影响时隙的使用。客户端漏收 Beacon，就用不上这次跨度分配给它的时隙。静态 TDMA 同步一次后，最长还能沿用原时隙 2 h。验证性研究衡量的是多种因素的综合影响，后续开发试验发现 SF9 Beacon 丢失和救援时隙冲突各造成了一部分差距。[后续试验记录（英文）](logs/test/iteration-095-weak-client-cause.md)
+弱链路会影响时隙的使用。客户端漏收 Beacon，就用不上这次跨度分配给它的时隙。在模型中，静态 TDMA 的客户端收到同步 Beacon 后，最长还能沿用原时隙 2 h。验证性研究衡量的是多种因素的综合影响，后续开发试验发现 SF9 Beacon 丢失和救援时隙冲突各造成了一部分差距。[后续试验记录（英文）](logs/test/iteration-095-weak-client-cause.md)
 
 稳定网络中的差距较小，哪种设计更好取决于网络。在另一些开发试验中，经调优的纯 ALOHA 数据更新鲜，但送达的读数更少。报告还给出了早期格式的比较，以及队列和时隙规划规则的代价。[开发试验（英文）](docs/research/README.md#wire-v11-development-results) · [稳定网络和 ALOHA（英文）](docs/research/README.md#wire-v11-in-the-networks-of-plan-7) · [早期比较（英文）](docs/research/README.md#joint-disturbances-plan-8) · [结论及证据（英文）](docs/research/CLAIMS.md)
 
@@ -83,9 +83,9 @@ python -m tools.plan9_record --check
 
 <a name="mode-comparison"></a>
 
-### 两种模式
+### 构建模式
 
-自适应模式（Adaptive Mode）是默认模式。轮换模式（Rotation Mode，`heltec_rotation`）沿用相同的报文格式和安全机制，按登记表顺序给每个客户端分配一个时隙。轮换模式不使用声明的读数时间、紧凑名单或救援时隙，在板卡测试中用作基线。[两种模式的规则](docs/zh-CN/SCHEDULED_LINK.md#slot-selection)
+自适应模式（Adaptive Mode）是默认模式。轮换模式（Rotation Mode，`heltec_rotation`）沿用相同的报文格式和安全机制，按登记表顺序给每个客户端分配一个时隙。轮换模式不使用声明的读数时间、紧凑名单或救援时隙，在板卡测试中用作基线。静态 TDMA（`heltec_static_tdma`）使用闪存中的时隙计划进行对比试验。[两种模式的规则](docs/zh-CN/SCHEDULED_LINK.md#slot-selection)
 
 ![八个客户端在轮换模式与自适应模式下的时隙表示例，以及十二个客户端的名单示例](docs/research/figures/adaptive-slots.svg)
 
