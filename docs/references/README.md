@@ -1,10 +1,6 @@
 # References and figure sources
 
-The [research report](../research/README.md) gives the related work on age
-of information and LoRa scheduling. This page lists the four papers behind
-the frame design, the board references, prices and the source of every figure. The
-papers are not in the repository. Local copies belong in
-`paper-references/`, which Git ignores.
+Use the [research report](../research/README.md#references) for numbered citations and the table below for the sources behind the frame design. The search notes record which works were read and which sources still need checking before submission. The hardware links and figure source register point to the inputs used in the repository. Keep local papers in `paper-references/`, which Git ignores.
 
 ## Papers behind the frame design
 
@@ -43,10 +39,12 @@ pp. 12284–12293, Oct. 2024.
 
 ## Literature search
 
-The [related work](../research/README.md#related-work) rests on a targeted
-search of 26 to 28 December 2026 for work from 2018 to 2026, with older sources where
-a method started there. It used a general web search tool, Consensus, OpenAlex, Crossref
-and the arXiv API with these strings:
+The [related work](../research/README.md#related-work) uses a targeted search carried out from 26 to 31 December 2026. The search covered 2018 to 2026, with older sources for the first description of a method. General web search, Consensus, OpenAlex, Crossref and the arXiv API supplied leads. DataCite, HAL and Europe PMC supplied some records. The scope was research on age, polling, one-radio LoRa, recurrent grants, sharing control airtime and adapting rates from link outcomes.
+
+The sources closest to the design address different parts of the problem. Low-Power Wireless Bus and Low Overhead Scheduling of LoRa Transmissions adapt the duration of a schedule to reported demand or synchronization cost. ATS-LoRa, RT-LoRa and LoRaMesher give other comparisons for the frame and airtime budget. The search found no design with all parts of the [first contribution](../research/README.md#what-is-new) in the material it covered. IEEE Xplore, Scopus, Web of Science, the ACM Digital Library and patent databases were outside the search.
+
+<details>
+<summary>Search terms and retrieval record</summary>
 
 - "Age of Information scheduling polling unknown arrival rates learning partially observed queues Whittle index uplink"
 - "age of information scheduling base station does not know whether sensor has new packet, belief of buffer, learn arrival probability from poll feedback"
@@ -98,10 +96,19 @@ and the works that cite 10 and 77), and took the metadata of the new entries fro
 - "known future sampling times and age", "configured grant and age"
 - "static against dynamic schedule with limited control", "6TiSCH cell lifetime"
 
-These found works that the earlier searches had missed: LoRa schedules by task period (68 to 70), an adaptive beacon period in LoRaWAN
-(71, 72), acknowledgments against repeats at a limited gateway (73), age over LoRa (74 to 76, 78) and the implementation
-of 10 (77). Reading 10 again showed that it computes the best time between two schedules. The report now says so.
-No published LoRa design with all parts of the first contribution was found. This does not prove that none exists.
+Follow-up queries included “LoRa single-radio gateway TDMA duty cycle adaptive superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot allocation” and “LoRa next packet duty cycle TDMA”. The 28 December search added works 68 to 78. The search for recovery, compact lists and link adaptation returned results for 3 Consensus and 10 web queries and added works 80 to 83. The exact strings of that search and some strings for single-radio Gateways and trials were not recorded. The 29 December review added LMAC (84) and the inter-SF study (85).
+
+OpenAlex was also used to check titles of works citing Gong et al., Shao et al., both Liu et al. papers and WiFresh, and keyword-filtered records citing Kadota and Modiano or Hsu et al. Some OpenAlex queries returned errors. The arXiv queries combining age of information with LoRa returned no records.
+
+On 31 December 2026 the 89 existing reference records were checked against Crossref or DataCite. Entries 86 to 89 were completed and the description of work 86 corrected. The last search added works 90 to 93. OpenAlex returned 51 records for LoRa or LoRaWAN with TDMA, time-slotted access, age of information or polling from January 2026, and 14 for TDMA, slot allocation, slot scheduling or superframes with a gateway from 2023 to 2025.
+
+- "TDMA scheduling LoRa network single-channel gateway one radio beacon slot allocation", "adaptive multi-frame TDMA schedule LoRa gateway duty-cycle budget group acknowledgment next transmission announcement"
+- "age of information LoRa LoRaWAN scheduling duty cycle gateway downlink", "scheduled access versus fixed schedule without feedback age of information control overhead duty cycle limited network"
+- "polling protocol LoRa star network gateway polls sensor nodes sequentially half-duplex experiment", "LoRa TDMA protocol implementation gateway node testbed adaptive slot SX1262 SX1276"
+
+</details>
+
+### Related sources outside the cited comparison
 
 Found, but not used in the report, because they do not change an argument. Read as abstracts, except the second, which was searched in the text:
 
@@ -114,55 +121,17 @@ Found, but not used in the report, because they do not change an argument. Read 
 - L. Chasserat et al., LoRaSync, slot synchronization with a clock drift model from measurements, *Trans. Emerg. Telecommun. Technol.*, 2024. [DOI](https://doi.org/10.1002/ett.4940). The manuscript was opened on 29 December ([HAL](https://hal.science/hal-03694383v3/document)).
 - Age over LoRa: Kumari et al., [2022](https://doi.org/10.1109/WoWMoM54355.2022.00025) and [2023](https://doi.org/10.1109/ICC45041.2023.10278736), Kim et al., [2024](https://doi.org/10.1109/ACCESS.2024.3510776), Chache et al., [2024](https://doi.org/10.1109/JSEN.2024.3442917)
 
-For wire v10, on 28 December, a third targeted search (3 queries with Consensus and 10 with a general web search returned results, metadata from Crossref) looked for precedents of the rescue slot, the list, the weighed losses and the default cells.
-It added works 80 to 83. No part is new as an idea. Three more works were found and are not cited, because their text was not read: IEEE Std 802.11ah-2016 (slots computed from the station number), S. H. Y. Wong et al.,
-[2006](https://doi.org/10.1145/1161089.1161107) (rate adaptation in Wi-Fi), and J. Song et al., [2008](https://doi.org/10.1109/RTAS.2008.15) (WirelessHART). R. Marini et al., [2021](https://doi.org/10.1109/JIOT.2020.3020189), assign data rates from a collision model and do not judge single losses. The exact strings were not kept.
+The LoRaSync manuscript models clock drift from two LoPy devices, with fitted slopes of −1.5 and 3.6 ppm and an 11 ms noise margin. Its 20 ppm worst-case assumption applies to that study. The 100 ppm allowance in the present design is a design input. Other leads include IEEE Std 802.11ah-2016 for cells computed from station number, Wong et al. for Wi-Fi rate adaptation and Song et al. for WirelessHART. Marini et al. assign data rates from a collision model. [Wong et al. (2006)](https://doi.org/10.1145/1161089.1161107) · [Song et al. (2008)](https://doi.org/10.1109/RTAS.2008.15) · [Marini et al. (2021)](https://doi.org/10.1109/JIOT.2020.3020189)
 
-On 29 December a review of the report named three missing works. LMAC (84) and Croce et al. (85) were read and added.
-A second reader opened the manuscript of LoRaSync, which the report does not cite. It skips sync Beacons with a drift model from two LoPy devices, with fitted slopes of -1.5 and 3.6 ppm
-and a noise margin of 11 ms. Its assumed worst case of 20 ppm does not establish the 100 ppm of this design.
+The 2026 journal version of Farmahini Farahani and Kargahi's software-defined time-slotted scheduling could not be opened. In the September 2025 preprint the Gateway acknowledges each uplink and assigns that node its next slot by deadline. The simulation loses packets to collisions and gives the Gateway no airtime limit. Compare the journal text before citing the work in a submission. [Journal paper](https://doi.org/10.1016/j.pmcj.2026.102250) · [Preprint](https://doi.org/10.2139/ssrn.5548179)
 
-The follow-up search of 26 to 28 December included “LoRa single-radio gateway TDMA duty cycle adaptive
-superframe”, “LoRa TDMA traffic period duty cycle demand-based gateway slot
-allocation” and “LoRa next packet duty cycle TDMA”. The closest sources checked
-were Low-Power Wireless Bus, Low Overhead Scheduling of LoRa Transmissions,
-ATS-LoRa, RT-LoRa and the LoRaMesher protocol specification. Their relevant
-assumptions are compared in the report. The search did not establish absence of
-a design that combines the three features.
+### Details from the full texts
 
-The search strings for single-radio LoRa gateways and industrial trials were not
-all recorded. The works that they found are in the report.
-
-The titles of the papers that OpenAlex lists as citing Gong et al., Shao et
-al., both papers of Liu et al. and WiFresh were read as well. Papers citing
-Kadota and Modiano or Hsu et al. were filtered by keyword. Some OpenAlex
-queries returned an error, and the arXiv queries that joined "age of
-information" with LoRa returned nothing. The OpenAlex query above fills this gap.
-
-This is not a systematic review. IEEE Xplore, Scopus, Web of Science and the
-ACM Digital Library were not searched, and no patent database. A systematic review would fix its
-protocol before the search, search these four databases, and let two people
-select the papers.
-
-On 31 December 2026 all 89 references of the report were checked again. Every DOI resolved, and title, authors, venue, year, volume and pages agreed with Crossref or DataCite.
-Four entries lacked a DOI, pages or authors (86 to 89) and were completed. One sentence about work 86 was wrong and is corrected. The search was repeated with Consensus, a general web search
-and OpenAlex (title and abstract: LoRa or LoRaWAN with TDMA, time-slotted, age of information or polling, from January 2026, 51 records; with TDMA, slot allocation, slot scheduling or superframe and gateway, 2023 to 2025, 14 records):
-
-- "TDMA scheduling LoRa network single-channel gateway one radio beacon slot allocation", "adaptive multi-frame TDMA schedule LoRa gateway duty-cycle budget group acknowledgment next transmission announcement"
-- "age of information LoRa LoRaWAN scheduling duty cycle gateway downlink", "scheduled access versus fixed schedule without feedback age of information control overhead duty cycle limited network"
-- "polling protocol LoRa star network gateway polls sensor nodes sequentially half-duplex experiment", "LoRa TDMA protocol implementation gateway node testbed adaptive slot SX1262 SX1276"
-
-It added works 90 to 93. No design with all parts of the [first contribution](../research/README.md#what-is-new) was found. Work 93 was opened and read in full on the same day. It has no grant over several frames, no limit on the airtime of the gateway and no acknowledgment of DATA. One more journal paper of 2026 has a title close to the topic. That version could not be opened, so it is not cited: M. A. Farmahini Farahani and M. Kargahi, software-defined time-slotted scheduling, *Pervasive and Mobile Computing*, vol. 122 ([DOI](https://doi.org/10.1016/j.pmcj.2026.102250)).
-Its preprint of September 2025, not peer reviewed ([DOI](https://doi.org/10.2139/ssrn.5548179)), was read in full. The gateway answers each packet with an acknowledgment and the next slot of that one node, scheduled by deadline. It has no grant for several nodes or frames and no limit on the airtime of the gateway. The evidence is a simulation in which only collisions lose packets. The published version must be compared before a submission.
-
-On the same day open copies of six works were tried once more. Work 9 opened and was read in full. The sites of works 19, 41, 68 and of the preprint above refused the request, and the repository record of work 25 showed its abstract but no file. A person had to fetch these five.
-
-Later that day the author obtained copies of works 9, 19, 25, 26, 70, 72, 73, 75 and 91 and of the preprint. None has all parts of the first contribution. Four points go beyond the abstracts:
-
-- Work 91 divides a frame that is normally of constant length anew when nodes join or leave. Each node gets its slot and offset in its own downlink, together with the acknowledgment. The hardware test had five nodes.
-- Work 70 sends one list of periods, from which the nodes of a group compute recurring slots in a frame of constant length. Event data contend for the slots that stay free. It is a simulation and describes no acknowledgment.
-- In work 25 the age with feedback was about 250 s and without it below 10 s, for 10 to 25 nodes (read from its Fig. 6). The slots with feedback had to be long enough for the gateway to answer within 1 %, so the gap is not the price of feedback in general.
-- Work 75 sends a new offset or channel only to nodes that need it, because the duty cycle limits the downlinks of the gateway. Its DATA are not acknowledged.
+- Work 91 updates a normally constant-length frame when a node joins or leaves. The Gateway gives each node its slot and offset in the downlink with its acknowledgment. The hardware test used five nodes.
+- Work 70 sends the period list that each node uses to compute its recurring slots. Event data contend for spare slots. The evidence is a simulation without acknowledgment.
+- Work 25 reports about 250 s with feedback and below 10 s without it for 10 to 25 nodes (Fig. 6). In the feedback configuration the slots were longer so the Gateway could answer within 1 %.
+- Work 75 sends changed offsets or channels only to the nodes that need them under the Gateway's duty limit. It gives no DATA acknowledgment.
+- Work 93 grants for one frame, with a contention period for requesting a slot. Its simulation does not limit Gateway airtime and the protocol does not describe a DATA acknowledgment.
 
 ### Reading still needed
 
@@ -205,12 +174,11 @@ shipping and tax. They only show the order of size.
 
 ## Figure sources
 
-All figures are drawn for this project. None copies or redraws a figure of
-a paper, and none shows an RF measurement.
+These project figures show the design, analytical capacity, modeled results or built-image sizes. RF timing and range are NOT MEASURED.
 
 | Figure in `docs/research/figures/` | Source | Content |
 |---|---|---|
-| `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Structure, packets and calendar. Times come from [model_span_frame.py](../../tools/model_span_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` is an example and not a run. |
+| `adaptive-architecture.svg`, `adaptive-packets.svg`, `adaptive-frame.svg`, `adaptive-slots.svg`, `airtime.svg` | [draw.py](../../tools/figures/draw.py) | Network, packets and frame timing. Times come from [model_span_frame.py](../../tools/model_span_frame.py), [model_multiclient.py](../../tools/model_multiclient.py) for the earlier format, and [lora_airtime.py](../../tools/lora_airtime.py). `adaptive-slots.svg` illustrates an example schedule. |
 | `adaptive-results.svg` | [draw.py](../../tools/figures/draw.py) | Ratios of the mean ages (`MODEL`) from the [confirming run](../../logs/test/iteration-090-wire-v9-runs.csv.gz) |
 | `adaptive-results-v10.svg`, `adaptive-results-load.svg` | [draw.py](../../tools/figures/draw.py) | The same for wire v10, over the limit and over the load, from its [confirming run](../../logs/test/iteration-093-wire-v10-runs.csv.gz) |
 | `adaptive-results-v11.svg` | [draw.py](../../tools/figures/draw.py) | The ratios of wire v11 in each cell of Plan 9, from its [rows](../../logs/test/iteration-095-plan-9-rows.csv.gz) |
