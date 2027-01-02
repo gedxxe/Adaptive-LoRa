@@ -13,10 +13,10 @@ Wire v11 is frozen. The confirming study found older data than tuned static TDMA
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 105 |
+| Last iteration | 106 |
 | Last error entry | ERR-340 |
 | Last decision | ADR-131 |
-| Next numbers | Iteration 106, ERR-341, ADR-132 |
+| Next numbers | Iteration 107, ERR-341, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -38,12 +38,12 @@ In Plan 9, wire v11 with the default queue had an age ratio of **1.813 [1.742, 1
 
 The report gives the stable-network and tuned ALOHA results, and the queue rules' effects on delivery and freshness. Plan 9 includes the drain rule, which cleared backlogs in single-Client host runs (`HOST_SM`) and can increase age for slower-reporting Clients in mixed networks (`MODEL`, ERR-293). [Development results](../research/README.md#iteration-096-model-results) · [Stable networks and ALOHA](../research/README.md#wire-v11-in-the-networks-of-plan-7) · [Accepted limit](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)
 
-| Recorded checks for `main` at `081e9197` | Result |
+| Recorded checks for `main` at `604b267f` | Result |
 |---|---|
-| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52885143755) on Linux, 31 December 2026 | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
-| Native suites | 31 suites, 699/699 in each mode. With ASan and UBSan 678/678 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
-| Python tests | 487 run, 486 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
-| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,648 B flash |
+| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/53299074853) of pull request 92, 2 January 2027 | Every job that ran passed, with the tools on Linux, macOS and Windows. The dependency review is off ([H23](#on-the-host)). |
+| Native suites | 31 suites, 729/729 in each mode on macOS |
+| Python tests | 534 run, 533 passed, one skipped (the comparison with RadioLib) |
+| Default image | 66,760 B static RAM, 4,920 B under the cap, and 497,848 B flash |
 | [Nightly tests](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015266) and [setup on Windows](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015152) of the head of pull request 75 | Passed. No board was connected. |
 | 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
 

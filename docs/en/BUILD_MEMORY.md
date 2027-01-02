@@ -400,3 +400,15 @@ Branch `claude/106-portable` from `cd8b4a14`, after the work of iteration 104 on
 - `tools/test_selector_port.py` and `tools/radiolib_airtime_crosscheck.py` find the compiler like the other tools.
 - CI runs the Python tests, the document checks, the claims and the pins on macOS and Windows too ([CI](CI.md)).
 - README, CHANGELOG, the report, the claims and the operation page said that no board has run the firmware. They now name the [close-range runs](#iteration-104-board-runs) and what is still NOT MEASURED.
+
+Checks at `3a3f92f6` on macOS arm64: both images build ([log](../../logs/build/iteration-105-build.log)), and the native suites pass 729/729 in [Adaptive Mode](../../logs/test/iteration-105-native.log) and [Rotation Mode](../../logs/test/iteration-105-native-rotation.log).
+
+## Iteration 106 readable documents
+
+2027-01-02. Three Codex workers rewrote the pages that describe the present state, and a Claude supervisor reviewed and joined their branches. Firmware, wire, PHY, parameters and NVS schema unchanged.
+
+- The pages open with what a reader looks for, and connected prose replaces rows of short sentences. README went from 3,898 to 1,841 words and the research report from about 38,400 to 24,800. The detail of wire v7 to v10 moved from the report to its recorded runs, which the report links.
+- The abstract and the conclusion of the report now also name the younger data of tuned ALOHA in the joint networks.
+- Several pages still said that no board had run the firmware, and some called ERR-293 open. They now name the [board runs](#iteration-104-board-runs) and the accepted limit.
+- Dated records (this page, the error log, the decisions, the study plans and `logs/`) were not rewritten.
+- The Python tests pass on macOS arm64, 533 of 534 with one skipped ([log](../../logs/test/iteration-106-python.log)).
