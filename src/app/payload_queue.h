@@ -139,6 +139,7 @@ public:
     void serviceSpan(PayloadPort& port, uint64_t now, bool allowStoreWrite);
 
     uint8_t depth() const { return count_; }
+    uint8_t attemptLimit() const { return settings_.attemptLimit; }
     bool inFlight() const { return spanInFlight_ != 0; }
     bool active() const { return active_; }
     bool usesStore() const { return durable(); }
