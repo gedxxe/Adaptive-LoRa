@@ -93,8 +93,9 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
     const uint8_t header = settings.recordHeader ? kRecordHeaderBytes : 0;
     if ((!durableQueue && settings.policy != QueuePolicy::ORDERED && settings.policy != QueuePolicy::LATEST_VALUE) ||
         (settings.overflow != OverflowRule::REJECT_NEW && settings.overflow != OverflowRule::DROP_OLDEST
-#if ALORA_HAS_STATIC_TDMA
-            && (settings.overflow != OverflowRule::DROP_OLDEST_REPEAT || settings.policy != QueuePolicy::ORDERED)
+#if ALORA_HAS_STATIC_TDMA && defined(ADAPTIVE_LORA_STATIC_TDMA) && ADAPTIVE_LORA_STATIC_TDMA
+            && (settings.overflow != OverflowRule::DROP_OLDEST_REPEAT || settings.policy != QueuePolicy::ORDERED ||
+                settings.capacity != kPayloadQueueDepth)
 #endif
         ) ||
         !settings.capacity || settings.capacity > kPayloadQueueDepth ||
