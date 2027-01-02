@@ -179,7 +179,7 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
 - **B12. Security checks.** The
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
-- **B13. Adaptive Mode against Rotation Mode on air.** Same Clients, places,
+- **B13. Adaptive Mode against Rotation and static TDMA Mode on air.** Same Clients, places,
   payload and reporting mix, both Gateway images alternated in time. The
   comparison needs at least eight live Clients and six pairs of runs. With three
   pairs the smallest two-sided p of the signed-rank test is 0.25.
