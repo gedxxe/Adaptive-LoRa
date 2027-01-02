@@ -499,37 +499,10 @@ the command there with the other port. If the port is refused, see [If a port is
 | `SCHEDULE_CONFIG`, Gateway only | `period_us=7500000`, `registered_count=1`, `max_group=64`, `sf_policy=DATA_SNR`, `scheduler=adaptive` |
 | `DELIVERY_MODE` | `on` on both. [Delivery mode](CONFIGURATION.md#delivery-mode) |
 
-## What a duty-cycle-limited test looks like
-
-The airtime account starts empty at reset. At 1 % a 237 B Beacon and its 2 s watchdog reserve
-take about 347 s to earn. The first Beacon can be shorter. At 1 % an illustrative Beacon with
-64 entries, 64 ACK bits and no open acknowledgments or echoes needs 112.5 s between starts.
-32 repeating entries giving 128 slots can fit the same spacing. The full Beacon needs 135 s.
-Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
-[Analytical budgets](RF_PROFILES.md#beacon-pacing)
-
-- The first verified Beacon can set the Client's time reference and log `V11_BEACON_RX`
-  with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
-- A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
-  At 1 %, the Client caps the observed spacing at 135 s and uses at least the length of the last announced span as its pace. [States](OPERATIONS.md#failure-states)
-- A sent Beacon logs `V11_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
-  A pacing gap may be longer than `frames`. The airtime account logs
-  `result=airtime_wait` once when it begins waiting.
-
-- A reset of either board starts its wait again. Opening a serial port
-  can reset a board.
-- Reset both boards within a minute. The Client has its own hourly limit and
-  cannot send DATA before its own 233 s at SF7 to 311 s at SF10 have passed (32 B, ANALYTICAL).
-  Until then it logs `V11_DATA_TX` with `result=airtime_wait` for its slots.
-- Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
-  `systemd-inhibit COMMAND` on Linux. In Windows switch off sleep before a run. The number is minutes, and 0 means never.
-  Afterwards write your old value, for example 30. Also pause Windows Update in the settings for a run over night.
-
-  ```powershell
-  powercfg /change standby-timeout-ac 0
-  ```
-
 ## Confirm delivery
+
+[Keep the computer awake](#keep-the-computer-awake) before starting the
+capture. After RESET, allow for the [airtime wait](#what-a-duty-cycle-limited-test-looks-like).
 
 1. Place the boards 2–5 m apart in view of each other and connect both to
    the computer. Copy the descriptions of the runs into the private folder. `steady.json` holds:
@@ -1090,6 +1063,38 @@ Take the last `SECURITY_TIMING` and the last `SECURITY_MEMORY` line of each log.
 [All limits](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 
 <a name="validate-the-radio-on-the-bench"></a>
+
+## What a duty-cycle-limited test looks like
+
+The airtime account starts empty at reset. At 1 % a 237 B Beacon and its 2 s watchdog reserve
+take about 347 s to earn. The first Beacon can be shorter. At 1 % an illustrative Beacon with
+64 entries, 64 ACK bits and no open acknowledgments or echoes needs 112.5 s between starts.
+32 repeating entries giving 128 slots can fit the same spacing. The full Beacon needs 135 s.
+Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
+[Analytical budgets](RF_PROFILES.md#beacon-pacing)
+
+- The first verified Beacon can set the Client's time reference and log `V11_BEACON_RX`
+  with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
+- A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
+  At 1 %, the Client caps the observed spacing at 135 s and uses at least the length of the last announced span as its pace. [States](OPERATIONS.md#failure-states)
+- A sent Beacon logs `V11_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
+  A pacing gap may be longer than `frames`. The airtime account logs
+  `result=airtime_wait` once when it begins waiting.
+
+- A reset of either board starts its wait again. Opening a serial port
+  can reset a board.
+- Reset both boards within a minute. The Client has its own hourly limit and
+  cannot send DATA before its own 233 s at SF7 to 311 s at SF10 have passed (32 B, ANALYTICAL).
+  Until then it logs `V11_DATA_TX` with `result=airtime_wait` for its slots.
+### Keep the computer awake
+
+- Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
+  `systemd-inhibit COMMAND` on Linux. In Windows switch off sleep before a run. The number is minutes, and 0 means never.
+  Afterwards write your old value, for example 30. Also pause Windows Update in the settings for a run over night.
+
+  ```powershell
+  powercfg /change standby-timeout-ac 0
+  ```
 
 ## Validate the radio with instruments
 

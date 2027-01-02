@@ -434,32 +434,11 @@ pio device monitor --port COMx --baud 115200
 | `SCHEDULE_CONFIG`，仅网关 | `period_us=7500000`、`registered_count=1`、`max_group=64`、`sf_policy=DATA_SNR`、`scheduler=adaptive` |
 | `DELIVERY_MODE` | 两块板均为 `on`。[交付模式](CONFIGURATION.md#delivery-mode) |
 
-<a name="what-a-duty-cycle-limited-test-looks-like"></a>
-
-## 占空比限制下的测试过程
-
-复位后空口时间账户从空开始。在 1 % 限制下，237 B 的 Beacon 加上 2 s 看门狗预留约需累积 347 s。首个 Beacon 可以更短。
-例如，具有 64 个表项、64 个 ACK 位、无开放确认及回显的 Beacon 需要 112.5 s 间隔。
-32 个重复表项可在同一间隔内分配 128 个时隙。满长 Beacon 的间隔为 135 s。
-轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
-
-- 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V11_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
-- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。在 1 % 限制下，客户端把观察到的间隔限制为最多 135 s，再与最近声明的跨度时长取较大值作为节拍。[故障状态](OPERATIONS.md#failure-states)
-- 发出的 Beacon 记录 `V11_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
-
-- 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
-- 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的等待时间（SF7 为 233 s，SF10 为 311 s，32 B，ANALYTICAL）
-  过去之前不能发送 DATA。在此之前，它对自己的时隙记录 `V11_DATA_TX`，`result=airtime_wait`。
-- 防止电脑休眠，接通电源并保持打开：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`。Windows 中在运行前关闭睡眠。
-  数字为分钟，0 表示从不。之后写回原值，例如 30。整夜运行时，还要在设置中暂停 Windows 更新。
-
-  ```powershell
-  powercfg /change standby-timeout-ac 0
-  ```
-
 <a name="confirm-delivery"></a>
 
 ## 确认交付
+
+采集前先让[电脑保持唤醒](#keep-the-computer-awake)。RESET 后要等到[空口时间足够](#what-a-duty-cycle-limited-test-looks-like)才能发射。
 
 1. 两块板相距 2–5 m，中间无遮挡，都连接到电脑。把各次运行的描述文件复制到私有目录。`steady.json` 的内容为：
 
@@ -904,6 +883,33 @@ Select-String -Pattern 'SECURITY_TIMING|SECURITY_MEMORY' -Path "$HOME/alora-priv
 | `heap_min_bytes`、`loop_stack_min_free_bytes` | 记录 | 记录 |
 
 [全部限值（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+
+<a name="what-a-duty-cycle-limited-test-looks-like"></a>
+
+## 占空比限制下的测试过程
+
+复位后空口时间账户从空开始。在 1 % 限制下，237 B 的 Beacon 加上 2 s 看门狗预留约需累积 347 s。首个 Beacon 可以更短。
+例如，具有 64 个表项、64 个 ACK 位、无开放确认及回显的 Beacon 需要 112.5 s 间隔。
+32 个重复表项可在同一间隔内分配 128 个时隙。满长 Beacon 的间隔为 135 s。
+轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
+
+- 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V11_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
+- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。在 1 % 限制下，客户端把观察到的间隔限制为最多 135 s，再与最近声明的跨度时长取较大值作为节拍。[故障状态](OPERATIONS.md#failure-states)
+- 发出的 Beacon 记录 `V11_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
+
+- 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
+- 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的等待时间（SF7 为 233 s，SF10 为 311 s，32 B，ANALYTICAL）
+  过去之前不能发送 DATA。在此之前，它对自己的时隙记录 `V11_DATA_TX`，`result=airtime_wait`。
+<a name="keep-the-computer-awake"></a>
+
+### 让电脑保持唤醒
+
+- 防止电脑休眠，接通电源并保持打开：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`。Windows 中在运行前关闭睡眠。
+  数字为分钟，0 表示从不。之后写回原值，例如 30。整夜运行时，还要在设置中暂停 Windows 更新。
+
+  ```powershell
+  powercfg /change standby-timeout-ac 0
+  ```
 
 <a name="validate-the-radio-on-the-bench"></a>
 
