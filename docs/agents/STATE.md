@@ -38,7 +38,7 @@ In Plan 9, wire v11 with the default queue had an age ratio of **1.813 [1.742, 1
 
 The report gives the stable-network and tuned ALOHA results, and the queue rules' effects on delivery and freshness. Plan 9 includes the drain rule, which cleared backlogs in single-Client host runs (`HOST_SM`) and can increase age for slower-reporting Clients in mixed networks (`MODEL`, ERR-293). [Development results](../research/README.md#iteration-096-model-results) · [Stable networks and ALOHA](../research/README.md#wire-v11-in-the-networks-of-plan-7) · [Accepted limit](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)
 
-| Last complete check of `main`, `081e9197` | Result |
+| Recorded checks for `main` at `081e9197` | Result |
 |---|---|
 | [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52885143755) on Linux, 31 December 2026 | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
 | Native suites | 31 suites, 699/699 in each mode. With ASan and UBSan 678/678 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
