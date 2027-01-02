@@ -180,9 +180,8 @@ deployment (B10), not a radiated test of one pair on an authorized site (B8).
   [list](../en/OPERATIONS.md#security-checks) with a second radio that can
   record and send.
 - **B13. Adaptive Mode against Rotation and static TDMA Mode on air.** Same Clients, places,
-  payload and reporting mix, both Gateway images alternated in time. The
-  comparison needs at least eight live Clients and six pairs of runs. With three
-  pairs the smallest two-sided p of the signed-rank test is 0.25.
+  payload and reporting mix. The comparison needs eight live Clients, the test
+  application and six blocks, each with all three modes in a different order.
   [Steps](../en/EXPERIMENT_PROCEDURES.md#p1-compare-the-group-selection-rules)
 - **B14. Schedule with two boards.** How many slots a live Client gets among absent ones in each mode, and
   whether the board chooses the slots
