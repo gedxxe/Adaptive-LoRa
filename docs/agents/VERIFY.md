@@ -1,19 +1,18 @@
 # Verification, records and writing
 
+Use the verification matrix to check a candidate, then link the evidence in the project records.
+
 ## Prerequisites
 
 [Set up the tools](../en/CI.md#set-up-the-tools) once on each computer.
 
 ## Verification order
 
-1. A worker runs the checks of its brief and of its row in
-   [ROLES](ROLES.md#work-with-several-agents).
-2. The supervisor runs the complete matrix on the integrated candidate. No
-   coding iteration is complete before that.
-3. CI repeats the matrix. It does not replace step 2.
+1. The worker runs the checks in the brief and the applicable [ROLES row](ROLES.md#work-with-several-agents).
+2. The supervisor runs the complete matrix on the integrated candidate before closing a coding iteration.
+3. CI repeats the matrix after the supervisor's check.
 
-A change of documents only needs the consistency check and the row of the
-changed artifact. List the checks that were not run.
+For documentation only, run the consistency check and any checks for the changed artifact. List the checks you skipped.
 
 ## Verification matrix
 
@@ -28,12 +27,7 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-For the exchange of wire v11, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`,
-`test_wire_v9_security` and `test_virtual_bench`. Run the native suites in both scheduling
-modes. For Rotation Mode use `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1`
-and a separate build directory. Recompute protocol tables with
-`python tools/model_span_frame.py` and check its timing terms against
-the current calendar.
+For wire v11 exchanges, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`, `test_wire_v9_security` and `test_virtual_bench`. Run native suites in both modes. For Rotation Mode set `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1` and use a separate build directory. Recompute the protocol tables with `python tools/model_span_frame.py` and compare the timing terms with the schedule.
 
 | Change | Also run |
 |---|---|
@@ -50,21 +44,11 @@ the current calendar.
 
 ## Saving output
 
-Save complete output under `logs/build/` or `logs/test/` as
-`iteration-NNN-build.log`, `-native.log`, `-python.log`, or with a suffix
-such as `iteration-NNN-red-startup.log` for a test that failed before a fix.
-Write `$ command`, its output, then `Exit code: N`. Use placeholders for local
-paths and user names.
-
-Never edit a completed log. A log stays in the tree while a page, claim or
-test uses it (ADR-110).
+Save full output in `logs/build/` or `logs/test/`. Use `iteration-NNN-build.log`, `-native.log`, `-python.log`, or a suffix such as `iteration-NNN-red-startup.log` for a pre-fix failure. Record `$ command`, output and `Exit code: N`. Use placeholders for local paths and user names. Keep completed logs intact and retain them while any page, claim or test relies on them (ADR-110).
 
 ## Reproducible images
 
-Two clean builds of one commit give the same image with one toolchain, one
-host type and one epoch: `SOURCE_DATE_EPOCH`, else the time of the HEAD commit.
-Windows and Linux images differ (ERR-116). Publish digests only for clean
-commits, with commit and toolchain versions.
+Two clean builds of the same commit produce the same image with the same toolchain, host type and epoch. The epoch is `SOURCE_DATE_EPOCH` if set, otherwise the HEAD commit time. Windows and Linux images differ (ERR-116). Publish digests only for clean commits and give the commit and toolchain versions.
 
 ## Records
 
@@ -107,15 +91,9 @@ Context, decision and consequence, a few lines each. Name what it replaces.
 
 ## Review before commit
 
-Read the whole diff. Run `git diff --cached --check`. Look for credentials,
-names, sites, private paths, device identifiers, field captures and payload
-bytes. Write "the owner" or "the operator" for a person.
+Read the whole diff and run `git diff --cached --check`. Look for credentials, names, sites, private paths, device identifiers, field captures and payload bytes. Use “the owner” or “the operator” for a person.
 
-`tools/check_consistency.py` compares fixed values, links, commands and record
-numbers. An erase command must match the partition that its section names last
-before it. No other meaning is checked: compare each changed
-requirement in [ASSURANCE](../en/ASSURANCE.md) and each number in prose with
-the source.
+`tools/check_consistency.py` checks fixed values, links, commands and record numbers. It matches an erase command against the last partition named before the command in its section. Compare changed requirements in [ASSURANCE](../en/ASSURANCE.md) and numbers in prose with their sources by hand.
 
 ## Writing and claims
 
