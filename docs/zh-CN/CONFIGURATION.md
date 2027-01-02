@@ -204,6 +204,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 |---|---|
 | `heltec_wifi_lora_32_V3_secure` | 默认，自适应模式（Adaptive Mode） |
 | `heltec_rotation` | 轮换模式（Rotation Mode），增加 `ADAPTIVE_LORA_ROTATION=1` |
+| `heltec_static_tdma` | 静态 TDMA 对比镜像，增加 `ADAPTIVE_LORA_STATIC_TDMA=1` |
 | `native` | 主机测试 |
 
 <a name="firmware-options"></a>
@@ -213,15 +214,31 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 宏 | 取值 | 默认 | 作用 | 串口状态 |
 |---|---|---|---|---|
 | `ADAPTIVE_LORA_ROTATION` | `0`、`1` | `0` | 网关的[时隙选择](SCHEDULED_LINK.md#slot-selection)：`0` 自适应模式，`1` 轮换模式。`heltec_rotation` 构建会设置它。 | `scheduler=adaptive` 或 `rotation` |
+| `ADAPTIVE_LORA_STATIC_TDMA` | `0`、`1` | `0` | 两种角色均使用静态 TDMA 计划。仅在 `ADAPTIVE_LORA_ROTATION=0` 时启用。 | `scheduler=static_tdma`、`plan_hash` |
 | `ADAPTIVE_LORA_HELD_TURNS` | 1 或更大 | `4` | 暂留样本发送之后，已存记录连续获得的 DATA 次数。`1` 用于复现 [ADR-130](../en/DECISIONS.md#adr-130---newest-sample-and-stored-records-take-turns-one-by-one) 中未采用的方案。 | 无 |
 | `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | 定义即启用 | 关 | 所有表内时隙使用 SF7，作为基线。开放时隙仍为 SF9，救援时隙仍为 SF10。 | `sf_policy=FIXED_SF` |
 | `ADAPTIVE_LORA_SECURE_APP_ONLY` | 定义即启用 | 关 | 使 `application` 成为 schema 1 记录和控制台暂存的默认负载类型。schema 2 或 3 记录中的负载类型优先。 | `workload=application`、`auto_sample=0` |
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
-关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
+关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。自适应和轮换模式的客户端均接受这两种模式的表内时隙。自适应模式的网关还提供救援时隙。
 两种模式都已在一对近距离板卡上运行。哪种模式在空口上的数据更新鲜，以及多客户端时的表现，均未实测（NOT MEASURED）。[板卡运行记录（英文）](../en/BUILD_MEMORY.md#iteration-104-board-runs)在规则从未见过的多种扰动同时出现的网络中，按网络调优的静态 TDMA 比自适应模式的数据更新鲜（`MODEL`）。代码和日志将这项模型基线称为 calendar。轮换模式用于板卡基线测试。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
-存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
+存在发射时间限额时，自适应和轮换模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
+
+<a name="build-static-tdma-for-a-comparison"></a>
+
+### 构建用于对比的静态 TDMA 镜像
+
+可从[单客户端示例](../../tools/profiles/static-tdma-1.json)或[八客户端示例](../../tools/profiles/static-tdma-8.json)开始。两份示例均使用未经调优的值，负载上限为 32 B。设置客户端 ID、上报周期和 SF 或初始 SNR，然后生成写入闪存的计划。所有板卡使用同一构建产物。
+
+```sh
+python tools/static_tdma_plan.py tools/profiles/static-tdma-8.json include/static_tdma_plan.h
+pio run -e heltec_static_tdma
+```
+
+生成工具输出循环长度、相对于未循环模型的每帧时隙数比值，以及各客户端的时隙份额差值。Sync 间隔向上取整到帧网格，并受网关的发射时间限额约束。`hold_ms` 须至少覆盖一个 Sync 间隔，`guard_us` 应覆盖这段时间的计时误差。计划可在区域配置限额内进一步收紧任一角色的 `*_duty_ppm`。配置的区域、注册表、ID、负载上限和客户端上报周期须与计划相符。两种角色均在 `STATUS` 和配置有效时的 `SCHEDULE_CONFIG` 中报告 `scheduler=static_tdma` 和 `plan_hash`。不匹配时射频保持关闭，原因见 `CONFIG_INVALID`。
+
+`queue_records` 设为 `1` 时仅保留最新样本，设为 `8` 时最多排队八条记录。两种角色均在 `SCHEDULE_CONFIG` 中报告此设置。深度为八的队列满时，提交返回 `QUEUE_FULL`。内置采样器将被拒的样本保留为暂留样本，外部应用可调用 `holdSample()` 实现同样的处理。客户端使用易失性队列，避免复位后恢复已丢失发送次数的记录。切换已有客户端前须关闭闪存投递。
 
 <a name="build-an-option-image"></a>
 
