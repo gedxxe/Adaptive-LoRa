@@ -219,7 +219,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
-两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，按网络调优的静态 TDMA 比自适应模式的数据更新鲜（`MODEL`）。代码和日志将这项模型基线称为 calendar。轮换模式用于板卡基线测试。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+两种模式都已在一对近距离板卡上运行。哪种模式在空口上的数据更新鲜，以及多客户端时的表现，均未实测（NOT MEASURED）。[板卡运行记录（英文）](../en/BUILD_MEMORY.md#iteration-104-board-runs)在规则从未见过的多种扰动同时出现的网络中，按网络调优的静态 TDMA 比自适应模式的数据更新鲜（`MODEL`）。代码和日志将这项模型基线称为 calendar。轮换模式用于板卡基线测试。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 
@@ -343,7 +343,7 @@ schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保�
 
 提交 `c5998a88` 的空口 v11 默认镜像使用 66,768 B 静态 RAM 和 497,648 B 闪存。静态 RAM 距 CI 限值还剩 4,912 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-100-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
 应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
-`event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
+`event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，[板卡运行（英文）](../en/BUILD_MEMORY.md#iteration-104-board-runs)已在注册表只有一个客户端的一对板卡上记录这些值，注册表满员时未实测（NOT MEASURED）。
 静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
 <a name="module-boundaries"></a>

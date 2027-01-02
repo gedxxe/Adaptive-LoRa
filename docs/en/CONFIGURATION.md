@@ -217,8 +217,8 @@ sample time and uses an open slot only if it has no table slot in the whole span
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
 
 Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
-Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. In networks with joint disturbances that the rule had not seen, tuned static TDMA has younger data than Adaptive Mode (`MODEL`). Code and logs call this model baseline the calendar. Rotation Mode is the board-test baseline. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have run on one pair of boards at close range. Which mode gives younger data
+on air, and how either behaves with several Clients, is NOT MEASURED. [Board runs](BUILD_MEMORY.md#iteration-104-board-runs) In networks with joint disturbances that the rule had not seen, tuned static TDMA has younger data than Adaptive Mode (`MODEL`). Code and logs call this model baseline the calendar. Rotation Mode is the board-test baseline. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
 
@@ -344,8 +344,8 @@ bound. A larger ceiling puts fewer slots in a frame. The
 The default wire v11 image uses 66,768 B of static RAM and 497,648 B of flash at `c5998a88`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-100-build.log) · [Assurance](ASSURANCE.md#status)
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
-heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
-this release. The CI build fails when static RAM passes 71,680 B or the program passes
+heap, its lowest value and the unused stack of the loop task. The [board runs](BUILD_MEMORY.md#iteration-104-board-runs)
+recorded them for one pair with a registry of one Client. With a full registry they are NOT MEASURED. The CI build fails when static RAM passes 71,680 B or the program passes
 524,288 B. [Size limits](CI.md#what-each-check-does)
 
 ## Module boundaries
