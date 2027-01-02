@@ -31,6 +31,22 @@ def beacon(node, session, frame):
 
 
 class CaptureJoinTests(unittest.TestCase):
+    def test_static_sync_has_no_table_or_ack_and_does_not_infer_a_missing_anchor(self):
+        gateway = [
+            "event=SCHEDULE_CONFIG,scheduler=static_tdma",
+            "event=V11_BEACON_TX,result=sent,session=8,frame_id=1,slots=0,rescue_every=0",
+            "event=V11_DATA_RX,result=accepted,session=8,frame_id=2,slot=0,source_id=2,client_boot=3,fresh=1",
+        ]
+        tx = event("V11_DATA_TX", 2, 3, 2, 0, "started")
+        rx = event("V11_BEACON_RX", 1, 8, 1, 0, "accepted", sf=9)
+        [row] = join("P1", gateway, [[rx, tx]])
+        self.assertEqual((row["session"], row["outcome"], row["slots"], row["client_ack"]),
+                         ("8", "received", "unknown", "not applicable"))
+        [row] = join("P1", gateway, [[rx, "event=BOOT,reason=reset", tx]])
+        self.assertEqual((row["session"], row["outcome"]), ("unknown", "unknown"))
+        with self.assertRaisesRegex(ValueError, "not applicable"):
+            slot_count(gateway, 2)
+
     def test_v9_pairs_attempts_by_session_frame_slot_node_and_boot(self):
         def tx(node, boot, frame, index):
             return event("V9_DATA_TX", node, boot, frame, index, "started", 9)
