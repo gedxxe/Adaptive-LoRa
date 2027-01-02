@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · [Local verification](../agents/VERIFY.md)
 
-GitHub Actions checks host software, firmware builds and release artifacts on Linux (ADR-077). Python and document checks also run on macOS and Windows, and a separate Windows job follows the setup page through the host steps. On-air evidence comes from [board runs](BUILD_MEMORY.md#iteration-104-board-runs). [Assurance](ASSURANCE.md)
+GitHub Actions checks host software, firmware builds and release artifacts on Linux (ADR-077). Python and document checks also run on macOS and Windows, and a separate Windows job follows the setup page through the host steps. On-air evidence comes from [board runs](BUILD_MEMORY.md#iteration-104-board-runs). Mark physical quantities beyond that evidence NOT MEASURED. [Assurance](ASSURANCE.md)
 
 ## Workflows
 
