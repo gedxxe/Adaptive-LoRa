@@ -2,8 +2,11 @@
 
 [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/SCHEDULED_LINK.md)
 
-Wire v11, schedule revision 8. One half-duplex Gateway serves
-up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
+Wire v11, schedule revision 8, defines how one half-duplex Gateway serves
+up to 128 registered Clients on a single LoRa channel. A Beacon opens each
+span, assigns DATA slots and acknowledges the previous span. The rules
+below define packet layout, timing, slot selection and delivery. On-air
+behavior is NOT MEASURED.
 
 ## Wire format
 
@@ -25,6 +28,8 @@ A Client with an empty queue sends nothing.
 
 ## Secure wire v11
 
+### Beacon length and acknowledgments
+
 With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
 that is acknowledged, $`e`$ tag echoes and $`U`$ bits of a list, the length of a Beacon is
 
@@ -40,6 +45,8 @@ the list with the bits of its table slots and with the frames of the open recept
 An attempt of an unconfirmed boot also needs the matching echo, the first 8 B of its DATA tag. The
 Gateway echoes only while the confirmation bit in DATA is zero. A Beacon carries up to six
 echoes, the longest wait first. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
+
+### DATA length, record selection and sampling hints
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
@@ -255,12 +262,30 @@ slots in each frame.
 | 9 | 472.064 | 613.564 | 660.064 | 5 | 7 | 7 |
 | 10 | 862.208 | 1003.708 | 1050.208 | 3 | 4 | 4 |
 
-At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
-with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
-each of 128 Clients gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and
-73 without a limit, or 33 and 35 if no slot is [taken back](#dead-span), not even in a part of a span. At 1 % it is 31, or 21, while no waiting Client is held back by its own limit after DATA in a rescue slot. The bound holds only under all premises of Proposition 3, among them one Gateway session, completed Beacon calendars and no wrap of the 16-bit count of Beacons. It counts every sent Beacon, also those whose spans are taken back in full or in part. [Proof and assumptions](../research/README.md#bound-on-the-wait)
+At a limit of 1 %, a Beacon with 64 entries is allowed every 112.5 s.
+If each entry repeats for four slots, 32 entries allow 128 slots at the
+same spacing.
+
+With a 32 B ceiling and the full span search in Adaptive Mode, each of
+128 Clients gets a slot or an authenticated DATA reception in any slot
+within the following number of sent Beacons.
+
+| Airtime and rescue conditions | With slots taken back | With no slots taken back |
+|---|---:|---:|
+| 1 % limit | 67 | 33 |
+| No limit | 73 | 35 |
+| 1 % limit, with no waiting Client held back by its own airtime limit after rescue DATA | 31 | 21 |
+
+A slot counts as [taken back](#dead-span) even if only part of a span
+was taken back. The bounds require all premises of Proposition 3,
+including one Gateway session, completed Beacon schedules and no wrap
+of the 16-bit Beacon count. They count every sent Beacon, including
+those whose spans were taken back in full or in part.
+[Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
+
+### Adaptive Mode span search
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
