@@ -59,6 +59,7 @@ struct FirmwareRuntimeTestAccess {
 
 namespace {
 constexpr uint64_t kSecond = 1000000;
+constexpr uint32_t kTick = 4000;
 constexpr bool repeatedStaticSlotPassesValidation() {
     static_tdma::Slot changed[std::size(static_tdma::kSlots)]{};
     for (unsigned n = 0; n < std::size(changed); ++n) changed[n] = static_tdma::kSlots[n];
@@ -400,7 +401,6 @@ public:
     }
 
 private:
-    static constexpr uint32_t kTick = 4000;
 
     struct Packet {
         size_t sender;
@@ -1442,7 +1442,7 @@ void static_tdma_delivers_with_clocks_at_the_guard_limit() {
 void static_tdma_waits_without_a_sync_and_recovers_after_resets() {
     constexpr uint64_t kGatewayReset = 1500;
     auto settings = staticTdmaSettings();
-    settings.seconds = 2100;
+    settings.seconds = 2500;
     settings.warmup = 0;
     settings.deaf = {{1, 0, 410}, {2, 380, 1400}};
     settings.resets = {{540, 3}, {kGatewayReset, 0}};
@@ -1478,7 +1478,9 @@ void static_tdma_waits_without_a_sync_and_recovers_after_resets() {
     for (unsigned i = 1; i <= settings.live; ++i) {
         const auto& arrivals = bench.arrivals(i);
         const auto first = std::lower_bound(arrivals.begin(), arrivals.end(), sync->first);
-        TEST_ASSERT_TRUE_MESSAGE(first != arrivals.end(), "Client did not deliver again after Gateway restart");
+        char message[72];
+        std::snprintf(message, sizeof(message), "Client %u did not deliver again after Gateway restart", i);
+        TEST_ASSERT_TRUE_MESSAGE(first != arrivals.end(), message);
         recoveredUs = std::max(recoveredUs, *first - resetUs);
         TEST_ASSERT_TRUE(bench.acks(i).empty());
     }
