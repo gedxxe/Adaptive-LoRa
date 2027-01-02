@@ -5,7 +5,8 @@
 Running a network with firmware `0.4.0-alpha.1`, wire v11, schedule
 revision 8. The behavior described here is checked by host tests: firmware
 code compiled for the PC with a simulated radio. Behavior on the boards,
-flash time and stack use are NOT MEASURED until the
+flash time and stack use are checked only for one pair at close range
+([board runs](BUILD_MEMORY.md#iteration-104-board-runs)). The rest is NOT MEASURED until the
 [acceptance checks](#acceptance-criteria) run.
 
 ## Delivery semantics

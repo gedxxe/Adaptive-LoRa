@@ -6,8 +6,9 @@
 
 Adaptive-LoRa is research firmware for a LoRa network in which one Gateway collects readings from up to 128 sensor boards, called Clients. The Gateway is the same ESP32-S3 board as a Client and has a single half-duplex radio, so it either sends or receives, on one channel and at one spreading factor (SF) at a time. The alternative is a multichannel concentrator, which receives several channels and SFs at once. This project examines how far an ordinary radio can go when a schedule keeps the packets apart, and whether the readings stay recent when packets are lost, links are weak and equipment restarts.
 
-> **Status: research prototype.** All results come from calculations, models and host tests, in which the firmware runs on a PC with a simulated radio.
-> No board has run the present firmware. Range, radio timing, energy and delivery on air are NOT MEASURED.
+> **Status: research prototype.** The results below come from calculations, models and host tests, in which the firmware runs on a PC with a simulated radio.
+> One Gateway and one Client have run the firmware on air at close range. They delivered readings for 6 h and recovered from resets of either board ([board runs](docs/en/BUILD_MEMORY.md#iteration-104-board-runs)).
+> Range, energy, radio timing at the antenna, networks of several Clients and the comparison with static TDMA on air are NOT MEASURED.
 
 The design builds on Max-Weight scheduling for Age of Information
 ([Kadota et al., 2018](https://doi.org/10.1109/TNET.2018.2873606)), on its extension to random arrivals
@@ -123,7 +124,7 @@ In wire v9 one Beacon first covered many frames. Wire v10 added the list, the re
 
 ## Known limits
 
-Nothing is proven on air. The time budgets for signature, encryption and radio changes are design values that a board has to confirm. Next come the [test with two boards](docs/en/BENCH_RUNBOOK.md), a trial with more Clients and an [industrial trial](docs/research/README.md#11-from-the-model-to-an-industrial-trial).
+On air there is evidence from one pair of boards on one desk only. There the processor met its time budgets for signature, encryption and the slot table. This says nothing about range, collisions between Clients or the age of the data in a full network. Next come the [outdoor test and the schedule test with two boards](docs/en/BENCH_RUNBOOK.md#the-first-tests-in-order), a trial with more Clients and an [industrial trial](docs/research/README.md#11-from-the-model-to-an-industrial-trial).
 
 Some Clients pay for others. In a modeled network of 96 Clients with mixed SF, a limit of 1 % and 10 % of Beacons and DATA lost, half report every 60 s and half every 300 s. With the repair above, the data of the slower half are 1.156 [1.088, 1.227] times as old as without it, and 1.101 [1.059, 1.144] times on fresh seeds (`MODEL`). In a network built to show a large effect, with 70 % at 60 s and the others at 600 s, it was 1.252 [1.086, 1.443]. This is an [accepted limit](docs/en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks). In a crowded network a queue can also stay full.
 

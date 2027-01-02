@@ -6,7 +6,8 @@ Changes that a user of the firmware, the tools or the documents sees. The
 ## Unreleased
 
 State of `main` after the notes of 0.3.0-alpha.1. The firmware reports
-`0.4.0-alpha.1`, and no board has run this state. The wire version is 11 and the
+`0.4.0-alpha.1`. One pair of boards has run it at close range
+([board runs](docs/en/BUILD_MEMORY.md#iteration-104-board-runs)). The wire version is 11 and the
 schedule revision 8. **Flash all boards of a network together: wire v7 to v11 do
 not understand each other.** Credentials stay valid. The role record schema is 3,
 so every older role record needs a regional profile before it transmits. A board that

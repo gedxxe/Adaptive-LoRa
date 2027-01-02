@@ -3,7 +3,7 @@
 [Home](../../README.md) · [Local verification](../agents/VERIFY.md) · [Assurance](ASSURANCE.md)
 
 GitHub Actions compiles, tests and analyzes the project on hosted Linux
-runners (ADR-077). One workflow repeats the setup page on Windows. No workflow touches a board. Radio, bench and field
+runners (ADR-077). One job runs the Python tests and the document checks on macOS and Windows too, and one workflow repeats the setup page on Windows. No workflow touches a board. Radio, bench and field
 quantities stay NOT MEASURED whatever a run says.
 
 ## Workflows
@@ -24,8 +24,10 @@ suppression needs its reason on the line above. Record a real failure in the
 
 Run the commands from the repository root after the
 [setup](#set-up-the-tools). Sanitizers and fuzzing need Linux, fuzzing also
-needs clang. The rest also runs on macOS. On Windows CI repeats only the
-setup page, not the native tests and not all Python tests.
+needs clang. The rest also runs on macOS. CI runs the Python tests on Linux, macOS
+and Windows, and the native tests on Linux. On Windows tests of process groups and of `flock` skip,
+because the system has neither. A tool that starts a program of one system asks for the system in one place:
+`tools/_host_compiler.py` for the compiler, `tools/experiments/study_io.py` for locks and processes.
 
 | Check | Local command | Fails on |
 |---|---|---|
