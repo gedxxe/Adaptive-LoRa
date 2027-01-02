@@ -2,11 +2,10 @@
 
 [Home](../../README.md) · [Security policy](../../SECURITY.md) · [Operations](OPERATIONS.md) · [Protocol](SCHEDULED_LINK.md) · [Assurance](ASSURANCE.md)
 
-Threats to firmware `0.4.0-alpha.1`, wire v11 (`schedule_version=8`), the
-controls against them and what stays open. IEC 62443-4-2, IEC 62443-3-3
-and ETSI EN 303 645 were used as lists of topics. The project claims no
-conformity or security level under any of them, and nobody independent has
-assessed it.
+Trust boundaries, controls and residual risks apply to firmware
+`0.4.0-alpha.1`, wire v11 (`schedule_version=8`). IEC 62443-4-2,
+IEC 62443-3-3 and ETSI EN 303 645 supplied the topics. The project claims no conformity or security level. An independent
+assessment is still pending.
 
 ## System and trust boundaries
 
@@ -120,15 +119,33 @@ The list, the 216 slots, the rescue slot and its rule are inside the signed body
 | TH15 | Jamming, also of the open or rescue slots only | None. Health lines show the loss. | Open. If nobody answers in a span, its misses do not raise the SF, for at most two spans in a row. |
 | TH16 | T2 sends in open slots without a key | The checks of TH5. A packet without a valid tag is not acknowledged and does not use one of the 31 open acknowledgments. | Nothing is accepted. It can collide as in TH15, and each packet with a plausible header costs one tag check. |
 
+## ESP32-S3 platform security
+
+The owner leaves the features below off during research (ADR-074).
+They depend on irreversible eFuse writes or Secure Boot. The installer
+stops if Secure Boot, secure download or flash encryption is on.
+
+| Feature | Chip | Needed to use it |
+|---|---|---|
+| Secure Boot v2 | RSA-3072, 3 key digests | Own bootloader, signing key outside the repository, signed images |
+| Flash encryption | XTS-AES-128 or 256 | Bootloader support and a new provisioning method |
+| NVS encryption | eFuse HMAC key or flash encryption | Encrypted images from the provisioning tool |
+| Rollback protection | `secure_version` in eFuse | Secure Boot and an update layout |
+| JTAG and download mode off | eFuse bits | An approved service method |
+
+Mbed TLS uses hardware AES, SHA and big-number operations. The firmware
+replaces the SDK core-dump writer to keep new dumps off flash. Linking fails
+if the SDK writer is included.
+
 ## Security requirements traceability
 
-The result of every row is a host test. The type of evidence is `HOST_SM`
-or a unit test of the module. Nothing in this table was checked on a board.
-A test shows the behavior for its cases, under the assumptions above.
+Each row cites host evidence from `HOST_SM` or a module unit test.
+The evidence applies to the tested cases under the stated assumptions.
+Board checks are pending.
 
 | ID | Requirement | Implementation | Tests |
 |---|---|---|---|
-| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid calendar | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
+| SR1 | Clients accept only a Beacon that the Gateway of their generation signed, with a valid schedule | `secure_link.cpp` (`signature`, `inspectSpan`), `beacon_frame.h` (`v10::validCalendar`) | `secure_envelope_opens_only_unaltered_packets`, `v10_span_envelope_and_open_data_authenticate`, `test_beacon_frame_v9`, `rfc6979_p256_sha256_known_answer` |
 | SR2 | The Gateway accepts DATA only under the key of the named Client. DATA is encrypted and authenticated. | `inspectSpanData`, `openSpanData` | `revoked_or_wrong_key_cannot_open_data`, `wire_round_trip_and_authenticated_data_fields`, `rfc3610_ccm_known_answer`, `rfc5869_hkdf_known_answer` |
 | SR3 | An acknowledgment counts only for the matching DATA that the Client sent since its last Beacon | `SpanAttempts::acknowledged` | `ack_binds_span_count_slot_session_and_confirmation_at_tx`, `signed_old_beacon_pair_cannot_confirm_a_restarted_client` |
 | SR4 | No CCM key and nonce pair covers two plaintexts. The boot number is stored before its first use. | `allocateClientBoot`, `newBoot`, `sealSpanData` | `power_loss_after_counter_write_before_tx`, `a_counter_that_reads_back_wrong_is_never_used`, `new_counter_leaves_room_for_half_a_million_resets`, `incarnation_rollover_and_exhaustion` |
@@ -143,26 +160,6 @@ A test shows the behavior for its cases, under the assumptions above.
 | SR13 | Forged or repeated traffic cannot use more queue space, airtime or signature checks than the stated limits | Limited queue, airtime account, pre-checks, session backoff | `test_delivery`, `data_to_an_unconfirmed_session_backs_off`, `test_fault_injection` |
 | SR14 | Each Client gets its own random key, bound to its role and ID | Independent random keys per Client | `test_matching_credentials_bound_to_role_and_revocation` |
 | SR15 | The console cannot write credentials or exceed its line bound | `ProvisioningConsole`, `FirmwareRuntime` | `test_provisioning_console`, `console_stays_bounded_under_random_bytes`, runtime NVS fake |
-
-## ESP32-S3 platform security
-
-The chip supports the following features. This build uses none of them,
-because each burns eFuses or needs Secure Boot and cannot be undone. The
-owner decided to leave them off during research (ADR-074). The installer
-stops on a board where Secure Boot, secure download or flash encryption is
-on.
-
-| Feature | Chip | Needed to use it |
-|---|---|---|
-| Secure Boot v2 | RSA-3072, 3 key digests | Own bootloader, signing key outside the repository, signed images |
-| Flash encryption | XTS-AES-128 or 256 | Bootloader support and a new provisioning method |
-| NVS encryption | eFuse HMAC key or flash encryption | Encrypted images from the provisioning tool |
-| Rollback protection | `secure_version` in eFuse | Secure Boot and an update layout |
-| JTAG and download mode off | eFuse bits | An approved service method |
-
-Mbed TLS uses the AES, SHA and big-number hardware. The prebuilt SDK would
-write core dumps to flash. The firmware replaces those functions, and the
-link fails if the SDK writer is included.
 
 ## Residual risks
 

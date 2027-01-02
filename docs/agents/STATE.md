@@ -1,9 +1,10 @@
 # Current state
 
-What is true now, what is open and what comes next. Replace old text here. Closed scopes go unchanged to [HISTORY](HISTORY.md), and the records of each iteration are in the [build memory](../en/BUILD_MEMORY.md).
+One board pair has delivered readings and recovered from resets at close range. The next board checks are a Gateway restart on the current image, the displays, range (B4) and schedule conformance with a registry of 128 (B14). The owner handles the boards. [Board runs](../en/BUILD_MEMORY.md#iteration-104-board-runs) · [Next checks](#next)
 
-`python tools/check_consistency.py` compares this table with the source and
-the records. Keep the row names.
+Wire v11 is frozen. The confirming study found older data than tuned static TDMA under joint disturbances (`MODEL`). The code and logs call the baseline the calendar. [Plan 9 results](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+
+`python tools/check_consistency.py` compares the marked table with the source and the records. Keep its row names.
 
 <!-- state:start -->
 | Field | Value |
@@ -12,70 +13,37 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 105 |
+| Last iteration | 106 |
 | Last error entry | ERR-340 |
 | Last decision | ADR-131 |
-| Next numbers | Iteration 106, ERR-341, ADR-132 |
+| Next numbers | Iteration 107, ERR-341, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
 ## Scope of the current iteration
 
-**Iteration 100** closed with pull requests 74 and 75. **Iteration 101** records comparisons of wire v11 and experiments on its faults, all in the model. **Iteration 102** is merged with pull requests 77 and 78 and updates the documents for the setup on Windows and the tests on boards. It also corrects the proof of Proposition 3: at 2 % the bounds are 27 and 32 sent Beacons, not 24 and 29 (ERR-310). By order of the owner it repairs four places where the code broke the frozen rule, ERR-295, 299, 300 and 307 ([ADR-131](../en/DECISIONS.md#adr-131---four-faults-of-the-frozen-schedule-are-repaired)). One sentence of the documented rule changes with ERR-299. Two tests in the model isolate parts of the design: the length of a span is near parity with a rule from the airtime limit, and the announced sampling times, with the rules that go with them, pay 4 to 8 % ([length](../../logs/test/iteration-102-span.md), [announced times](../../logs/test/iteration-102-announced.md)). With the calendar [tuned again](../../logs/test/iteration-102-calendar-retuned.md) the gain in the larger basic networks is 2 to 8 %, and a second simulator does not confirm it at 0.7 % with 128 Clients. **Iteration 103** is an audit after the first runs of one board pair: the Gateway lost six lines of a status reply when the capture opened right after a reset (ERR-311), the scorer passed a Gateway without airtime status (ERR-312), the join could mix boots and sessions (ERR-313), one wrong flash read could keep a Client off the air (ERR-314), and the scorer failed a capture that opened just before the first Beacon of a session (ERR-315). The Gateway display showed SEARCH at all times (ERR-316). The capture tool can now reset a board through its port, so the reset runs need no button. **Iteration 104** makes the bench runs survive: a killed capture keeps a checkpoint and can be scored in part (ERR-317), and a queue of runs resumes where it stopped (ERR-318).
+G5 remains open for the paper, board evidence and portable tooling. Work on the pair advances when the [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) records a verdict and capture for B4 and B14. The portability check is passing Python tests in CI on macOS, Linux and Windows. [Iteration 105](../en/BUILD_MEMORY.md#iteration-105-one-set-of-tools-for-macos-linux-and-windows) · [CI](../en/CI.md)
 
-Iteration 104 also serves G5 with Gateway and Client OLED diagnostics for reception, local transmit waits, ACK sessions and fixed screens (ERR-319 to ERR-327). Board checks remain open.
-
-For G5 the bench scorer uses host serial receipt times to check scheduled wire v11 reset recovery (ERR-328).
-
-The G5 review repaired queue resume, reset recovery milestones and the verdict after a missed feedback Beacon (ERR-333 to ERR-335 and ERR-337). It also corrected the Client's DATA page after anchor loss (ERR-336). The [close-range runs of one pair](../en/BUILD_MEMORY.md#iteration-104-board-runs) passed the measured acceptance checks. The OLED check on boards at `b07dd535` remains open.
-
-**Iteration 105** makes the work run alike on macOS, Linux and Windows: one test of the bench queue failed on macOS (ERR-340), the study runners needed a lock program that Linux does not have, and CI now runs the Python tests on all three systems. The pages no longer say that no board has run the firmware.
-
-| Part | Gate | Done when |
-|---|---|---|
-| Board evidence of one pair: range (B4) and the schedule with a registry of 128 (B14) | G5 | The rows of the [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) have a result with its capture. |
-| The same tools on macOS, Linux and Windows | G5 | CI passes the Python tests on all three. |
-
-State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and independent replication is pending. [Runs](../../logs/test/iteration-095-weak-client-cause.md) Repairs of the five open faults in the model do not take the loss away in the 20 joint cells: 1.013 [0.998, 1.028] of stock v11, 1.826 [1.731, 1.926] of the calendar. [Runs](../../logs/test/iteration-101-faults.md)
+G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G1 (cause of the loss) is partly answered. The SF9 Beacon and rescue-slot collisions contribute. The contribution of open-slot collisions and independent replication remain open. The modeled repairs also leave the loss in place. [Gate definitions](HISTORY.md#scope-of-iteration-095) · [Weak-link runs](../../logs/test/iteration-095-weak-client-cause.md) · [Modeled repairs](../../logs/test/iteration-101-faults.md)
 
 ## What is frozen
 
 - **Engine and rule of plan 9.** `FROZEN_ENGINE_COMMIT` in `tools/v11_unseen_study.py` names merge commit `90630206`. The planner is that of iteration 097, with the drain rule of ADR-128. Iteration 098 tried a form without the shorter step and refused it. The source now has the four repairs of ADR-131 on top, so the numbers of plan 9 stand for the engine before them.
-- **Plan 9 itself**: scenarios, seeds, calendar settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
-- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against the calendar stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
+- **Plan 9 itself**: scenarios, seeds, static TDMA settings, the limits of the verdict and now its result. Its cells and its evaluation seeds are used data and never fresh evidence again.
+- **Wire v11**, schedule revision 8 and role record schema 3. The owner decided on 30 December 2026 not to open a new wire, so the loss against static TDMA stays a stated limit, below a Gateway limit of 1 % and also from 1 % on.
 
 ## Present numbers
 
-Each ratio is the geometric mean of the paired ratios of data age, wire v11 divided by the other design (`MODEL`). It is not the ratio of the mean ages. A cell is one modeled network with its settings, with all disturbances at once unless the row says stable. A ratio below 1 means younger data with v11. Plan 9 gives the numbers to quote, from 20 unseen cells and 24 seeds:
+In Plan 9, wire v11 with the default queue had an age ratio of **1.813 [1.742, 1.886]** against tuned static TDMA across 20 unseen networks with 24 seeds. At Gateway limits of 1 % and above the ratio was **1.703 [1.545, 1.876]**. Against wire v10 with the same planner and queue rule it was **0.519 [0.486, 0.554]**. Each value is a geometric mean of paired age ratios (`MODEL`). A ratio above 1 means older data with v11. [All Plan 9 comparisons](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
-| Queue | Against | Ratio in unseen networks |
-|---|---|---:|
-| Eight records | Tuned calendar, all cells | **1.813 [1.742, 1.886]** |
-| Eight records | The same, Gateway limit below 1 % | 1.930 [1.732, 2.150] |
-| Eight records | The same, 1 % and above | 1.703 [1.545, 1.876] |
-| Eight records | Wire v10 with the same queue rule and planner | 0.519 [0.486, 0.554] |
-| Newest sample only | Tuned calendar, all cells | 1.451 [1.360, 1.549] |
-| Newest sample only | The same, below 1 % | 1.585 [1.449, 1.733] |
-| Newest sample only | The same, 1 % and above | 1.329 [1.247, 1.416] |
-| Newest sample only | Wire v10 with the same planner | 0.574 [0.541, 0.608] |
+The report gives the stable-network and tuned ALOHA results, and the queue rules' effects on delivery and freshness. Plan 9 includes the drain rule, which cleared backlogs in single-Client host runs (`HOST_SM`) and can increase age for slower-reporting Clients in mixed networks (`MODEL`, ERR-293). [Development results](../research/README.md#iteration-096-model-results) · [Stable networks and ALOHA](../research/README.md#wire-v11-in-the-networks-of-plan-7) · [Accepted limit](../en/ERROR_LOG.md#err-293---neighbours-pay-for-the-drain-in-mixed-networks)
 
-Plan 9 does not answer these, so the development results stand:
-
-| Queue | Against | Ratio in development cells |
-|---|---|---:|
-| Eight records | Original wire v10 (as in ERR-282), 40 joint cells | 0.397 [0.359, 0.444] |
-| Newest sample only | Wire v10, 21 stable cells | 1.000 [1.000, 1.001] |
-| Newest sample only | Tuned calendar, the same 21 cells | 0.976 [0.974, 0.978] |
-| Eight records | Tuned pure ALOHA, the 20 cells of plan 9 on 12 development seeds | 1.972 [1.901, 2.046] |
-
-Plan 9 has the drain rule. The two rows against wire v10 were measured before it, and it changed the age in the 40 joint cells by 0.994 [0.985, 1.001]. That rule is a repair of the queue: in 80 of 80 host runs with one Client a queue filled by an outage fell to one record or none, against 25 of 80 before (`HOST_SM`). It also has a price, 1.156 [1.088, 1.227] for the Clients with the longer report period in the worst mixed network (ERR-293). The turn rule of ADR-126 costs age at ordinary loads, 1.237 in the mean with four Clients, and misses limits 9 and 10 of its scope. [Report](../research/README.md#iteration-096-model-results)
-
-| Last complete check of `main`, `081e9197` | Result |
+| Recorded checks for `main` at `604b267f` | Result |
 |---|---|
-| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52885143755) on Linux, 31 December 2026 | Every job that ran passed. The dependency review is off ([H23](#on-the-host)). |
-| Native suites | 31 suites, 699/699 in each mode. With ASan and UBSan 678/678 in Adaptive Mode, without `test_secure_link`, which the nightly job runs that way |
-| Python tests | 487 run, 486 passed, one skipped (the comparison with RadioLib, which passed in the firmware job) |
-| Default image | 66,768 B static RAM, 4,912 B under the cap, and 497,648 B flash |
+| [CI run](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/53299074853) of pull request 92, 2 January 2027 | Every job that ran passed, with the tools on Linux, macOS and Windows. The dependency review is off ([H23](#on-the-host)). |
+| Native suites | 31 suites, 729/729 in each mode on macOS |
+| Python tests | 534 run, 533 passed, one skipped (the comparison with RadioLib) |
+| Default image | 66,760 B static RAM, 4,920 B under the cap, and 497,848 B flash |
 | [Nightly tests](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015266) and [setup on Windows](https://github.com/gedxxe/Adaptive-LoRa/actions/runs/52882015152) of the head of pull request 75 | Passed. No board was connected. |
 | 30 simulated runs with faults at `c899a078`, not repeated since | No record lost from flash, no rescue packet outside its slot |
 
@@ -83,7 +51,7 @@ Plan 9 has the drain rule. The two rows against wire v10 were measured before it
 
 - No result of plan 9 starts another round of the rule. A change of the rule after it needs an ADR and a new study on scenarios that nobody has seen.
 - Limits are written down before the first run and do not move after a result. Judge seeds are used once. A candidate that misses a limit is not adopted, and the result is recorded.
-- The calendar is never made weaker. What helps both designs, such as another queue, is given to both.
+- Keep the static TDMA baseline at full strength. What helps both designs, such as another queue, is given to both.
 - The repair of a fault needs a test that fails without it and a reader who did not write it.
 - A mean over all Clients can hide a loss of some. Judge the neighbours separately, and check the cure of a queue in a network and not only with one Client, because one Client never meets a table with repeats.
 - Eight seeds cannot resolve 3 % in a small network, where one seed scatters by about 0.1. Use more seeds and judge by the interval.
@@ -94,30 +62,21 @@ Plan 9 has the drain rule. The two rows against wire v10 were measured before it
 Numbers and reasons are in the [history](HISTORY.md#parked).
 
 - P01 (128 Clients at 0.35 %) stays 1.8 to 1.9 times as old with every cause idealized. Not traced.
-- Remedies for the loss against the calendar at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
+- Remedies for the loss against static TDMA at Gateway limits below 1 %. Places of their own, leases, a shorter Beacon and a second mode were refused with ADR-122. Persistent grants for stable Clients missed their limits in iteration 097.
 - The first slot of a Client can come sooner than one rest after its last DATA of the span before. The effect was not examined.
 - ERR-292 is a written limit: a comparison found no better rule for the move of the frame grid after a restart.
 
 ## In flight
 
-Nothing. Work on another computer starts from `main`.
-
-Iterations 091 to 104 and the record of plan 9 are merged with pull requests 63 to 91. The unmerged branches of iterations 096 to 102 hold variants of the rule and the wire that were not adopted, and the code of experiments. They are not on GitHub, and the work on another computer does not need them.
+Nothing to resume from an unmerged branch. Start from `main`. The records of closed work are in [BUILD_MEMORY](../en/BUILD_MEMORY.md) and [HISTORY](HISTORY.md).
 
 ## Next
 
-The wire v11 rule is frozen. The next evidence is from boards.
+1. When the owner is ready, run the remaining [pair checks](../en/BENCH_RUNBOOK.md#the-first-tests-in-order). Repeat the Adaptive Mode Gateway restart on the current image and inspect both OLEDs (ERR-319 to ERR-327). Then check range (B4) and repeat the schedule comparison with a registry of 128 (B14), which requires new credentials and the owner's approval. Close-range delivery, the processor times of B2 and B3, B7 through B9 and the reset runs already have [pair evidence](../en/BUILD_MEMORY.md#iteration-104-board-runs).
+2. Compare Adaptive Mode with Rotation Mode on air when enough boards are available (B13), then proceed to the wider trial. [Board checks](#on-boards)
+3. The owner handles the remaining CI settings (H23). [CI owner settings](../en/CI.md#owner-settings)
 
-Work on boards starts when the owner asks for it.
-
-1. The rest of the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) of the runbook, with one pair. That table
-   has the order, the pass criteria and the files to save. Done at close range: B7, B8, B9, B1, the processor times of B2 and B3, and the restarts
-   ([runs](../en/BUILD_MEMORY.md#iteration-104-board-runs)). Open: a Gateway restart in Adaptive Mode on the present image, the displays by eye (ERR-319 to ERR-327),
-   range (B4), and conformance of the schedule with a registry of 128 (B14), which needs new credentials and the owner's yes.
-   Boards with wire v7 to v10 do not understand this image. A board that sent with older firmware stays off for 1 h first.
-2. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
-   then an industrial trial.
-3. CI settings of the owner (H23).
+Boards on wire v7 to v10 are incompatible with the current image. A board that transmitted with older firmware must stay off for 1 h first. [Runbook](../en/BENCH_RUNBOOK.md)
 
 ## Milestones
 
@@ -138,15 +97,16 @@ others are NOT MEASURED. The close-range runs give a first part of B1 to B3, B7 
 
 ## Closed iterations
 
-| Iteration | Outcome |
-|---|---|
-| <a name="scope-of-iteration-100"></a>[100](HISTORY.md#scope-of-iteration-100) | Audit of firmware, model, tests and numbers: ERR-304 to ERR-306 and ERR-308 are repaired, ERR-307 stays open. The setup page runs in CI on Windows. No rule changed. |
-| <a name="scope-of-iteration-099"></a>[099](HISTORY.md#scope-of-iteration-099) | A Beacon SF for each network and queue turns 1:1 are refused (ADR-129, ADR-130), because the first record after a Gateway restart came later than the limit allows. ERR-298, ERR-301 and ERR-302 are repaired. The report, figures and pages follow wire v11. |
-| <a name="scope-of-iteration-098"></a>[098](HISTORY.md#scope-of-iteration-098) | The drain rule without its shorter step is refused, because queues in a network stay full. Rescue DATA in a dead span is no longer erased (ERR-294). The calendar and the tool of plan 9 are repaired. |
-| <a name="scope-of-iteration-097"></a>[097](HISTORY.md#scope-of-iteration-097) | A queue that an outage filled empties again (ADR-128). ERR-293 stays open. |
-| <a name="scope-of-iteration-096"></a>[096](HISTORY.md#scope-of-iteration-096) | Stored records get turns (ADR-126), and silent radios and restarts recover better. Limits 9 and 10 are missed, and limit 3 depends on the baseline. |
-| <a name="scope-of-iteration-095"></a>[095](HISTORY.md#scope-of-iteration-095) | Wire v11: the Beacon tells the rescue rule (ADR-122, ADR-123). |
-| [090 to 094](HISTORY.md#last-iteration) | A Beacon over many frames, wire v10, plans 7 and 8. |
+Read the [build memory](../en/BUILD_MEMORY.md) for the record of each iteration and [HISTORY](HISTORY.md) for closed scopes.
+
+<a name="scope-of-iteration-100"></a>
+<a name="scope-of-iteration-099"></a>
+<a name="scope-of-iteration-098"></a>
+<a name="scope-of-iteration-097"></a>
+<a name="scope-of-iteration-096"></a>
+<a name="scope-of-iteration-095"></a>
+
+[100](HISTORY.md#scope-of-iteration-100) · [099](HISTORY.md#scope-of-iteration-099) · [098](HISTORY.md#scope-of-iteration-098) · [097](HISTORY.md#scope-of-iteration-097) · [096](HISTORY.md#scope-of-iteration-096) · [095](HISTORY.md#scope-of-iteration-095) · [090 to 094](HISTORY.md#last-iteration)
 
 ## Open work
 
@@ -251,10 +211,10 @@ belong to the owner.
 - **H28. SF after a Gateway restart (TD6).** Every Client starts again at SF9.
   Measure the first delivery in B4. Then model whether saving the SF shortens it.
   Needs an ADR.
-- **H32. Shorter guards.** After B2 and B3: replace the time budgets of the calendar
+- **H32. Shorter guards.** After B2 and B3: replace the time budgets of the schedule
   by measured values with a margin. With table slots that are 39 ms shorter and reserved slots as they are, the first frame of a span holds 6 SF9 slots
   and not 5, the second 8 and not 7, and the 32nd still 7 (`ANALYTICAL`, 32 B).
-- **H33. Joint disturbances.** In plans 8 and 9 the calendar has younger data. The ablation of plan 8 names the walk of the link levels
+- **H33. Joint disturbances.** In plans 8 and 9 static TDMA has younger data. The ablation of plan 8 names the walk of the link levels
   as the largest single cause, and it is exploratory. A changed rule needs an ADR and a new study on scenarios that nobody has seen.
 - **H34. Silent Clients at 0.35 %.** After a fault or a Gateway restart single Clients stay silent for hours, because a Beacon
   confirms at most 6 Clients and the rest of a Client keeps airtime for the longest SF10 DATA free, also before an SF9 packet, which is charged only its own airtime. A repair changes the schedule rule.

@@ -2,9 +2,9 @@
 
 [首页](../../README.zh-CN.md) · [协议](SCHEDULED_LINK.md) · [配置](CONFIGURATION.md) · [区域射频配置](RF_PROFILES.md) · [运行](OPERATIONS.md) · [English](../en/BENCH_RUNBOOK.md)
 
-本页从开箱的两块板开始，到完成一次有评分的现场测试为止。英文页为准。需要两块 Heltec WiFi LoRa 32 V3.4
-（902–928 MHz 型号）、两根配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
-需要其他设备的步骤标有“需要……”。一台网关和一台客户端在近距离使用自适应模式和 `ID_920_923`，通过了已测的验收检查。
+按下表配置网关和客户端，确认样本交付，再采集现场数据并评分。准备两块 Heltec WiFi LoRa 32 V3.4
+（902–928 MHz 型号）、配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
+有额外设备要求的步骤标有“需要……”。英文页为准。一台网关和一台客户端在近距离使用自适应模式和 `ID_920_923`，通过了已测的验收检查。
 检查涵盖稳定交付、网关复位、客户端复位和两者同时复位。通信距离、多客户端运行和射频仪器检查均为 NOT MEASURED。
 [板卡测试记录](../en/BUILD_MEMORY.md#iteration-104-board-runs)
 
@@ -14,8 +14,9 @@
 
 ## 首批测试的顺序
 
-一人、两块新板、一台电脑，使用 `ID_920_923`，1 % 限制。逐行完成。第一行不需要板卡和许可。时间为计划值，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
-把[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)复制到私有目录，边做边填。编号对应 [STATE](../agents/STATE.md#on-boards) 中的未完成工作。
+两块新板和一台电脑即可按下表依次测试，使用 `ID_920_923`，限制为 1 %。先准备电脑，此时无需接板或取得现场许可。
+把[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)复制到私有目录，边做边填。测试编号对应 [STATE](../agents/STATE.md#on-boards)。
+表中的时间用于安排测试，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
 
 | 测试 | 操作 | 合格 | 停止 | 保存 | 时间 |
 |---|---|---|---|---|---|
@@ -35,10 +36,10 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
 ## 准备电脑
 
-这些步骤可在每台 Windows 自带的 Windows PowerShell 5.1 中运行，也可在 PowerShell 7 中运行。CI 在 Windows 上重复这些步骤，直到打开串口为止
-（[任务](../../.github/workflows/windows.yml)）。已有旧克隆时，从[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
-
-本节不需要板卡，也不需要现场许可。可在任何有互联网的地方完成到最后一步。
+准备工具时无需连接板卡，也无需等待负责人确认现场许可。有互联网即可完成本节。已有克隆时，从
+[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
+Windows 命令适用于系统自带的 Windows PowerShell 5.1 和 PowerShell 7。
+[Windows CI](../../.github/workflows/windows.yml) 无需连接板卡即可检查串口操作前的准备工作。
 
 1. **Windows：先选定短路径目录。** 本页把源码放在 `C:\Adaptive-LoRa`，把工具链放在 `C:\pio`。检查能否写入 `C:\`：
 
@@ -130,11 +131,13 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    在 Windows 中即 `C:\Users\NAME\alora-private`。不要放在 OneDrive 中。
 
-6. <a name="first-build"></a>不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。到此为止的步骤需要互联网。之后该克隆无需联网也能构建，但新的克隆会再次下载 RadioLib。
+6. <a name="first-build"></a>不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时用时更久。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
+
+   等待 `SUCCESS`。构建失败时，先按报错处理。首次构建完成后，此克隆可离线构建。新的克隆仍需下载 RadioLib。
 
    构建会为访问闪存的工具安装另一个 Python，短名称为 `esppython`。在 Windows 中，[新窗口的代码块](#a-new-window)已定义它。
    在 macOS 和 Linux 中，在此处和每个新终端中定义：
@@ -151,7 +154,7 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    文件不存在时，用 `pio system info` 查看 PlatformIO Core Directory，并填入 `PLATFORMIO_CORE_DIR`。
 
-7. 检查。第一条命令输出 `PASS`，其余三条以 `OK` 结束。
+7. 检查环境和测试工具。
 
    ```sh
    python tools/check_consistency.py
@@ -159,6 +162,8 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    python -m unittest discover -s tools -p "test_bench_acceptance.py"
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
+
+   第一条命令应输出 `PASS`，其余三条以 `OK` 结束。有检查失败时，先查看输出，暂缓连接板卡。
 
    在 Windows 上运行完整工具测试套件时，使用同一 Python 环境。
    编译器测试接受 `CXX`，其值为支持 GCC 风格选项、本机 C++17 编译器或包装程序的路径或可执行文件名。
@@ -252,6 +257,9 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
 
+上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
+新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
+
 运行过本项目旧固件的板卡，其旧的核心转储中可能含有密钥。上传后[清除一次](OPERATIONS.md#migrate-or-roll-back-firmware)。新板无需此步。
 
 记录提交号和镜像的 SHA-256。Linux 用 `sha256sum` 代替 `shasum -a 256`。PowerShell：
@@ -268,20 +276,16 @@ git rev-parse HEAD
 shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 ```
 
-上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
-新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
-
 <a name="confirm-the-site"></a>
 
 ## 确认现场
 
-**在此停止，直到本节完成（B8）。** 凭据使板卡能够发射。有一项未确认时，不要安装凭据，也不要给已有凭据的板卡上电。
+1. 由负责人确认现场允许的频率、EIRP 和空口时间，包括天线和带通滤波器要求。
+2. 把确认的区域配置、频率、功率、天线增益、馈线损耗和滤波器写入测试记录。安装凭据时使用这些值。
+3. 有任何一项未确认（B8）就停下，暂不安装凭据，也不给已有凭据的板卡上电。
 
-由负责人确认这些板卡可以在该地点发射：频率、功率、空口时间和天线。有一个问题尚未解决：印度尼西亚技术标准要求
-920–923 MHz 网关安装带通滤波器，而第一对板卡的设置为 `"band_filter": false`。本页不决定测试能否在没有滤波器时进行。
-工具只记录该值，因此 `--check` 输出 `PASS` 不代表许可。[规则原文](RF_PROFILES.md#profiles)。
-
-把确认的区域配置、频率、功率、天线增益、馈线损耗和滤波器写入测试记录。下一节使用这些值。
+第一对板卡的设置为 `"band_filter": false`，需与印度尼西亚技术标准对 920–923 MHz 网关的带通滤波器要求核对。
+工具只记录该字段，即使 `--check` 输出 `PASS`，仍需负责人确认现场许可。[规则原文](RF_PROFILES.md#profiles)。
 
 <a name="provision-a-new-network"></a>
 
@@ -327,7 +331,7 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
    python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
    ```
 
-   配置不允许该网络时，工具拒绝生成并给出原因，例如 `rf_eirp_exceeds_limit`。
+   检查应输出 `PASS`。如果工具拒绝该配置，先根据原因处理，例如 `rf_eirp_exceeds_limit`，再安装凭据。
 
 3. 只连接网关板。第一条命令检查芯片、分区表和已烧录的固件，不写入。
 
@@ -353,10 +357,12 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
+   每次安装应输出 `Installed into alora_nvs and read back`。命令会停止正在运行的固件，之后按 RESET，再[检查两块板](#check-both-boards)。
+
 新网络有更多客户端时，在第 1 步设置 `clients`，工具还会生成 `client-3.bin` 等镜像。对每块板用其自己的镜像重复第 4 步，
 先用一个客户端测试网关。
 
-安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
+安装工具只写 `alora_nvs` 并回读比对。已有凭据的板卡按
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
 只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 1 步擦除后重新设置。
@@ -428,32 +434,11 @@ pio device monitor --port COMx --baud 115200
 | `SCHEDULE_CONFIG`，仅网关 | `period_us=7500000`、`registered_count=1`、`max_group=64`、`sf_policy=DATA_SNR`、`scheduler=adaptive` |
 | `DELIVERY_MODE` | 两块板均为 `on`。[交付模式](CONFIGURATION.md#delivery-mode) |
 
-<a name="what-a-duty-cycle-limited-test-looks-like"></a>
-
-## 占空比限制下的测试过程
-
-复位后空口时间账户从空开始。在 1 % 限制下，237 B 的 Beacon 加上 2 s 看门狗预留约需累积 347 s。首个 Beacon 可以更短。
-例如，具有 64 个表项、64 个 ACK 位、无开放确认及回显的 Beacon 需要 112.5 s 间隔。
-32 个重复表项可在同一间隔内分配 128 个时隙。满长 Beacon 的间隔为 135 s。
-轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
-
-- 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V11_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
-- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。在 1 % 限制下，客户端把观察到的间隔限制为最多 135 s，再与最近声明的跨度时长取较大值作为节拍。[故障状态](OPERATIONS.md#failure-states)
-- 发出的 Beacon 记录 `V11_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
-
-- 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
-- 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的等待时间（SF7 为 233 s，SF10 为 311 s，32 B，ANALYTICAL）
-  过去之前不能发送 DATA。在此之前，它对自己的时隙记录 `V11_DATA_TX`，`result=airtime_wait`。
-- 防止电脑休眠，接通电源并保持打开：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`。Windows 中在运行前关闭睡眠。
-  数字为分钟，0 表示从不。之后写回原值，例如 30。整夜运行时，还要在设置中暂停 Windows 更新。
-
-  ```powershell
-  powercfg /change standby-timeout-ac 0
-  ```
-
 <a name="confirm-delivery"></a>
 
 ## 确认交付
+
+采集前先让[电脑保持唤醒](#keep-the-computer-awake)。RESET 后要等到[空口时间足够](#what-a-duty-cycle-limited-test-looks-like)才能发射。
 
 1. 两块板相距 2–5 m，中间无遮挡，都连接到电脑。把各次运行的描述文件复制到私有目录。`steady.json` 的内容为：
 
@@ -472,9 +457,10 @@ pio device monitor --port COMx --baud 115200
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-   即使端口未能打开，采集工具也会创建目录。重试时在两条命令中使用新的目录名。
-   当 `GATEWAY_PORT` 为 `COM5`、`CLIENT_PORT` 为 `COM6` 时，第一条命令以
-   `python tools/capture_bench.py --gateway COM5 --client COM6` 开头。正常运行在结束前没有输出，结束时显示 `Capture COMPLETE`。`Capture ERROR` 会给出原因。
+   若 `GATEWAY_PORT` 为 `COM5`、`CLIENT_PORT` 为 `COM6`，首条命令以
+   `python tools/capture_bench.py --gateway COM5 --client COM6` 开头。
+   正常采集在结束前不输出任何内容，看到 `Capture COMPLETE` 后再运行合并命令。
+   如果出现 `Capture ERROR`，请先查看原因。即使端口未打开，工具也会创建目录，重试时在两条命令中使用新目录名。
 
    采集期间要查看 Beacon 和 DATA，打开第二个窗口。Ctrl+C 只结束此查看。Windows PowerShell：
 
@@ -495,9 +481,9 @@ pio device monitor --port COMx --baud 115200
 5. 对照 `gateway.log` 中最后一条 `event=DELIVERY`。采集工具在结束时请求这条日志。
    `app_accepted` 必须等于它之前该 `session` 中 `fresh=1` 的 `V11_DATA_RX` 行数。
 
-保留 `run1`。每块板的 `.chunks.jsonl` 文件记录日志各段的时间，因此可以之后计算从 BOOT 行到首条 `STATUS` 行的时间。
-
-这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
+   计数不符时，保留两份日志，查明是否有日志缺失或会话变化，再判定是否通过。
+6. 保留首次交付采集 `run1`。可用两块板的 `.chunks.jsonl` 文件计算从 BOOT 到首条 `STATUS` 的时间。
+   此次采集包含启动复位。另行采集，按[硬件验收评分](#score-a-hardware-acceptance-run)操作。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
 `store_failed` 表示闪存未能存入该样本，请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，发出的时隙可能少于产生的样本。由应用提供样本的客户端使用 `"workload": "application"`，
@@ -512,12 +498,15 @@ DATA 的 SF。网关上的 `RX` 对应最近一次通过验证的 DATA 接收。
 客户端上的 `TX` 对应最近一次射频驱动成功启动的 DATA 发射。
 `--` 表示本机启动以来尚无对应事件。`CR4/5` 是配置的编码率。
 
-第二行显示 `GW`（网关）或 `CL`（客户端）、本机节点 ID，以及页名
-或状态。客户端优先显示最近一次调度遇到的情况。`NO TX` 表示未能在时隙
-内启动发射。`SESS HOLD` 表示启动尚未获确认的客户端在等待下次尝试。
-线协议 v11 不产生 `GROUP WAIT`。`AIR WAIT` 表示本机的空口时间检查
-推迟了发射，可保留至下次尝试。没有上述问题时，客户端可以显示 `SEARCH`。
-状态取代页名后，第一行仍保留页码。
+第二行显示 `GW` 或 `CL`、本机节点 ID 和页名或状态；显示最近一次调度问题时，第一行仍保留页码。
+
+| 客户端状态 | 含义 |
+|---|---|
+| `NO TX` | 未能在时隙内开始发送 DATA |
+| `SESS HOLD` | 启动尚未获确认，等待下次尝试 |
+| `GROUP WAIT` | 空口 v11 不产生此状态 |
+| `AIR WAIT` | 本机空口时间不足，发射被推迟，可持续到下次尝试。若同时显示 `BCN SYNC`，仍在接收 Beacon。[1 % 限制下 32 B 的启动等待](#what-a-duty-cycle-limited-test-looks-like) |
+| `SEARCH` | 无上述问题时，搜索 Beacon |
 
 | 页面和字段 | 网关 | 客户端 |
 |---|---|---|
@@ -534,10 +523,7 @@ DATA 的 SF。网关上的 `RX` 对应最近一次通过验证的 DATA 接收。
 `N/A` 表示该字段暂无可用值，即使有 `AGE` 也可能没有接收测量值。
 `AGE` 使用本机接收时间，在 32 位微秒计时边界处继续计时。
 对端复位时，运行中的板卡保留自己的计数。网关进入新会话时清除
-ACK 摘要，直至新反馈出现。关于 1 % 限制下 32 B 载荷的复位等待，
-见[占空比受限的测试](#what-a-duty-cycle-limited-test-looks-like)。
-`AIR WAIT` 与 `BCN SYNC` 同时出现时，客户端仍收到 Beacon，
-本机的空口时间限制推迟了 DATA。
+ACK 摘要，直至新反馈出现。
 
 配置无效时，固定的 `PROVISIONING` 屏幕显示错误类别、射频状态、
 串口 `status` 提示和丢弃的日志行数。`RADIO FAULT` 或
@@ -717,18 +703,22 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
-采集保存每块板的原始串口字节和接收时间。采集工具每 60 s 原子替换 `capture.json`，记录各数据流的计数和复位脉冲。
-工具在开始时发送 `status`，在测量窗口结束后请求 `health` 和 `status`。Ctrl+C、POSIX 的 SIGTERM、Windows 的 Ctrl+Break 或关闭控制台事件请求提前停止。
-正常提前停止时，工具关闭端口，写入 `INTERRUPTED`、最终计数和校验和，并以代码 130 退出。强制终止时会保留最后一次写入的 `RUNNING` 记录。
+看到 `Capture COMPLETE` 后再合并。保留原始文件和文件名，附上填写好的
+[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
+采集提前结束时，可[对保留的前缀评分](#score-an-incomplete-capture)。
+采集完成但有端口缺口时，保留该次数据供诊断，并重新采集用于验收。
 
-板卡失去 USB 供电时，其端口关闭。采集继续记录其他板卡，并在该板恢复后重新打开端口。使用同一个 USB 插口，并确认端口名未变。
-`capture.json` 中的 `gaps` 记录时间。如果端口在一行中间关闭，采集工具以 `,capture=cut` 结束该行。
-这样的运行可以合并。带有端口缺口的已完成采集不符合验收要求。
-保留原始文件和文件名。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
+### 采集文件与中断
 
-`capture_join.py` 为每次客户端 `V11_DATA_TX` 开始发送保留一行，按会话、帧、时隙、客户端和启动号合并网关证据。
-若开放区汇总完整且没有匹配的接收行，可标为 `lost_open`。`unknown` 表示网关证据不完整。
-评分器检查原始日志和合并 CSV，回放工具用网关日志核对自适应模式的表。
+| 采集事件 | 应看到什么 |
+|---|---|
+| 正常采集 | 每块板的串口原始字节和接收时间。开头发 `status`，结束时发 `health` 和 `status`。每 60 s 原子更新 `capture.json` 中的流计数和复位脉冲。 |
+| Ctrl+C、POSIX SIGTERM、Windows Ctrl+Break 或关闭控制台 | 正常结束时关闭端口，写入 `INTERRUPTED`、最终计数和校验和，退出码为 130。强制终止会留下最后一次 `RUNNING` 检查点。 |
+| USB 断电 | 其他流继续采集。插回原 USB 插口并核对端口名。`gaps` 记录缺口，`,capture=cut` 标记截断的行。这类采集仍可合并。 |
+
+合并器为每次客户端 `V11_DATA_TX` 开始发送生成一行，按会话、帧、时隙、客户端和启动号匹配网关记录。
+开放区汇总完整但没有对应接收时标为 `lost_open`，证据不完整时为 `unknown`。
+评分器读取原始日志和 CSV，回放工具用网关日志核对自适应模式的时隙表。
 
 | 行 | 板卡 | 含义 |
 |---|---|---|
@@ -795,6 +785,8 @@ python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/a
 - 在 `reset-queue` 中创建 `STOP` 文件可暂停队列。当前步骤结束后队列才停止。准备继续时删除该文件。
 - 暂停或进程丢失后，使用同一个计划文件和输出目录重新运行原命令。保留计划内容。队列会跳过已完成的步骤，并等待仍在运行的步骤。
   需要重新采集时，队列使用带 `-retry1`、`-retry2` 等后缀的新目录。旧目录会保留，后续步骤使用已完成的采集。
+
+<a name="score-an-incomplete-capture"></a>
 
 ### 对不完整采集评分
 
@@ -890,6 +882,33 @@ Select-String -Pattern 'SECURITY_TIMING|SECURITY_MEMORY' -Path "$HOME/alora-priv
 | `heap_min_bytes`、`loop_stack_min_free_bytes` | 记录 | 记录 |
 
 [全部限值（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+
+<a name="what-a-duty-cycle-limited-test-looks-like"></a>
+
+## 占空比限制下的测试过程
+
+复位后空口时间账户从空开始。在 1 % 限制下，237 B 的 Beacon 加上 2 s 看门狗预留约需累积 347 s。首个 Beacon 可以更短。
+例如，具有 64 个表项、64 个 ACK 位、无开放确认及回显的 Beacon 需要 112.5 s 间隔。
+32 个重复表项可在同一间隔内分配 128 个时隙。满长 Beacon 的间隔为 135 s。
+轮换模式的跨度最多 16 帧，节拍间隔可以长于跨度。[分析预算](RF_PROFILES.md#beacon-pacing)
+
+- 首个验证通过的 Beacon 可以为客户端建立时间基准，记录 `V11_BEACON_RX`，`result=anchor_only`。后续验证通过的 Beacon 可以确认 DATA。
+- 客户端错过三个预期 Beacon 且至少 60 s 未收到时报告 `LINK_LOST`。在 1 % 限制下，客户端把观察到的间隔限制为最多 135 s，再与最近声明的跨度时长取较大值作为节拍。[故障状态](OPERATIONS.md#failure-states)
+- 发出的 Beacon 记录 `V11_BEACON_TX`，含 `result=sent`、`entries`、`slots` 和 `frames`。节拍间隔可长于 `frames` 指定的跨度。空口时间账户刚开始等待时记录一次 `result=airtime_wait`。
+
+- 任一板复位后，该板重新开始等待。打开串口可能使板卡复位。
+- 两块板在一分钟内先后复位。客户端有自己的每小时限额，它自己的等待时间（SF7 为 233 s，SF10 为 311 s，32 B，ANALYTICAL）
+  过去之前不能发送 DATA。在此之前，它对自己的时隙记录 `V11_DATA_TX`，`result=airtime_wait`。
+<a name="keep-the-computer-awake"></a>
+
+### 让电脑保持唤醒
+
+- 防止电脑休眠，接通电源并保持打开：macOS 用 `caffeinate -i COMMAND`，Linux 用 `systemd-inhibit COMMAND`。Windows 中在运行前关闭睡眠。
+  数字为分钟，0 表示从不。之后写回原值，例如 30。整夜运行时，还要在设置中暂停 Windows 更新。
+
+  ```powershell
+  powercfg /change standby-timeout-ac 0
+  ```
 
 <a name="validate-the-radio-on-the-bench"></a>
 

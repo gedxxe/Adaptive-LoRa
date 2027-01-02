@@ -1,10 +1,8 @@
 # Continuous integration and release
 
-[Home](../../README.md) · [Local verification](../agents/VERIFY.md) · [Assurance](ASSURANCE.md)
+[Home](../../README.md) · [Local verification](../agents/VERIFY.md)
 
-GitHub Actions compiles, tests and analyzes the project on hosted Linux
-runners (ADR-077). One job runs the Python tests and the document checks on macOS and Windows too, and one workflow repeats the setup page on Windows. No workflow touches a board. Radio, bench and field
-quantities stay NOT MEASURED whatever a run says.
+GitHub Actions checks host software, firmware builds and release artifacts on Linux (ADR-077). Python and document checks also run on macOS and Windows, and a separate Windows job follows the setup page through the host steps. On-air evidence comes from [board runs](BUILD_MEMORY.md#iteration-104-board-runs). Mark physical quantities beyond that evidence NOT MEASURED. [Assurance](ASSURANCE.md)
 
 ## Workflows
 
@@ -16,22 +14,15 @@ quantities stay NOT MEASURED whatever a run says.
 | [`windows.yml`](../../.github/workflows/windows.yml) | Pull request that changes the source, the board tools or the [setup page](BENCH_RUNBOOK.md), manual | The commands of the setup page in PowerShell 5.1, up to the serial port, and the scorer on a virtual capture |
 | [`lock-refresh.yml`](../../.github/workflows/lock-refresh.yml) | Monday 12:23 WIB, manual on `main` | Python locks |
 
-Fix the cause of a failing job. Do not skip, weaken or delete a test. A
-suppression needs its reason on the line above. Record a real failure in the
-[error log](ERROR_LOG.md).
+Fix a failing job and keep its tests in place at full strength. Put the reason on the line above each suppression. Record confirmed failures in the [error log](ERROR_LOG.md).
 
 ## What each check does
 
-Run the commands from the repository root after the
-[setup](#set-up-the-tools). Sanitizers and fuzzing need Linux, fuzzing also
-needs clang. The rest also runs on macOS. CI runs the Python tests on Linux, macOS
-and Windows, and the native tests on Linux. On Windows tests of process groups and of `flock` skip,
-because the system has neither. A tool that starts a program of one system asks for the system in one place:
-`tools/_host_compiler.py` for the compiler, `tools/experiments/study_io.py` for locks and processes.
+Run locally from the repository root after [setup](#set-up-the-tools). Use Linux for sanitizers and fuzzing, with clang for fuzzing. The other checks also run on macOS. CI runs native tests on Linux and Python tests on all three systems. Windows skips process-group and `flock` tests. Platform-specific compiler selection is in `tools/_host_compiler.py`, and locking and process handling are in `tools/experiments/study_io.py`.
 
 | Check | Local command | Fails on |
 |---|---|---|
-| Python tests | `python -m unittest discover -s tools -p "test_*.py" -v` | A failure or a skipped test. Only the RadioLib airtime comparison may skip here. It runs after the default firmware build. |
+| Python tests | `python -m unittest discover -s tools -p "test_*.py" -v` | A failure or an unexpected skip. The RadioLib airtime comparison runs after the default firmware build. Windows also allows the skips above. |
 | Documents | `python tools/check_consistency.py` | A page, link, record number, command or value that differs from the source |
 | Claims | `python -m tools.experiments.claims --check` | A claim table that differs from `claims.json` |
 | Fixed versions | `python tools/ci/inventory.py` | An action without a commit SHA, an inexact library, an unhashed lock, a difference from [THIRD_PARTY](../../THIRD_PARTY.md) |
@@ -44,11 +35,7 @@ because the system has neither. A tool that starts a program of one system asks 
 | Advisories | `python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt` | An advisory without a valid exception |
 | Dependency review | GitHub only, pull requests | A new dependency with a moderate or worse advisory. Off until the owner enables it. |
 
-The CI matrix builds Adaptive Mode, Rotation Mode, application-only,
-watchdog-disabled and fixed-SF images. Its native jobs cover both scheduling
-modes. Verify nightly and release jobs against the integrated port before
-using them as evidence. Retain the image, SHA-256, build log and
-[size report](../../tools/ci/firmware_report.py). The size report enforces the CI budgets after PlatformIO builds the binary.
+CI builds Adaptive Mode, Rotation Mode, application-only, watchdog-disabled and fixed-SF images, and tests both scheduling modes. Check that nightly and release runs match the integrated candidate before citing them. Retain the image, SHA-256, build log and [size report](../../tools/ci/firmware_report.py), which enforces the CI budgets.
 
 Nightly repeats the advisory query and adds:
 
@@ -66,13 +53,11 @@ suite checks mixed reporting, 30 % DATA loss, a restart of two Clients and a sma
 the radio contract, the frame reservation and airtime of every packet, the bound on the wait and that a delivered sample is one
 that the Client generated. No tool reads the `HOSTEXP` rows that it prints.
 
-A crash file from a fuzz job replays without libFuzzer:
-`sh tools/ci/fuzz/build.sh --replay OUT`, then `OUT/fuzz_console FILE`.
+To replay a crash file without libFuzzer, use `sh tools/ci/fuzz/build.sh --replay OUT`, then `OUT/fuzz_console FILE`.
 
 ## Set up the tools
 
-The pinned tools and the complete Python tests need Python 3.11, which CI uses. Tools that use only the
-standard library, such as the table printers of the studies, run from Python 3.10 on.
+Use Python 3.11 for the pinned tools and complete test suite, as CI does. Standard-library tools such as the study table printers work with Python 3.10 or newer.
 
 Install Git, 64-bit Python 3.11 with `venv`, and `gcc` and `g++` with C++17 on
 `PATH`. On Windows use the MSYS2 UCRT64 package
@@ -134,7 +119,7 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 | Airtime limit reached | `test_airtime_accountant`, `test_radio_driver`, `test_secure_link` |
 | Lost Beacons, clocks that differ and resets with the complete runtime | `test_virtual_bench` |
 | Queue rules | `test_model_check` runs every sequence of up to seven operations over the production span queue and port. It checks the configured bounds, token outcomes and atomic storage in six configurations |
-| Slot table and calendar bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive Mode tables from a v11 Gateway log |
+| Slot table and schedule bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive and Rotation Mode tables from a v11 Gateway log |
 
 ## Fixed versions
 
@@ -149,9 +134,7 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 
 ### Weekly lock refresh
 
-The job regenerates both locks and queries OSV. If a lock changed, it opens or
-updates one pull request from `automation/python-lock-refresh` and starts CI
-on that branch. It never merges.
+The job regenerates both locks and queries OSV. A lock change opens or updates one pull request from `automation/python-lock-refresh` and starts CI on that branch. A maintainer merges it.
 
 1. Review each changed version and the OSV output in the pull request.
 2. If a new release removes an excepted advisory, delete its entry in
@@ -183,8 +166,7 @@ marks a hardware check as passed.
 
 ## Owner settings
 
-These repository settings are not enabled by an agent. Their state is item H23
-in [STATE](../agents/STATE.md#open-work).
+The owner manages these repository settings (H23 in [STATE](../agents/STATE.md#open-work)).
 
 - Required checks for `main`: `Python tools and documents`, the four
   `Native tests` jobs, the three `Native tests with ASan and UBSan` jobs,

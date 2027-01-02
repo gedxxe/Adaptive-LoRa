@@ -1,7 +1,6 @@
 # Firmware and protocol rules
 
-These rules add to [AGENTS.md](../../AGENTS.md). Wire layouts and airtime
-equations are on the [protocol page](../en/SCHEDULED_LINK.md).
+Apply these rules with [AGENTS.md](../../AGENTS.md) when changing firmware or its tests. Use the [protocol specification](../en/SCHEDULED_LINK.md) for packet layouts and airtime equations.
 
 ## Builds
 
@@ -11,12 +10,7 @@ for Adaptive Mode and `heltec_rotation` for Rotation Mode. Rotation sets
 
 ### Add or change a build option
 
-Keep the default explicit, validate the macro and pass the option from its
-caller to the production code. Report the mode through
-`FirmwareRuntime::status()`. Update [configuration](../en/CONFIGURATION.md#build-options)
-and the consistency checks. Verify the default and each new value through
-the caller, in separate build folders. Get an ADR for a new default,
-environment or mode.
+Validate the macro and pass its value from the caller into production code. Make the default explicit and report the mode through `FirmwareRuntime::status()`. Update [configuration](../en/CONFIGURATION.md#build-options) and the consistency checks. Verify the default and each new value through the caller in separate build folders. A new default, environment or mode needs an ADR.
 
 ## Board and PHY
 
@@ -34,26 +28,16 @@ environment or mode.
 
 ## Roles and records
 
-- A missing, corrupt or inconsistent record enters provisioning with the
-  radio off. Runtime never installs, repairs or generates credentials.
-  `config save` works only before the radio starts and does not read the
-  credentials. The next boot compares the two: another role, network or ID
-  keeps the radio off. Frequency, power, payload ceiling and RF profile are
-  compared only with `AL08` credentials (TD11).
+- Keep the radio off and enter provisioning if a record is missing, corrupt or inconsistent. Runtime leaves credential installation, repair and generation to the provisioning tools.
+- `config save` works before radio start and leaves credentials unread. On the next boot, mismatches in role, network or ID keep the radio off. The firmware also compares frequency, power, payload ceiling and RF profile for `AL08` credentials (TD11).
 - Network IDs are 1 to 65535, node and Gateway IDs 1 to 65534. The Gateway's
   node ID equals the Gateway ID. A Client ID lies in the registry.
-- The firmware checks a record with `validateConfig`. The provisioning tool
-  repeats the limits; the consistency checker compares them.
-- The firmware writes role record schema 3 and never rewrites a record at
-  boot. Schema 1 and 2 load without permission to transmit. A new field needs
-  a new schema, a migration test and an ADR.
+- `validateConfig` checks the role record. The provisioning tool applies the same limits and the consistency checker compares them.
+- Write role record schema 3 and leave the record untouched at boot. Schemas 1 and 2 load with transmission disabled. A new field requires a new schema, a migration test and an ADR.
 - `alora_nvs` holds the role (`alora_v7cfg`), the credentials (`alora_sec`)
   and the session order and Client boot counter (`alora_ses`). A migration path belongs in
   `tools/install_secure_nvs.py`.
-- The Gateway saves its next session number before its first Beacon and
-  starts no session if it cannot. A Client saves its session floor once per
-  newer session, and tries a failed save again at most every 600 s in quiet time. Reserve the high boot counter before the first Client TX.
-  Keep the anchor-loss count in RAM. Never write NVS per frame or per packet.
+- The Gateway can start a session only after saving the new session number, before its first Beacon. A Client saves its floor once per newer session, retrying a failed save in quiet time at most every 600 s. Reserve the high boot counter before the first Client TX and keep the anchor-loss count in RAM. Never write NVS per frame or packet.
 
 ## Modules
 
@@ -74,15 +58,11 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 ## Wire
 
 - Use fixed buffers, little-endian fields, the 28 B header and the 237 B
-  packet limit. Check Beacon size, positions that are unique in each frame, ACK entries and calendar
+  packet limit. Check Beacon size, positions that are unique in each frame, ACK entries and schedule
   before signing. DATA payload ceiling is at most 64 B.
-- An ACK retires a record after sink acceptance, a known duplicate or
-  permanent refusal. Match every attempt since the last heard Beacon before
-  using the new table. Require a tag echo for each
-  unconfirmed attempt. A Beacon has room for at most six.
-- Seal at most one DATA for each frame. The Client keeps up to 64 outcomes
-  pending feedback in `SpanAttempts`, including attempts in reserved slots. Send a record at most once between two heard Beacons as long as its attempt is tracked. A 65th attempt drops the oldest one, and its record can go out again.
-- The namespace `beacon_frame::v10` in `beacon_frame.*` contains the current wire v11 format and calendar. The rest of the file is
+- An ACK retires a record after sink acceptance, a known duplicate or permanent refusal. Match all attempts since the last heard Beacon before applying the new table. Require each unconfirmed attempt to have a tag echo. A Beacon can carry at most six.
+- Seal at most one DATA per frame. `SpanAttempts` tracks up to 64 outcomes awaiting feedback, including attempts in reserved slots. A tracked record can go out once between heard Beacons. The 65th attempt evicts the oldest, whose record can then go out again.
+- The namespace `beacon_frame::v10` in `beacon_frame.*` contains the current wire v11 format and schedule. The rest of the file is
   wire v8, a reference of the engine, and shared parts such as `slotUs()`. For a wire change
   update the fixed vectors and refusal tests of `test_beacon_frame_v9`.
 
@@ -102,11 +82,7 @@ deadlines and errors. [File table](REPO_MAP.md#firmware)
 
 ## SF policy
 
-Use `demand_schedule::Link` and `linkSf()` for DATA rate selection. Use
-authenticated DATA SNR, scheduled due misses and the boot number to classify
-losses. The firmware passes `span_schedule::kLink`, whose bias is bounded to −1 through +8 dB. Keep RSSI out of the policy. Check that a missed receive window or
-empty queue is not counted as proven loss. Keep model decoding thresholds
-independent of policy tuning. [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
+Select the DATA rate with `demand_schedule::Link` and `linkSf()`. Classify losses from authenticated DATA SNR, scheduled due misses and the boot number. The firmware passes `span_schedule::kLink`, which bounds the bias to −1 through +8 dB. Exclude RSSI and check that missed receive windows and empty queues do not count as proven losses. Keep model decoding thresholds independent of policy tuning. [SF rule](../en/SCHEDULED_LINK.md#adaptation-and-recovery)
 
 ## Code
 

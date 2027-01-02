@@ -1,5 +1,7 @@
 # Roles
 
+Each change has a supervisor who assigns and reviews it, and a worker who implements and checks it. The owner makes decisions about boards and publication limits.
+
 | Role | Does |
 |---|---|
 | Owner | Sets the limits, handles boards, credentials, RF profile and site |
@@ -7,18 +9,13 @@
 | Worker | Does one part on its own branch, runs its checks, objects to a wrong brief, reports. Edits nothing outside the brief. Pushes its own branch only if the brief says so. |
 | Single agent | Both in turns: writes the brief and the strongest objection, does the work, then tries to break it. Its own check is not independent. |
 
-Ask the owner for RF band, power and site, purchases, credentials for real
-boards and any step on a board. Name the options.
+Ask the owner to choose the RF band, power and site, and to approve purchases, credentials for real boards and any step on a board. Give the options.
 
 ## Work with several agents
 
-Give each worker files that no other worker edits, and a check that proves the
-result. Keep a wire change with both state machines, a pinned constant with
-the pages that quote it, an English procedure with its Chinese page.
+Give each worker an exclusive set of files and a check that proves the result. Assign both state machines together for a wire change, pinned constants with the pages that quote them, and English procedures with their Chinese pages.
 
-Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
-`platformio.ini`, `partitions.csv`, `VERSION`, `include/`, `.github/`,
-`tools/check_consistency.py` and the records, unless a brief names the file.
+The supervisor owns `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `platformio.ini`, `partitions.csv`, `VERSION`, `include/`, `.github/`, `tools/check_consistency.py` and the records unless a brief assigns the file.
 
 | Changed part | Checks of the worker |
 |---|---|
@@ -30,24 +27,14 @@ Only the supervisor edits `AGENTS.md`, `CLAUDE.md`, `docs/agents/`,
 | `test/support/` | Every native suite that includes the changed file |
 | Host tools, documents | Their Python tests, `tools/check_consistency.py` |
 
-1. The supervisor takes the iteration number from [STATE](STATE.md) and
-   writes one brief per worker.
-2. Each worker uses its own worktree and a branch `<agent>/NNN-<part>` from
-   the base in the brief.
-3. For a fault that the host can reproduce, the worker writes the failing test
-   before the fix. Logs are new files, `iteration-NNN-<part>-<what>.log`.
-   Record text uses placeholders such as `ERR-NEW-1`.
-4. Before the report the worker runs the checks of the brief and of the
-   table, reads its whole diff, runs `git diff --check`, searches the added
-   lines for credentials, private paths and names, and commits everything.
-5. The supervisor checks each branch with the list below.
-6. The supervisor merges the branches with `git merge --no-ff` into the
-   candidate branch, runs the
-   [complete verification](VERIFY.md#verification-order) on it, writes the
-   records, repeats `tools/check_consistency.py` and opens the pull request.
+1. The supervisor takes the iteration number from [STATE](STATE.md) and writes one brief per worker.
+2. Each worker uses its own worktree and a branch `<agent>/NNN-<part>` from the brief's base.
+3. For a reproducible host fault, write the failing test before the fix. Use new log files named `iteration-NNN-<part>-<what>.log` and placeholders such as `ERR-NEW-1` in record text.
+4. Before reporting, run the brief and table checks, read the whole diff, run `git diff --check`, search added lines for credentials, private paths and names, and commit the work.
+5. The supervisor reviews each branch using the [review checks](#check-by-the-supervisor), then integrates with `git merge --no-ff`.
+6. Run the [complete verification](VERIFY.md#verification-order) on the integrated candidate, write the records, repeat `tools/check_consistency.py` and open the pull request.
 
-Another agent checks the work of the supervisor. If nobody else can, the record
-says "checked by its author only".
+Ask another agent to review the supervisor's work. If no independent reviewer is available, record “checked by its author only”.
 
 ### Brief and report
 
@@ -87,11 +74,6 @@ Not done, not measured, risks, uncommitted files
 
 ## Hand over
 
-Commit the branch, also when it is partial, and name it under "In flight" in
-[STATE](STATE.md) or in your report. Write down: goal, what is verified with
-which command, what is half done and in which file, the numbers already used,
-decisions with reasons, open questions. The next agent repeats the last check
-before it adds work.
+Commit even partial work and name the branch under “In flight” in [STATE](STATE.md) or in your report. Give the goal, verification commands and results, incomplete files, numbers already used, decisions and reasons, and any questions. The next agent repeats the last check before editing.
 
-A run that must outlive the shell session needs its own process and an
-output folder that the session does not clean, such as `.pio/` (ERR-096).
+A run that must survive the shell session needs its own process and an output folder the session keeps, such as `.pio/` (ERR-096).

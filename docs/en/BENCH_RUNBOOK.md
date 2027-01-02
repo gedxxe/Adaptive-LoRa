@@ -2,10 +2,10 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Operations](OPERATIONS.md) · [简体中文](../zh-CN/BENCH_RUNBOOK.md)
 
-From two boards in a box to a scored field test. You need two Heltec WiFi
-LoRa 32 V3.4 boards (902–928 MHz variant), their two antennas, two USB-C
-data cables and one Mac, Linux or Windows computer. Steps that need more
-equipment say "needs ...". One Gateway and one Client passed the measured
+Use the test sequence below to bring up a Gateway and Client, confirm delivery,
+then collect and score field data. Start with two Heltec WiFi LoRa 32 V3.4
+boards (902–928 MHz variant), their antennas, two USB-C data cables and a
+Mac, Linux or Windows computer. Steps that need extra equipment say "needs ...". One Gateway and one Client passed the measured
 acceptance checks for steady delivery and for Gateway, Client and simultaneous
 resets at close range in Adaptive Mode with `ID_920_923`. Range, several
 Clients and RF instrument checks are NOT MEASURED.
@@ -19,11 +19,12 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 
 ## The first tests in order
 
-One person, two new boards, one computer, `ID_920_923` at 1 %. Do one row after the other. The first row needs no board and
-no permission. The times are planning
-values, and the times after a reset come from host runs of the complete firmware (`HOST_SM`). Copy the
-[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into the private folder and fill it during the work. The numbers
-name the open work in [STATE](../agents/STATE.md#on-boards).
+Follow the rows in order for two new boards and one computer, using
+`ID_920_923` at 1 %. Start with the computer while the boards are unplugged.
+Copy the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into your private
+folder and fill it as you go. The test IDs match [STATE](../agents/STATE.md#on-boards).
+Times are planning values. Reset times come from host runs of the complete
+firmware (`HOST_SM`).
 
 | Test | Do | It is good when | Stop when | Save | Time |
 |---|---|---|---|---|---|
@@ -42,11 +43,13 @@ start, the end and the turnaround of a packet, the current and the power stay NO
 
 ## Prepare the computer
 
-These steps run in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7. CI repeats them on Windows up
-to the serial port ([job](../../.github/workflows/windows.yml)), without a board. With a clone from before start at
+Set up the tools with the boards unplugged. You can finish this section
+wherever you have Internet, before the owner confirms the RF setup. If you
+already have a clone, start at
 [Continue on another computer](../agents/README.md#continue-on-another-computer).
-
-This section needs no board and no permission for the site. You can do it to its end wherever there is Internet.
+The Windows commands work in the built-in Windows PowerShell 5.1 and in
+PowerShell 7. [Windows CI](../../.github/workflows/windows.yml) checks setup
+through software preparation for serial access, with no board connected.
 
 1. **Windows: choose a short folder first.** This page puts the source into `C:\Adaptive-LoRa` and the toolchain into
    `C:\pio`. Check that you may write to `C:\`:
@@ -151,12 +154,15 @@ This section needs no board and no permission for the site. You can do it to its
 
 6. <a name="first-build"></a>Build once, without option flags. The first build downloads the
    toolchain, which needs 6 GB on the disk, and took 9 min on the Windows computer of CI. A slower line or computer needs
-   longer. It ends with `SUCCESS`. Do the steps up to here where there is Internet. Afterwards this clone also builds
-   without it, but a new clone downloads RadioLib again.
+   longer.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
+
+   Wait for `SUCCESS`. If the build fails, resolve the reported error before the
+   next step. After a successful build this clone can build offline. A new
+   clone downloads RadioLib again.
 
    The build installs a second Python for tools that access the flash, with the short name `esppython`. On Windows the
    [block for a new window](#a-new-window) defines it. On macOS and Linux define it here and in each new terminal:
@@ -173,7 +179,7 @@ This section needs no board and no permission for the site. You can do it to its
 
    If the file does not exist, `pio system info` shows the PlatformIO Core Directory to put in `PLATFORMIO_CORE_DIR`.
 
-7. Check. The first command prints `PASS`, the other three end with `OK`.
+7. Check the setup and the bench tools.
 
    ```sh
    python tools/check_consistency.py
@@ -181,6 +187,9 @@ This section needs no board and no permission for the site. You can do it to its
    python -m unittest discover -s tools -p "test_bench_acceptance.py"
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
+
+   Expect `PASS` from the first command and `OK` from the other three.
+   Stop on a failed check and read its output before connecting a board.
 
    To run the full tools suite on Windows, use the same Python environment.
    The compiler tests accept `CXX` as the path or executable name of a native
@@ -288,8 +297,15 @@ First [prepare the computer](#prepare-the-computer), with the [first build](#fir
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
 
-A board that ran older firmware of this project can hold keys in an old core dump. After its upload
-[remove it](OPERATIONS.md#migrate-or-roll-back-firmware) once. New boards do not need this.
+After upload, a new board reports `CONFIG_INVALID` with
+`result=nvs_missing_or_unreadable` and `PROVISIONING` with
+`result=radio_disabled`. Its radio stays off. The upload writes the bootloader,
+partition table and application, and this partition table keeps the plaintext
+role and credentials in `alora_nvs`.
+
+If the board ran older Adaptive-LoRa firmware, check the procedure to
+[remove its old core dump](OPERATIONS.md#migrate-or-roll-back-firmware) once
+after upload. The dump can hold keys.
 
 Record the commit and the SHA-256 of the image. On Linux use `sha256sum` in place of `shasum -a 256`. In
 PowerShell:
@@ -306,25 +322,19 @@ git rev-parse HEAD
 shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 ```
 
-The upload writes the bootloader, the partition table and the application.
-With this partition table it keeps `alora_nvs`, which holds role and
-credentials as plaintext. A new board reports `CONFIG_INVALID` with
-`result=nvs_missing_or_unreadable` and `PROVISIONING` with
-`result=radio_disabled`. This is normal, and its radio stays off.
-
 ## Confirm the site
 
-**Stop here until this section is done (B8).** The credentials let a board transmit. While a point is not confirmed do not
-install credentials, and do not power a board that has them.
+1. Have the owner confirm the permitted frequency, EIRP and airtime for the
+   site, including antenna and band filter requirements.
+2. Record the confirmed profile, frequency, power, antenna gain, feeder loss
+   and filter in the run record. Use these values to provision the boards.
+3. If any point is open (B8), stop before installing credentials or powering a
+   board that has them.
 
-The owner confirms that these boards may transmit at the site: frequency, power, airtime and antenna.
-One question is open: the Indonesian technical standard requires a band filter on a 920–923 MHz Gateway, and
-the settings of the first pair say `"band_filter": false`. This page does not decide whether a test may run without the
-filter. The tools only record the value, so `PASS` from `--check` is no permission.
-[Text of the rule](RF_PROFILES.md#profiles).
-
-Write the confirmed profile, frequency, power, antenna gain, feeder loss and filter into the run record. The next section
-uses these values.
+For the first pair, compare `"band_filter": false` with the Indonesian
+technical standard's band filter requirement for a 920–923 MHz Gateway.
+The tools record this field. Site permission still comes from the owner even
+when `--check` prints `PASS`. [Text of the rule](RF_PROFILES.md#profiles).
 
 ## Provision a new network
 
@@ -374,8 +384,8 @@ uses these values.
    python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
    ```
 
-   The tool refuses a network that the profile does not permit and names
-   the reason, for example `rf_eirp_exceeds_limit`.
+   Expect `PASS` from the check. If the tool refuses the profile, read its
+   reason, such as `rf_eirp_exceeds_limit`, and resolve it before installing.
 
 3. Connect only the Gateway board. The first command checks chip, partition
    table and flashed firmware and writes nothing.
@@ -402,12 +412,15 @@ uses these values.
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
-For a new network with more Clients set `clients` in step 1. The tool then also
-writes `client-3.bin` and so on. Repeat step 4 for each board with its own
-image, and test the Gateway with one Client first.
+   After each install, expect `Installed into alora_nvs and read back`.
+   The commands stop the running firmware. Press RESET afterwards, then
+   [check both boards](#check-both-boards).
 
-The installer writes only `alora_nvs` and reads it back. Both commands stop
-the running firmware: press RESET afterwards. A board that already has
+For more Clients, set `clients` in step 1 to generate `client-3.bin` and the
+other images. Repeat step 4 for each board with its own image, and test the
+Gateway with one Client first.
+
+The installer writes only `alora_nvs` and reads it back. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
 If the tool refuses the board after an interrupted installation, see
@@ -486,37 +499,10 @@ the command there with the other port. If the port is refused, see [If a port is
 | `SCHEDULE_CONFIG`, Gateway only | `period_us=7500000`, `registered_count=1`, `max_group=64`, `sf_policy=DATA_SNR`, `scheduler=adaptive` |
 | `DELIVERY_MODE` | `on` on both. [Delivery mode](CONFIGURATION.md#delivery-mode) |
 
-## What a duty-cycle-limited test looks like
-
-The airtime account starts empty at reset. At 1 % a 237 B Beacon and its 2 s watchdog reserve
-take about 347 s to earn. The first Beacon can be shorter. At 1 % an illustrative Beacon with
-64 entries, 64 ACK bits and no open acknowledgments or echoes needs 112.5 s between starts.
-32 repeating entries giving 128 slots can fit the same spacing. The full Beacon needs 135 s.
-Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
-[Analytical budgets](RF_PROFILES.md#beacon-pacing)
-
-- The first verified Beacon can set the Client's time reference and log `V11_BEACON_RX`
-  with `result=anchor_only`. Later verified Beacons can acknowledge DATA.
-- A Client reports `LINK_LOST` after three expected Beacons and at least 60 s without one.
-  At 1 %, the Client caps the observed spacing at 135 s and uses at least the length of the last announced span as its pace. [States](OPERATIONS.md#failure-states)
-- A sent Beacon logs `V11_BEACON_TX` with `result=sent`, `entries`, `slots` and `frames`.
-  A pacing gap may be longer than `frames`. The airtime account logs
-  `result=airtime_wait` once when it begins waiting.
-
-- A reset of either board starts its wait again. Opening a serial port
-  can reset a board.
-- Reset both boards within a minute. The Client has its own hourly limit and
-  cannot send DATA before its own 233 s at SF7 to 311 s at SF10 have passed (32 B, ANALYTICAL).
-  Until then it logs `V11_DATA_TX` with `result=airtime_wait` for its slots.
-- Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
-  `systemd-inhibit COMMAND` on Linux. In Windows switch off sleep before a run. The number is minutes, and 0 means never.
-  Afterwards write your old value, for example 30. Also pause Windows Update in the settings for a run over night.
-
-  ```powershell
-  powercfg /change standby-timeout-ac 0
-  ```
-
 ## Confirm delivery
+
+[Keep the computer awake](#keep-the-computer-awake) before starting the
+capture. After RESET, allow for the [airtime wait](#what-a-duty-cycle-limited-test-looks-like).
 
 1. Place the boards 2–5 m apart in view of each other and connect both to
    the computer. Copy the descriptions of the runs into the private folder. `steady.json` holds:
@@ -537,9 +523,12 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-   A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
-   With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6` the first command begins with
-   `python tools/capture_bench.py --gateway COM5 --client COM6`. A normal run prints nothing until it ends with `Capture COMPLETE`. `Capture ERROR` names the cause.
+   With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6`, the first command
+   begins with `python tools/capture_bench.py --gateway COM5 --client COM6`.
+   Expect silence until `Capture COMPLETE`. Then run the join command.
+   If you see `Capture ERROR`, read its cause first. The capture creates a
+   folder even if a port fails to open. Use a new folder name in both
+   commands when retrying.
 
    To watch the Beacons and the DATA while the capture runs, open a second window. Ctrl+C ends only this view.
    Windows PowerShell:
@@ -565,11 +554,12 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    requests at its end. `app_accepted` must equal the number of `V11_DATA_RX` lines before it
    with this `session` and `fresh=1`.
 
-Keep `run1`. The `.chunks.jsonl` file of each board has the time of each piece of its log, so the time from the BOOT line to the
-first `STATUS` line can be calculated later.
-
-Do not score this run: it contains the resets. For the scored runs see
-[Score a hardware acceptance run](#score-a-hardware-acceptance-run).
+   If the count differs, keep both logs and check for a missing line or
+   another session before counting the run as a pass.
+6. Keep `run1` as the first-delivery capture. The two `.chunks.jsonl` files
+   let you calculate the time from BOOT to the first `STATUS` later.
+   This run contains the startup resets. Use a separate capture to
+   [score hardware acceptance](#score-a-hardware-acceptance-run).
 
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
@@ -579,49 +569,48 @@ samples uses `"workload": "application"` and shows `auto_sample=0`.
 
 ### Read the display
 
-The 128 px panel fits 21 characters per row. The first row shows the page
-number and the last DATA SF. `RX` on the Gateway means the last validated
-DATA reception. `TX` on the Client means the last DATA launch accepted by
-the radio driver. `--` means no such event since local boot. `CR4/5` is
-the configured coding rate.
+The 128 px panel fits 21 characters per row. The first row gives the page
+number, last DATA SF and coding rate (`CR4/5`). `RX` is validated DATA on
+the Gateway and `TX` is a Client launch accepted by its driver. `--`
+means neither event has occurred for that role since local boot.
 
-The second row shows `GW` or `CL`, the local node ID and the page name or a
-status. The Client shows its latest scheduling issue first. `NO TX` means
-it could not launch DATA in a slot. `SESS HOLD` is the delay before an
-unconfirmed Client can try again. `GROUP WAIT` has no producer in wire v11.
-`AIR WAIT` means a local airtime check deferred a transmission. It can
-remain until the next attempt. If none of those issues applies, the Client
-can show `SEARCH`. The page number stays visible when a status replaces
-the page name.
+The second row gives `GW` or `CL`, node ID and page or status. The page
+number stays visible while the Client shows its latest scheduling issue.
+
+| Client status | Meaning |
+|---|---|
+| `NO TX` | Failed to launch DATA in its slot |
+| `SESS HOLD` | Unconfirmed Client waiting to retry |
+| `GROUP WAIT` | No producer in wire v11 |
+| `AIR WAIT` | Local airtime deferred TX, possibly until the next attempt. With `BCN SYNC`, Beacons still arrive. [Startup wait for 32 B at 1 %](#what-a-duty-cycle-limited-test-looks-like) |
+| `SEARCH` | Searching when no higher-priority issue applies |
 
 | Page and field | Gateway | Client |
 |---|---|---|
-| LINK · Reception | `WAIT FOR DATA` before the first validated DATA. `LAST DATA P` gives the last sender's node ID. A quiet interval can come from an empty Client queue, a Client airtime wait or missed DATA. The Gateway can observe the interval and its own airtime checks. | `BCN WAIT` before the first verified Beacon. `BCN SYNC` while the Client follows Beacons. `BCN SEARCH` after it loses its anchor or waits longer than two expected Beacon gaps plus the final Beacon receive allowance. The gap uses the current span and learned or initial pace. |
-| LINK · `RSSI`, `SNR`, `AGE` | Measurements of the last validated DATA and seconds since its reception. | Measurements of the last verified Beacon and seconds since its reception. A verified Beacon from a new session starts the age again. |
-| LINK · `FRAME`, `FRAME MS` | Local link frame number when known, and the 7,500 ms frame grid. Beacon gaps can span many frames. | Current link frame number when known, and the same frame grid. |
-| DATA · `DATA RX` / `DATA TX`, `AUTH DROP` | Validated DATA receptions and DATA rejected by the authentication path. | DATA launches accepted by the radio driver and Beacons rejected by the authentication path. |
-| DATA · `APP OK`, `REFUSED`, `EXTRA DATA` | Accepted application records, retryable sink refusals, and extra DATA candidates in an answered slot or from a Client already heard in the frame. | The Client has no Gateway sink counters. |
-| DATA · `DATA ACK`, result, `ACKED DATA SF` | The Gateway sends feedback for a whole network. See ACK. | Confirmed DATA attempts since local boot, last outcome and last confirmed DATA SF in the current session. `ACK CONFIRMED` means the Client matched a positive acknowledgment. The Gateway can acknowledge an accepted, duplicate or permanently discarded record. `ACK MISSING` means the table ACK bit was clear. `ACK UNKNOWN` means the attempt had no conclusive feedback. `APP NOT ADMITTED` means the sample exceeded the permitted size. |
-| DATA · `RADIO ERR` | Link radio errors. | Link radio errors. |
-| ACK · `ACK FRAME`, `TABLE SLOTS`, `TABLE ACKS`, `ECHOES` | First frame of the acknowledged span, number of table slots, positive table ACK bits and tag echoes in the last feedback sent in the current session. | Same summary from the last verified Beacon with feedback in the current session. The table counts cover the whole network. |
-| ACK · `RADIO`, `LOG DROP` | Driver readiness and state, and number of dropped local log lines. | Same local diagnostics. |
+| LINK · Reception | `WAIT FOR DATA` until valid DATA. `LAST DATA P` gives the last sender's ID. Silence can mean an empty queue, Client airtime wait or missed DATA. The Gateway sees the silence and its own airtime checks. | `BCN WAIT` before first verified Beacon, `BCN SYNC` while following Beacons, and `BCN SEARCH` after anchor loss or two expected gaps plus final receive allowance. The gap uses the current span and learned or initial pace. |
+| LINK · `RSSI`, `SNR`, `AGE` | Last valid DATA metrics and seconds since reception | Last verified Beacon metrics and age. Age restarts on a verified new session. |
+| LINK · `FRAME`, `FRAME MS` | Local frame when known, on the 7,500 ms grid. Beacon gaps can span many frames. | Current frame when known, same grid |
+| DATA · `DATA RX` / `DATA TX`, `AUTH DROP` | Valid DATA and DATA rejected by authentication | DATA launches accepted by the driver and Beacons rejected by authentication |
+| DATA · `APP OK`, `REFUSED`, `EXTRA DATA` | Accepted records, retryable sink refusals and extra DATA candidates in an answered slot or from a Client already heard in the frame | Gateway only |
+| DATA · `DATA ACK`, result, `ACKED DATA SF` | Network feedback on ACK page | Confirmed attempts since boot, last outcome and last ACKed SF in current session |
+| DATA · `RADIO ERR` | Local link radio errors | Same |
+| ACK · `ACK FRAME`, `TABLE SLOTS`, `TABLE ACKS`, `ECHOES` | First acknowledged frame, table slots, positive bits and echoes from the last feedback sent in the current session | Same network summary from the last verified Beacon carrying feedback in the current session |
+| ACK · `RADIO`, `LOG DROP` | Local driver state and dropped log lines | Same |
 
-`N/A` means the link has no value for that field. Reception metrics may be
-unavailable even when `AGE` is known. `AGE` uses elapsed local time since
-reception and continues through the 32-bit microsecond boundary. The
-surviving board keeps its counters when its peer resets. A new Gateway
-session clears the ACK summary until it carries feedback. For the 1 %
-Client startup wait with a 32 B payload, see [the duty-cycle test](#what-a-duty-cycle-limited-test-looks-like).
-`AIR WAIT` with `BCN SYNC` means the Client still receives Beacons while its
-local airtime limit defers DATA.
+`ACK CONFIRMED` means a positive match, including accepted, duplicate or
+permanently discarded records. `ACK MISSING` means a clear table bit,
+`ACK UNKNOWN` inconclusive feedback and `APP NOT ADMITTED` excess size.
 
-With an invalid configuration, the fixed `PROVISIONING` screen gives the
-error category, radio state, serial `status` hint and log drops. `RADIO FAULT`
-or `RESTART HOLD` gives the local role, ID and the same serial hint.
-Normal operation starts at LINK and advances to DATA and ACK in order.
-Each normal page stays for at least 5 s after its repaint. Refresh is due
-after 1 s. Radio activity can delay a refresh or page change until there
-is time for the next display step.
+`N/A` means the link has no value. `AGE` can be known without reception
+metrics and continues across the 32-bit microsecond boundary. Counters
+survive a peer reset. The ACK summary clears in a new Gateway session
+until the first feedback.
+
+The fixed `PROVISIONING` screen shows error category, radio state, the
+serial `status` hint and log drops. `RADIO FAULT` and `RESTART HOLD`
+show role, ID and the same hint. Normal pages cycle LINK, DATA and ACK.
+They stay at least 5 s after repaint, refresh after 1 s and defer either
+advance or refresh while radio work takes priority.
 
 ### If the pair does not deliver
 
@@ -675,16 +664,15 @@ then reset the Gateway, and expect the first Beacon about 5 min later.
 
 ### Change the power
 
-This procedure deletes the samples that wait on the Client, and the erase
-cannot be undone. Use it only for test samples (`auto_sample=1`) that nobody
-needs. For real samples use the
-[drain procedure](OPERATIONS.md#replace-or-revoke-credentials).
-Connect one board at a time, and find its port again each time with
-`pio device list`. If a step fails, do not go on to the next one. With the
-Rotation Mode image add `--build-dir .pio/build/heltec_rotation` to every
-installer command. The commands show the first change, from `gen1` to `gen2`.
-For a later one write the newest installed folder after `--previous` and a
-new folder in place of `gen2`.
+**This permanently erases the Client's queued samples.** Use it only for
+unneeded test samples (`auto_sample=1`). For real samples
+[drain the queue](OPERATIONS.md#replace-or-revoke-credentials).
+
+Connect one board at a time, identify its port with `pio device list`
+and stop at the first failed step. For Rotation Mode add
+`--build-dir .pio/build/heltec_rotation` to every installer command.
+For later changes give `--previous` the newest installed generation and
+replace `gen2` with a new directory.
 
 1. Send `status` to both boards. Take the higher of `session` on the Gateway
    and `session_floor` on the Client and add 10, because each reset of the
@@ -827,25 +815,26 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
-The capture stores each board's raw serial bytes and receipt times. Every 60 s it
-atomically replaces `capture.json` with the current stream counts and reset pulses.
-The capture sends `status` at the start, then requests `health` and `status` after
-the measurement window. Ctrl+C, POSIX SIGTERM, and Windows Ctrl+Break or console close
-request an early stop. A clean early stop closes the ports, writes `INTERRUPTED`
-with the final counts and checksums, and exits with code 130. Forced termination
-leaves the last committed `RUNNING` manifest.
+Expect `Capture COMPLETE` before joining. Keep the raw files under
+their original names with the filled
+[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) and the image hash.
+If the capture stops early, [score the recovered prefix](#score-an-incomplete-capture).
+If it finishes with a port gap, keep it for diagnosis and repeat the run
+for acceptance.
 
-If a board loses its USB power, its port closes. The capture goes on with the other
-boards and opens the port again when the board is back. Use the same USB socket and
-check that the port name is the same. `gaps` in `capture.json` holds the times. If the port
-closed in the middle of a line, the capture ends that line with `,capture=cut`. Such a run
-can be joined. A completed capture with a port gap is invalid for acceptance. Keep the files and names as written. Add the filled
-[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
+### Capture files and interruptions
 
-`capture_join.py` produces one row per Client `V11_DATA_TX` start. It joins Gateway evidence by
-session, frame, slot, Client and boot. A complete open summary can support `lost_open` when no
-matching RX exists. `unknown` means Gateway evidence is incomplete. The scorer checks the
-original logs and the CSV. The replay compares the Adaptive Mode table with the Gateway log.
+| Capture event | What to expect |
+|---|---|
+| Normal capture | Raw serial bytes and receipt times per board. The tool sends `status` at the start and `health` and `status` at the end. Every 60 s it atomically checkpoints stream counts and reset pulses in `capture.json`. |
+| Ctrl+C, POSIX SIGTERM, Windows Ctrl+Break or console close | A clean stop closes ports and writes `INTERRUPTED` with final counts and checksums. Exit code 130. A forced stop leaves the last `RUNNING` checkpoint. |
+| USB power loss | Other streams continue. Reconnect to the same USB socket and verify the port name. `gaps` records the outage and `,capture=cut` marks any cut line. The join can read the run. |
+
+The join emits one row per Client `V11_DATA_TX` start, matching Gateway
+evidence by session, frame, slot, Client and boot. `lost_open` needs a full
+open summary and no matching RX. `unknown` means incomplete Gateway
+evidence. The scorer uses the original logs and CSV. The replay checks
+the Adaptive Mode table against the Gateway log.
 
 | Line | Board | Meaning |
 |---|---|---|
@@ -899,16 +888,16 @@ Read the lines with care:
 
 ## Queue the reset runs
 
-Use the queue after the owner confirms the boards, ports, upload and RF setup. Close
-serial monitors. Copy [the example plan](../../tools/plans/reset-runs.example.json)
-to `reset-runs.json` in your private bench folder. Replace `PORT_GATEWAY` and
-`PORT_CLIENT` throughout the copy and check the upload environments. Prepare the
-three operator metadata files named in the plan. Use the metadata fields below and
-the matching `case` in each file. Relative metadata paths start at the plan folder.
+After the owner confirms boards, ports, upload and RF setup, close serial
+monitors. Copy [the example plan](../../tools/plans/reset-runs.example.json)
+as `reset-runs.json` in the private bench folder. Replace `PORT_GATEWAY`
+and `PORT_CLIENT` and check the upload environments. Make the three
+metadata files named in the plan with the corresponding `case`; paths
+are relative to the plan folder.
 
-The example uploads each board, captures 120 s of startup and waits 480 s. It
-then runs three 3600 s captures, with Gateway, Client and simultaneous resets
-at 600 s. Each reset capture is joined and scored before the next one starts.
+The example uploads both boards, captures 120 s of startup, waits 480 s
+and captures each reset case for 3600 s with a reset at 600 s. It joins
+and scores each capture before the next.
 
 ```sh
 python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/alora-private/reset-queue" --detach
@@ -978,7 +967,7 @@ profile without a duty-cycle limit can start with a 120 s capture. Extend it if 
 | Delivery | Every received DATA was accepted by the application and acknowledged to the Client. The first one after a start may need a second attempt. If the Client did not receive the Beacon with the ACK, or was reset before it, it sends the record again. The repeat must be acknowledged and must not reach the application a second time. The share of slots with DATA is reported and not judged. |
 | Duplicates | 0 repeated `APP_PAYLOAD` for one session, frame, Client and Client boot |
 | Slot gap | Adaptive Mode at a 32 B ceiling with the full span search: a Client gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and 73 without a limit, or 33 and 35 if no slot is taken back. At 1 % and without rescue DATA it is 31, or 21. In Rotation Mode the order is that of the registry. [Bound](SCHEDULED_LINK.md#frame-capacity) |
-| Serial schedule and probes | No reported timing faults, a valid span calendar and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
+| Serial schedule and probes | No reported timing faults, a valid span schedule and Beacon spacing. On common-clock probes the launch spread is below 60 ms. |
 | Airtime | Calculated airtime at most 36.000 s in any 3600 s for `ID_920_923`. After a logged BOOT the first packet waits until its airtime plus 2 s is earned: 287 s for a Beacon with one slot, 233 s for DATA of 32 B at SF7 (ANALYTICAL). |
 | Reset | All points of the list below |
 | Log privacy | No payload or key fields in the logs |
@@ -997,39 +986,19 @@ For wire v11 with a recorded `--reset` pulse, the scorer checks:
 - two Gateway sessions in the capture for `reset-gateway` and `reset-both`,
   one for `reset-client`.
 
-The scorer uses the host receipt of the Gateway Beacon for each slot. In
-`reset-client` it starts counting at the Client BOOT receipt plus the startup
-airtime allowance. The allowance comes from the RF profile and the DATA
-ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, and is zero
-without an airtime limit. DATA sent in a slot announced before counting
-starts can pass with a matching ACK. For the other reset cases it counts
-from the applicable BOOT receipt.
+| Reset timing | How to read it |
+|---|---|
+| Start of eligible slot count | Host receipt of applicable BOOT, then Gateway Beacon receipt times for table slots. In `reset-client`, add the Client startup allowance from the RF profile and DATA ceiling. It rounds up to 311 s for `ID_920_923` and 32 B, or zero with no airtime limit. An earlier-announced slot can pass with a matching ACK. |
+| Recovery lines | From the end of the pulse to BOOT, first sent Gateway Beacon after Gateway reset, matching Client Beacon reception, first Client DATA start after Client reset, and confirmed DATA and its ACK. The Client line adds its startup allowance and last logged airtime deferral when present. Only the eight eligible slots set a pass limit. |
+| Clock | Capture host monotonic clock, timestamp of the chunk containing the last byte of each line. Variation is the range of host receipt minus firmware uptime per boot. Absolute firmware log queue and USB delay are unknown. For button resets or missing journals, use a common clock to check reset and Beacon observations by hand. |
 
-The recovery lines report elapsed seconds from the end of each pulse to
-BOOT, the first sent Gateway Beacon after a Gateway reset, the first
-matching Client Beacon reception, the first Client DATA start after a Client
-reset, and the first confirmed DATA reception and its matching ACK. The
-Client line also reports the profile allowance and the last logged airtime
-deferral before its first DATA start, when present. The pass limit is eight
-eligible slots. Individual elapsed times have no pass limit.
-
-The pulse and all serial chunks use the capture host's monotonic clock.
-Each line takes the timestamp of the chunk containing its final byte.
-The scorer bounds observed variation using the range of host receipt minus
-firmware uptime within each board boot. Absolute delay through the firmware
-log queue and USB is unknown. For button resets or missing journals,
-check the list by hand with a common clock for the reset and Beacon
-observations.
-
-The tool prints PASS, FAIL, BLOCKED or NOT MEASURED for each check. Exit
-code 0 means that nothing failed, 1 that a check is FAIL or BLOCKED, and 2
-that the files could not be read. Without instrument files it leaves
-`tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and the fault tests NOT
-MEASURED. A recovery check with insufficient capture evidence also prints
-NOT MEASURED. A BOOT line at the start of the
-capture means that opening the port reset the board. The reset check then fails: repeat the run with a
-connection that does not reset the board, or report the failure and its
-cause. [Instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer)
+The scorer prints PASS, FAIL, BLOCKED or NOT MEASURED per check. Exit code
+0 means no failure, 1 means FAIL or BLOCKED, and 2 means unreadable files.
+Without [instrument files](EXPERIMENT_PROCEDURES.md#files-for-the-scorer),
+`tx_slots`, `span_launch_windows`, `measured_airtime`, power, supply and
+fault tests are NOT MEASURED, as is reset recovery with insufficient evidence.
+A BOOT at capture start fails the reset check. Open the port without resetting
+the board and repeat, or report the failure and its cause.
 
 On virtual captures of all four cases, made by the complete firmware on a PC with a simulated channel, the scorer
 returned 0 (`HOST_SM`). After a reset the first span of the Gateway has no slot lines, because the
@@ -1065,6 +1034,33 @@ Take the last `SECURITY_TIMING` and the last `SECURITY_MEMORY` line of each log.
 [All limits](EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
 
 <a name="validate-the-radio-on-the-bench"></a>
+
+## What a duty-cycle-limited test looks like
+
+The airtime account starts empty after every reset, including resets
+when opening a serial port. At 1 %, a full 237 B Beacon plus the 2 s
+watchdog reserve takes about 347 s to earn. A shorter first Beacon can
+start sooner. Reset both boards within a minute. Each Client waits for
+its own airtime, 233 s at SF7 to 311 s at SF10 for 32 B (ANALYTICAL).
+
+| What to look for | Meaning |
+|---|---|
+| `V11_BEACON_TX`, `result=sent` | A Beacon with `entries`, `slots` and `frames`. At 1 %, a Beacon with 64 entries, 64 ACK bits and no open ACKs or echoes needs 112.5 s between starts. So does one with 32 repeating entries for 128 slots. A full Beacon needs 135 s. Rotation caps spans at 16 frames, and a pacing gap can extend past the span. |
+| `result=airtime_wait` | The airtime account logs the wait when it begins. A Client also logs `V11_DATA_TX` with this result for slots it cannot use yet. |
+| `V11_BEACON_RX`, `result=anchor_only` | The first verified Beacon can set time. Later verified Beacons can acknowledge DATA. |
+| `LINK_LOST` | Three missed expected Beacons and at least 60 s without one. At 1 % the Client caps the observed spacing at 135 s and uses at least the last announced span length. [Exact thresholds](SCHEDULED_LINK.md#link-loss-threshold) |
+
+[Analytical budgets](RF_PROFILES.md#beacon-pacing) · [States](OPERATIONS.md#failure-states)
+
+### Keep the computer awake
+
+- Keep the computer awake and on mains power, with the lid open: `caffeinate -i COMMAND` on macOS,
+  `systemd-inhibit COMMAND` on Linux. In Windows switch off sleep before a run. The number is minutes, and 0 means never.
+  Afterwards write your old value, for example 30. Also pause Windows Update in the settings for a run over night.
+
+  ```powershell
+  powercfg /change standby-timeout-ac 0
+  ```
 
 ## Validate the radio with instruments
 

@@ -2,26 +2,41 @@
 
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [RF profiles](RF_PROFILES.md) · [Assurance](ASSURANCE.md) · [简体中文](../zh-CN/CONFIGURATION.md)
 
-This page lists every setting, the record that stores it and the
-[build options](#build-options). The firmware validates the provisioned
-settings at boot, before the radio starts. A value outside its range, a
-damaged record, a newer schema or a record that fails its
-[regional RF profile](RF_PROFILES.md) keeps the radio off and the board in
-provisioning.
+Use this reference to look up values, change a setting or interpret a boot
+error. The firmware validates provisioned settings before enabling the radio.
+Out-of-range values, damaged records, newer schemas and invalid
+[regional RF profiles](RF_PROFILES.md) leave the board in provisioning.
 
-## Lifecycle
+| Question | Where to look |
+|---|---|
+| What is the range or default? | [Provisioned settings](#provisioned-settings), [compile-time parameters](#compile-time-parameters) |
+| Which values did this board load? | [Effective configuration](#effective-configuration) |
+| Why is the radio off? | [Start errors](#start-errors) |
+| How do I change a board or network? | [Changing a setting](#changing-a-setting), [deployment profiles](#deployment-profiles) |
+| How do I change delivery or build a different image? | [Delivery mode](#delivery-mode), [build options](#build-options) |
+| Where are settings stored and when do they change? | [Lifecycle](#lifecycle), [role record format](#role-record-format), [credential network profile binding](#credential-network-profile-binding) |
+| What does the firmware fit, and where is each setting used? | [Schedulability and memory](#schedulability-and-memory), [module boundaries](#module-boundaries) |
 
-| Lifecycle | Changes | Source | Settings |
-|---|---|---|---|
-| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
-| Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
-| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
-| Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
-| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list, and the rescue rule |
-| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
-| Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
-| Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
+## Effective configuration
+
+At boot and on `status` the firmware reports the values it runs with:
+
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
+event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+```
+
+| Serial line | What to check |
+|---|---|
+| `CONFIG` | Loaded role and settings. In provisioning, `scope=needs_rf_profile` means the record lacks a regional profile. Other errors show `scope=inactive_defaults` with the reason in `validity`. A missing or refused role record shows the built-in defaults. |
+| `RF_PROFILE` | Regional profile and transmit permission. For a missing or refused record, it repeats the reason in `validity`. |
+| `RF_CONFIG` | `sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and `inactive` when an error keeps the radio off. |
+| `AIRTIME` | `available_us` starts at 0 and grows with time. [Airtime accounting](RF_PROFILES.md#airtime-accounting) |
+| `STATUS` | Firmware release, `protocol=11` and loop watchdog |
+| `SECURE_PROFILE` | `schedule_version=8`, generation, session, session floor and whether flash has that floor (`floor_saved`) |
+| `SCHEDULE_CONFIG` (Gateway) | `period_us=7500000` (one frame), `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and longest packet airtimes |
 
 ## Provisioned settings
 
@@ -91,6 +106,185 @@ The console refuses a command without a change to the stored record:
 | `invalid_command`, `too_many_tokens`, `line_too_long` | Not a command of `help`, more than 6 words, or a line of more than 127 characters or with a character outside printable ASCII | Send the command again |
 | `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
 
+## Changing a setting
+
+| What changes | Procedure |
+|---|---|
+| Frequency, power, payload ceiling or regional profile | Create a new generation for every active board with `tools/secure_provision.py` and `tools/install_secure_nvs.py`. For a new network, [provision it](BENCH_RUNBOOK.md#provision-a-new-network). For an existing network, [replace credentials](OPERATIONS.md#replace-or-revoke-credentials) to carry over the session number. |
+| Role record on one board | In provisioning, use `config set <key> <value>` to stage and `config show` to check. `config save` validates and writes the role record. Keep `AL08` fields at their generation values. Reboot and check `status`. A running board refuses the save with `secure_config_install_offline`. |
+
+## Deployment profiles
+
+Give `tools/secure_provision.py` one JSON profile per network. It contains
+no secrets. The tool validates both roles and writes the settings into
+their records, using workload `application` for the Gateway.
+
+```json
+{
+  "profile_version": 2,
+  "network": 7,
+  "gateway": 1,
+  "clients": 8,
+  "revoke": [],
+  "frequency_khz": 921500,
+  "tx_power_dbm": 14,
+  "rf_profile": "ID_920_923",
+  "antenna_gain_dbi": 2.0,
+  "feeder_loss_db": 0.5,
+  "band_filter": true,
+  "payload_bytes": 48,
+  "workload": "application"
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `profile_version` | Yes | Format of the file, 2 |
+| `network`, `gateway` | Yes | Network ID and Gateway ID |
+| `clients` | Yes | Registry size, 1–128 |
+| `frequency_khz`, `tx_power_dbm` | Yes | RF settings of the site |
+| `rf_profile`, `antenna_gain_dbi`, `feeder_loss_db` | Yes | Regional profile name, antenna gain and feeder loss with at most one decimal |
+| `band_filter` | No | `true` declares a band filter on the Gateway, default `false` |
+| `revoke` | No | Client IDs left out of this generation, default none |
+| `payload_bytes` | No | Payload ceiling, default 32 |
+| `workload` | No | Client workload, default `synthetic` |
+| `interval_ms` | No | Report interval, default 3000 |
+
+Use `--check` instead of `--bin --out` for validation with no writes.
+Missing, unknown, duplicate, out-of-range or prohibited settings stop
+generation before directory creation. For rotation, use `--previous`
+and edit `revoke`.
+
+```sh
+python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
+```
+
+The [profiles directory](../../tools/profiles/) has a `US_FCC_15_249`
+bench pair at −5 dBm and eight `ID_920_923` application Clients at
+921.5 MHz, both assuming 2.0 dBi. Fill in `site-template.json.example`
+and confirm the permitted frequency, EIRP and airtime for the site.
+
+| Options without `--profile` | Fields |
+|---|---|
+| Required | `--clients`, `--frequency-khz`, `--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi`, `--feeder-loss-db` |
+| Optional | `--payload-bytes`, `--workload`, `--interval-ms`, `--band-filter`, `--revoke` |
+| Default to 1 | `--network`, `--gateway` |
+
+Use either the network options or `--profile`.
+
+## Delivery mode
+
+| Mode | Client | Gateway |
+|---|---|---|
+| Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
+| Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
+
+`alora_fifo` holds plaintext payloads in 256 KiB at `0x680000`. A
+Client keeps the link off when storage is missing or unreadable, or
+its newest entry is damaged. It drops older damaged entries. A Gateway
+starts and shows `DELIVERY_MODE` `blocked` for these storage errors.
+Check the partition table and identity before retrying. At a 6 B ceiling
+the direct port returns `BUSY` while its header-only record is pending.
+
+| Task | What to do |
+|---|---|
+| Change or cancel the mode | Send `delivery on` or `delivery off`. The board stops new submissions, sends pending records, saves and restarts. Sending the current mode cancels a pending change. Check Client queue depth with `health`. The Gateway accepts either Client mode. |
+| Change generation or network, node or Gateway ID | Drain the queues first. An old identity with stored records causes `delivery_store_unavailable`. An empty queue starts in default mode `on`; set `off` again if used. |
+| Roll back to firmware without record delivery | Set Clients to `off` first and the Gateway last. Keep the partition table and NVS. Use the old application only with matching application offsets. |
+
+Flash timing, wear and power-loss recovery on the board are NOT MEASURED.
+
+## Build options
+
+Use the same mode on the Gateway and all Clients. An Adaptive Client under a Rotation Gateway sends rescue packets at SF10 that this Gateway never receives.
+Both roles use one image, and the Gateway chooses the table slots. A Client with the Rotation image announces no
+sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
+
+| Environment | Mode |
+|---|---|
+| `heltec_wifi_lora_32_V3_secure` | Adaptive Mode, default |
+| `heltec_rotation` | Rotation Mode, adds `ADAPTIVE_LORA_ROTATION=1` |
+| `native` | Host tests |
+
+### Firmware options
+
+| Macro | Values | Default | Effect | Serial status |
+|---|---|---|---|---|
+| `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
+| `ADAPTIVE_LORA_HELD_TURNS` | 1 or more | `4` | DATA of the stored records after a held sample. `1` reproduces the refused study variant of [ADR-130](DECISIONS.md#adr-130---newest-sample-and-stored-records-take-turns-one-by-one). For studies only. | none |
+| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
+| `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
+| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
+
+Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
+Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have run on one pair of boards at close range. Which mode gives younger data
+on air, and how either behaves with several Clients, is NOT MEASURED. [Board runs](BUILD_MEMORY.md#iteration-104-board-runs) In networks with joint disturbances that the rule had not seen, tuned static TDMA has younger data than Adaptive Mode (`MODEL`). Code and logs call this model baseline the calendar. Rotation Mode is the board-test baseline. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+
+Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
+
+### Build an option image
+
+For Rotation Mode run `pio run -e heltec_rotation`, or select it in the VS Code
+environment picker. Use a separate build directory for each other option set. These
+sets, Rotation Mode and the default firmware are the firmware matrix in [CI](CI.md).
+
+| Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
+|---|---|
+| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
+| `.pio/secure-no-watchdog` | `-DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
+| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
+
+In a POSIX shell:
+
+```sh
+PLATFORMIO_BUILD_DIR=.pio/secure-app-build PLATFORMIO_BUILD_SRC_FLAGS='-DADAPTIVE_LORA_SECURE_APP_ONLY=1' pio run -e heltec_wifi_lora_32_V3_secure
+```
+
+In PowerShell, in a shell used only for this option set:
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
+pio run -e heltec_wifi_lora_32_V3_secure
+```
+
+To upload, keep the directory and the flags and add
+`-t upload --upload-port COMx` with the observed port. Give the installer
+the same artifacts, for example `--build-dir .pio/build/heltec_rotation`.
+Then send `status` and check the reported options.
+[Upload and provision](BENCH_RUNBOOK.md)
+
+### Host options
+
+| Name | Kind | Effect |
+|---|---|---|
+| `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
+| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
+| `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
+| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
+| `ADAPTIVE_LORA_WEAK_RETURN` | Environment variable | `FIRST,LAST`: `test_virtual_bench` prints the return times of weak Clients for this range of seeds instead of its tests |
+| `ADAPTIVE_LORA_RANDOM_FAULTS` | Environment variable | `FIRST,LAST`: `test_virtual_bench` runs its test with random resets, outages and packet loss once for each seed of this range instead of its tests |
+| `ADAPTIVE_LORA_HOST_EXPERIMENTS`, `ADAPTIVE_LORA_SANITIZE` | Macro, environment variable | The long experiments and the sanitizer runs of the [nightly job](CI.md#what-each-check-does) |
+| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
+
+Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
+`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`.
+[Verification matrix](../agents/VERIFY.md#verification-matrix)
+
+## Lifecycle
+
+| Lifecycle | Changes | Source | Settings |
+|---|---|---|---|
+| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
+| Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
+| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
+| Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
+| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
+| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list, and the rescue rule |
+| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
+| Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
+| Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
+
 ## Role record format
 
 Schema 3 is 36 B, little endian:
@@ -150,219 +344,9 @@ bound. A larger ceiling puts fewer slots in a frame. The
 The default wire v11 image uses 66,768 B of static RAM and 497,648 B of flash at `c5998a88`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-100-build.log) · [Assurance](ASSURANCE.md#status)
 The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
 serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
-heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
-this release. The CI build fails when static RAM passes 71,680 B or the program passes
+heap, its lowest value and the unused stack of the loop task. The [board runs](BUILD_MEMORY.md#iteration-104-board-runs)
+recorded them for one pair with a registry of one Client. With a full registry they are NOT MEASURED. The CI build fails when static RAM passes 71,680 B or the program passes
 524,288 B. [Size limits](CI.md#what-each-check-does)
-
-## Effective configuration
-
-At boot and on `status` the firmware reports the values it runs with:
-
-```text
-event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
-event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
-event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
-```
-
-`sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
-`inactive` while an error keeps the radio off. `STATUS` reports the release,
-`protocol=11` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=8`, the
-generation, the session, the session floor and whether flash has that floor (`floor_saved`). The Gateway's `SCHEDULE_CONFIG` adds
-`period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
-packet airtimes. The period is one frame. Right after boot `available_us` is 0 and grows with time.
-[Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
-
-A board in provisioning reports `scope=needs_rf_profile` for a record without a
-profile. For every other error it reports `scope=inactive_defaults` with the reason in
-`validity`. If the role record is missing or refused, the lines show the built-in
-defaults instead of the record. `RF_PROFILE` then gives the same reason as `validity`.
-
-## Changing a setting
-
-A change is made offline and takes effect after a reboot.
-
-1. **Network.** Generate new records with `tools/secure_provision.py` and
-   install them with `tools/install_secure_nvs.py`, as in the
-   [setup guide](BENCH_RUNBOOK.md#provision-a-new-network). A new frequency,
-   TX power, payload ceiling or regional profile needs a new credential
-   generation on every active board. For a network that already ran, follow
-   [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials),
-   which also carries the session number over.
-2. **One board.** In provisioning, `config set <key> <value>` stages a
-   change, `config show` prints it and `config save` validates the whole
-   role record, writes it and asks for a reboot. The console writes only the
-   role record. With `AL08`, keep the four bound fields at the values of the
-   generation. Check `status` after the reboot. A running board refuses
-   `config save` with `secure_config_install_offline`.
-
-## Deployment profiles
-
-A deployment profile is a JSON file that describes one network for
-`tools/secure_provision.py`. It holds no secrets. The tool checks the
-settings against the firmware rules for both roles and writes them into
-every record. The Gateway record always names the `application` workload.
-
-```json
-{
-  "profile_version": 2,
-  "network": 7,
-  "gateway": 1,
-  "clients": 8,
-  "revoke": [],
-  "frequency_khz": 921500,
-  "tx_power_dbm": 14,
-  "rf_profile": "ID_920_923",
-  "antenna_gain_dbi": 2.0,
-  "feeder_loss_db": 0.5,
-  "band_filter": true,
-  "payload_bytes": 48,
-  "workload": "application"
-}
-```
-
-| Field | Required | Meaning |
-|---|---|---|
-| `profile_version` | Yes | Format of the file, 2 |
-| `network`, `gateway` | Yes | Network ID and Gateway ID |
-| `clients` | Yes | Registry size, 1–128 |
-| `frequency_khz`, `tx_power_dbm` | Yes | RF settings of the site |
-| `rf_profile`, `antenna_gain_dbi`, `feeder_loss_db` | Yes | Regional profile name, antenna gain and feeder loss with at most one decimal |
-| `band_filter` | No | `true` declares a band filter on the Gateway, default `false` |
-| `revoke` | No | Client IDs left out of this generation, default none |
-| `payload_bytes` | No | Payload ceiling, default 32 |
-| `workload` | No | Client workload, default `synthetic` |
-| `interval_ms` | No | Report interval, default 3000 |
-
-An unknown, missing or repeated field, a value outside its range, or a
-network that the regional profile does not permit stops the tool before it
-creates the output directory. `--check` in place of `--bin --out` validates
-the settings and writes nothing. For a rotation, use `--previous` and edit
-`revoke`.
-
-```sh
-python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile tools/profiles/bench-pair.json
-```
-
-[`tools/profiles/`](../../tools/profiles/) holds two examples: a bench pair
-under `US_FCC_15_249` at −5 dBm, and eight application Clients under
-`ID_920_923` at 921.5 MHz. Both assume a 2.0 dBi antenna. Confirm the
-frequency, EIRP and airtime for the site first. The third file,
-`site-template.json.example`, is blank, and the tool refuses it until its
-values are filled in.
-
-Without `--profile`, the options `--clients`, `--frequency-khz`,
-`--tx-power-dbm`, `--rf-profile`, `--antenna-gain-dbi` and
-`--feeder-loss-db` are required, and `--payload-bytes`, `--workload`,
-`--interval-ms`, `--band-filter` and `--revoke` are optional. `--network` and
-`--gateway` default to 1. The tool refuses network options together with
-`--profile`.
-
-## Delivery mode
-
-| Mode | Client | Gateway |
-|---|---|---|
-| Record delivery (`on`, default on a blank partition) | Eight records in the `alora_fifo` flash partition. A record stays until it is acknowledged. | Removes the 6 B record header and filters repeats |
-| Delivery without flash (`off`) | One record in RAM. A new sample replaces it, even while it waits for an ACK. A record ends after eight failed attempts, and a restart loses it. | The same |
-
-`alora_fifo` occupies 256 KiB at `0x680000`. Its payloads are not encrypted
-in flash. In both modes the record header takes 6 B of the payload ceiling. At a payload ceiling of 6 B, the direct port waits for
-the header-only record to settle and returns `BUSY` to another submission. The mode changes only the Client: a Gateway stores the setting, but it accepts Clients of
-either mode. On a Client, missing or unreadable storage or a damaged newest entry keeps the link off.
-A damaged old entry is dropped at the start. A Gateway starts in each case and shows `DELIVERY_MODE` `blocked`.
-Check the partition table and the stored identity before trying again.
-
-`delivery on` and `delivery off` stop new samples, wait until the local
-pending samples are sent, store the setting and restart. The command for the
-current mode cancels a pending change. `health` shows the queue depth of a Client that is still
-sending.
-
-Before a return to a firmware without record delivery, switch the Clients to
-`off` first and the Gateway last. Keep the new partition table and NVS, and use the older
-application image only if its application offsets are the same. Send all
-stored records before you install a new credential generation or change the
-network, node or Gateway ID. Stored records of the old identity stop the
-board with `delivery_store_unavailable`. With an empty queue the board
-starts, but in the default mode `on`, so set `off` again if the network uses
-it. Flash timing, wear and power-loss recovery on the board are NOT
-MEASURED.
-
-## Build options
-
-Use the same mode on the Gateway and all Clients. An Adaptive Client under a Rotation Gateway sends rescue packets at SF10 that this Gateway never receives.
-Both roles use one image, and the Gateway chooses the table slots. A Client with the Rotation image announces no
-sample time and uses an open slot only if it has no table slot in the whole span. The host tests use the same image on both sides.
-
-| Environment | Mode |
-|---|---|
-| `heltec_wifi_lora_32_V3_secure` | Adaptive Mode, default |
-| `heltec_rotation` | Rotation Mode, adds `ADAPTIVE_LORA_ROTATION=1` |
-| `native` | Host tests |
-
-### Firmware options
-
-| Macro | Values | Default | Effect | Serial status |
-|---|---|---|---|---|
-| `ADAPTIVE_LORA_ROTATION` | `0`, `1` | `0` | [Slot selection](SCHEDULED_LINK.md#slot-selection) on the Gateway: `0` Adaptive Mode, `1` Rotation Mode. The build `heltec_rotation` sets it. | `scheduler=adaptive` or `rotation` |
-| `ADAPTIVE_LORA_HELD_TURNS` | 1 or more | `4` | DATA of the stored records after a held sample. `1` reproduces the refused study variant of [ADR-130](DECISIONS.md#adr-130---newest-sample-and-stored-records-take-turns-one-by-one). For studies only. | none |
-| `ADAPTIVE_LORA_FIXED_SF_COMPARISON` | defined | off | Every table slot uses SF7, as a baseline. Open slots stay at SF9 and rescue slots at SF10. | `sf_policy=FIXED_SF` |
-| `ADAPTIVE_LORA_SECURE_APP_ONLY` | defined | off | Makes `application` the default workload for schema 1 records and console staging. The workload of a schema 2 or 3 record wins. | `workload=application`, `auto_sample=0` |
-| `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`, `1` | `1` | Resets the board when the loop does not return for 5 s after setup. Set `0` only to debug with a breakpoint. | `loop_watchdog=1` or `0` |
-
-Omit a macro marked `defined` to turn it off, because the value `0` still defines it.
-Clients accept the table slots of both modes, but only an Adaptive Gateway has rescue slots. Both modes have host and model results only and
-are NOT MEASURED on air. In networks with joint disturbances that the rule had not seen, a fixed calendar tuned for each network has younger data than Adaptive Mode (`MODEL`). That calendar is a baseline of the model and not Rotation Mode. [Results of Plan 9](../research/README.md#wire-v11-in-unseen-networks-plan-9)
-
-Under a transmit-time limit both modes [space the Beacons](RF_PROFILES.md#beacon-pacing).
-
-### Build an option image
-
-For Rotation Mode run `pio run -e heltec_rotation`, or select it in the VS Code
-environment picker. Use a separate build directory for each other option set. These
-sets, Rotation Mode and the default firmware are the firmware matrix in [CI](CI.md).
-
-| Build directory | `PLATFORMIO_BUILD_SRC_FLAGS` |
-|---|---|
-| `.pio/secure-app-build` | `-DADAPTIVE_LORA_SECURE_APP_ONLY=1` |
-| `.pio/secure-no-watchdog` | `-DADAPTIVE_LORA_LOOP_WATCHDOG=0` |
-| `.pio/secure-fixed-sf` | `-DADAPTIVE_LORA_FIXED_SF_COMPARISON=1` |
-
-In a POSIX shell:
-
-```sh
-PLATFORMIO_BUILD_DIR=.pio/secure-app-build PLATFORMIO_BUILD_SRC_FLAGS='-DADAPTIVE_LORA_SECURE_APP_ONLY=1' pio run -e heltec_wifi_lora_32_V3_secure
-```
-
-In PowerShell, in a shell used only for this option set:
-
-```powershell
-$env:PLATFORMIO_BUILD_DIR = '.pio/secure-app-build'
-$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DADAPTIVE_LORA_SECURE_APP_ONLY=1'
-pio run -e heltec_wifi_lora_32_V3_secure
-```
-
-To upload, keep the directory and the flags and add
-`-t upload --upload-port COMx` with the observed port. Give the installer
-the same artifacts, for example `--build-dir .pio/build/heltec_rotation`.
-Then send `status` and check the reported options.
-[Upload and provision](BENCH_RUNBOOK.md)
-
-### Host options
-
-| Name | Kind | Effect |
-|---|---|---|
-| `ADAPTIVE_LORA_NATIVE_TEST` | Macro set by `env:native` | Builds the production modules against the host fakes. Never set it for firmware. |
-| `ADAPTIVE_LORA_LONG_SOAK` | Macro | Builds `test_secure_link` with only the stationary 128-Client sweep: `1` for seeds 41 to 48, or one seed from 41 to 48 |
-| `ADAPTIVE_LORA_REPLAY_LOG` | Environment variable | Gateway log that `test_schedule_replay` repeats |
-| `ADAPTIVE_LORA_BENCH_SCENARIO` | Environment variable | One scenario for `test_virtual_bench` instead of its tests: registered Clients, live Clients, seconds, warm-up in s, report interval in s, share of lost Beacons, limit of 1 % (`1` or `0`), seed, flash queue (`1` or `0`). All nine are needed, separated by commas |
-| `ADAPTIVE_LORA_WEAK_RETURN` | Environment variable | `FIRST,LAST`: `test_virtual_bench` prints the return times of weak Clients for this range of seeds instead of its tests |
-| `ADAPTIVE_LORA_RANDOM_FAULTS` | Environment variable | `FIRST,LAST`: `test_virtual_bench` runs its test with random resets, outages and packet loss once for each seed of this range instead of its tests |
-| `ADAPTIVE_LORA_HOST_EXPERIMENTS`, `ADAPTIVE_LORA_SANITIZE` | Macro, environment variable | The long experiments and the sanitizer runs of the [nightly job](CI.md#what-each-check-does) |
-| `ADAPTIVE_LORA_MBEDTLS_DIR` | Environment variable | Mbed TLS 3.6.6 source directory for the host tests, when it is not in the PlatformIO package folder. [CI setup](CI.md#set-up-the-tools) |
-
-Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
-`PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`.
-[Verification matrix](../agents/VERIFY.md#verification-matrix)
 
 ## Module boundaries
 
