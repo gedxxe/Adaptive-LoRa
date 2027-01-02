@@ -120,6 +120,9 @@ bool MulticlientLink::beaconsMissing(uint64_t now, unsigned periods, uint64_t mi
 }
 
 bool MulticlientLink::searchingForBeacon(uint64_t now) const {
+#if ALORA_HAS_STATIC_TDMA
+    if (staticTdma()) return config_.role == DeviceRole::CLIENT && !anchored_;
+#endif
     // The Gateway sends the Beacons and never anchors, so it never searches (ERR-316).
     return config_.role == DeviceRole::CLIENT && (!anchored_ || beaconsMissing(now, 2, 0));
 }
@@ -458,10 +461,8 @@ void MulticlientLink::prepareBeacon(uint64_t now) {
     const bool plain = plainTables_ > 0;
     const auto selectionAt = clockAtLeast(now);
 #if ALORA_HAS_STATIC_TDMA
-    if (staticTdma()) {
-        beacon_ = {};
-        beacon_.ceiling = ceiling_;
-    } else
+    if (staticTdma()) beacon_.ceiling = ceiling_;
+    else
 #endif
     selectRoster(next);
     if (mode_ == ScheduleMode::ADAPTIVE && !v10::validCalendar(beacon_)) {
@@ -526,7 +527,12 @@ void MulticlientLink::beginData(uint64_t at) {
         ",entries=%u,slots=%u,frames=%u,ceiling=%u,ack_back=%u,ack_slots=%u,open_acks=%u,echoes=%u,rescue_every=%u,rescue_choices=%u,airtime_us=%" PRIu32,
         identity_.session, identity_.frame, unsigned(beacon_.n), unsigned(feedback_.count), unsigned(beacon_.frames), unsigned(beacon_.ceiling),
         unsigned(beacon_.ackBack), unsigned(beacon_.m), unsigned(beacon_.o), unsigned(beacon_.e),
+#if ALORA_HAS_STATIC_TDMA
+        staticTdma() ? 0 : beacon_.rescue.often ? 1u : unsigned(v10::kRescueEvery),
+        staticTdma() ? 0 : unsigned(beacon_.rescue.choices()), air);
+#else
         beacon_.rescue.often ? 1u : unsigned(v10::kRescueEvery), unsigned(beacon_.rescue.choices()), air);
+#endif
     log_.text(line);
 #if ALORA_HAS_STATIC_TDMA
     if (staticTdma()) return beginStaticFrame(identity_.frame, at);
@@ -1087,7 +1093,12 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         const auto expected = anchorStart_ + gap;
         const auto tolerance = beaconToleranceUs(gap);
         reference = std::min(start, expected + tolerance - kBeaconToleranceUs);
-        if ((!staticTdma() && frames < beacon_.frames) || start > expected + tolerance) stale = true;
+#if ALORA_HAS_STATIC_TDMA
+        const auto minimum = staticTdma() ? 1 : beacon_.frames;
+        if (frames < unsigned(minimum) || start > expected + tolerance) stale = true;
+#else
+        if (frames < beacon_.frames || start > expected + tolerance) stale = true;
+#endif
         else if (start + tolerance < expected) {
             if (confirmed_) stale = true;
             else continuous = false;
@@ -1118,11 +1129,17 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
         telemetry_.result = PayloadResult::NONE;
     }
     if (incoming.ackBack) telemetry_.ack = {next.frame - incoming.ackBack, incoming.bitmap.count(), incoming.m, incoming.e};
-    if (continuous && !staticTdma()) acceptFeedback(next, incoming);
+#if ALORA_HAS_STATIC_TDMA
+    if (!staticTdma())
+#endif
+    if (continuous) acceptFeedback(next, incoming);
     security_.acceptEpoch(epoch);
     anchored_ = true;
     clientContinuous_ = continuous;
-    if (!staticTdma()) measureDrift(next, start, continuous);
+#if ALORA_HAS_STATIC_TDMA
+    if (!staticTdma())
+#endif
+    measureDrift(next, start, continuous);
     identity_ = next;
     anchorStart_ = continuous ? reference : start;
     anchorAt_ = at;
@@ -1137,9 +1154,15 @@ void MulticlientLink::receiveBeacon(const RadioEvent& event, uint64_t now) {
     phase_ = Phase::WAIT;
     observePeer(at, config_.gatewayId, event);
     const auto header = logFrame(MessageType::BEACON, next, config_.gatewayId, next.session);
+#if ALORA_HAS_STATIC_TDMA
+    if (staticTdma()) {
+        log_.event("V11_BEACON_RX", "accepted", &header, &event, 0, air, kControlSf);
+        return;
+    }
+#endif
     log_.event("V11_BEACON_RX", continuous ? "accepted" : "anchor_only", &header, &event, 0, air, kControlSf);
     // Nothing is planned here. dataFrame_ goes along for the status, which else shows a frame of the old session (ERR-284).
-    if (!continuous && !staticTdma()) clientPlannedFrame_ = dataFrame_ = next.frame;
+    if (!continuous) clientPlannedFrame_ = dataFrame_ = next.frame;
 }
 
 void MulticlientLink::planOpen(uint32_t frame, uint8_t offset, uint64_t now) {
@@ -1275,7 +1298,10 @@ void MulticlientLink::launchData(uint64_t now) {
         return;
     }
     auto& backoff = backoff_[openPart_];
-    if (!staticTdma() && !confirmed_ && now < backoff.until) {
+#if ALORA_HAS_STATIC_TDMA
+    if (!staticTdma())
+#endif
+    if (!confirmed_ && now < backoff.until) {
         telemetry_.clientIssue = ClientScheduleIssue::SESSION_HOLD;
         return;
     }
@@ -1299,7 +1325,9 @@ void MulticlientLink::launchData(uint64_t now) {
     const DataIdentity data{current, boot_, config_.nodeId, slot_, sf, candidate.size, hint, confirmed_, candidate.backlog};
     uint8_t bytes[bf::kDataOverhead + 64];
     size_t length;
+#if ALORA_HAS_STATIC_TDMA
     if (staticTdma()) clientSentFrame_ = dataFrame_;
+#endif
     if (!security_.sealSpanData(data, candidate.bytes, bytes, length)) {
         log_.event("V11_DATA_TX", "seal_failed", &header);
         return;

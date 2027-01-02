@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2027 I Gede Bagus Jayendra. Attribution terms: see NOTICE
 #pragma once
 
 #include "common/config/device_config.h"
@@ -18,10 +19,7 @@ struct Slot {
 };
 }
 
-#ifndef ADAPTIVE_LORA_STATIC_TDMA_PLAN
-#define ADAPTIVE_LORA_STATIC_TDMA_PLAN "static_tdma_plan.h"
-#endif
-#include ADAPTIVE_LORA_STATIC_TDMA_PLAN
+#include "static_tdma_plan.h"
 
 namespace adaptive_lora::static_tdma {
 namespace bf = beacon_frame;

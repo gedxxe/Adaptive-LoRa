@@ -436,6 +436,18 @@ class ConsistencyTests(unittest.TestCase):
         self.mutate("platformio.ini", "-DADAPTIVE_LORA_ROTATION=1", "-DADAPTIVE_LORA_ROTATION=0")
         self.assertTrue(any("heltec_rotation must inherit the default" in e for e in check(self.root)))
 
+    def test_static_tdma_environment_is_required(self):
+        self.mutate("platformio.ini", "[env:heltec_static_tdma]", "[env:missing]")
+        self.expect("expected only heltec_wifi_lora_32_V3_secure (default), heltec_rotation, heltec_static_tdma and native")
+
+    def test_static_tdma_environment_requires_its_flag_alone(self):
+        flag = "-DADAPTIVE_LORA_STATIC_TDMA=1"
+        original = self.read("platformio.ini")
+        for flags in ("", flag + "\n    -DADAPTIVE_LORA_ROTATION=1"):
+            with self.subTest(flags=flags):
+                self.write("platformio.ini", original.replace(flag, flags, 1))
+                self.expect("heltec_static_tdma must inherit the default and enable only static TDMA")
+
     def test_option_defaults_in_the_source_are_fixed(self):
         self.mutate("src/common/protocol/freshness_scheduler.h", "#define ADAPTIVE_LORA_SCHEDULER 0",
                     "#define ADAPTIVE_LORA_SCHEDULER 1")

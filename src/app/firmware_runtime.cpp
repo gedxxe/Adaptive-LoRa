@@ -121,6 +121,9 @@ void FirmwareRuntime::status() {
         unsigned(phy::codingRateDenominator), unsigned(phy::preambleSymbols), unsigned(phy::privateSyncWord),
         unsigned(phy::controlSf), unsigned(phy::dataSf), unsigned(phy::maxDataSf), board::txCurrentLimitMa,
         board::bandLowKhz, board::bandHighKhz, loadError_ ? "inactive" :
+#if ALORA_HAS_STATIC_TDMA
+            kScheduleMode == ScheduleMode::STATIC_TDMA ? "plan" :
+#endif
             loaded_.role == DeviceRole::CLIENT ? "gateway_slot" : adaptDataSf ? "DATA_SNR" : "FIXED_SF");
     log_.text(line);
 #if ALORA_HAS_STATIC_TDMA

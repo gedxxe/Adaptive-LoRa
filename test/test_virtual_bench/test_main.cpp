@@ -18,6 +18,7 @@
 #include <set>
 #include <vector>
 #include "app/firmware_runtime.h"
+#include "app/static_tdma.h"
 #include "app/record_filter.h"
 #include "../support/fault_storage.h"
 #include "../support/soak_network.h"
@@ -35,8 +36,21 @@ struct PayloadPortTestAccess {
 };
 struct MulticlientLinkTestAccess {
     static const beacon_frame::v10::Rest& rest(const MulticlientLink& link) { return link.rest_; }
+    static void checkStaticLaunch(MulticlientLink& link, uint64_t now, uint32_t frame, uint8_t position) {
+        TEST_ASSERT_TRUE(link.anchored_);
+        TEST_ASSERT_TRUE(now - link.anchorAt_ < static_tdma::kHoldUs);
+        const static_tdma::Slot duplicated[]{{position, 0}, {position, 500000}};
+        const auto once = static_tdma::slots(frame);
+        TEST_ASSERT_FALSE(link.staticSendAllowed(now, once));  // The actual launch consumed this frame.
+        const auto previous = link.clientSentFrame_;
+        link.clientSentFrame_ = frame - 1;
+        TEST_ASSERT_TRUE(link.staticSendAllowed(now, once));
+        TEST_ASSERT_FALSE(link.staticSendAllowed(now, {duplicated, duplicated + 2}));
+        link.clientSentFrame_ = previous;
+    }
 };
 struct FirmwareRuntimeTestAccess {
+    static auto& link(FirmwareRuntime& runtime) { return runtime.link_; }
     static const auto& link(const FirmwareRuntime& runtime) { return runtime.link_; }
     static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
     static uint32_t generation(const FirmwareRuntime& runtime) { return runtime.security_.generationTag(); }
@@ -45,6 +59,22 @@ struct FirmwareRuntimeTestAccess {
 
 namespace {
 constexpr uint64_t kSecond = 1000000;
+constexpr bool repeatedStaticSlotPassesValidation() {
+    static_tdma::Slot changed[std::size(static_tdma::kSlots)]{};
+    for (unsigned n = 0; n < std::size(changed); ++n) changed[n] = static_tdma::kSlots[n];
+    for (unsigned f = 0; f < static_tdma::kCycleFrames; ++f) {
+        const auto start = static_tdma::kFrameStarts[f], end = static_tdma::kFrameStarts[f + 1];
+        for (unsigned n = start + 1; n < end; ++n) {
+            auto& second = changed[n];
+            const auto first = changed[n - 1].position;
+            if (static_tdma::kClients[first].sf > static_tdma::kClients[second.position].sf) continue;
+            second.position = first;  // The length can only shrink, and every Client has other slots.
+            return static_tdma::validSlots(changed, static_tdma::kFrameStarts, static_tdma::kCycleFrames);
+        }
+    }
+    return true;  // The example fixture must exercise the refusal.
+}
+static_assert(!repeatedStaticSlotPassesValidation());
 
 struct Settings {
     uint16_t registered = 2, live = 2;  // Clients in the registry and Clients that exist.
@@ -56,6 +86,7 @@ struct Settings {
     uint64_t seed = 1;
     std::vector<std::pair<uint32_t, uint16_t>> resets;  // Second and board, 0 is the Gateway.
     std::vector<uint32_t> randomPeriods;    // Mean of random intervals for the last Clients, which announce nothing.
+    std::function<void(DeviceConfig&, size_t)> configure;
     std::vector<std::array<uint32_t, 3>> deaf;  // Board, first and last second in which it hears no Beacon.
     int silentTx = -1;                  // From silentAt on no TX of this board completes, until its radio starts again.
     uint32_t silentAt = 0;
@@ -71,6 +102,7 @@ struct Settings {
     bool hold = true;  // A refused sample may still use a slot: holdSample() and not skipSample().
     bool oldSessions = false;           // Packets of two sessions may meet after a restart of the Gateway.
     bool durable = false;               // The factory default keeps every record in flash. Else the newest ones in RAM.
+    unsigned sampleLimit = 0;
     std::vector<double> first;          // Second of the first sample of each Client.
     // Takes the place of both losses: sender, receiver, start and end of the packet, its SF and its length. It gives the SNR,
     // and returns whether the packet is lost.
@@ -218,6 +250,9 @@ public:
                 config.site = {regulatory::ProfileId::ID_920_923, 1, 30, 0, false};
                 config.site.revision = regulatory::find(config.site.profile)->revision;
             } else config.rf.frequencyKhz = 915000;
+            if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA)
+                if (i) config.helloIntervalMs = s_.periods[(i - 1u) % s_.periods.size()] * 1000;
+            if (s_.configure) s_.configure(config, i);
             board.nvs.provision(config, s_.registered);
             if (i) board.rate = 1 + (i % 2 ? 1 : -1) * s_.driftPpm * 1e-6;
             boot(i, i ? 1000ull * (s_.startMs + (s_.synthetic ? 0 : phase.below(3000))) : 0);
@@ -310,6 +345,9 @@ public:
     const std::vector<uint64_t>& arrivals(uint16_t client) { return arrivals_[client]; }
     const std::vector<uint64_t>& acks(uint16_t client) { return acks_[client]; }
     const Nvs& nvs(size_t board) const { return boards_[board]->nvs; }
+    uint32_t recordDuplicates() const { return sink_.counters().duplicates; }
+    bool linked(size_t board) const { return FirmwareRuntimeTestAccess::link(*boards_[board]->runtime).has_value(); }
+    const auto& packets(size_t board) const { return airtime_.at(board); }
     unsigned stored(size_t board) const { return PayloadPortTestAccess::stored(FirmwareRuntimeTestAccess::port(*boards_[board]->runtime)); }
 
     double age() const {  // Mean over the Clients of the age in report periods.
@@ -402,7 +440,7 @@ private:
     void generate(uint16_t i, uint64_t t) {
         auto& source = sources_[i];
         auto& board = *boards_[i];
-        if (t < source.next || t < board.bootAt) return;
+        if (t < source.next || t < board.bootAt || (s_.sampleLimit && source.generated >= s_.sampleLimit)) return;
         uint8_t bytes[26]{};
         put16(bytes, uint16_t(i + 1));
         put32(bytes + 2, uint32_t(source.next / 1000));
@@ -412,7 +450,7 @@ private:
             std::max<uint64_t>(2 * kSecond, uint64_t(-std::log((rng_.next() + 1.0) / 4294967297.0) * double(source.period)) / 1000 * 1000) : source.period);
         const auto result = board.runtime->submitPayload(bytes, sizeof(bytes));
         if (s_.durable && result == SubmitResult::BUSY) return;  // A flash write waits for a quiet time.
-        if (s_.durable && result == SubmitResult::QUEUE_FULL) {
+        if ((s_.durable || kScheduleMode == ScheduleMode::STATIC_TDMA) && result == SubmitResult::QUEUE_FULL) {
             s_.hold ? void(board.runtime->holdSample(bytes, sizeof(bytes))) : board.runtime->skipSample();
             ++refused;
         } else {
@@ -524,6 +562,11 @@ private:
         if (!packet.sender) {
             v10::Beacon body;
             TEST_ASSERT_TRUE(v10::decode(radio.out + kHeaderSize, radio.out[26], body, MulticlientLinkTestAccess::rest(*FirmwareRuntimeTestAccess::link(*boards_[0]->runtime))));
+            if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+                TEST_ASSERT_TRUE(static_tdma::syncFrame(frame));
+                TEST_ASSERT_FALSE(body.n || body.ackBack || body.m || body.o || body.e || body.list.form ||
+                                  body.rescue.often || body.rescue.shift);
+            }
             TEST_ASSERT_TRUE_MESSAGE(beacons_.emplace(std::make_pair(session, frame), std::make_pair(packet.start, body)).second, "Two Beacons have one number");
             return;
         }
@@ -533,7 +576,22 @@ private:
         const auto offset = frame - it->first.second;
         const auto frameAt = at + uint64_t(offset) * v10::kFrameUs;
         uint64_t begin = 0, end = 0;
-        if (slot >= v10::kReservedOpenBase) {
+        if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+            const auto slots = static_tdma::slots(frame);
+            TEST_ASSERT_LESS_THAN_UINT(slots.last - slots.first, slot);
+            const auto& planned = slots.first[slot];
+            TEST_ASSERT_EQUAL_UINT(packet.sender, planned.position + 1);
+            TEST_ASSERT_EQUAL_UINT8(static_tdma::kClients[planned.position].sf, radio.sf);
+            TEST_ASSERT_TRUE(staticFrames_.insert({uint32_t(packet.sender), session, frame}).second);
+            auto& board = *boards_[packet.sender];
+            MulticlientLinkTestAccess::checkStaticLaunch(*FirmwareRuntimeTestAccess::link(*board.runtime),
+                                                        radio.txStart, frame, planned.position);
+            // Compare to the Gateway's nominal grid. Its loop quantizes each Sync start by at most one tick.
+            const auto origin = beacons_.lower_bound({session, 0});
+            begin = origin->second.first + uint64_t(frame - origin->first.second) * v10::kFrameUs + planned.startUs;
+            end = begin + beacon_frame::slotUs({planned.position, radio.sf, static_tdma::kCeiling}) + static_tdma::kGuardUs;
+            begin -= kTick;
+        } else if (slot >= v10::kReservedOpenBase) {
             const bool rescue = radio.sf == v10::kRescueSf;
             begin = frameAt + v10::reservedStartUs(slot, body.ceiling);
             end = begin + (rescue ? v10::kReservedOpen : 1) * v10::reservedSlotUs(body.ceiling);
@@ -651,6 +709,7 @@ private:
     std::map<size_t, std::string> partial_;  // Log text after the last newline of each board.
     std::map<uint16_t, std::pair<uint32_t, uint32_t>> counted_;  // ACKs and Beacons that the link of a Client has counted.
     std::set<std::array<uint32_t, 4>> nonces_;
+    std::set<std::array<uint32_t, 3>> staticFrames_;
     std::map<std::pair<uint32_t, uint32_t>, std::pair<uint64_t, v10::Beacon>> beacons_;  // Start and content by session and frame.
     std::map<size_t, std::vector<std::pair<uint64_t, uint32_t>>> airtime_;
 };
@@ -1347,12 +1406,128 @@ void scenario_from_the_environment(const char* text) {
     bench.run();
     bench.report("scenario");
 }
+Settings staticTdmaSettings() {
+    Settings settings;
+    settings.registered = settings.live = std::size(static_tdma::kClients);
+    settings.periods.clear();
+    for (const auto& client : static_tdma::kClients) settings.periods.push_back(client.reportMs / 1000);
+    return settings;
+}
+
+void static_tdma_delivers_with_clocks_at_the_guard_limit() {
+    auto settings = staticTdmaSettings();
+    settings.seconds = 3750;
+    settings.warmup = 60;
+    settings.driftPpm = 100;  // Half of the 180 ms guard over the 900 s hold.
+    for (unsigned client = 1; client <= settings.live; client += 2)
+        settings.deaf.push_back({client, 380, 1230});
+    Bench bench(settings);
+    bench.run();
+    TEST_ASSERT_EQUAL_UINT(0, bench.open + bench.gridOverlaps + bench.lateOrDropped + bench.repeats);
+    TEST_ASSERT_GREATER_THAN_UINT(0, bench.recordDuplicates());
+    for (unsigned i = 0; i <= settings.live; ++i) {
+        TEST_ASSERT_TRUE(bench.busiestHour(i) <= 36);
+        const auto status = bench.status(i);
+        TEST_ASSERT_NOT_EQUAL(std::string::npos, status.find("event=SCHEDULE_CONFIG"));
+        TEST_ASSERT_NOT_EQUAL(std::string::npos, status.find("scheduler=static_tdma,plan_hash="));
+        if (!i) continue;
+        TEST_ASSERT_GREATER_THAN_UINT(1, bench.arrivals(i).size());
+        TEST_ASSERT_TRUE(bench.acks(i).empty());
+        TEST_ASSERT_GREATER_THAN_UINT(1, bench.census(i).received);
+    }
+}
+
+void static_tdma_waits_without_a_sync_and_recovers_after_resets() {
+    auto settings = staticTdmaSettings();
+    settings.seconds = 2800;
+    settings.warmup = 0;
+    settings.deaf = {{1, 0, 410}, {2, 380, 1400}};
+    settings.resets = {{540, 3}, {1500, 0}};
+    Bench bench(settings);
+    bench.run();
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.open, "Open slots");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.gridOverlaps, "Grid overlaps");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.lateOrDropped, "Operational errors");
+    // The volatile Gateway filter starts empty after a reset. The stable run
+    // checks its suppression of repeats within one boot.
+    TEST_ASSERT_GREATER_THAN_UINT64(410 * kSecond, bench.packets(1).front().first);
+    const auto sendsDuring = [&](size_t client, uint64_t from, uint64_t to) {
+        const auto& packets = bench.packets(client);
+        return std::any_of(packets.begin(), packets.end(), [&](const auto& packet) {
+            return packet.first >= from * kSecond && packet.first < to * kSecond;
+        });
+    };
+    TEST_ASSERT_TRUE(sendsDuring(2, 430, 1000));  // An earlier Sync still serves this Client.
+    TEST_ASSERT_FALSE(sendsDuring(2, 1290, 1400));
+    TEST_ASSERT_TRUE(sendsDuring(2, 1400, 1500));
+    TEST_ASSERT_FALSE(sendsDuring(3, 540, 570));
+    TEST_ASSERT_TRUE(sendsDuring(3, 570, 1500));
+    TEST_ASSERT_FALSE(sendsDuring(0, 1500, 2400));  // Wait out the previous session's hold.
+    for (unsigned i = 1; i <= settings.live; ++i) {
+        TEST_ASSERT_TRUE(sendsDuring(i, 2400, settings.seconds));
+        TEST_ASSERT_TRUE(bench.acks(i).empty());
+    }
+}
+
+void static_tdma_stops_repeating_a_record_without_an_ack() {
+    auto settings = staticTdmaSettings();
+    settings.seconds = 1100;
+    settings.warmup = 0;
+    settings.sampleLimit = 1;
+    settings.first.assign(settings.live, 550);
+    Bench bench(settings);
+    bench.run();
+    for (unsigned i = 1; i <= settings.live; ++i) {
+        TEST_ASSERT_EQUAL_UINT(static_tdma::kAttemptLimit, bench.packets(i).size());
+        TEST_ASSERT_EQUAL_UINT(1, bench.arrivals(i).size());
+        TEST_ASSERT_EQUAL_UINT(0, bench.stored(i));
+        TEST_ASSERT_TRUE(bench.acks(i).empty());
+    }
+}
+
+void static_tdma_rejects_a_mismatched_role_before_radio_start() {
+    auto settings = staticTdmaSettings();
+    settings.configure = [](DeviceConfig& config, size_t i) {
+        if (i == 1) ++config.helloIntervalMs;
+        if (i == 2) --config.payloadCeiling;
+    };
+    Bench bench(settings);
+    TEST_ASSERT_TRUE(bench.linked(0));
+    TEST_ASSERT_FALSE(bench.linked(1));
+    TEST_ASSERT_FALSE(bench.linked(2));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, bench.status(1).find("static_tdma_report_interval"));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, bench.status(2).find("static_tdma_payload_ceiling"));
+
+    settings.configure = {};
+    --settings.registered;
+    --settings.live;
+    Bench wrongRegistry(settings);
+    TEST_ASSERT_FALSE(wrongRegistry.linked(0));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, wrongRegistry.status(0).find("static_tdma_registry"));
+
+    settings = staticTdmaSettings();
+    settings.configure = [](DeviceConfig& config, size_t board) {
+        if (!board) config.nodeId = config.gatewayId = 2;
+    };
+    Bench wrongId(settings);
+    TEST_ASSERT_FALSE(wrongId.linked(0));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, wrongId.status(0).find("static_tdma_gateway_id"));
+}
+
 }  // namespace
 
 void setUp() { Serial.reset(); host_clock::set(0); soak::soakEntropyCalls = 0; }
 void tearDown() {}
 
 int main() {
+    if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
+        UNITY_BEGIN();
+        RUN_TEST(static_tdma_delivers_with_clocks_at_the_guard_limit);
+        RUN_TEST(static_tdma_waits_without_a_sync_and_recovers_after_resets);
+        RUN_TEST(static_tdma_stops_repeating_a_record_without_an_ack);
+        RUN_TEST(static_tdma_rejects_a_mismatched_role_before_radio_start);
+        return UNITY_END();
+    }
     if (const char* scenario = std::getenv("ADAPTIVE_LORA_BENCH_SCENARIO")) {
         scenario_from_the_environment(scenario);
         return 0;
