@@ -885,7 +885,9 @@ Adaptive Mode.
 
 Wire v11, schedule revision 8 and role record schema 3 stay in use. A plan
 allows at most one DATA slot per Client per frame. The Client uses a
-volatile queue with a bounded repeat count. After a restart, the Gateway
+volatile queue with a bounded repeat count. The model reserves airtime for
+the next periodic sample, while firmware admits each attempt using the
+plan spacing and radio airtime account. After a restart, the Gateway
 starts the new session after its initial airtime gap, as in Rotation Mode.
 Clients still sending on the old grid can interfere with the new grid until
 they receive a Sync for the new session or their previous hold expires.

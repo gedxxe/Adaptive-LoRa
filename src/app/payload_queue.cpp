@@ -12,6 +12,21 @@ bool PayloadPort::pending() const {
 PayloadPort::Candidate PayloadPort::candidate(bool rescue, uint8_t ceiling) const {
     const bool own = ready();
     if (!queue_) return own ? Candidate{bytes_, ownToken(), size_, false} : Candidate{};
+#if ALORA_HAS_STATIC_TDMA
+    if (queue_->settings_.overflow == OverflowRule::DROP_OLDEST_REPEAT) {
+        Candidate next;
+        bool repeat = false;
+        for (auto i = queue_->count_; i-- > 0;) {
+            if (queue_->position_[i].sent) continue;
+            if (!next || (repeat && !queue_->attempts_[i])) {
+                next = {queue_->records_[i].bytes, queue_->token_[i], queue_->records_[i].size, bool(next)};
+                repeat = queue_->attempts_[i] != 0;
+            } else next.backlog = true;
+        }
+        if (own && (!heldAttempts_ || repeat)) return {bytes_, ownToken(), size_, bool(next)};
+        return next;
+    }
+#endif
     auto next = queue_->candidate(own, rescue, ceiling);
     if (!own) return next;
     if (next && queue_->oldestTurns_ && !rescue) {
@@ -77,7 +92,11 @@ bool PayloadQueue::begin(const QueueSettings& settings, uint8_t ceiling, uint32_
     const bool durableQueue = settings.policy == QueuePolicy::STORE_AND_FORWARD;
     const uint8_t header = settings.recordHeader ? kRecordHeaderBytes : 0;
     if ((!durableQueue && settings.policy != QueuePolicy::ORDERED && settings.policy != QueuePolicy::LATEST_VALUE) ||
-        (settings.overflow != OverflowRule::REJECT_NEW && settings.overflow != OverflowRule::DROP_OLDEST) ||
+        (settings.overflow != OverflowRule::REJECT_NEW && settings.overflow != OverflowRule::DROP_OLDEST
+#if ALORA_HAS_STATIC_TDMA
+            && (settings.overflow != OverflowRule::DROP_OLDEST_REPEAT || settings.policy != QueuePolicy::ORDERED)
+#endif
+        ) ||
         !settings.capacity || settings.capacity > kPayloadQueueDepth ||
         settings.attemptLimit > kPayloadAttemptLimit || (!settings.attemptLimit && !durableQueue) ||
         (durableQueue && (!store || settings.overflow != OverflowRule::REJECT_NEW)) ||
@@ -187,6 +206,18 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
     uint8_t held = count_;
     for (uint8_t i = 0; i < count_; ++i) held -= (settled >> i) & 1u;
     if (held >= settings_.capacity) {
+#if ALORA_HAS_STATIC_TDMA
+        if (settings_.overflow == OverflowRule::DROP_OLDEST_REPEAT) {
+            uint8_t victim = 0;
+            while (victim < count_ && (!attempts_[victim] || position_[victim].sent)) ++victim;
+            if (victim == count_) {
+                ++counters_.rejectedFull;
+                return SubmitResult::QUEUE_FULL;
+            }
+            removeAt(victim);
+            ++counters_.evicted;
+        } else {
+#endif
         if (settings_.overflow == OverflowRule::REJECT_NEW || durable()) {
             ++counters_.rejectedFull;
             return SubmitResult::QUEUE_FULL;
@@ -197,6 +228,9 @@ SubmitResult PayloadQueue::submit(const uint8_t* bytes, size_t length, uint64_t 
         if (victim == count_) victim = 0;
         removeAt(victim);
         ++counters_.evicted;
+#if ALORA_HAS_STATIC_TDMA
+        }
+#endif
     }
     if (durable()) {
         if (!store_->update(settled, &record)) {

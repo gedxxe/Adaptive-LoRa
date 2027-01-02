@@ -249,12 +249,14 @@ ceiling and Client report period to the plan. Both roles report
 `CONFIG_INVALID`.
 
 Set `queue_records` to `1` to keep the newest sample or to `8` to queue eight
-records. Both roles report this setting in `SCHEDULE_CONFIG`. With eight
-records and a full queue, submission returns `QUEUE_FULL`. The built-in
-sampler keeps the refused sample as the held sample. An external application
-can do the same with `holdSample()`. The Client uses a volatile queue so that
-a reset cannot restore a record with its repeat count lost. Turn flash
-delivery off before switching an existing Client to this image.
+records. Both roles report this setting in `SCHEDULE_CONFIG`. The eight-record
+queue sends fresh records before repeats and takes the newest in each group.
+When full, it drops the oldest record waiting for a repeat to make room. If
+none can leave, submission returns `QUEUE_FULL`. The built-in sampler then
+holds the refused sample, as an external application can do with
+`holdSample()`. The Client uses a volatile queue so that a reset cannot
+restore a record with its repeat count lost. Turn flash delivery off before
+switching an existing Client to this image.
 
 ### Build an option image
 

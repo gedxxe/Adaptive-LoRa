@@ -200,7 +200,8 @@ void FirmwareRuntime::setup() {
             const auto& settings = queue_->settings();
             if (!queue_->hasRecordHeader() || settings.capacity != static_tdma::kQueueRecords ||
                 settings.policy != (static_tdma::kQueueRecords == 1 ? QueuePolicy::LATEST_VALUE : QueuePolicy::ORDERED) ||
-                settings.overflow != OverflowRule::REJECT_NEW || settings.attemptLimit != static_tdma::kAttemptLimit)
+                settings.overflow != (static_tdma::kQueueRecords == 1 ? OverflowRule::REJECT_NEW : OverflowRule::DROP_OLDEST_REPEAT) ||
+                settings.attemptLimit != static_tdma::kAttemptLimit)
                 loadError_ = "static_tdma_queue";
         }
     }
@@ -241,7 +242,10 @@ void FirmwareRuntime::setup() {
             settings.capacity = 1;  // A new sample replaces the old one, also while that waits for its ACK.
 #if ALORA_HAS_STATIC_TDMA
             if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
-                if constexpr (static_tdma::kQueueRecords == kPayloadQueueDepth) settings.policy = QueuePolicy::ORDERED;
+                if constexpr (static_tdma::kQueueRecords == kPayloadQueueDepth) {
+                    settings.policy = QueuePolicy::ORDERED;
+                    settings.overflow = OverflowRule::DROP_OLDEST_REPEAT;
+                }
                 settings.capacity = static_tdma::kQueueRecords;
                 settings.attemptLimit = static_tdma::kAttemptLimit;
             }

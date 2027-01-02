@@ -33,9 +33,17 @@ struct PayloadPortTestAccess {
     static bool waits(const PayloadPort& port) { return port.pending_ && !port.committed_; }
     static bool sent(const PayloadPort& port) { return port.pending_ && port.committed_; }
     static unsigned stored(const PayloadPort& port) { return port.queue_->depth(); }
+#if ADAPTIVE_LORA_STATIC_TDMA
+    static PayloadQueue& queue(PayloadPort& port) { return *port.queue_; }
+    static auto candidate(PayloadPort& port) { return port.candidate(); }
+    static void start(PayloadPort& port, uint32_t token) { port.startAttempt(token); }
+#endif
 };
 struct MulticlientLinkTestAccess {
     static const beacon_frame::v10::Rest& rest(const MulticlientLink& link) { return link.rest_; }
+#if ADAPTIVE_LORA_STATIC_TDMA
+    static void finish(MulticlientLink& link, uint32_t token) { link.finishStaticAttempt(token); }
+#endif
     static void checkStaticLaunch(MulticlientLink& link, uint64_t now, uint32_t frame, uint8_t position) {
         TEST_ASSERT_TRUE(link.anchored_);
         TEST_ASSERT_TRUE(now - link.anchorAt_ < static_tdma::kHoldUs);
@@ -53,6 +61,9 @@ struct FirmwareRuntimeTestAccess {
     static auto& link(FirmwareRuntime& runtime) { return runtime.link_; }
     static const auto& link(const FirmwareRuntime& runtime) { return runtime.link_; }
     static const PayloadPort& port(const FirmwareRuntime& runtime) { return runtime.payload_; }
+#if ADAPTIVE_LORA_STATIC_TDMA
+    static PayloadPort& port(FirmwareRuntime& runtime) { return runtime.payload_; }
+#endif
     static uint32_t generation(const FirmwareRuntime& runtime) { return runtime.security_.generationTag(); }
 };
 }  // namespace adaptive_lora
@@ -350,6 +361,9 @@ public:
     bool linked(size_t board) const { return FirmwareRuntimeTestAccess::link(*boards_[board]->runtime).has_value(); }
     const auto& packets(size_t board) const { return airtime_.at(board); }
     unsigned stored(size_t board) const { return PayloadPortTestAccess::stored(FirmwareRuntimeTestAccess::port(*boards_[board]->runtime)); }
+#if ADAPTIVE_LORA_STATIC_TDMA
+    FirmwareRuntime& runtime(size_t board) { return *boards_[board]->runtime; }
+#endif
 
     double age() const {  // Mean over the Clients of the age in report periods.
         double sum = 0;
@@ -1534,6 +1548,48 @@ void static_tdma_rejects_a_mismatched_role_before_radio_start() {
     TEST_ASSERT_FALSE(wrongId.linked(0));
     TEST_ASSERT_NOT_EQUAL(std::string::npos, wrongId.status(0).find("static_tdma_gateway_id"));
 }
+
+void static_tdma_full_queue_sends_fresh_records_and_evicts_oldest_repeat() {
+    if constexpr (static_tdma::kQueueRecords == 1) TEST_IGNORE_MESSAGE("Requires the eight-record plan");
+    TEST_ASSERT_EQUAL_UINT(2, static_tdma::kAttemptLimit);
+    Bench bench(staticTdmaSettings());
+    auto& runtime = bench.runtime(1);
+    auto& port = FirmwareRuntimeTestAccess::port(runtime);
+    auto& queue = PayloadPortTestAccess::queue(port);
+    const auto submit = [&](uint8_t sample, SubmitResult expected) {
+        TEST_ASSERT_EQUAL_INT(int(expected), int(queue.submit(&sample, 1)));
+    };
+    const auto send = [&](uint8_t expected) {
+        const auto next = PayloadPortTestAccess::candidate(port);
+        TEST_ASSERT_TRUE(bool(next));
+        TEST_ASSERT_EQUAL_UINT8(expected, next.bytes[kRecordHeaderBytes]);
+        MulticlientLinkTestAccess::finish(*FirmwareRuntimeTestAccess::link(runtime), next.token);
+    };
+    for (uint8_t sample = 1; sample <= 8; ++sample) submit(sample, SubmitResult::QUEUED);
+    const auto inFlight = PayloadPortTestAccess::candidate(port);
+    TEST_ASSERT_TRUE(bool(inFlight));
+    TEST_ASSERT_EQUAL_UINT8(8, inFlight.bytes[kRecordHeaderBytes]);
+    PayloadPortTestAccess::start(port, inFlight.token);
+    submit(9, SubmitResult::QUEUE_FULL);  // An in-flight record is ineligible for eviction.
+    MulticlientLinkTestAccess::finish(*FirmwareRuntimeTestAccess::link(runtime), inFlight.token);
+    submit(9, SubmitResult::QUEUED);  // Only 8 has a repeat to evict.
+    TEST_ASSERT_EQUAL_UINT(1, queue.counters().evicted);
+    const uint8_t held = 10;
+    submit(held, SubmitResult::QUEUE_FULL);
+    TEST_ASSERT_TRUE(queue.holdSample(&held, 1));
+    send(10);  // A fresh held sample is newer than every fresh queued sample.
+    send(9);   // The held repeat waits while fresh samples remain.
+    for (uint8_t sample = 7; sample; --sample) send(sample);
+    send(10);  // When only repeats remain, the held sample is the newest.
+    submit(11, SubmitResult::QUEUED);  // Evict 1, the oldest queued repeat.
+    TEST_ASSERT_EQUAL_UINT(2, queue.counters().evicted);
+    send(11);
+    send(11);
+    send(9);
+    for (uint8_t sample = 7; sample > 1; --sample) send(sample);
+    TEST_ASSERT_EQUAL_UINT(0, queue.depth());
+    TEST_ASSERT_EQUAL_UINT(0, queue.counters().delivered);
+}
 #endif
 
 }  // namespace
@@ -1548,6 +1604,7 @@ int main() {
     RUN_TEST(static_tdma_waits_without_a_sync_and_recovers_after_resets);
     RUN_TEST(static_tdma_stops_repeating_a_record_without_an_ack);
     RUN_TEST(static_tdma_rejects_a_mismatched_role_before_radio_start);
+    RUN_TEST(static_tdma_full_queue_sends_fresh_records_and_evicts_oldest_repeat);
     return UNITY_END();
 #endif
     if (const char* scenario = std::getenv("ADAPTIVE_LORA_BENCH_SCENARIO")) {

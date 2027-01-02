@@ -1266,13 +1266,8 @@ bool MulticlientLink::staticSendAllowed(uint64_t now, const static_tdma::FrameSl
 void MulticlientLink::finishStaticAttempt(uint32_t token) {
     payload_.startAttempt(token, false, ceiling_);
     payload_.endAttempt(token, PayloadResult::UNKNOWN);
-    if (token == payload_.ownToken() && payload_.pending_) {
-        if (staticHeldToken_ != token) {
-            staticHeldToken_ = token;
-            staticHeldAttempts_ = 0;
-        }
-        if (++staticHeldAttempts_ >= static_tdma::kAttemptLimit) payload_.pending_ = false;
-    }
+    if (token == payload_.ownToken() && payload_.pending_ && ++payload_.heldAttempts_ >= static_tdma::kAttemptLimit)
+        payload_.pending_ = false;
     telemetry_.result = PayloadResult::UNKNOWN;
 }
 #endif
