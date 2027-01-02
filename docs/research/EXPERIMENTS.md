@@ -1,32 +1,75 @@
 # How to repeat the results
 
-This page gives the command behind each table and figure of the [report](README.md). No command uses a radio. Run them from the repository root with the project Python. The models also need a C++17 compiler: they call `g++`, or the compiler named in `CXX`.
+Start with the archived rows to verify a result, or use the recorded commit to repeat its simulation. Run commands from the repository root with the project Python. A model run that builds the engine needs a C++17 compiler, `g++` by default or the compiler named in `CXX`. Repeating a run with the same inputs gives another execution of the same `MODEL` evidence.
 
-[Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md)
+[Report](README.md) · [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md) · [Paper reproduction](../../REPRODUCE.md)
+
+## Current capacity, claims and figure checks
+
+| Result | Command | Expected output |
+|---|---|---|
+| Wire v11 capacity with the full 48 ms table clock guard | `python tools/model_span_frame.py` | With 32 B and a full Beacon, 11, 8, 5 and 3 table slots at SF7 to SF10. The CLI uses the last-frame guard even in this first-frame calculation. `--payload` changes the payload size. |
+| Table 2, capacity at each reported frame offset | `python tools/check_consistency.py` | The protocol tables in English and Chinese match the offset-specific model. The first frame has 12, 9, 5 and 3 table slots at SF7 to SF10. The second frame has 16, 12, 7 and 4. |
+| Frame diagrams and archived result figures | `python -m tools.figures.draw --check` | No output, exit code 0 |
+| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | H 21, 21, 21, 27 and 35 and H_r 48, 39, 33, 32 and 35 sent Beacons for the listed limits, with the header of wire v11 |
+| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
+
+<a name="unseen-networks-plan-9"></a>
 
 ## Unseen networks, Plan 9
 
-[How to reproduce the paper](../../REPRODUCE.md) has all steps in order, with the commit of each study.
+The headline compares wire v11 with static TDMA tuned for each of the 20 joint networks. Check the record on the current checkout. Use the freeze commit and its exact scenario manifest to repeat the engine evaluation.
 
 | Result | Command | Expected output |
 |---|---|---|
 | All tables of Plan 9 from the archived rows, without an engine | `python -m tools.plan9_record --check` | The tables of the [record](../../logs/test/iteration-095-plan-9.md), with the headline 1.8126 [1.7420, 1.8859], and exit code 0 |
-| Development runs after plan 9 | [Page with rows and method](../../logs/test/iteration-095-weak-client-cause.md) | N15 with a Beacon at SF10 0.540 [0.500, 0.584], one calendar setting 1.028 [1.009, 1.048] |
+| Development runs after plan 9 | [Page with rows and method](../../logs/test/iteration-095-weak-client-cause.md) | N15 with a Beacon at SF10 0.540 [0.500, 0.584], one static TDMA setting 1.028 [1.009, 1.048] |
 | The manifest | `python -m tools.v11_unseen_study dry-run` at commit `2d8c079b` | `180ca75f…`, the SHA-256 of the manifest in its compact form. The record names `010f6dc0…`, the hash of the file as it was written. The content is the same |
 | The whole run | `python -m tools.v11_unseen_study evaluation --out "$HOME/plan9" --workers 4` at commit `2d8c079b` | 231,936 engine calls, 4.4 h of engine time in sum on the computer of the study. The results are fixed by the seeds, and a repetition is no new evidence. |
 
 [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-095-plan-9) · [Results](README.md#wire-v11-in-unseen-networks-plan-9)
 
+## Wire v11 development results
+
+The development runs reuse networks. Use the record for the replay command, arm settings, seeds and output.
+
+| Result | Command | Expected output |
+|---|---|---|
+| Check the archived summary | `python -m tools.wire_v11_comparison summary --check-record` | The summary matches the saved record. It draws no new channel runs. |
+| Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](../../logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
+| Wire v11 on the Plan 7 grid | `uv run --no-project --with numpy==2.1.3 --with scipy==1.14.1 python -m tools.v11_basic_tables` | Seconds | 0.976 [0.974, 0.978] against static TDMA in the 21 basic cells, simultaneous count 76, 35 and 12. [Record](../../logs/test/iteration-101-basic-networks.md) |
+
+| Matched comparisons | Record |
+|---|---|
+| Smaller static TDMA guard and separate stable-periodic simulator | [Retuning and matched channel](../../logs/test/iteration-102-calendar-retuned.md) |
+| Tuned pure ALOHA with matched capture | [ALOHA](../../logs/test/iteration-102-aloha.md) |
+| Span length and announced sampling | [Span length](../../logs/test/iteration-102-span.md) · [Announcements](../../logs/test/iteration-102-announced.md) |
+| Rule repairs | [Fault contrasts](../../logs/test/iteration-101-faults.md) · [Repaired engine](../../logs/test/iteration-102-repairs.md) |
+
+## Iteration 096 queue judgement
+
+To verify the archived judgement tables, follow the [record check](../../logs/test/iteration-096-default-queue.md#reproduction). Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the baseline comparison alone. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
+
+## Independent stable-periodic model
+
+The [independent model](../../tools/independent_model/README.md) uses Python 3.10 or newer and the standard library. Run from the repository root. Times are approximate for one worker.
+
+| Command | Time | Expected output |
+|---|---:|---|
+| `python tools/independent_model/simulator.py > first.csv` | About 6 min | 70 paired rows on seeds 50100–50109 over seven cells |
+| `python tools/independent_model/tune.py --initial first.csv > tuned.csv` | About 3 min | 70 paired rows with unchanged Adaptive ages and the selected static TDMA setting in each cell |
+| `python tools/independent_model/compare.py logs/test/iteration-090-wire-v9-runs.csv.gz tuned.csv` | Under 1 s | Seven comparisons with 95% intervals, including A/C 1.1128 [1.0685, 1.1589] at 128 Clients and 0.5% |
+| `python -m unittest discover -s tools -p test_independent_model.py` | Under 2 s | Four passing tests |
+
+To use the archived independent rows, replace `tuned.csv` in the comparison command with `logs/test/iteration-092-independent-model-tuned.csv`. The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) describe the published study used in the comparison.
+
 ## Joint disturbances, Plan 8
 
-The prespecified result was a reversal. The model run used commit `9c277da` and
-completed 28,336 launches in 1,002.3 s with four jobs. The 1,920 evaluation rows
-use paired seeds 734108300 to 734108323. Study settings and the engine revision
-are recorded with the results.
+At commit `9c277da`, the engine completed 28,336 launches in 1,002.3 s with four jobs. The 1,920 evaluation rows use paired seeds 734108300 to 734108323.
 
 [Plan](../../tools/experiments/configs/STUDY_PLANS.md#iteration-094-plan-8) ·
 [Manifest](../../logs/test/iteration-094-joint-manifest.json) ·
-[Frozen calendar settings](../../logs/test/iteration-094-joint-settings.json) ·
+[Frozen static TDMA settings](../../logs/test/iteration-094-joint-settings.json) ·
 [Tuning scores](../../logs/test/iteration-094-joint-tuning.csv.gz) ·
 [All launch rows](../../logs/test/iteration-094-joint-rows.jsonl.gz) ·
 [Evaluation rows](../../logs/test/iteration-094-joint-runs.csv.gz) ·
@@ -60,38 +103,15 @@ PYTHON
 To repeat the engine run, build the optimized binary from a clean checkout of
 `9c277da` using the compilation command below, then run
 `python -m tools.v10_joint_study .pio/engine/lora_experiment --out .pio/v10-joint --until evaluation`.
-The runner manages the two locks and its 90-minute budget. The
-[exploratory disturbance removal](../../logs/test/iteration-094-joint-ablation.md)
-used separate development seeds and retained the calendar settings from the
-disturbed profiles.
+The runner manages the two locks and its 90-minute budget.
 
-## Wire v11 development results
-
-| Result | Command | Expected output |
-|---|---|---|
-| Check the archived summary | `python -m tools.wire_v11_comparison summary --check-record` | The summary matches the saved record. It draws no new channel runs. |
-| Final joint and Plan 7 comparisons | Follow [Reproduction in the comparison record](../../logs/test/iteration-095-wire-v11-comparison.md#reproduction) | Joint v11/v10 age 0.665 [0.609, 0.730] with newest only and 0.936 [0.907, 0.966] with eight records. |
-
-## Iteration 096 queue judgement
-
-Use the [record check](../../logs/test/iteration-096-default-queue.md#reproduction) to reproduce the two judgement tables. Use `python -m tools.queue_judgement ROWS --compare v11:0 calendar:0` for the baseline comparison alone. The command accepts plain CSV or gzip CSV and supports repeated arm comparisons. With `--check RECORD` it verifies the marked Markdown table. It averages paired log ratios across seeds, cells within a profile, and profiles. Profile bootstrap intervals use 4,000 draws with seed 1. Per-cell intervals use the paired 24-seed t interval. Neither operation runs the channel model. [Results and scope](README.md#iteration-096-model-results)
-
-## Current capacity and figure checks
-
-| Result | Command | Expected output |
-|---|---|---|
-| Wire v11 capacity with the full 48 ms table clock guard | `python tools/model_span_frame.py` | With 32 B and a full Beacon, 11, 8, 5 and 3 table slots at SF7 to SF10. The CLI uses the last-frame guard even in this first-frame calculation. `--payload` changes the payload size. |
-| Table 2, capacity at each reported frame offset | `python tools/check_consistency.py` | The protocol tables in English and Chinese match the offset-specific model. The first frame has 12, 9, 5 and 3 table slots at SF7 to SF10. The second frame has 16, 12, 7 and 4. |
-| Frame diagrams and archived result figures | `python -m tools.figures.draw --check` | No output, exit code 0 |
+The [exploratory disturbance removal](../../logs/test/iteration-094-joint-ablation.md) used separate development seeds and retained the static TDMA settings from the disturbed profiles.
 
 ## Wire v10
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
-| Wait bound in Proposition 3 | `python -m tools.experiments.bounds.wait_bound` | A few seconds | H 21, 21, 21, 27 and 35 and H_r 48, 39, 33, 32 and 35 sent Beacons for the listed limits, with the header of wire v11 |
 | Tables of the results of wire v10, the earlier design | `python -m tools.v10_tables` | 1 s | The tables with intervals, the 33 tests and the count over 123 cells (69, 35 and 19 with simultaneous intervals) |
-| The same cells with wire v11, the present design | `uv run --no-project --with numpy==2.1.3 --with scipy==1.14.1 python -m tools.v11_basic_tables` | Seconds | 0.976 [0.974, 0.978] against the calendar in the 21 basic cells, simultaneous count 76, 35 and 12. [Record](../../logs/test/iteration-101-basic-networks.md) |
-| Claim matrix | `python -m tools.experiments.claims --check` | 1 s | No output, exit code 0 |
 | Confirming run, 123 cells, 40 seeds | The commands below | 43 min, 4 jobs | 45,040 rows and the test of each hypothesis |
 | Settings of the baselines | The same with `--tune` instead of `--confirm`, then `--again` | Hours, 4 jobs | [v10_settings.json](../../tools/experiments/configs/v10_settings.json) |
 
@@ -105,7 +125,7 @@ g++ -std=c++17 -O2 -Iinclude -Isrc -o .pio/engine/lora_experiment \
 python -m tools.v10_study .pio/engine/lora_experiment --confirm --out .pio/v10-confirm --jobs 4
 ```
 
-The [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) name the commit, the seeds 9900 to 9939 and the hashes of the engine, the settings and the
+The paired results use seeds 9900 to 9939. The [metadata](../../logs/test/iteration-093-wire-v10-metadata.json) give the commit and hashes of the engine, the settings and the
 hypotheses. The archive holds the [rows](../../logs/test/iteration-093-wire-v10-runs.csv.gz), the
 [map](../../logs/test/iteration-093-wire-v10-map.csv) of all ratios with intervals, the [tests](../../logs/test/iteration-093-wire-v10-hypotheses.csv), the
 [count](../../logs/test/iteration-093-wire-v10-counts.csv) and the [tuning](../../logs/test/iteration-093-wire-v10-tuning.csv.gz). The two extra
@@ -157,23 +177,10 @@ python tools/compare_bench_model.py .pio/n-adaptive/native/program .pio/engine/s
 
 `--only` runs one scenario. The build keeps only one test program, so copy it before you build another suite.
 
-## Independent stable-periodic model
-
-The [independent model](../../tools/independent_model/README.md) uses Python 3.10 or newer and the standard library. Run from the repository root. Times are approximate for one worker.
-
-| Command | Time | Expected output |
-|---|---:|---|
-| `python tools/independent_model/simulator.py > first.csv` | About 6 min | 70 paired rows on seeds 50100–50109 over seven cells |
-| `python tools/independent_model/tune.py --initial first.csv > tuned.csv` | About 3 min | 70 paired rows with unchanged Adaptive ages and the selected calendar setting in each cell |
-| `python tools/independent_model/compare.py logs/test/iteration-090-wire-v9-runs.csv.gz tuned.csv` | Under 1 s | Seven comparisons with 95% intervals, including A/C 1.1128 [1.0685, 1.1589] at 128 Clients and 0.5% |
-| `python -m unittest discover -s tools -p test_independent_model.py` | Under 2 s | Four passing tests |
-
-To use the archived independent rows, replace `tuned.csv` in the comparison command with `logs/test/iteration-092-independent-model-tuned.csv`. The [model rules](../../tools/experiments/engine/README.md#model-rules-that-the-report-leaves-out) describe the published study used in the comparison.
-
 ## Wire v8, two formats before
 
 Sections and tables of these commands are those of the [report at commit `cc3be32`](https://github.com/gedxxe/Adaptive-LoRa/blob/cc3be32/docs/research/README.md).
-The study repeats only at that commit, because the engine now also holds wire v9.
+The fifth run used the clean study commit recorded below. Use the archived report for its table numbering.
 
 | Result | Command | Time | Expected output |
 |---|---|---|---|
@@ -209,7 +216,7 @@ In the archive `age/T` is the mean normalized age with a reset at power-on, `unr
 
 ## Wire v7, three formats before
 
-The studies of wire v7 are no longer part of this repository. Their tools, rows and commands are in Git at commit `c558ae8`,
+The wire v7 tools, rows and commands are archived at commit `c558ae8`,
 with the [reproduction guide](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/EXPERIMENTS.md#earlier-format-wire-v7) and the
 [claims](https://github.com/gedxxe/Adaptive-LoRa/blob/c558ae8/docs/research/CLAIMS.md). The [report at commit `07bd457`](https://github.com/gedxxe/Adaptive-LoRa/blob/07bd457/docs/research/README.md)
 gives the results. To repeat them, use a second working tree:
