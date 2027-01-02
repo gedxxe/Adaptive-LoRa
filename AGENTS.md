@@ -44,7 +44,7 @@ Follow the [firmware rules](docs/agents/FIRMWARE.md) for changes to firmware and
 
 ## Evidence and records
 
-- Distinguish builds, host tests, models and measurements. Keep unknown physical quantities marked NOT MEASURED and report only commands, output, versions and results you verified.
+- Distinguish builds, host tests, models and measurements. RF proof requires measurements. Keep unknown physical quantities marked NOT MEASURED and report only commands, output, versions and results you verified.
 - Follow the [verification order](docs/agents/VERIFY.md#verification-order). Update the [records](docs/agents/VERIFY.md#records) and [STATE](docs/agents/STATE.md) for every iteration, including a failed one.
 - Preserve recorded results, completed logs and old outcomes. Correct them by adding a dated note that names the original.
 - State each fact once and link to it. Extend existing pages before adding new ones and remove obsolete guidance. Use English as the reference and update the Chinese page when an operator procedure changes.
