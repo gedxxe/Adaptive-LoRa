@@ -270,7 +270,7 @@ With a 32 B ceiling and the full span search in Adaptive Mode, each of
 128 Clients gets a slot or an authenticated DATA reception in any slot
 within the following number of sent Beacons.
 
-| Airtime and rescue conditions | With slots taken back | With no slots taken back |
+| Airtime and rescue conditions | General bound | With no slots taken back |
 |---|---:|---:|
 | 1 % limit | 67 | 33 |
 | No limit | 73 | 35 |
@@ -368,6 +368,33 @@ An unconfirmed Client waits longer after each try without an ACK, up to 16 frame
 slots and open slots. After
 its refusal the Gateway therefore uses the learned report rate and not a due time.
 
+### Link-loss threshold
+
+Measure silence from the last verified Beacon's arrival. Let $`T`$ be the
+greatest of three observed Beacon intervals, 60 s and three lengths of the
+last announced span. Cap the observed interval at full-Beacon spacing for
+the profile, and use that spacing until timing is continuous. The Client
+reports `LINK_LOST` once silence exceeds $`T`$ plus the final Beacon's
+receive allowance: 80 ms + 100 ppm of $`T`$ + 3 × 60 ms + 1.168384 s.
+The additional 1.43 to 1.50 s lets the due Beacon finish (ERR-270).
+
+| At 1 % | Threshold $`T`$ | Including final Beacon allowance |
+|---|---:|---:|
+| 67.5 s observed spacing, if neither floor is larger | 202.5 s | Use the formula above |
+| Up to 18 frames, maximum with 135 s spacing for a full 237 B Beacon | 405 s | 406.469 s |
+| Longest span, 32 frames | 720 s | 721.500 s |
+
+[Beacon pacing](RF_PROFILES.md#beacon-pacing)
+
+| Role | When a stalled radio restarts | State retained |
+|---|---|---|
+| Gateway | When all Clients are unreachable and an announced sample after the last DATA is 480 s overdue, or after 4,200 s without DATA if there is no such sample. Repeat every 600 s until DATA. A low reporting rate can leave the Gateway in `LINK_LOST` between reports. | Session, schedule and Client state |
+| Client | At link loss and again every 600 s of silence | Session and timing unless a newer, correctly signed Beacon from that session was refused because it did not fit the time reference. An already accepted Beacon cannot cause this. A late replay of a missed Beacon can (ADR-117). |
+
+`stall_restarts` counts these retries on both roles. After Gateway reset,
+a full Beacon and reserve take about 347 s to earn at 1 %, visible as
+`airtime_wait`.
+
 ## Integration
 
 Run `Esp32Firmware` on the supported Heltec board and call its `setup()` and
@@ -410,25 +437,30 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `TOKEN_EXHAUSTED` | Not accepted, because the internal numbers since the last start are used up. Stored records still go out. Restart the Client. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
-A refused call uses no record number, so a new try with the same sample is
-free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. `holdSample` also
-keeps the bytes in one place in RAM, without a flash write. While stored records can be sent, a held sample gets one of
-five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
-younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
-periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
-queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
-lost, the data is 1.2 to 1.5 times as old as with the older rule and nothing held. Without disturbances, but with a
-0.5 % airtime limit of the Gateway, it is 1.2 to 1.3 times as old. The older rule was younger because it left old
-records in the store, some for hundreds of report periods. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
-replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
-means that it was only counted, as by `skipSample`. The built-in periodic
-sampler keeps a sample and its sampling time on `BUSY`. For the first eight
-consecutive `STORE_FAILED` results it waits at least one frame before retrying,
-so a later sector can take the sample. If the write still fails, it uses
-`holdSample` and tries each subsequent sample once when a write is possible.
-It also calls `holdSample` when the FIFO is full. If a sample expires while
-waiting to retry, the sampler calls `skipSample` (`SAMPLE_LOST`).
+Refusal leaves the record number free for a retry. `QUEUED`,
+`skipSample` and `holdSample` each consume one number, from which the
+Gateway learns the report rate. `skipSample` leaves a gap. `holdSample`
+keeps bytes in one RAM slot, can repeat after a lost ACK, and gets one of
+five non-rescue DATA turns while stored records are eligible. A newer hold
+or queue entry replaces the held record, and reset loses it. Do not submit
+it again because it could appear under two numbers. A `false` return means
+it was only counted, as with `skipSample`.
+
+| Built-in sampler result | Action |
+|---|---|
+| `BUSY` | Keep the sample and original sampling time. |
+| First eight consecutive `STORE_FAILED` | Wait at least one frame and retry so another sector can take the sample. |
+| Further `STORE_FAILED` | Use `holdSample` and try each later sample once when writes are possible. |
+| Full FIFO | Use `holdSample`. |
+| Sample expires during a retry | Use `skipSample` (`SAMPLE_LOST`). |
+
+Turns trade freshness for service of old records. Under sustained overload,
+holding samples also raised mean age in the eight-Client host run
+(`HOST_SM`). In the model, four Clients reporting every 20 to 60 s with
+20 % Beacon loss had 1.2 to 1.5 times the age of the older rule without
+holds. Without disturbances at a 0.5 % Gateway limit, age was 1.2 to 1.3
+times as high. The older rule left some records in flash for hundreds of
+periods. [Host run and model cases](DECISIONS.md#adr-126---give-stored-records-turns)
 
 After a failed write in this mode the held sample stays in RAM. It has not
 been accepted into the flash queue. `STORE_FAILED` still increments
