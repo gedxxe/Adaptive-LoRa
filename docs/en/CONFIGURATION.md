@@ -2,26 +2,41 @@
 
 [Home](../../README.md) · [Setup and field test](BENCH_RUNBOOK.md) · [Protocol](SCHEDULED_LINK.md) · [RF profiles](RF_PROFILES.md) · [Assurance](ASSURANCE.md) · [简体中文](../zh-CN/CONFIGURATION.md)
 
-This page lists every setting, the record that stores it and the
-[build options](#build-options). The firmware validates the provisioned
-settings at boot, before the radio starts. A value outside its range, a
-damaged record, a newer schema or a record that fails its
-[regional RF profile](RF_PROFILES.md) keeps the radio off and the board in
-provisioning.
+Use this reference to look up values, change a setting or interpret a boot
+error. The firmware validates provisioned settings before enabling the radio.
+Out-of-range values, damaged records, newer schemas and invalid
+[regional RF profiles](RF_PROFILES.md) leave the board in provisioning.
 
-## Lifecycle
+| Question | Where to look |
+|---|---|
+| What is the range or default? | [Provisioned settings](#provisioned-settings), [compile-time parameters](#compile-time-parameters) |
+| Which values did this board load? | [Effective configuration](#effective-configuration) |
+| Why is the radio off? | [Start errors](#start-errors) |
+| How do I change a board or network? | [Changing a setting](#changing-a-setting), [deployment profiles](#deployment-profiles) |
+| How do I change delivery or build a different image? | [Delivery mode](#delivery-mode), [build options](#build-options) |
+| Where are settings stored and when do they change? | [Lifecycle](#lifecycle), [role record format](#role-record-format), [credential network profile binding](#credential-network-profile-binding) |
+| What does the firmware fit, and where is each setting used? | [Schedulability and memory](#schedulability-and-memory), [module boundaries](#module-boundaries) |
 
-| Lifecycle | Changes | Source | Settings |
-|---|---|---|---|
-| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
-| Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
-| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
-| Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
-| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
-| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list, and the rescue rule |
-| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
-| Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
-| Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
+## Effective configuration
+
+At boot and on `status` the firmware reports the values it runs with:
+
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
+event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+```
+
+| Serial line | What to check |
+|---|---|
+| `CONFIG` | Loaded role and settings. In provisioning, `scope=needs_rf_profile` means the record lacks a regional profile. Other errors show `scope=inactive_defaults` with the reason in `validity`. A missing or refused role record shows the built-in defaults. |
+| `RF_PROFILE` | Regional profile and transmit permission. For a missing or refused record, it repeats the reason in `validity`. |
+| `RF_CONFIG` | `sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and `inactive` when an error keeps the radio off. |
+| `AIRTIME` | `available_us` starts at 0 and grows with time. [Airtime accounting](RF_PROFILES.md#airtime-accounting) |
+| `STATUS` | Firmware release, `protocol=11` and loop watchdog |
+| `SECURE_PROFILE` | `schedule_version=8`, generation, session, session floor and whether flash has that floor (`floor_saved`) |
+| `SCHEDULE_CONFIG` (Gateway) | `period_us=7500000` (one frame), `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and longest packet airtimes |
 
 ## Provisioned settings
 
@@ -90,93 +105,6 @@ The console refuses a command without a change to the stored record:
 | `invalid_rf_profile`, `invalid_band_filter`, `invalid_number`, `invalid_field_or_range` | An unknown value or key, not a number, or outside the range | Send the command again with a value from [this table](#provisioned-settings) |
 | `invalid_command`, `too_many_tokens`, `line_too_long` | Not a command of `help`, more than 6 words, or a line of more than 127 characters or with a character outside printable ASCII | Send the command again |
 | `nvs_open_failed`, `nvs_write_failed`, `nvs_verify_failed` | `config save` could not write the role record or read it back unchanged | Repeat once. If it returns, replace the board. |
-
-## Role record format
-
-Schema 3 is 36 B, little endian:
-
-| Offset | Size | Field |
-|---:|---:|---|
-| 0 | 4 | Magic `0x4344464D` |
-| 4 | 2 | Schema, 3 |
-| 6 | 1 | Role: 1 Gateway, 2 Client |
-| 7 | 1 | Workload: 0 application, 1 synthetic |
-| 8 | 2 | Network ID |
-| 10 | 2 | Node ID |
-| 12 | 2 | Gateway ID |
-| 14 | 1 | Payload ceiling, B |
-| 15 | 1 | RF flags: bit 0 band filter declared, other bits 0 |
-| 16 | 4 | Report interval, ms |
-| 20 | 4 | Channel frequency, kHz |
-| 24 | 1 | TX power, dBm, two's complement |
-| 25 | 1 | Regional profile ID: 1 `ID_920_923`, 2 `US_FCC_15_249`, 3 `US_FCC_15_247_FHSS`, 4 `EU_868_SRD` |
-| 26 | 1 | Regional profile revision |
-| 27 | 1 | Reserved, 0 |
-| 28 | 2 | Antenna gain, 0.1 dBi, two's complement |
-| 30 | 2 | Feeder loss, 0.1 dB |
-| 32 | 4 | FNV-1a checksum of bytes 0–31 |
-
-The firmware still reads two older schemas. Schema 2 is 32 B: the same
-fields up to offset 24, reserved bytes at 15 and 25–27, and the checksum at
-offset 28. Schema 1 is 24 B: the fields up to offset 19, reserved bytes at
-7, 14 and 15, and the checksum at 20. Neither names a regional profile, so
-the board reports `rf_profile_missing` and stays in provisioning, where the
-console stages the old fields. The firmware never rewrites a record at boot.
-`config save` and the provisioning tool write schema 3.
-[Add a regional RF profile to an older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-
-The checksum detects accidental damage. Every save reads the record back and
-compares it byte for byte.
-
-## Credential network profile binding
-
-The `AL08` credential ends with a SHA-256 digest over 7 B: frequency in kHz
-(u32, little endian), TX power in dBm (signed byte), payload ceiling (u8)
-and regional profile ID (u8). Format 2 of `generation.json` lists the four
-values under `network_profile`, and the installer checks them against both
-records before it connects to the board. `SECURE_PROFILE` reports
-`profile_binding=bound`. An older `AL07` credential has no digest and loads
-with `profile_binding=legacy,warning=legacy_unbound_profile`.
-
-## Schedulability and memory
-
-Every buffer holds the 64 B DATA limit, so the payload ceiling changes no memory
-bound. A larger ceiling puts fewer slots in a frame. The
-[capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
-[Admission at start](RF_PROFILES.md#schedule-feasibility)
-
-<img src="../research/figures/firmware-memory.svg" alt="Static RAM and flash use of the default wire v11 image, with CI limits and flash partitions" width="100%">
-
-The default wire v11 image uses 66,768 B of static RAM and 497,648 B of flash at `c5998a88`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-100-build.log) · [Assurance](ASSURANCE.md#status)
-The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
-serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
-heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
-this release. The CI build fails when static RAM passes 71,680 B or the program passes
-524,288 B. [Size limits](CI.md#what-each-check-does)
-
-## Effective configuration
-
-At boot and on `status` the firmware reports the values it runs with:
-
-```text
-event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
-event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
-event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
-```
-
-`sf_policy` is `gateway_slot` on a Client, `DATA_SNR` or `FIXED_SF` on a Gateway, and
-`inactive` while an error keeps the radio off. `STATUS` reports the release,
-`protocol=11` and the loop watchdog. `SECURE_PROFILE` reports `schedule_version=8`, the
-generation, the session, the session floor and whether flash has that floor (`floor_saved`). The Gateway's `SCHEDULE_CONFIG` adds
-`period_us=7500000`, `max_group=64` (maximum Beacon entries), `registered_count`, `scheduler` and the longest
-packet airtimes. The period is one frame. Right after boot `available_us` is 0 and grows with time.
-[Airtime accounting](RF_PROFILES.md#airtime-accounting) explains `AIRTIME`.
-
-A board in provisioning reports `scope=needs_rf_profile` for a record without a
-profile. For every other error it reports `scope=inactive_defaults` with the reason in
-`validity`. If the role record is missing or refused, the lines show the built-in
-defaults instead of the record. `RF_PROFILE` then gives the same reason as `validity`.
 
 ## Changing a setting
 
@@ -363,6 +291,83 @@ Then send `status` and check the reported options.
 Host tests take macros through `PLATFORMIO_BUILD_FLAGS`, for example
 `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`.
 [Verification matrix](../agents/VERIFY.md#verification-matrix)
+
+## Lifecycle
+
+| Lifecycle | Changes | Source | Settings |
+|---|---|---|---|
+| Compile-time invariant | With a firmware release | `include/radio_config.h`, `include/project_config.h`, `src/common/protocol/`, `src/common/protocol/demand_schedule.h` | Modulation, SFs, frame period, guards, crypto allowances, frame and buffer sizes, registry limit, ADR parameters. Every board of a network must agree. |
+| Board profile | With the build environment | `include/board_profile.h` | SX1262 pins, SPI clock, TCXO, regulator, PA overcurrent limit, RF band, TX power range |
+| Build option | With an option build | [Build options](#build-options) | Scheduler, fixed-SF baseline, default workload, loop watchdog |
+| Provisioned | Offline, then a reboot | `alora_nvs`: role record `alora_v7cfg/device`, credential record `alora_sec/v7` | [Site and network settings](#provisioned-settings), keys |
+| Session order | At each Gateway session start, and when a Client confirms a newer session | `alora_nvs`: `alora_ses/gateway`, `alora_ses/floor`, 4 B each | Last session number of the Gateway, highest session a Client confirmed. An absent record reads as 0, and so does an unreadable Client record. A Gateway with an unreadable record starts no session: it stores 1 B in its place, also for later starts. If NVS drops the whole entry because its header is damaged, the record counts as absent. An NVS image replaces both records (ADR-071). [Session recovery](OPERATIONS.md#recover-a-gateway-session) |
+| Negotiated | Each span, in the signed Beacon | Wire v11 | Length of the span, Client, byte limit and SF of each table slot, members of the list, and the rescue rule |
+| Client boot number | Before first TX and on anchor loss | `alora_ses/boot_v8` | High 20 bits in flash, low 12 bits in RAM. The 8 B record stores the high counter and its complement. [Boot numbers](THREAT_MODEL.md#cryptographic-design) |
+| Delivery mode | With `delivery on` or `delivery off`, then a reboot | `alora_fifo` flash partition | [Delivery mode](#delivery-mode) |
+| Runtime | While running | Serial console | `help`, `status`, `health`, `probe`, `reboot`, staged changes. No setting changes while the radio runs. |
+
+## Role record format
+
+Schema 3 is 36 B, little endian:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 4 | Magic `0x4344464D` |
+| 4 | 2 | Schema, 3 |
+| 6 | 1 | Role: 1 Gateway, 2 Client |
+| 7 | 1 | Workload: 0 application, 1 synthetic |
+| 8 | 2 | Network ID |
+| 10 | 2 | Node ID |
+| 12 | 2 | Gateway ID |
+| 14 | 1 | Payload ceiling, B |
+| 15 | 1 | RF flags: bit 0 band filter declared, other bits 0 |
+| 16 | 4 | Report interval, ms |
+| 20 | 4 | Channel frequency, kHz |
+| 24 | 1 | TX power, dBm, two's complement |
+| 25 | 1 | Regional profile ID: 1 `ID_920_923`, 2 `US_FCC_15_249`, 3 `US_FCC_15_247_FHSS`, 4 `EU_868_SRD` |
+| 26 | 1 | Regional profile revision |
+| 27 | 1 | Reserved, 0 |
+| 28 | 2 | Antenna gain, 0.1 dBi, two's complement |
+| 30 | 2 | Feeder loss, 0.1 dB |
+| 32 | 4 | FNV-1a checksum of bytes 0–31 |
+
+The firmware still reads two older schemas. Schema 2 is 32 B: the same
+fields up to offset 24, reserved bytes at 15 and 25–27, and the checksum at
+offset 28. Schema 1 is 24 B: the fields up to offset 19, reserved bytes at
+7, 14 and 15, and the checksum at 20. Neither names a regional profile, so
+the board reports `rf_profile_missing` and stays in provisioning, where the
+console stages the old fields. The firmware never rewrites a record at boot.
+`config save` and the provisioning tool write schema 3.
+[Add a regional RF profile to an older record](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
+
+The checksum detects accidental damage. Every save reads the record back and
+compares it byte for byte.
+
+## Credential network profile binding
+
+The `AL08` credential ends with a SHA-256 digest over 7 B: frequency in kHz
+(u32, little endian), TX power in dBm (signed byte), payload ceiling (u8)
+and regional profile ID (u8). Format 2 of `generation.json` lists the four
+values under `network_profile`, and the installer checks them against both
+records before it connects to the board. `SECURE_PROFILE` reports
+`profile_binding=bound`. An older `AL07` credential has no digest and loads
+with `profile_binding=legacy,warning=legacy_unbound_profile`.
+
+## Schedulability and memory
+
+Every buffer holds the 64 B DATA limit, so the payload ceiling changes no memory
+bound. A larger ceiling puts fewer slots in a frame. The
+[capacity table](SCHEDULED_LINK.md#frame-capacity) uses 32 B.
+[Admission at start](RF_PROFILES.md#schedule-feasibility)
+
+<img src="../research/figures/firmware-memory.svg" alt="Static RAM and flash use of the default wire v11 image, with CI limits and flash partitions" width="100%">
+
+The default wire v11 image uses 66,768 B of static RAM and 497,648 B of flash at `c5998a88`. That leaves 4,912 B of static RAM under the CI limit. The figure shows those build totals and the flash partitions. [Build log](../../logs/build/iteration-100-build.log) · [Assurance](ASSURANCE.md#status)
+The application allocates nothing on the heap in its hot paths. A static runtime object holds its buffers. The heap
+serves task stacks, drivers, NVS and Mbed TLS. `event=SECURITY_MEMORY` reports the free
+heap, its lowest value and the unused stack of the loop task, which are NOT MEASURED on
+this release. The CI build fails when static RAM passes 71,680 B or the program passes
+524,288 B. [Size limits](CI.md#what-each-check-does)
 
 ## Module boundaries
 
