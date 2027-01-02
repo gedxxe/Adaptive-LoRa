@@ -2,10 +2,8 @@
 
 [首页](../../README.zh-CN.md) · [安全政策（英文）](../../SECURITY.md) · [操作](OPERATIONS.md) · [协议](SCHEDULED_LINK.md) · [保障（英文）](../en/ASSURANCE.md) · [English](../en/THREAT_MODEL.md)
 
-下文的信任边界和假设界定了固件 `0.4.0-alpha.1`、空口 v11（`schedule_version=8`）所针对的威胁。
-需求追踪表给出各项防护的主机证据，剩余风险一节列出仍待处理或已接受的风险。
-
-IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 仅用于确定讨论议题。项目未声明符合这些标准，也未经独立评估。
+下文的信任边界、防护和剩余风险适用于固件 `0.4.0-alpha.1`、空口 v11（`schedule_version=8`）。
+IEC 62443-4-2、IEC 62443-3-3 和 ETSI EN 303 645 只用于确定讨论议题，项目未声明符合这些标准，也未经独立评估。
 
 <a name="system-and-trust-boundaries"></a>
 

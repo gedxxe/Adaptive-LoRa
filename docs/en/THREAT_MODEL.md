@@ -2,14 +2,10 @@
 
 [Home](../../README.md) · [Security policy](../../SECURITY.md) · [Operations](OPERATIONS.md) · [Protocol](SCHEDULED_LINK.md) · [Assurance](ASSURANCE.md)
 
-The trust boundaries and assumptions below define which threats the
-controls address in firmware `0.4.0-alpha.1`, wire v11
-(`schedule_version=8`). The requirements table traces those controls to
-host evidence, and the residual risks describe what remains open.
-
-IEC 62443-4-2, IEC 62443-3-3 and ETSI EN 303 645 supplied the topics.
-The project makes no claim of conformity or security level under any of
-them, and has had no independent assessment.
+Trust boundaries, controls and residual risks apply to firmware
+`0.4.0-alpha.1`, wire v11 (`schedule_version=8`). IEC 62443-4-2,
+IEC 62443-3-3 and ETSI EN 303 645 supplied the topics. The project claims no conformity or security level. An independent
+assessment is still pending.
 
 ## System and trust boundaries
 
@@ -125,11 +121,9 @@ The list, the 216 slots, the rescue slot and its rule are inside the signed body
 
 ## ESP32-S3 platform security
 
-The chip supports the following features. This build uses none of them,
-because each burns eFuses or needs Secure Boot and cannot be undone. The
-owner decided to leave them off during research (ADR-074). The installer
-stops on a board where Secure Boot, secure download or flash encryption is
-on.
+The owner leaves the features below off during research (ADR-074).
+They depend on irreversible eFuse writes or Secure Boot. The installer
+stops if Secure Boot, secure download or flash encryption is on.
 
 | Feature | Chip | Needed to use it |
 |---|---|---|
@@ -139,9 +133,9 @@ on.
 | Rollback protection | `secure_version` in eFuse | Secure Boot and an update layout |
 | JTAG and download mode off | eFuse bits | An approved service method |
 
-Mbed TLS uses the AES, SHA and big-number hardware. The prebuilt SDK would
-write core dumps to flash. The firmware replaces those functions, and the
-link fails if the SDK writer is included.
+Mbed TLS uses hardware AES, SHA and big-number operations. The firmware
+replaces the SDK core-dump writer to keep new dumps off flash. Linking fails
+if the SDK writer is included.
 
 ## Security requirements traceability
 
