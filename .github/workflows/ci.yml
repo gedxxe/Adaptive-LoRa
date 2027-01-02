@@ -66,6 +66,51 @@ jobs:
           path: ci-logs/
           retention-days: 30
 
+  portable:
+    name: Tools on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-15
+            # Linux in the python job checks the rest. The RadioLib source is missing here too.
+            allowed: test_engine_equals_radiolib_on_exact_bandwidths
+          - name: Windows
+            os: windows-2025
+            allowed: test_engine_equals_radiolib_on_exact_bandwidths|process groups|Windows uses study_lock
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      # The lock with hashes is for Linux. The versions named here are exact too.
+      - name: Install the pinned Python packages
+        run: python -m pip install -r tools/ci/requirements.in
+      - name: Record the tool versions
+        run: |
+          python --version
+          g++ --version | head -1
+          git --version
+      - name: Python test suites
+        env:
+          ALLOWED: ${{ matrix.allowed }}
+        run: |
+          python -m unittest discover -s tools -p "test_*.py" -v 2>&1 | tee python.log
+          if grep -- "skipped '" python.log | grep -Ev "$ALLOWED"; then
+            echo "Unexpected skipped Python test" >&2
+            exit 1
+          fi
+      - name: Documents, claims and pins
+        run: |
+          python tools/check_consistency.py
+          python -m tools.experiments.claims --check
+          python tools/ci/inventory.py
+
   native:
     name: Native tests (${{ matrix.name }})
     runs-on: ubuntu-24.04

@@ -119,8 +119,16 @@ the source.
 
 ## Writing and claims
 
-Short sentences in the present tense, exact values with units, the actor
-named. Define a term once and use the same word after that.
+Write for a reader who meets the project for the first time. Say first what the page or the section is good for, then the
+main point, then the detail. Use the present tense, exact values with units, and name the actor. Define a term once and use
+the same word after that.
+
+- One paragraph carries one thought, and its sentences lead on from each other. Join a cause with its effect instead of
+  cutting them into a row of short statements. Vary the length of the sentences.
+- Leave a sentence out if the reader would not miss it. Put a condition next to the statement that it limits, once.
+- Numbers that are compared belong in a table. The text says what they mean and names the one or two that matter.
+- Steps are a numbered list, parallel facts are a list, an argument is prose.
+- The baseline with fixed slots is *static TDMA*. File names, code and recorded logs call it the calendar.
 
 - No promotion words, no intensifier without a number, no em dash, no closing
   summary.

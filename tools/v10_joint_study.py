@@ -38,7 +38,7 @@ import time
 from types import SimpleNamespace
 
 from tools import v9_study, v10_study as plan7
-from tools.experiments.study_io import replace, stop_process_tree, study_lock
+from tools.experiments.study_io import lock_command, replace, stop_process_tree, study_lock
 from tools.experiments.stats import t_quantile
 from tools.v10_tables import bonferroni
 
@@ -240,10 +240,6 @@ class Stopped(Exception):
     def __init__(self, status, reason):
         super().__init__(f"{status}: {reason}")
         self.status = status
-
-
-def lock_command(lock):
-    return ["lockf", "-k", lock]
 
 
 def work_with_windows_lock(engine, jobs, path):

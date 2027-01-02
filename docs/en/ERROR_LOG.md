@@ -1538,3 +1538,11 @@ Severity MEDIUM, schedule replay. Status CLOSED - VERIFIED (`HOST`). Iteration 1
 Replay counted a span as soon as the header of its Beacon agreed. A last span without its slot results, and a first span that only listens, counted as equal tables. The Adaptive capture of the Gateway reset run was reported with 35 equal spans, of which 33 had every slot result. Replay also accepted a session whose first Beacon was missing, an older session when a BOOT followed the last session start, and a change of the RF profile, the schedule configuration or the payload ceiling within a session.
 
 Replay now counts only tables with every slot result and prints `partial_tail`. It requires `ack_back=0` on the first Beacon and an unbroken chain after it, a session start after the last BOOT, and constant settings. The reviewer showed each case accepted before the repair in a separate harness. `replay_counts_only_tables_with_every_slot`, `replay_refuses_a_lost_first_beacon_and_changed_settings` and `a_boot_after_the_last_session_start_is_seen` pass after it. The change is in the tests only, and the firmware is the same.
+
+## ERR-340 - A bench queue test failed on macOS
+
+Severity LOW, tests only. Status CLOSED - VERIFIED (`HOST`). Iteration 105, `test_bench_queue`. Found by the first run on macOS.
+
+`test_resume_retries_capture_and_routes_join_and_acceptance_to_it` compared the path of its temporary folder with the path that `tools/bench_queue.py` passes on. The queue resolves symbolic links. On macOS the temporary folder is behind one, so the texts differed, while the queue did the right thing. Windows and Linux have no such link by default, and CI did not run the Python tests on macOS.
+
+The test resolves its folder first. It failed before the repair and passes after it on macOS. CI runs the Python tests on macOS, Linux and Windows now.

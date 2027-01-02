@@ -339,7 +339,9 @@ Branch `claude/104-night-audit` from `574d96af`, with the worker branches `codex
 - An audit of the secure link (DATA key and nonce, epochs, session and boot counters, tag compares, Beacon signature) found no fault. Read by one reviewer only.
 - Checks on Windows: the native suites `test_delivery`, `test_runtime` and `test_serial_logger` pass 148/148 with a Zig compiler in place of MinGW 6.3, the capture, join and scorer tests pass, consistency passes. CI on Linux is the reference.
 
-## Board records for the current iteration
+## Iteration 104 bench tools and board runs
+
+Pull requests 83 to 91 from `8bc37253`. Wire, PHY, parameters and NVS schema unchanged. The errors are [ERR-317](ERROR_LOG.md#err-317---a-killed-capture-leaves-its-recorded-serial-logs-unscorable) to ERR-339.
 
 ### Iteration 104 board runs
 
@@ -388,3 +390,13 @@ the first only listens, and the capture ended within the last. With one register
 Client, so this does not replace the B14 runs with a registry of 128.
 The runbook asks the operator to pause Windows Update for a run over night.
 This was not done.
+
+## Iteration 105 one set of tools for macOS, Linux and Windows
+
+Branch `claude/106-portable` from `cd8b4a14`, after the work of iteration 104 on Windows. Firmware, wire, PHY, parameters and NVS schema unchanged.
+
+- ERR-340: one test of `tools/bench_queue.py` failed on macOS. Found by the first run of the complete Python tests there after iteration 104. 530 of 531 passed.
+- `tools/experiments/study_io.py` chooses `lockf` or `flock` for the study runners. Before, `tools/v10_joint_study.py` and `tools/v11_unseen_study.py` stopped on Linux, which has no `lockf`. The command on macOS is the same as before, and the runs of plans 8 and 9 stay as they are.
+- `tools/test_selector_port.py` and `tools/radiolib_airtime_crosscheck.py` find the compiler like the other tools.
+- CI runs the Python tests, the document checks, the claims and the pins on macOS and Windows too ([CI](CI.md)).
+- README, CHANGELOG, the report, the claims and the operation page said that no board has run the firmware. They now name the [close-range runs](#iteration-104-board-runs) and what is still NOT MEASURED.

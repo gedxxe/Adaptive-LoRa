@@ -521,7 +521,7 @@
     {
       "id": "V10-on-air",
       "text": "Capacity, launch timing, delivery, energy, range and the age of the data on SX1262 boards.",
-      "scope": "Planned bench and field runs. No result exists.",
+      "scope": "Planned bench and field runs. One pair passed the measured acceptance checks at close range in iteration 104. Capacity, launch timing at the antenna, energy, range and the age of the data have no result.",
       "evidence": "BENCH",
       "physical": true,
       "artifacts": [],

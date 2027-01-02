@@ -12,10 +12,10 @@ the records. Keep the row names.
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 103 |
-| Last error entry | ERR-339 |
+| Last iteration | 105 |
+| Last error entry | ERR-340 |
 | Last decision | ADR-131 |
-| Next numbers | Iteration 104, ERR-340, ADR-132 |
+| Next numbers | Iteration 106, ERR-341, ADR-132 |
 | Work on boards | Owner |
 <!-- state:end -->
 
@@ -29,10 +29,12 @@ For G5 the bench scorer uses host serial receipt times to check scheduled wire v
 
 The G5 review repaired queue resume, reset recovery milestones and the verdict after a missed feedback Beacon (ERR-333 to ERR-335 and ERR-337). It also corrected the Client's DATA page after anchor loss (ERR-336). The [close-range runs of one pair](../en/BUILD_MEMORY.md#iteration-104-board-runs) passed the measured acceptance checks. The OLED check on boards at `b07dd535` remains open.
 
+**Iteration 105** makes the work run alike on macOS, Linux and Windows: one test of the bench queue failed on macOS (ERR-340), the study runners needed a lock program that Linux does not have, and CI now runs the Python tests on all three systems. The pages no longer say that no board has run the firmware.
+
 | Part | Gate | Done when |
 |---|---|---|
-| Documents before the work moves to a second computer with Windows and two boards | G5 | The pages agree with the source, each command of the [setup page](../en/BENCH_RUNBOOK.md) exists with its options, and each open error says what would close it. |
-| Repairs of ERR-295, 299, 300 and 307 in `src/` | G4 | Each has a test that was red before, the regression keeps its limits, and the complete host checks pass. |
+| Board evidence of one pair: range (B4) and the schedule with a registry of 128 (B14) | G5 | The rows of the [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) have a result with its capture. |
+| The same tools on macOS, Linux and Windows | G5 | CI passes the Python tests on all three. |
 
 State of the [gates](HISTORY.md#scope-of-iteration-095): G2 (rule) and G3 (unseen study, verdict *worse*) are closed. G4 (firmware) is done on the host. G5 (paper and boards) is open. G1 (cause of the loss) is answered in part: the Beacon at SF9 and rescue-slot collisions contribute, the share of open-slot collisions is unknown, and independent replication is pending. [Runs](../../logs/test/iteration-095-weak-client-cause.md) Repairs of the five open faults in the model do not take the loss away in the 20 joint cells: 1.013 [0.998, 1.028] of stock v11, 1.826 [1.731, 1.926] of the calendar. [Runs](../../logs/test/iteration-101-faults.md)
 
@@ -100,7 +102,7 @@ Numbers and reasons are in the [history](HISTORY.md#parked).
 
 Nothing. Work on another computer starts from `main`.
 
-Iterations 091 to 102 and the record of plan 9 are merged with pull requests 63 to 78. The unmerged branches of iterations 096 to 102 hold variants of the rule and the wire that were not adopted, and the code of experiments. They are not on GitHub, and the work on another computer does not need them.
+Iterations 091 to 104 and the record of plan 9 are merged with pull requests 63 to 91. The unmerged branches of iterations 096 to 102 hold variants of the rule and the wire that were not adopted, and the code of experiments. They are not on GitHub, and the work on another computer does not need them.
 
 ## Next
 
@@ -108,9 +110,10 @@ The wire v11 rule is frozen. The next evidence is from boards.
 
 Work on boards starts when the owner asks for it.
 
-1. The [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) of the runbook, with one pair. That table
-   has the order, the pass criteria and the files to save. Open evidence there: the boards, their site and their roles (B7, B8, B9), the first delivery (B1),
-   range (B4), security and slot timing, which decide whether the time budgets of the calendar hold (B2, B3), and conformance of the schedule (B14).
+1. The rest of the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order) of the runbook, with one pair. That table
+   has the order, the pass criteria and the files to save. Done at close range: B7, B8, B9, B1, the processor times of B2 and B3, and the restarts
+   ([runs](../en/BUILD_MEMORY.md#iteration-104-board-runs)). Open: a Gateway restart in Adaptive Mode on the present image, the displays by eye (ERR-319 to ERR-327),
+   range (B4), and conformance of the schedule with a registry of 128 (B14), which needs new credentials and the owner's yes.
    Boards with wire v7 to v10 do not understand this image. A board that sent with older firmware stays off for 1 h first.
 2. Adaptive Mode against Rotation Mode on air, when enough boards exist (B13),
    then an industrial trial.
@@ -120,7 +123,7 @@ Work on boards starts when the owner asks for it.
 
 Host tests of M1 to M6 and M8 pass. A milestone closes with a measurement on
 boards and a saved log. M0 to M2 are IN PROGRESS, M7 is NOT STARTED, the
-others are NOT MEASURED.
+others are NOT MEASURED. The close-range runs give a first part of B1 to B3, B7 to B9 and the restarts, and the owner decides when a milestone closes.
 
 | Milestone | Closes with |
 |---|---|

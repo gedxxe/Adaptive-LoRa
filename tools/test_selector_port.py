@@ -7,13 +7,13 @@ equations, with exact integer times. Both sides see the same random SFs, poll
 results and frames that are not sent.
 """
 import math
-import os
 from pathlib import Path
 import random
-import shutil
 import subprocess
 import tempfile
 import unittest
+
+from tools._host_compiler import host_binary, require_host_cxx
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ("src/common/protocol/freshness_scheduler.cpp", "src/common/protocol/multiclient_protocol.cpp",
@@ -160,7 +160,6 @@ def histories():
             yield n, size, rows
 
 
-@unittest.skipUnless(shutil.which(os.environ.get("CXX", "g++")), "C++ compiler required")
 class SelectorPortTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -174,9 +173,9 @@ class SelectorPortTest(unittest.TestCase):
                 text.append(" ".join((str(int(sent)), *digits)))
         with tempfile.TemporaryDirectory(prefix="selector-port-") as work:
             source = Path(work) / "harness.cpp"
-            program = Path(work) / ("harness.exe" if os.name == "nt" else "harness")
+            program = host_binary(work, "harness")
             source.write_text(HARNESS, encoding="utf-8")
-            subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O2", "-Iinclude", "-Isrc", str(source),
+            subprocess.run([require_host_cxx(), "-std=c++17", "-O2", "-Iinclude", "-Isrc", str(source),
                             *SOURCES, "-o", str(program)], cwd=ROOT, check=True)
             done = subprocess.run([str(program)], input="\n".join(text) + "\n", check=True, capture_output=True,
                                   text=True, timeout=60)

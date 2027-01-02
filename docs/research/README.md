@@ -62,7 +62,7 @@ In the works that we checked, none combines all of the following: a LoRa Gateway
 
 The firmware and the model compile the same code for
 packet sizes, slot tables, SF and airtime account. [Section 11](#11-from-the-model-to-an-industrial-trial)
-gives the steps to a trial in a plant. None has been done yet, and performance on air is NOT MEASURED.
+gives the steps to a trial in a plant. One pair of boards has run at close range, and performance of a network on air is NOT MEASURED.
 
 Haxhibeqiri et al. [10] allocate recurring slots per node from its traffic needs and account for the Gateway's duty cycle. LoRaMesher [66] and the adaptive LoRaWAN beacon [71] size a period from airtime limits. [Literature search](../references/README.md#literature-search)
 
@@ -367,7 +367,7 @@ of the radio settings. The last term covers the clocks since the Beacon, 1.5 ms 
 $`\tau_{\mathrm{R}}`$ is an open slot with 168 ms more, because a Client that missed the present
 Beacon counts from an older one, up to 480 s ago, and does not know the launch time of the new one. $`T_0=1020`$ ms holds the 60 ms launch window of the Beacon, 340 ms for the
 Clients to check the signature, 400 ms at the end, and 220 ms to sign the next Beacon and set the radio. The
-time budgets are taken from the firmware and are NOT MEASURED on a board.
+time budgets are taken from the firmware. The processor of one pair of boards met them, and timing at the antenna is NOT MEASURED.
 
 ![The span of one Beacon without a limit and at 1 %, each on its own time scale](figures/adaptive-frame.svg)
 
@@ -1515,8 +1515,9 @@ The transmit profile must be permitted at the site.
 
 | Topic | State |
 |---|---|
-| Range, delivery on air, energy | NOT MEASURED |
-| Time budgets for signature, encryption and radio changes | From the firmware design, NOT MEASURED on a board |
+| Delivery on air | One pair at close range passed the [measured checks](../en/BUILD_MEMORY.md#iteration-104-board-runs). Networks of several Clients are NOT MEASURED. |
+| Range, energy | NOT MEASURED |
+| Time budgets for signature, encryption and radio changes | From the firmware design. The processor of one pair met them. Timing at the antenna is NOT MEASURED. |
 | One Gateway | Its failure stops the network. Records wait in the Clients. |
 | Neighboring LoRa networks | Not modeled |
 

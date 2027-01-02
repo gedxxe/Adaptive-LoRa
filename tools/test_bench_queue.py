@@ -26,7 +26,8 @@ class BenchQueueTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        # macOS hands out a temporary folder behind a symbolic link, and the queue resolves its paths.
+        self.root = Path(self.temp.name).resolve()
         self.plan = self.root / "plan.json"
         self.out = self.root / "queue"
         self.steps = [dict(type="sleep", seconds=0),

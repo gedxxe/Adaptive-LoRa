@@ -3,7 +3,7 @@
 [首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [威胁模型](THREAT_MODEL.md) · [English](../en/OPERATIONS.md)
 
 本页说明如何运行使用固件 `0.4.0-alpha.1`、空口 v11、调度版本 8 的网络。英文页为准。所述行为由主机测试检查：
-固件代码在 PC 上编译，射频为模拟。[验收检查](#acceptance-criteria)完成前，板卡上的行为、闪存时间和栈用量均为 NOT MEASURED。
+固件代码在 PC 上编译，射频为模拟。板卡上的行为和栈用量只在一对近距离板卡上检查过（[板卡运行记录（英文）](../en/BUILD_MEMORY.md#iteration-104-board-runs)）。[验收检查](#acceptance-criteria)完成前，其余各项均为 NOT MEASURED。
 
 <a name="delivery-semantics"></a>
 
