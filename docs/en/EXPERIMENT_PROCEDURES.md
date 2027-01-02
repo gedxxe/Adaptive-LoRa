@@ -2,8 +2,10 @@
 
 [Setup and field test](BENCH_RUNBOOK.md) · [RF profiles](RF_PROFILES.md) · [Research report](../research/README.md) · [Open work](../agents/STATE.md)
 
-Measurements for the paper. All results are NOT MEASURED. The type of
-evidence is `BENCH`, or `FIELD` for a run at a real site.
+Use this page to choose a measurement, record the required evidence and
+prepare the files the scorer reads. The procedures specify tests for
+`BENCH` or, at a real site, `FIELD` evidence. Record NOT MEASURED for any
+quantity the run does not measure.
 
 | Procedure | Equipment | Possible with two boards, antennas and USB power |
 |---|---|---|
@@ -16,7 +18,7 @@ evidence is `BENCH`, or `FIELD` for a run at a real site.
 | [P6](#p6-isolate-control-and-data-loss-with-attenuation) Control and DATA loss | Needs a step attenuator and shielded 50 Ω connections | No. Use the [field test](BENCH_RUNBOOK.md#run-the-field-test). |
 | [P7](#p7-check-the-airtime-limit-and-faults) Airtime limit and faults | Needs an RF detector, a logic analyzer and a fault fixture | No |
 | [RF validation](#rf-validation) | Needs a spectrum analyzer, attenuators and more | No |
-| [Industrial trial](#industrial-trial) | Up to eight Clients and a permitted site | No |
+| [Paired field trial](#industrial-trial) | Up to eight Clients and a permitted site | No |
 
 ## Rules for every measurement
 
@@ -57,19 +59,23 @@ Serial lines used below. The Gateway lines `V11_BEACON_TX` with `result=sent`, `
 
 ## P1. Compare Adaptive Mode and Rotation Mode
 
-Both modes use the same packet format. The Gateway image selects the table rule, and the Client image selects
-whether to announce sample times and use open slots after its last table slot. Rotation Mode gives the registered Clients one table slot in turn, up to 64 in one
-Beacon, also to absent ones. Adaptive Mode rarely gives a slot to a silent Client and fills free
-places with older records of the live ones. One Beacon can hold up to 64 table entries. The
-two-board test uses a registry of 128, of which most Clients do
-not exist. This shows how a mode treats absent Clients. It does not measure a
-network of 128 live ones.
+Choose the two-board test for slot assignment and replay conformance,
+or the eight-Client test to compare data age. Both modes use the same
+packet format and up to 64 entries per Beacon. The Gateway image chooses
+the table rule, and the Client image controls sample-time announcements
+and open-slot use after its last table slot.
+
+| Mode | How the Gateway assigns table slots |
+|---|---|
+| Rotation Mode | One slot per registered Client in turn, up to 64 per Beacon, including absent Clients |
+| Adaptive Mode | Rarely assigns slots to silent Clients and fills free places with older records of live Clients |
 
 ### Two-board conformance test
 
-One Gateway and one live Client (ID 2) in a registry of 128. It answers two
-questions: how often does each mode serve the live Client, and does the board choose the slots
-that the host code chooses? The second one uses the replay of Adaptive Mode.
+Use one Gateway and one live Client (ID 2) in a registry of 128 to measure
+how often each mode serves the live Client with most registered Clients
+absent. Replay the Adaptive Mode log to check whether the board chooses the
+same slots as the host code.
 
 | Item | Design |
 |---|---|
@@ -146,8 +152,8 @@ that the host code chooses? The second one uses the replay of Adaptive Mode.
    `frame_id` and `sequence`. Its `uptime_us` is this time. Do not use the BOOT line: the USB
    serial chip loses power with the board, so the line can be missing. At 1 % the time contains the Client's own wait for airtime of 233 to 311 s.
 
-The acceptance scorer is not for these runs, because it needs a log of every
-registered Client.
+Use the join and replay outputs for these runs. The acceptance scorer needs
+a log of every registered Client.
 
 ### Age of the data with eight Clients
 
@@ -226,7 +232,7 @@ BUSY (13) and DIO1 (14). [Pins](../../include/board_profile.h)
    type and SF: Beacon at SF9, DATA at SF7 to SF10. List the SFs
    that did not occur.
 3. Calculate each slot start from the
-   [calendar in the source](../../src/common/protocol/beacon_frame.h).
+   [schedule in the source](../../src/common/protocol/beacon_frame.h).
    The reference is the board's own completion of the Beacon: TX_DONE on the Gateway,
    RX_DONE on a Client. The first slot starts 340 ms later. In each later frame of the span it starts
    340 ms after the start of the frame, which is a multiple of 7.5 s after the start of the Beacon. A Beacon starts on
@@ -245,8 +251,8 @@ stays below 40 ms. `late_tx` must be 0. `worst_sink_us` is in the last `DELIVERY
 | Start of DATA | From half the guard to below half the guard plus 60 ms after the slot start on the clock of the Client. The guard of a table slot is 1.5 ms in the first frame of the span and grows by 1.5 ms with each frame, so half of it is 0.75 to 24 ms. Half the guard is 24 ms in an open slot, 108 ms in each reserved open slot, and 326.960 ms in the rescue slot at a ceiling of 32 B. |
 | End of DATA | The Gateway closes the slot at the slot start plus the airtime of the announced payload ceiling plus 60 ms and the guard: 61.5 to 108 ms in a table slot, 108 ms in an open slot, 276 ms in a reserved open slot and 713.920 ms in the rescue slot at a ceiling of 32 B. |
 | End of Beacon | From 80 ms before to below 60 ms after the nominal end |
-| Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The calendar leaves 340 ms with the change of the SF. |
-| Signing on the Gateway, `tx_us_max` | Below 200 ms. The calendar leaves 220 ms with the change of the SF. |
+| Check of the Beacon signature on the Client, `rx_us_max` | Below 300 ms. The schedule leaves 340 ms with the change of the SF. |
+| Signing on the Gateway, `tx_us_max` | Below 200 ms. The schedule leaves 220 ms with the change of the SF. |
 | Choice of the slots on the Gateway, `selection_us_max` | Below 400 ms. It runs before the signature and has its own time. |
 | Decryption and handover on the Gateway, `rx_us_max` and `worst_sink_us` | Below 40 ms and 20 ms |
 | Flash write of a sample, while the Client waits for its slot | Below 500 ms |
@@ -408,11 +414,11 @@ A failed step stops radiated use of that profile. Name files
 
 ## Files for the scorer
 
-Pass these CSV files to
-[`bench_acceptance.py`](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run)
-after the two required paths. `stream` is `gateway`, `client`, `client-2`
-and so on. Times are integer microseconds with one origin for all boards.
-Keep the original traces: the tool cannot check calibration.
+Pass the measurement CSV files after the two paths required by
+[`bench_acceptance.py`](BENCH_RUNBOOK.md#score-a-hardware-acceptance-run).
+Use `gateway`, `client`, `client-2` and so on for `stream`. Use integer
+microseconds with one time origin across all boards. Keep the original
+traces so calibration can be checked separately.
 
 `--timing`: one row per transmission in the order of the serial log.
 `tx_index` starts at 1. `event`, `frame_id` and `sequence` come from the
@@ -465,13 +471,17 @@ Keep the Client powered and wait for `SECURE_PROBE,result=queued` before countin
 | A7 | `healthy_seconds`, `history_write_delta`, `log_drop_delta`, `in_run_boots` | `status` at the start and at the end, and every BOOT line between them |
 | A8 | `induced_brownouts`, `uncounted_brownouts`, `first_hold_boot`, `recovered_boards`, `unrecovered_boards` | Compare each supply event with `brownouts` in `HEALTH`. A board has recovered when delivery with ACK returns. |
 
-## Industrial trial
+<a name="industrial-trial"></a>
 
-After the bench passed, one Gateway and one Client run beside the existing data
-collection, then up to eight Clients. The plan is in the
-[research report](../research/README.md#11-from-the-model-to-an-industrial-trial).
-Use the same roles, RF settings, sample stream and trial length in paired runs, and
-alternate the order of the modes. Record interference and outages, and keep failed
-runs. Report for each Client the share of delivered records, delay, normalized age,
-repeats, airtime, energy and changes of the SF, with the number of runs and the
-spread. Keep the layout of the site and the payloads private.
+## Paired field trial
+
+1. After the bench checks pass, start with one Gateway and one Client
+   alongside the existing data collection, then test with up to eight Clients.
+2. Pair the runs with the same roles, RF settings, sample stream and trial
+   length. Alternate which mode runs first.
+3. Record interference and outages and keep failed runs. For each Client,
+   report delivery share, delay, normalized age, repeats, airtime, energy
+   and SF changes, along with the number and spread of runs.
+4. Keep site layout and payloads private.
+
+[Trial plan](../research/README.md#11-from-the-model-to-an-industrial-trial)
