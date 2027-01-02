@@ -7,6 +7,7 @@
 // uses the scheduler named by the Gateway.
 #include <cstdlib>
 #include <fstream>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <set>
@@ -45,15 +46,27 @@ void requireReplayStart(bool hasStart) {
 struct SpanReplayConfig {
     Fields rf, schedule;
 
-    void read(const std::string& event, const Fields& fields) {
-        if (event == "RF_PROFILE") rf = fields;
-        if (event == "SCHEDULE_CONFIG") schedule = fields;
+    void read(const std::string& event, const Fields& fields, bool pinned = false) {
+        const auto load = [&](Fields& target, std::initializer_list<const char*> names) {
+            if (pinned) {
+                for (const auto* name : names) {
+                    const auto old = target.find(name);
+                    const auto next = fields.find(name);
+                    if (old != target.end() && (next == fields.end() || old->second != next->second))
+                        throw std::runtime_error(std::string("Replay configuration changed within the session: ") + name);
+                }
+            }
+            target = fields;
+        };
+        if (event == "RF_PROFILE") load(rf, {"profile", "revision", "table_version", "duty_ppm", "duty_window_s"});
+        if (event == "SCHEDULE_CONFIG")
+            load(schedule, {"scheduler", "registered_count", "sf_policy", "payload_ceiling_bytes", "period_us"});
     }
 };
 
 struct CaptureInput {
     std::set<unsigned> versions;
-    size_t startLine = 0;
+    size_t startLine = 0, lastBootLine = 0;
     SpanReplayConfig config;
 };
 
@@ -67,7 +80,10 @@ CaptureInput inspectCapture(std::istream& log) {
         const auto event = fields.find("event");
         if (event == fields.end()) continue;
         const auto& name = event->second;
-        if (name == "BOOT") config = {};
+        if (name == "BOOT") {
+            config = {};
+            capture.lastBootLine = lineNumber;
+        }
         config.read(name, fields);
         const auto result = fields.find("result");
         if (name == "V11_SESSION" && result != fields.end() && result->second == "started") {
@@ -83,25 +99,40 @@ CaptureInput inspectCapture(std::istream& log) {
 }
 
 unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigned* firstFrames = nullptr,
-                     SpanReplayConfig config = {}) {
+                     SpanReplayConfig config = {}, bool* partialTail = nullptr) {
     const auto prefix = "V" + std::to_string(wire) + "_";
     std::unique_ptr<SpanScheduleReplay> rule;
     uint32_t begun = 0, session = 0, beacon = 0;
     bool rotation = false;
+    uint32_t ceiling = 0;
     unsigned spans = 0, sessionSpans = 0, lines = 0;  // Spans of this session, and slot lines of the last span.
     for (std::string line; std::getline(log, line);) {
         const auto fields = parse(line);
         const auto event = fields.find("event");
         if (event == fields.end()) continue;
         const auto& name = event->second;
-        config.read(name, fields);
+        config.read(name, fields, wire == 11 && rule && session == begun);
         if (name == prefix + "SESSION" && fields.at("result") == "started") {
             begun = number(fields, "session");
         } else if (name == prefix + "BEACON_TX" && fields.at("result") == "sent") {
             const auto next = number(fields, "session");
             requireReplayStart(next && next == begun);
-            if (!rotation && next == session && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
-            if (next != session) {
+            const auto frame = number(fields, "frame_id");
+            const auto advertisedCeiling = number(fields, "ceiling");
+            const bool sameSession = next == session;
+            if (wire == 11) {
+                const auto ackBack = number(fields, "ack_back");
+                if (!sameSession) requireReplayStart(!ackBack);
+                else {
+                    TEST_ASSERT_GREATER_THAN_UINT(beacon, frame);
+                    const auto distance = frame - beacon;
+                    TEST_ASSERT_EQUAL_UINT_MESSAGE(distance <= UINT8_MAX ? distance : 0u, ackBack,
+                                                   "Capture is missing a sent Beacon in the selected session");
+                }
+            }
+            if (!rotation && sameSession && session > 1 && sessionSpans == 1 && !lines) rule->listenedOnly();
+            else if (rule && rule->tableCompared()) ++spans;
+            if (!sameSession) {
                 sessionSpans = 0;
                 TEST_ASSERT_TRUE_MESSAGE(config.schedule.count("scheduler"), "Capture must include SCHEDULE_CONFIG");
                 const auto& scheduler = config.schedule.at("scheduler");
@@ -115,13 +146,25 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
                 for (const auto& candidate : regulatory::kProfiles)
                     if (candidate.name == config.rf.at("profile")) profile = &candidate;
                 TEST_ASSERT_NOT_NULL_MESSAGE(profile, "Unsupported capture RF profile");
-                rule.reset(new SpanScheduleReplay(population, uint8_t(number(fields, "ceiling")), adaptiveSf,
+                if (config.rf.count("revision")) TEST_ASSERT_EQUAL_UINT(profile->revision, number(config.rf, "revision"));
+                if (config.rf.count("table_version"))
+                    TEST_ASSERT_EQUAL_UINT(regulatory::kTableVersion, number(config.rf, "table_version"));
+                if (config.rf.count("duty_ppm"))
+                    TEST_ASSERT_EQUAL_UINT(regulatory::dutyPpm(*profile, true), number(config.rf, "duty_ppm"));
+                if (config.rf.count("duty_window_s"))
+                    TEST_ASSERT_EQUAL_UINT(profile->dutyWindowS, number(config.rf, "duty_window_s"));
+                TEST_ASSERT_GREATER_THAN_UINT(0, advertisedCeiling);
+                TEST_ASSERT_LESS_OR_EQUAL_UINT(64, advertisedCeiling);
+                ceiling = advertisedCeiling;
+                if (config.schedule.count("payload_ceiling_bytes"))
+                    TEST_ASSERT_EQUAL_UINT(number(config.schedule, "payload_ceiling_bytes"), ceiling);
+                rule.reset(new SpanScheduleReplay(population, uint8_t(ceiling), adaptiveSf,
                     regulatory::accessRules(*profile, true), regulatory::accessRules(*profile, false), wire, rotation));
                 session = next;
             }
-            beacon = number(fields, "frame_id");
+            TEST_ASSERT_EQUAL_UINT_MESSAGE(ceiling, advertisedCeiling, "Beacon payload ceiling changed within the session");
+            beacon = frame;
             rule->start(beacon, number(fields, "frames"), number(fields, "entries"), number(fields, "slots"));
-            ++spans;
             ++sessionSpans;
             lines = 0;
         } else if (name == prefix + "OPEN") {
@@ -157,6 +200,8 @@ unsigned replaySpans(std::istream& log, uint16_t gateway, unsigned wire, unsigne
                           r, accepts, backlog);
         }
     }
+    if (rule && rule->tableCompared()) ++spans;
+    if (partialTail) *partialTail = rule && !rule->tableCompared();
     if (firstFrames && rule) *firstFrames = rule->firstFrames;
     return spans;
 }
@@ -239,17 +284,18 @@ unsigned replayCapture(std::istream& log) {
     }
     if (wire >= 10) {
         unsigned spans = 0;
+        bool partialTail = false;
         try {
             if (wire == 11) {
-                requireReplayStart(capture.startLine != 0);
+                requireReplayStart(capture.startLine && capture.startLine > capture.lastBootLine);
                 std::printf("REPLAY_SESSION,start_line=%zu\n", capture.startLine);
             }
-            spans = replaySpans(log, 1, wire, nullptr, capture.config);
+            spans = replaySpans(log, 1, wire, nullptr, capture.config, &partialTail);
         } catch (const std::runtime_error& error) {
             TEST_FAIL_MESSAGE(error.what());
         }
-        std::printf("REPLAY,spans=%u,differences=0\n", spans);
         TEST_ASSERT_GREATER_THAN_UINT(3, spans);
+        std::printf("REPLAY,spans=%u,differences=0,partial_tail=%u\n", spans, unsigned(partialTail));
         return spans;
     }
     TEST_ASSERT_EQUAL_UINT_MESSAGE(8, wire, "Schedule replay supports wire v8, v10 and v11");
@@ -457,11 +503,57 @@ void capture_replays_the_latest_gateway_session_after_a_reset() {
            "LOG INFO event=V11_SESSION,result=started,session=3\n";
     for (unsigned frame : {1, 3, 5, 7}) {
         log << "event=V11_BEACON_TX,result=sent,session=3,frame_id=" << frame
-            << ",frames=2,entries=1,slots=1,ceiling=32\n";
+            << ",frames=2,entries=1,slots=1,ceiling=32,ack_back=" << (frame == 1 ? 0 : 2) << '\n';
         log << "event=V11_SLOT,result=not_heard,session=3,beacon_frame=" << frame
             << ",frame_id=" << frame << ",slot=0,source_id=2,sf=7,spare=0\n";
     }
     TEST_ASSERT_EQUAL_UINT(4, replayCapture(log));
+}
+
+constexpr char kOneClientRotation[] =
+    "event=BOOT\n"
+    "event=RF_PROFILE,profile=US_FCC_15_249\n"
+    "event=SCHEDULE_CONFIG,registered_count=1,scheduler=rotation,sf_policy=FIXED_SF\n"
+    "event=V11_SESSION,result=started,session=3\n";
+
+std::string rotationSpan(unsigned frame, bool slot = true) {
+    std::ostringstream log;
+    log << "event=V11_BEACON_TX,result=sent,session=3,frame_id=" << frame
+        << ",frames=2,entries=1,slots=1,ceiling=32,ack_back=" << (frame == 1 ? 0 : 2) << '\n';
+    if (slot) log << "event=V11_SLOT,result=not_heard,session=3,beacon_frame=" << frame
+                  << ",frame_id=" << frame << ",slot=0,source_id=2,sf=7,spare=0\n";
+    return log.str();
+}
+
+void replay_counts_only_tables_with_every_slot() {
+    std::stringstream log(kOneClientRotation + rotationSpan(1) + rotationSpan(3) + rotationSpan(5) +
+                          rotationSpan(7, false));
+    bool partialTail = false;
+    TEST_ASSERT_EQUAL_UINT(3, replaySpans(log, 1, 11, nullptr, {}, &partialTail));
+    TEST_ASSERT_TRUE(partialTail);
+}
+
+void replay_refuses_a_lost_first_beacon_and_changed_settings() {
+    const std::string start = kOneClientRotation;
+    for (const auto& input : {
+             start + rotationSpan(3) + rotationSpan(5),
+             start + rotationSpan(1) + "event=RF_PROFILE,profile=ID_920_923\n" + rotationSpan(3),
+         }) {
+        std::stringstream log(input);
+        bool refused = false;
+        try {
+            replaySpans(log, 1, 11);
+        } catch (const std::runtime_error&) {
+            refused = true;
+        }
+        TEST_ASSERT_TRUE(refused);
+    }
+}
+
+void a_boot_after_the_last_session_start_is_seen() {
+    std::stringstream log(kOneClientRotation + rotationSpan(1) + "event=BOOT\n");
+    const auto capture = inspectCapture(log);
+    TEST_ASSERT_GREATER_THAN_UINT(capture.startLine, capture.lastBootLine);
 }
 }  // namespace
 
@@ -479,5 +571,8 @@ int main() {
     RUN_TEST(wire_detection_reads_the_entire_log);
     RUN_TEST(replay_requires_a_gateway_session_start);
     RUN_TEST(capture_replays_the_latest_gateway_session_after_a_reset);
+    RUN_TEST(replay_counts_only_tables_with_every_slot);
+    RUN_TEST(replay_refuses_a_lost_first_beacon_and_changed_settings);
+    RUN_TEST(a_boot_after_the_last_session_start_is_seen);
     return UNITY_END();
 }

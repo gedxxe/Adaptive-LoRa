@@ -1530,3 +1530,11 @@ A capture opened during an active span can begin with open summaries or DATA res
 Replay now gives the same session-start diagnostic for a leading open summary, a slot result before the first Beacon, or a sent Beacon without its session-start event. `replay_requires_a_gateway_session_start` failed before the repair and passed after it. Replay still fails on a capture that starts mid-session and yields no conformance result.
 
 2027-01-02 correction. A wire-v11 capture can start mid-session and still include a usable later session after a Gateway reset. Replay starts at the last session-start event and prints its line number. It keeps the RF profile and schedule configuration logged before that event and skips the earlier schedule events. A capture without a session start still gives the same diagnostic. `capture_replays_the_latest_gateway_session_after_a_reset` failed before this change and passed after it.
+
+## ERR-339 - Schedule replay counted tables that it had not fully compared
+
+Severity MEDIUM, schedule replay. Status CLOSED - VERIFIED (`HOST`). Iteration 104, `test_schedule_replay`, wire v11. Found by the independent review of pull request 89.
+
+Replay counted a span as soon as the header of its Beacon agreed. A last span without its slot results, and a first span that only listens, counted as equal tables. The Adaptive capture of the Gateway reset run was reported with 35 equal spans, of which 33 had every slot result. Replay also accepted a session whose first Beacon was missing, an older session when a BOOT followed the last session start, and a change of the RF profile, the schedule configuration or the payload ceiling within a session.
+
+Replay now counts only tables with every slot result and prints `partial_tail`. It requires `ack_back=0` on the first Beacon and an unbroken chain after it, a session start after the last BOOT, and constant settings. The reviewer showed each case accepted before the repair in a separate harness. `replay_counts_only_tables_with_every_slot`, `replay_refuses_a_lost_first_beacon_and_changed_settings` and `a_boot_after_the_last_session_start_is_seen` pass after it. The change is in the tests only, and the firmware is the same.
