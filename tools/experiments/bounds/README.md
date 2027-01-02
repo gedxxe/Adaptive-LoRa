@@ -1,13 +1,15 @@
 # Bounds of the report
 
+Use `wait_bound.py` for the conditional wait in sent Beacons and `age_bound.py` for the numerical evaluation of the age relaxation. The first is an analytical enumeration and the second uses modeled traces.
+
 | Program | Result | Class |
 |---|---|---|
-| `wait_bound.py` | Proposition 3: wait bounds H and H_r at each of the five evaluated limits with the full Builder search, for tables with and without a compact list | `ANALYTICAL` |
-| `wait_search.cpp` | Longest wait for a table slot that a search with hostile announcements found, on the slot tables of the firmware | `MODEL` |
-| `score_exponent.cpp` | Span that the planner chooses if the score divides by another power of the spacing than the square | `MODEL` |
-| `age_bound.cpp`, `age_bound.py` | Proposition 4: lower bound on the age for the traces of a seed, next to five designs of the study | `MODEL` |
+| `wait_bound.py` | Proposition 3 bounds H and H_r at five airtime limits, with the full Builder search and with or without a compact list. | `ANALYTICAL` |
+| `wait_search.cpp` | Longest observed wait in hostile searches of the firmware slot planner. | `MODEL` |
+| `score_exponent.cpp` | The planner's selected span when the score divides by powers of the gap other than the square. | `MODEL` |
+| `age_bound.cpp`, `age_bound.py` | Numerical estimate of the Proposition 4 relaxation on the wire v9 traces, alongside five designs. | `MODEL` |
 
-From the root of the repository, with the engine of the [study](../engine/README.md) in `.pio/engine/span`:
+Run the commands from the repository root. The last command uses the built [study engine](../engine/README.md) at `.pio/engine/span`.
 
 ```sh
 python -m tools.experiments.bounds.wait_bound
@@ -28,9 +30,14 @@ c++ -std=c++20 -O3 -Iinclude -Isrc -o .pio/engine/age_bound tools/experiments/bo
 python -m tools.experiments.bounds.age_bound .pio/engine/age_bound .pio/engine/span --out .pio/bound.csv
 ```
 
-The bound covers periodic samples and records of 32 B. `wait_search` takes the limit in ppm (0 for none), the SF pattern
-(0 to 2), the number of Beacons and a seed. A fifth argument of 1 takes back two of three spans, as after a Beacon that
-nobody heard. With 2 or 3 the `DeadSpan` of the firmware decides, and a later answer can leave a span that is taken back only in part. The reported waits and bounds count every sent Beacon, also those whose spans are taken back in full or in part. A sixth argument (1 to 3) adds DATA in rescue slots. `wait_search floor PPM SF` prints the table that the Builder chooses for 1 to 128 overdue Clients at one SF; the test compares its score with the floor of the proof. `wait_search cases` runs three steady networks in which a
-turn list once kept some Clients without a slot for all 300 Beacons. It fails if a wait is longer than 35 Beacons.
+## Wait in sent Beacons
 
-`score_exponent` needs the copy of the header that `sed` writes. The firmware keeps the square. An argument from 0 to 5 runs one case, and without one all six run in about a minute. It fails if the exponent has no effect. [Result](../../../logs/test/iteration-100-score-exponent.md).
+The [proof and its premises](../../../docs/research/README.md#bound-on-the-wait) cover a 32 B payload ceiling and an assignment or authenticated reception. The wait includes Beacons whose spans the Gateway took back in full or in part.
+
+`wait_search` takes the airtime limit in ppm (0 for no limit), SF pattern (0 to 2), number of Beacons and seed. Its fifth argument of 1 takes back two of every three spans. Values 2 and 3 use the firmware's `DeadSpan` rule, which can take back only part of a span after a later answer. A sixth argument of 1 to 3 adds DATA in rescue slots. `wait_search floor PPM SF` shows the table chosen for 1 to 128 overdue Clients at one SF for comparison with the proof's score floor. `wait_search cases` covers the three steady networks in which a turn list could starve a Client through all 300 Beacons. It fails if a wait exceeds 35 Beacons. [Recorded search](../../../logs/test/iteration-100-wait-trap.md)
+
+## Span score and age relaxation
+
+The exponent check builds against the copy of the header written by `sed`. The firmware score keeps the square. Pass an argument from 0 to 5 for one case, or omit it to run all six in about a minute. The command fails if the exponent has no effect. [Exponent results](../../../logs/test/iteration-100-score-exponent.md)
+
+The numerical age calculation uses periodic samples and the study's 32 B records. Its quadrature has no certified error bound. See [Proposition 4](../../../docs/research/README.md#lower-bound-on-the-age) for the analytical result and the assumptions about fading, admission and feedback. [Numerical rows](../../../logs/test/iteration-090-wire-v9-bound.csv)
