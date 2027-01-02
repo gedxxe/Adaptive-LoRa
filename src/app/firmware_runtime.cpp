@@ -131,10 +131,12 @@ void FirmwareRuntime::status() {
         if (!loadError_) {
             std::snprintf(line, sizeof(line), "event=SCHEDULE_CONFIG,period_us=%" PRIu32
                 ",registered_count=%u,payload_ceiling_bytes=%u,sf_policy=plan,scheduler=static_tdma,"
-                "plan_hash=%s,cycle_frames=%u,sync_stride=%" PRIu32 ",hold_us=%" PRIu64 ",guard_us=%" PRIu32 ",repeats=%u",
+                "plan_hash=%s,cycle_frames=%u,sync_stride=%" PRIu32 ",hold_us=%" PRIu64 ",guard_us=%" PRIu32
+                ",repeats=%u,queue_records=%u",
                 v10::kFrameUs, unsigned(security_.population()), unsigned(loaded_.payloadCeiling),
                 static_tdma::kHash, static_tdma::kCycleFrames, static_tdma::kSyncStride,
-                static_tdma::kHoldUs, static_tdma::kGuardUs, unsigned(static_tdma::kAttemptLimit - 1));
+                static_tdma::kHoldUs, static_tdma::kGuardUs, unsigned(static_tdma::kAttemptLimit - 1),
+                unsigned(static_tdma::kQueueRecords));
             log_.text(line);
         }
     } else
@@ -194,8 +196,13 @@ void FirmwareRuntime::setup() {
 #if ALORA_HAS_STATIC_TDMA
     if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
         if (!loadError_) loadError_ = static_tdma::configError(loaded_, security_.population(), loaded_.payloadCeiling);
-        if (!loadError_ && queue_ && (queue_->usesStore() || queue_->attemptLimit() != static_tdma::kAttemptLimit))
-            loadError_ = "static_tdma_queue";
+        if (!loadError_ && queue_ && loaded_.role == DeviceRole::CLIENT) {
+            const auto& settings = queue_->settings();
+            if (!queue_->hasRecordHeader() || settings.capacity != static_tdma::kQueueRecords ||
+                settings.policy != (static_tdma::kQueueRecords == 1 ? QueuePolicy::LATEST_VALUE : QueuePolicy::ORDERED) ||
+                settings.overflow != OverflowRule::REJECT_NEW || settings.attemptLimit != static_tdma::kAttemptLimit)
+                loadError_ = "static_tdma_queue";
+        }
     }
 #endif
     if (!loadError_) {
@@ -234,8 +241,8 @@ void FirmwareRuntime::setup() {
             settings.capacity = 1;  // A new sample replaces the old one, also while that waits for its ACK.
 #if ALORA_HAS_STATIC_TDMA
             if constexpr (kScheduleMode == ScheduleMode::STATIC_TDMA) {
-                settings.policy = QueuePolicy::ORDERED;
-                settings.capacity = kPayloadQueueDepth;
+                if constexpr (static_tdma::kQueueRecords == kPayloadQueueDepth) settings.policy = QueuePolicy::ORDERED;
+                settings.capacity = static_tdma::kQueueRecords;
                 settings.attemptLimit = static_tdma::kAttemptLimit;
             }
 #endif

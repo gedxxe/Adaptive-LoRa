@@ -48,11 +48,16 @@ class StaticTdmaPlanTests(unittest.TestCase):
                               for p, at in entries]
                     self.assertEqual(actual, expected)
 
-    def test_example_in_flash_and_seam(self):
-        for count in (1, 8):
+    def test_cycle_capacity_shares_and_seam(self):
+        for count in (1, 8, 30, 60, 128):
             with self.subTest(clients=count):
-                plan = tdma.read_inputs(example(count))
-                frames, errors = tdma.cycle(plan)
+                raw = example(min(count, 8))
+                if count > 8:
+                    raw["clients"] = [{"id": i + 2, "report_ms": 60000 if i % 5 == 0 else 900000,
+                                       "sf": 7 + i % 4} for i in range(count)]
+                plan = tdma.read_inputs(raw)
+                frames, errors, ratio = tdma.cycle(plan)
+                self.assertGreaterEqual(ratio, 0.98)
                 self.assertLessEqual(max(map(abs, errors)), 0.001)
                 self.assertEqual(len(frames) % tdma.sync_stride(plan), 0)
                 apart = tdma.slot_spacing(plan)
@@ -78,6 +83,18 @@ class StaticTdmaPlanTests(unittest.TestCase):
             tdma.read_inputs(example(8) | {"many_slots": True})
         self.assertEqual([tdma.initial_sf(snr, 0) for snr in (-4.5, -4.6, -7.1, -20)], [7, 8, 9, 10])
         self.assertEqual(tdma.initial_sf(-9.5, 3), 10)
+
+    def test_queue_depth_changes_the_header_and_plan_hash(self):
+        with self.assertRaisesRegex(ValueError, "queue_records must be 1 or 8"):
+            tdma.read_inputs(example(8) | {"queue_records": 2})
+        plan = tdma.read_inputs(example(1))
+        frames, _, _ = tdma.cycle(plan)
+        one = tdma.header(plan, frames)
+        eight = tdma.header(replace(plan, queue_records=8), frames)
+        self.assertIn("kQueueRecords = 1;", one)
+        self.assertIn("kQueueRecords = 8;", eight)
+        self.assertNotEqual(one.split("kHash[] = ")[1].splitlines()[0],
+                            eight.split("kHash[] = ")[1].splitlines()[0])
 
 
 if __name__ == "__main__":

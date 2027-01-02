@@ -304,13 +304,6 @@ void MulticlientLink::startSession(uint64_t now) {
     damagedGrid_ = false;
     // The first session of a Gateway follows no older one.
     nextBeacon_ = clockAtLeast(now) + std::max<uint64_t>(oldGrid_ && boot_ > 1 ? v10::rescueHoldUs(ceiling_) : bf::kRestartHoldUs, initialBeaconGapUs_);
-#if ALORA_HAS_STATIC_TDMA
-    if (staticTdma() && boot_ > 1) {
-        // A Client of the previous session can still launch by its last Sync.
-        nextBeacon_ = std::max(nextBeacon_, now + static_tdma::kHoldUs + static_tdma::kGuardUs +
-            static_tdma::kSyncAirUs + bf::dataAir(ceiling_, phy::maxDataSf) + kBeaconLaunchUs);
-    }
-#endif
     prepared_ = false;
     sealedLength_ = 0;
     lastBeaconStart_ = 0;

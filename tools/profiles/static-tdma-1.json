@@ -11,6 +11,7 @@
   "guard_us": 180000,
   "hold_ms": 900000,
   "repeats": 1,
+  "queue_records": 1,
   "airtime_spacing": true,
   "clients": [
     {

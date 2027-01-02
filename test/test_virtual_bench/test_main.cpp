@@ -1431,6 +1431,7 @@ void static_tdma_delivers_with_clocks_at_the_guard_limit() {
         const auto status = bench.status(i);
         TEST_ASSERT_NOT_EQUAL(std::string::npos, status.find("event=SCHEDULE_CONFIG"));
         TEST_ASSERT_NOT_EQUAL(std::string::npos, status.find("scheduler=static_tdma,plan_hash="));
+        TEST_ASSERT_NOT_EQUAL(std::string::npos, status.find("queue_records=" + std::to_string(static_tdma::kQueueRecords)));
         if (!i) continue;
         TEST_ASSERT_GREATER_THAN_UINT(1, bench.arrivals(i).size());
         TEST_ASSERT_TRUE(bench.acks(i).empty());
@@ -1439,15 +1440,16 @@ void static_tdma_delivers_with_clocks_at_the_guard_limit() {
 }
 
 void static_tdma_waits_without_a_sync_and_recovers_after_resets() {
+    constexpr uint64_t kGatewayReset = 1500;
     auto settings = staticTdmaSettings();
-    settings.seconds = 2800;
+    settings.seconds = 2100;
     settings.warmup = 0;
     settings.deaf = {{1, 0, 410}, {2, 380, 1400}};
-    settings.resets = {{540, 3}, {1500, 0}};
+    settings.resets = {{540, 3}, {kGatewayReset, 0}};
+    settings.oldSessions = true;  // Permit overlap only between packets on different session grids.
     Bench bench(settings);
     bench.run();
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.open, "Open slots");
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.gridOverlaps, "Grid overlaps");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0, bench.lateOrDropped, "Operational errors");
     // The volatile Gateway filter starts empty after a reset. The stable run
     // checks its suppression of repeats within one boot.
@@ -1463,11 +1465,27 @@ void static_tdma_waits_without_a_sync_and_recovers_after_resets() {
     TEST_ASSERT_TRUE(sendsDuring(2, 1400, 1500));
     TEST_ASSERT_FALSE(sendsDuring(3, 540, 570));
     TEST_ASSERT_TRUE(sendsDuring(3, 570, 1500));
-    TEST_ASSERT_FALSE(sendsDuring(0, 1500, 2400));  // Wait out the previous session's hold.
+    const auto resetUs = kGatewayReset * kSecond;
+    const auto& syncs = bench.packets(0);
+    const auto sync = std::find_if(syncs.begin(), syncs.end(), [=](const auto& packet) {
+        return packet.first - packet.second >= resetUs;
+    });
+    TEST_ASSERT_TRUE(sync != syncs.end());
+    const auto syncDelay = sync->first - sync->second - resetUs;
+    const auto coldStartDelay = syncs.front().first - syncs.front().second;
+    TEST_ASSERT_UINT64_WITHIN(kTick, coldStartDelay, syncDelay);
+    uint64_t recoveredUs = 0;
     for (unsigned i = 1; i <= settings.live; ++i) {
-        TEST_ASSERT_TRUE(sendsDuring(i, 2400, settings.seconds));
+        const auto& arrivals = bench.arrivals(i);
+        const auto first = std::lower_bound(arrivals.begin(), arrivals.end(), sync->first);
+        TEST_ASSERT_TRUE_MESSAGE(first != arrivals.end(), "Client did not deliver again after Gateway restart");
+        recoveredUs = std::max(recoveredUs, *first - resetUs);
         TEST_ASSERT_TRUE(bench.acks(i).empty());
     }
+    TEST_ASSERT_LESS_THAN_UINT64(static_tdma::kHoldUs, recoveredUs);
+    std::printf("STATIC_TDMA_RESTART,clients=%u,first_sync_delay_us=%llu,all_delivered_delay_us=%llu,grid_overlaps=%u\n",
+                unsigned(settings.live), static_cast<unsigned long long>(syncDelay),
+                static_cast<unsigned long long>(recoveredUs), bench.gridOverlaps);
 }
 
 void static_tdma_stops_repeating_a_record_without_an_ack() {
