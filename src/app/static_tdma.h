@@ -71,6 +71,7 @@ constexpr bool validPlan() {
     if (!kSyncStride || kCycleFrames % kSyncStride || kHoldUs < uint64_t(kSyncStride) * v10::kFrameUs ||
         kHoldUs > 14400000000ULL || kGuardUs > 2000000 ||
         !kAttemptLimit || kAttemptLimit > kPayloadAttemptLimit ||
+        (kQueueRecords != 1 && kQueueRecords != kPayloadQueueDepth) ||
         std::size(kClients) > kPopulationLimit) return false;
     for (unsigned p = 0; p < std::size(kClients); ++p) {
         const auto& client = kClients[p];

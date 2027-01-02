@@ -871,3 +871,24 @@ The firmware keeps the four stored-record turns after a held sample. The one-tur
 - **ERR-293 is accepted as a price.** The form that spares the neighbours gives up most of the drain.
 - **Old and new images work together.** The Gateway alone computes the rate, the losses and the table, and sends the table. The Client alone chooses its record. A Gateway with the old image keeps ERR-295, 299 and 307, and a Client with the old image keeps ERR-300. This follows from the source, and no run mixed two images.
 - **Plan 9 stays the study of the rule before these repairs.** The runs after them use its cells and seeds again. They are a regression and no new verdict. [Record](../../logs/test/iteration-102-repairs.md)
+
+## ADR-132 - Static TDMA comparison image
+
+2027-01-02. Build `heltec_static_tdma` for on-air comparison tests with the
+Plan 9 baseline only. Deployment uses the established modes. Both roles
+compile the same cyclic plan. The Gateway sends a signed wire v11 Beacon as
+a Sync and receives DATA at the planned SF. A verified Sync permits a Client
+to send during the plan hold. The Gateway sends no acknowledgment, so the
+Client cannot know which records arrived. The session is never confirmed,
+which gives the Client weaker protection against an old Beacon than
+Adaptive Mode.
+
+Wire v11, schedule revision 8 and role record schema 3 stay in use. A plan
+allows at most one DATA slot per Client per frame. The Client uses a
+volatile queue with a bounded repeat count. The model reserves airtime for
+the next periodic sample, while firmware admits each attempt using the
+plan spacing and radio airtime account. After a restart, the Gateway
+starts the new session after its initial airtime gap, as in Rotation Mode.
+Clients still sending on the old grid can interfere with the new grid until
+they receive a Sync for the new session or their previous hold expires.
+[Build and provision the comparison image](CONFIGURATION.md#build-static-tdma-for-a-comparison).

@@ -20,6 +20,7 @@ Use the tables to locate the production module, its tests or the source of a val
 | `src/app/esp32_firmware.h` | Owns the storage, radio and display adapters and the entropy source |
 | `src/app/firmware_runtime.*` | Configuration load, radio start, watchdog, role, console, status lines |
 | `src/app/multiclient_link.*` | Gateway and Client state machines, slot selection, pacing and `V11_*` events |
+| `tools/static_tdma_plan.py`, `include/static_tdma_plan.h`, `src/app/static_tdma.h` | Generate and validate the flash plan shared by both roles in static TDMA |
 | `src/app/secure_link.*` | Credential load, Beacon signatures, session and boot numbers, DATA encryption, ACK matching |
 | `src/app/payload_port.h`, `payload_queue.*`, `record_filter.*` | Port between queue and link, the bounded queue, duplicate suppression on the Gateway |
 | `src/app/flash_record_store.*`, `esp32_delivery_flash.h` | The Client queue in `alora_fifo` |

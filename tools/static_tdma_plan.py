@@ -3,6 +3,7 @@
 """Generate the flash plan shared by both roles of a static TDMA network."""
 
 import argparse
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
@@ -27,6 +28,8 @@ PREPARE_TAIL_US = 680_000
 TX_RESERVE_US = 2_000_000
 REFERENCE_FRAMES = 11_520
 MAX_CYCLE_FRAMES = 1024
+MIN_CAPACITY_RATIO = 0.98
+MAX_SHARE_ERROR = 0.001
 
 
 def air_us(size, sf):
@@ -79,6 +82,7 @@ class Inputs:
     guard_us: int
     hold_ms: int
     repeats: int
+    queue_records: int
     airtime_spacing: bool
     tail_us: int
     clients: tuple
@@ -89,7 +93,7 @@ def read_inputs(raw):
         raise ValueError("the plan must be a JSON object")
     keys = {"description", "profile", "gateway_id", "gateway_duty_ppm", "client_duty_ppm",
             "payload_ceiling", "sync_ms", "period_weight", "slot_weight", "guard_us", "hold_ms",
-            "repeats", "airtime_spacing", "many_slots", "sf_steps", "tail_us", "clients"}
+            "repeats", "queue_records", "airtime_spacing", "many_slots", "sf_steps", "tail_us", "clients"}
     unknown = raw.keys() - keys
     if unknown:
         raise ValueError(f"unknown plan settings: {', '.join(sorted(unknown))}")
@@ -100,6 +104,9 @@ def read_inputs(raw):
     ceiling = integer(raw["payload_ceiling"], "payload_ceiling", 7, 64)
     if raw.get("many_slots", False) is not False:
         raise ValueError("static TDMA requires at most one slot per Client in each frame")
+    queue_records = integer(raw["queue_records"], "queue_records", 1, 8)
+    if queue_records not in (1, 8):
+        raise ValueError("queue_records must be 1 or 8")
     spacing = raw["airtime_spacing"]
     if type(spacing) is not bool:
         raise ValueError("airtime_spacing must be true or false")
@@ -136,7 +143,7 @@ def read_inputs(raw):
                   number(raw["slot_weight"], "slot_weight", 0, 4),
                   integer(raw["guard_us"], "guard_us", 0, 2_000_000),
                   integer(raw["hold_ms"], "hold_ms", 1, 14_400_000),
-                  integer(raw["repeats"], "repeats", 0, 31), spacing,
+                  integer(raw["repeats"], "repeats", 0, 31), queue_records, spacing,
                   integer(raw.get("tail_us", 0), "tail_us", 0, 1_000_000), tuple(clients))
 
 
@@ -205,33 +212,38 @@ def cycle(plan):
         raise ValueError("hold must cover at least one Sync interval")
     frames = list(unwrapped(plan, REFERENCE_FRAMES))
     shares = Counter(p for frame in frames for p, _ in frame)
-    first, last = {}, {}
-    counts = Counter()
+    launches = [[] for _ in plan.clients]
     apart_us = [math.ceil(apart * 1e6) for apart in slot_spacing(plan)]
-    sync_us = stride * FRAME_US
     best = None
     for f, frame in enumerate(frames[:MAX_CYCLE_FRAMES], 1):
         for p, at in frame:
             instant = (f - 1) * FRAME_US + round(at * 1e6)
-            first.setdefault(p, instant)
-            last[p] = instant
-            counts[p] += 1
-        if f % stride or len(first) != len(plan.clients):
+            launches[p].append(instant)
+        if f % stride or not all(launches):
             continue
-        end_us = max(last[p] + apart_us[p] - first[p] for p in first)
-        length = max(f, stride * ((end_us + sync_us - 1) // sync_us))
-        if length > MAX_CYCLE_FRAMES:
+        # Keep allocating up to the seam. Each Client has its own last
+        # permitted launch, set by its first launch in the next cycle.
+        cutoffs = [starts[0] + f * FRAME_US - apart for starts, apart in zip(launches, apart_us)]
+        counts = [bisect_right(starts, stop) for starts, stop in zip(launches, cutoffs)]
+        if not all(counts):
             continue
-        differences = [counts[p] / counts.total() - shares[p] / shares.total() for p in range(len(first))]
+        total = sum(counts)
+        ratio = (total * REFERENCE_FRAMES) / (f * shares.total())
+        differences = [count / total - shares[p] / shares.total() for p, count in enumerate(counts)]
         error = max(map(abs, differences))
-        # Prefer a short plan once its worst share is within 0.1 percentage points.
-        key = (error > 0.001, error if error > 0.001 else 0, length, length - f)
+        # Check the capacity target before considering shares or length.
+        # Once both bounds hold, prefer the shortest plan that meets them.
+        key = (ratio < MIN_CAPACITY_RATIO, error > MAX_SHARE_ERROR,
+               -ratio if ratio < MIN_CAPACITY_RATIO else 0,
+               error if error > MAX_SHARE_ERROR else 0, f)
         if best is None or key < best[0]:
-            best = key, f, length, differences
+            best = key, f, cutoffs, differences, ratio
     if best is None:
         raise ValueError(f"no cyclic plan fits within {MAX_CYCLE_FRAMES} frames with the required DATA spacing")
-    _, used, length, differences = best
-    return frames[:used] + [[] for _ in range(length - used)], differences
+    _, length, cutoffs, differences, ratio = best
+    table = [[(p, at) for p, at in frame if f * FRAME_US + round(at * 1e6) <= cutoffs[p]]
+             for f, frame in enumerate(frames[:length])]
+    return table, differences, ratio
 
 
 def header(plan, frames):
@@ -252,6 +264,7 @@ def header(plan, frames):
         f"inline constexpr uint32_t kGuardUs = {plan.guard_us};",
         f"inline constexpr uint64_t kHoldUs = {plan.hold_ms * 1000}ULL;",
         f"inline constexpr uint8_t kAttemptLimit = {1 + plan.repeats};",
+        f"inline constexpr uint8_t kQueueRecords = {plan.queue_records};",
         f"inline constexpr uint64_t kWindowUs = {plan.window_us}ULL;",
         f"inline constexpr uint64_t kGatewayLimitUs = {plan.gateway_limit_us}ULL;",
         f"inline constexpr uint64_t kClientLimitUs = {plan.client_limit_us}ULL;",
@@ -280,11 +293,12 @@ def main():
     args = parser.parse_args()
     try:
         plan = read_inputs(json.loads(args.plan.read_text(encoding="utf-8")))
-        frames, differences = cycle(plan)
+        frames, differences, ratio = cycle(plan)
         args.header.write_text(header(plan, frames), encoding="ascii", newline="\n")
     except (ValueError, KeyError, TypeError, OSError) as error:
         parser.error(str(error))
-    print(f"frames={len(frames)} cycle_ms={len(frames) * FRAME_US // 1000} sync_stride={sync_stride(plan)}")
+    print(f"frames={len(frames)} cycle_ms={len(frames) * FRAME_US // 1000} "
+          f"sync_stride={sync_stride(plan)} capacity_ratio={ratio:.6f}")
     for client, difference in zip(plan.clients, differences):
         print(f"client_id={client.node_id} slot_share_difference_pp={100 * difference:+.4f}")
 

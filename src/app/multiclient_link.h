@@ -19,11 +19,6 @@ static_assert(ADAPTIVE_LORA_ROTATION == 0 || ADAPTIVE_LORA_ROTATION == 1);
 #endif
 static_assert(ADAPTIVE_LORA_STATIC_TDMA == 0 || ADAPTIVE_LORA_STATIC_TDMA == 1);
 static_assert(!(ADAPTIVE_LORA_STATIC_TDMA && ADAPTIVE_LORA_ROTATION));
-#if ADAPTIVE_LORA_STATIC_TDMA || defined(ADAPTIVE_LORA_NATIVE_TEST)
-#define ALORA_HAS_STATIC_TDMA 1
-#else
-#define ALORA_HAS_STATIC_TDMA 0
-#endif
 enum class ScheduleMode : uint8_t { ADAPTIVE, ROTATION, STATIC_TDMA };
 constexpr auto kScheduleMode = ADAPTIVE_LORA_STATIC_TDMA ? ScheduleMode::STATIC_TDMA :
     ADAPTIVE_LORA_ROTATION ? ScheduleMode::ROTATION : ScheduleMode::ADAPTIVE;
@@ -241,10 +236,6 @@ private:
     uint64_t openEligibleFrame_ = 0;
     uint64_t clientOpenAt_ = 0;
     uint8_t openTries_ = 0;
-#if ALORA_HAS_STATIC_TDMA
-    uint32_t staticHeldToken_ = 0;
-    uint8_t staticHeldAttempts_ = 0;
-#endif
     bool staleSlot_ = false;
     int lastOwnFrame_ = -1;  // Of the present span.
 };

@@ -412,3 +412,33 @@ Checks at `3a3f92f6` on macOS arm64: both images build ([log](../../logs/build/i
 - Several pages still said that no board had run the firmware, and some called ERR-293 open. They now name the [board runs](#iteration-104-board-runs) and the accepted limit.
 - Dated records (this page, the error log, the decisions, the study plans and `logs/`) were not rewritten.
 - The Python tests pass on macOS arm64, 533 of 534 with one skipped ([log](../../logs/test/iteration-106-python.log)).
+
+## Iteration 107 static TDMA comparison image
+
+2027-01-02 WIB. Branch `gedxxe/107-static-tdma` from `d7152e65`. Firmware
+version, wire, PHY and role record schema stay in use.
+[ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image) adds the third
+build to compare Plan 9's baseline on boards. The plan generator and the
+firmware use one DATA slot per Client in each frame. Static TDMA on-air
+delivery and radio timing are NOT MEASURED.
+
+- Four generator settings matched the model before imposing a cycle. For 1,
+  8, 30, 60 and 128 Clients, the cycle retained 99.45%, 98.76%, 98.56%, 98.14%
+  and 98.71% of slots per frame. The largest difference in any Client's share
+  was 0.0973 percentage points.
+- In the first four native static TDMA cases, the firmware served eight
+  Clients under a 1% airtime limit. After a simulated Gateway reset, the first Sync
+  went out at 337.500 s and all eight Clients delivered again by 609.416 s,
+  with one overlap between sessions.
+- The queue follow-up at `9a68ec73` passed five static TDMA cases, including
+  eviction and selection with a full queue. With that queue policy, the same
+  reset case delivered from all eight Clients by 517.072 s with the same
+  first Sync delay and overlap count.
+- The Adaptive native run passed all 729 cases. The Rotation run found one
+  invalid overflow value accepted while the queue follow-up was in progress.
+  After limiting the setting to eight-record static TDMA, Rotation
+  `test_delivery` passed all 95 cases, including the rejected value.
+- The Adaptive, Rotation, static TDMA and application-only images built on
+  macOS arm64 with PlatformIO 6.2.0 and Xtensa GCC 14.2.0 at
+  `SOURCE_DATE_EPOCH=1798898401`. Both legacy images had 512,496 B and matched
+  the base outside the ELF digest and the image metadata derived from it.

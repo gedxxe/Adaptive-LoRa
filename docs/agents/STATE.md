@@ -13,10 +13,10 @@ Wire v11 is frozen. The confirming study found older data than tuned static TDMA
 | Default build | `heltec_wifi_lora_32_V3_secure` |
 | Wire version | `11` |
 | Schedule revision | `8` |
-| Last iteration | 106 |
+| Last iteration | 107 |
 | Last error entry | ERR-340 |
-| Last decision | ADR-131 |
-| Next numbers | Iteration 107, ERR-341, ADR-132 |
+| Last decision | ADR-132 |
+| Next numbers | Iteration 108, ERR-341, ADR-133 |
 | Work on boards | Owner |
 <!-- state:end -->
 
