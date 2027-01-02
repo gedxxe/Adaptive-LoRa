@@ -1,0 +1,22 @@
+Commit efcbf7d1400018fe96b211e4636922921f08cbe8
+$ env PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_STATIC_TDMA=1 pio test -e native -f test_virtual_bench
+Verbosity level can be increased via `-v, -vv, or -vvv` option
+Collected 31 tests
+
+Processing test_virtual_bench in native environment
+--------------------------------------------------------------------------------
+Building...
+Testing...
+test/test_virtual_bench/test_main.cpp:1603: static_tdma_delivers_with_clocks_at_the_guard_limit	[PASSED]
+test/test_virtual_bench/test_main.cpp:1604: static_tdma_waits_without_a_sync_and_recovers_after_resets	[PASSED]
+test/test_virtual_bench/test_main.cpp:1605: static_tdma_stops_repeating_a_record_without_an_ack	[PASSED]
+test/test_virtual_bench/test_main.cpp:1606: static_tdma_rejects_a_mismatched_role_before_radio_start	[PASSED]
+test/test_virtual_bench/test_main.cpp:1607: static_tdma_full_queue_sends_fresh_records_and_evicts_oldest_repeat	[PASSED]
+------------ native:test_virtual_bench [PASSED] Took 30.20 seconds ------------
+
+=================================== SUMMARY ===================================
+Environment    Test                Status    Duration
+-------------  ------------------  --------  ------------
+native         test_virtual_bench  PASSED    00:00:30.197
+================== 5 test cases: 5 succeeded in 00:00:30.197 ==================
+Exit code: 0

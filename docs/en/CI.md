@@ -29,13 +29,13 @@ Run locally from the repository root after [setup](#set-up-the-tools). Use Linux
 | Native tests | `pio test -e native -v` | Any case in the integrated native suites. |
 | Sanitizers | `ADAPTIVE_LORA_SANITIZE=1 pio test -e native -i test_secure_link -v` | Any ASan, LeakSanitizer or UBSan report |
 | Fuzzing, 60 s per target | `sh tools/ci/fuzz/build.sh .ci/fuzz`, then `sh tools/ci/fuzz/run.sh .ci/fuzz 60` | A crash, a timeout or a broken rule in one of seven targets |
-| Firmware | `pio run -e heltec_wifi_lora_32_V3_secure`, `pio run -e heltec_rotation` | A warning in project sources, or RAM and flash above [`size_budget.json`](../../tools/ci/size_budget.json) |
+| Firmware | `pio run -e heltec_wifi_lora_32_V3_secure`, `pio run -e heltec_rotation`, `pio run -e heltec_static_tdma` | A warning in project sources, or RAM and flash above [`size_budget.json`](../../tools/ci/size_budget.json) |
 | Static analysis | `sh tools/ci/cppcheck.sh`, `shellcheck tools/ci/*.sh tools/ci/fuzz/*.sh`, `actionlint` | Any finding |
 | Secrets | `gitleaks git --redact .` and `gitleaks dir --redact .` | A credential pattern in the history or the tree |
 | Advisories | `python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt` | An advisory without a valid exception |
 | Dependency review | GitHub only, pull requests | A new dependency with a moderate or worse advisory. Off until the owner enables it. |
 
-CI builds Adaptive Mode, Rotation Mode, application-only, watchdog-disabled and fixed-SF images, and tests Adaptive Mode and Rotation Mode. Check that nightly and release runs match the integrated candidate before citing them. Retain the image, SHA-256, build log and [size report](../../tools/ci/firmware_report.py), which enforces the CI budgets.
+CI builds Adaptive Mode, Rotation Mode, static TDMA, application-only, watchdog-disabled and fixed-SF images, and runs every native suite in Adaptive Mode and Rotation Mode. Static TDMA runs in `test_virtual_bench` only. Check that nightly and release runs match the integrated candidate before citing them. Retain the image, SHA-256, build log and [size report](../../tools/ci/firmware_report.py), which enforces the CI budgets.
 
 Nightly repeats the advisory query and adds:
 

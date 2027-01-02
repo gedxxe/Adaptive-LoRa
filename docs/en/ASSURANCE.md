@@ -6,7 +6,7 @@ Evidence for firmware `0.4.0-alpha.1`.
 
 ## Status
 
-The firmware has wire v11 (ADR-122). The image and the native tests in the table are of `3a3f92f6`. The Python tests ran on the documents of iteration 106, which change no firmware source. The saved full-suite sanitizer result is for wire v9. At `c899a078`, with the repair of ERR-294, ASan and UBSan reported nothing in 18 fault-injection tests, 60 span-evidence tests, 24 virtual-bench tests and one nine-Client fault run ([fault runs](../../logs/test/iteration-098-fault-runs.log)). At `2255544`, before the change of the planner, they reported nothing in both modes in 79 delivery, 41 runtime, 22 recovery and 93 radio-driver tests (no saved log for these four). The Beacon codec suite did not link in the light build. CI runs the sanitizers for each change. In iteration 095 a second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
+The firmware has wire v11 (ADR-122). The images and tests in the table are of iteration 107. The saved full-suite sanitizer result is for wire v9. At `c899a078`, with the repair of ERR-294, ASan and UBSan reported nothing in 18 fault-injection tests, 60 span-evidence tests, 24 virtual-bench tests and one nine-Client fault run ([fault runs](../../logs/test/iteration-098-fault-runs.log)). At `2255544`, before the change of the planner, they reported nothing in both modes in 79 delivery, 41 runtime, 22 recovery and 93 radio-driver tests (no saved log for these four). The Beacon codec suite did not link in the light build. CI runs the sanitizers for each change. In iteration 095 a second reader ran a fuzz test of the Beacon decoder with ASan and UBSan for 190 s without a report. The four guards that it found without a test have one since `672f2f1`.
 
 One Gateway and one Client passed the measured acceptance checks at close
 range in Adaptive Mode with `ID_920_923`. The checks cover steady delivery
@@ -19,10 +19,10 @@ instrument checks are NOT MEASURED.
 |---|---|
 | Firmware / protocol | `0.4.0-alpha.1` / `11` |
 | Board | Heltec WiFi LoRa 32 V3.4, ESP32-S3 with SX1262 |
-| Default image | `heltec_wifi_lora_32_V3_secure`, commit `3a3f92f6`: 66,760 B static RAM, 497,848 B flash, 4,920 B of RAM below the limit of 71,680 B. `heltec_rotation`: the same RAM and 497,844 B flash. [Log](../../logs/build/iteration-105-build.log) |
-| Native tests | Iteration 105, macOS arm64, all 31 suites. Adaptive Mode 729/729. [Log](../../logs/test/iteration-105-native.log) Rotation Mode 729/729. [Log](../../logs/test/iteration-105-native-rotation.log) |
+| Default image | `heltec_wifi_lora_32_V3_secure`, commit `efcbf7d1`: 66,760 B static RAM, 497,848 B flash, 4,920 B of RAM below the limit of 71,680 B. `heltec_rotation`: the same RAM and 497,844 B flash. `heltec_static_tdma`: the same RAM and 503,060 B flash. [Log](../../logs/build/iteration-107-build.log) |
+| Native tests | Iteration 107, commit `b743ea9a`, macOS arm64, all 31 suites. Adaptive Mode 729/729. [Log](../../logs/test/iteration-107-native.log) Rotation Mode 729/729. [Log](../../logs/test/iteration-107-native-rotation.log) Static TDMA in `test_virtual_bench` 5/5. [Log](../../logs/test/iteration-107-native-static-tdma.log) |
 | Sanitizers | Wire v9, commit `d5ff890`, Adaptive Mode, address and undefined behavior: 517/517. [Log](../../logs/test/iteration-090-sanitizers.log) |
-| Python tests | Iteration 106, macOS arm64: two parts of 254/254 and 280/280 without a failure. One test of the first part was skipped, the comparison with RadioLib, which the firmware job of CI runs. [Log](../../logs/test/iteration-106-python.log) |
+| Python tests | Iteration 107, macOS arm64: two parts of 189/189 and 356/356 without a failure or a skip. [Log](../../logs/test/iteration-107-python.log) |
 | Toolchain | PlatformIO 6.2.0, Espressif32 55.3.311, Arduino ESP32 3.3.11, Xtensa 14.2.0+20260121, RadioLib 7.8.1 |
 | Field test | Radio range and timing measurements pending |
 <!-- current-state:end -->
