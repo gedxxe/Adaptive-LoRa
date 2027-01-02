@@ -1,44 +1,45 @@
 # Agent guide
 
-Read [AGENTS.md](../../AGENTS.md) first.
+Use this guide to find the rules, source and checks for a change. Start with [AGENTS.md](../../AGENTS.md) and use the task table to find your route.
+
+## The system
+
+One Gateway with a single radio polls a registry of up to 128 Clients on one LoRa channel. A credential record selects each board's role. The boards use the same image and must agree on the packet format, currently wire v11.
+
+The Gateway broadcasts a signed SF9 Beacon covering a span of 2 to 32 frames of 7.5 s each. The Beacon grants slots and acknowledges DATA from the previous span. Clients send encrypted DATA at the assigned SF. New readings go first, with regular turns for stored readings (ADR-126). Unscheduled Clients can use SF9 open slots, and Adaptive Mode can provide an SF10 rescue slot. A Client accepts acknowledgment of a matching attempt and requires a tag echo while its boot is unconfirmed.
+
+### The two modes
+
+Adaptive Mode (`heltec_wifi_lora_32_V3_secure`) chooses the shortest affordable span of up to 8 frames that serves known demand. For longer spans it weighs slots against the square of the gap to the next Beacon. Rotation Mode (`heltec_rotation`) fills slots in registry order. [Slot selection and SF](../en/SCHEDULED_LINK.md#slot-selection)
+
+### Scope
+
+Keep applications on the [payload interface](../en/SCHEDULED_LINK.md#integration). The project excludes Wi-Fi and other backhaul, Modbus/RS485, databases, dashboards, LoRaWAN, SX1302 concentrators, OTA updates, concurrent reception at several SFs, battery features and unrelated libraries.
 
 ## Reading order
 
-1. [The system](#the-system) on this page.
-2. The row of your task below. Its route names the files and the checks.
-3. Before you change something: the table and your item in [STATE](STATE.md),
-   and your part in [ROLES](ROLES.md).
-4. The source and tests that you change.
+1. Read [the system](#the-system) and the [route for your task](#tasks).
+2. Before editing, check your item in [STATE](STATE.md), your role in [ROLES](ROLES.md), and the source and tests for the change.
 
-Look up a term in the [glossary](#glossary), a file, its test or the copies of a
-fact in [REPO_MAP](REPO_MAP.md), commands, records and writing rules in
-[VERIFY](VERIFY.md). Of a long page read only the linked section.
+Use the [glossary](#glossary) for terms, [REPO_MAP](REPO_MAP.md) for paths and duplicated values, and [VERIFY](VERIFY.md) for commands, records and writing rules.
 
 ## Continue on another computer
 
-Git carries the code, the documents, the records and the [state of the work](STATE.md). This is enough to continue, for a
-person and for an agent.
-
-1. **No clone yet:** [prepare the computer](../en/BENCH_RUNBOOK.md#prepare-the-computer), also for Windows.
-   **A clone from before:** open a terminal in its folder and look first.
+1. For a new clone, begin with [computer setup](../en/BENCH_RUNBOOK.md#prepare-the-computer). For an existing clone, check its branch and working tree first.
 
    ```sh
    git fetch --prune
    git status -sb
    ```
 
-   If it lists files or says `ahead`, work from here is not on GitHub. Do not delete it. Commit it on a branch of its own
-   and ask its author. Without such work, also with `behind`, go on:
+   If it lists changes or says `ahead`, preserve that work on its own branch and ask its author before continuing. Otherwise update `main`.
 
    ```sh
    git switch main
    git pull --ff-only
    ```
 
-2. [Create the environment](../en/BENCH_RUNBOOK.md#create-the-environment) in the folder of the clone, also if it had
-   one before. In Windows make the [short folder](../en/BENCH_RUNBOOK.md#prepare-the-computer) for the toolchain first.
-   Then do the steps after it to the end of the section: the private folder, the first build and the checks.
-   None of them needs a board or a C++ compiler.
+2. Follow the [setup steps](../en/BENCH_RUNBOOK.md#create-the-environment) through the private folder, first build and checks, even for an existing clone. On Windows, prepare the [short toolchain path](../en/BENCH_RUNBOOK.md#prepare-the-computer) first. These steps need no board or host C++ compiler.
 
 3. Read the [state](STATE.md), then follow the [first tests in order](../en/BENCH_RUNBOOK.md#the-first-tests-in-order).
 
@@ -56,7 +57,7 @@ These do not travel with Git:
 
 | Task | Read | Change and check |
 |---|---|---|
-| Question about the results | [Results](../research/README.md#9-results), [threats to validity](../research/README.md#12-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). On air every answer is NOT MEASURED. |
+| Question about the results | [Results](../research/README.md#9-results), [threats to validity](../research/README.md#12-threats-to-validity) | Give the evidence class, scenarios and exceptions of its [claim](../research/CLAIMS.md). For on-air evidence, give the scope of the [pair runs](../en/BUILD_MEMORY.md#iteration-104-board-runs) and mark unmeasured quantities NOT MEASURED. |
 | Firmware or protocol | [FIRMWARE](FIRMWARE.md), [protocol](../en/SCHEDULED_LINK.md) | The ADR and ERR numbers named in the code |
 | DATA or ACK | [FIRMWARE](FIRMWARE.md), [slot times](../en/SCHEDULED_LINK.md#schedule-timing) | `beacon_frame.h`, `MulticlientLink::receiveData()`, `acceptFeedback()` and `SpanAttempt::acknowledged()`. Check `test_wire_v9_pair`, `test_wire_v9_span` and `test_wire_v9_security`. |
 | Frame timing constant | [Slot times](../en/SCHEDULED_LINK.md#schedule-timing), [their origin](../en/RF_PROFILES.md#timing-budget), [rules](FIRMWARE.md#timing) | [Route](#change-a-frame-timing-constant) |
@@ -94,7 +95,7 @@ the payload:
 3. By hand the prose that says "32 B": both READMEs, protocol page, RF
    profiles, runbook, report. Recorded model runs stay results for 32 B.
 4. `python -m tools.figures.draw`. An assertion stops it until the frame in
-   the figure source fits the new calendar.
+   the figure source fits the new schedule.
 5. The [verification matrix](VERIFY.md#verification-matrix).
 
 ### Change a frame timing constant
@@ -115,7 +116,7 @@ Every board of a network must agree, so this needs an ADR and a new
    example frame of the [report](../research/README.md),
    [P3 limits](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing), B3 in
    [STATE](STATE.md) and TD12 in [ASSURANCE](../en/ASSURANCE.md#known-gaps).
-4. Steps 4 and 5 above. Recorded model runs keep the old calendar.
+4. Steps 4 and 5 above. Recorded model runs keep the old schedule.
 
 ### Add a selection rule to the model
 
@@ -162,7 +163,7 @@ default leaves the firmware unchanged, such as `Order` in `Rules`.
 
 First the pair test (B1): does a sample arrive? Then the two-board test of the schedule (B14):
 how many slots go to the one live Client in each mode, and does the board choose the slots
-that the host code chooses? The replay of Gateway logs checks the Adaptive Mode table.
+that the host code chooses? Replay the Gateway logs to check the slot tables in both modes.
 
 1. The owner confirms the RF setup and the [RF profile](#glossary), the limits of the region (B8), and handles the boards.
 2. Pair test: [runbook](../en/BENCH_RUNBOOK.md#the-first-tests-in-order), rows B7 to B1. An agent can prepare the build and check the profile.
@@ -194,46 +195,22 @@ wrong log stays and gets a [dated correction](VERIFY.md#records).
 4. Records: [decisions](../en/DECISIONS.md), [error log](../en/ERROR_LOG.md),
    [build memory](../en/BUILD_MEMORY.md), [closed iterations](HISTORY.md). Search them for one number.
 
-## The system
-
-One Gateway polls up to 128 registered Clients (their IDs form its registry) over one LoRa channel. All
-boards run the same image. A credential record selects the role. The packet format has a number, wire v11, and boards with another one do not understand it.
-
-Time has frames of 7.5 s. The Gateway sends a signed Beacon at SF9 for a span of 2 to 32 frames, with a table of slots and the acknowledgments (ACKs) for DATA received since the Beacon before. There is no separate ACK packet. Each Client with a record sends
-encrypted DATA at the SF listed for its slot, the newest record first, with regular turns for the stored ones (ADR-126). The free time of each frame holds open
-slots at SF9 for Clients without a slot, and in Adaptive Mode, in rescue frames, one at SF10 for Clients that no longer hear the Beacon. In Adaptive Mode, up to 8 frames, the Gateway chooses the shortest span that
-the airtime rules pay for and that serves the known samples. Beyond that it compares slots with the square of the gap to the next Beacon. The Client accepts an ACK only for the matching
-attempt and requires an echo while its boot is unconfirmed.
-
-### The two modes
-
-Adaptive Mode is the default in `heltec_wifi_lora_32_V3_secure`.
-Rotation Mode (`heltec_rotation`) fills slots in registry order. See
-[selection and SF](../en/SCHEDULED_LINK.md#slot-selection).
-
-### Scope
-
-Do not add Wi-Fi or another backhaul, Modbus/RS485, databases, dashboards,
-LoRaWAN, SX1302 concentrators, OTA updates, reception of several SFs at
-once, battery features or unrelated libraries. An application connects
-through the [payload interface](../en/SCHEDULED_LINK.md#integration).
-
 ## Glossary
 
 | Term | Meaning |
 |---|---|
 | Frame | A period of 7.5 s. 15 s in wire v7 and v8. `superframe` in some code names. |
 | Span | The 2 to 32 frames assigned by one Beacon, with up to 64 entries and 128 table slots, or 62 entries, a list and 216 table slots. Rotation Mode uses at most 16 frames |
-| Table, table slot | The Beacon list of entries. A table slot belongs to one Client. A repeating entry gives several slots |
+| Table, table slot | The Beacon's entries. Each table slot serves one Client. A repeating entry gives several slots. |
 | Open slot, reserved slot | A slot at SF9 in the free time of a frame. Two are reserved for use after a missed Beacon. In a rescue frame one SF10 slot takes their place. [Rules](../en/SCHEDULED_LINK.md#rescue-slot) |
 | Sent Beacon | A Beacon that was completed in time. A turn in the code. |
 | Frame grid | The start times first Beacon + n × 7.5 s of one Gateway session. `lattice` in code and logs. |
-| Registry, position | The Client IDs that a Gateway serves, at most 128; the index of a Client in that list |
+| Registry, position | The list of up to 128 Client IDs that a Gateway serves. Position is a Client's index in that list. |
 | Roster | The table of one Beacon. A Client can be in it several times, once for each frame. |
 | Poll | One table slot of a given Client that the Gateway listened to. The SF policy counts polls, not seconds. |
-| Poll gap, delivery gap | Frames between two polls of a Client; time between two of its accepted DATA |
+| Poll gap, delivery gap | Poll gap is the number of frames between two polls of a Client. Delivery gap is the time between two accepted DATA packets. |
 | Sweep | One pass of Rotation Mode over the whole registry |
-| Session, floor | One Gateway start to the next, with an increasing saved number; the highest number that a Client has confirmed |
+| Session, floor | A Gateway session runs from one start to the next and has an increasing saved number. The floor is the highest number that a Client has confirmed. |
 | Tag echo | Previous DATA slot and part of its tag in the Beacon, needed for an ACK of an unconfirmed boot. |
 | Accepted | The Gateway application took the sample. An ACK covers this, a known duplicate and a permanent refusal, never a temporary one. It does not mean stored. |
 | Stored | The application wrote the sample to durable storage |
@@ -241,7 +218,7 @@ through the [payload interface](../en/SCHEDULED_LINK.md#integration).
 | RF profile | The region and band of a board with their limits: frequency, power, airtime, antenna gain. Without a valid one the radio stays off. [Profiles](../en/RF_PROFILES.md) |
 | EIRP | Radiated power with the antenna gain included and the feeder loss taken off |
 | Generation | One set of role images made together, with one key set. All boards of a network need the same one. |
-| Schedule revision | Header field for the calendar rules. Boards with another value refuse each other. |
+| Schedule revision | Header field for the schedule rules. Boards with another value refuse each other. |
 | Long-run test | A seeded host test over many frames, `soak` in code |
 
 ## Evidence
@@ -256,4 +233,4 @@ Every result has one class. Never present one class as another.
 | `BENCH` | A measurement on boards at the bench, with a saved log |
 | `FIELD` | A measurement at a site, with a saved log |
 
-No result has the class `BENCH`, `FIELD` or `HIL`, an automated bench.
+The [close-range pair runs](../en/BUILD_MEMORY.md#iteration-104-board-runs) provide `BENCH` evidence. `FIELD` and `HIL` (automated bench) remain open.
