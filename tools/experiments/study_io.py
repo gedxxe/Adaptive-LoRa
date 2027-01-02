@@ -5,6 +5,7 @@
 from contextlib import contextmanager
 import errno
 import os
+import shutil
 import signal
 import subprocess
 import time
@@ -34,6 +35,16 @@ def study_lock(path):
                 yield False
                 return
         yield True
+
+
+def lock_command(path, wait_s=None, lost=75):
+    """The prefix that runs a command under a lock file: lockf on macOS and FreeBSD, flock on Linux. Both exit with `lost` after
+    `wait_s` without the lock, and 75 is what lockf gives. Windows has neither, see study_lock."""
+    if shutil.which("lockf"):
+        if lost != 75:
+            raise ValueError("lockf always exits with 75")
+        return ["lockf", "-k", *(() if wait_s is None else ("-t", str(wait_s))), str(path)]
+    return ["flock", *(() if wait_s is None else ("-w", str(wait_s), "-E", str(lost))), str(path)]
 
 
 def replace(source, target, before_attempt=None):

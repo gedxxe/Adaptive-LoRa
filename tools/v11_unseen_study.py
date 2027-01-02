@@ -25,7 +25,7 @@ import time
 
 from tools import v9_study, v10_joint_study as plan8, v10_study as plan7
 from tools.experiments.stats import t_quantile
-from tools.experiments.study_io import replace, stop_process_tree, study_lock
+from tools.experiments.study_io import lock_command, replace, stop_process_tree, study_lock
 from tools.wire_v11_comparison import engine_csv
 
 
@@ -97,7 +97,7 @@ PRIMARY = ("joint", DEPTHS[1], "dense", "age")
 HOST_FIELDS = {"wall_s", "select_us_mean", "select_us_max"}
 BUDGET_S = 4 * 3600
 LOCK_WAIT_S = 600  # Then ask again. A machine that sleeps or another job can hold a slot for longer.
-LOCK_LOST = 75  # EX_TEMPFAIL of lockf: it did not start the command.
+LOCK_LOST = 75  # EX_TEMPFAIL of lockf, and flock gets the same: it did not start the command.
 TIMEOUT_S = 120
 START_FREE_BYTES = 1 << 30
 STOP_FREE_BYTES = 1 << 28  # Enough to save what still runs.
@@ -207,7 +207,7 @@ def run_counts():
 
 
 def heavy(slot):
-    return ["lockf", "-k", "-t", str(LOCK_WAIT_S), f"/tmp/heavy{slot}.lock"]
+    return lock_command(f"/tmp/heavy{slot}.lock", LOCK_WAIT_S, LOCK_LOST)
 
 
 def stop_on_signal(signum, frame):

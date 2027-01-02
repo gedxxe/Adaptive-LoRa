@@ -16,8 +16,8 @@ difference per bandwidth.
 """
 import argparse
 from pathlib import Path
+import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,7 +108,7 @@ def run(source, compiler):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
-    parser.add_argument("--compiler", default=shutil.which("g++") or "g++")
+    parser.add_argument("--compiler", default=os.environ.get("CXX") or "g++")
     args = parser.parse_args(argv)
     if not args.source.is_file():
         parser.exit(2, "RadioLib source not found; build the firmware once so PlatformIO installs RadioLib 7.8.1\n")
