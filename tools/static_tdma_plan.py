@@ -231,10 +231,9 @@ def cycle(plan):
         ratio = (total * REFERENCE_FRAMES) / (f * shares.total())
         differences = [count / total - shares[p] / shares.total() for p, count in enumerate(counts)]
         error = max(map(abs, differences))
+        # Check the capacity target before considering shares or length.
         # Once both bounds hold, prefer the shortest plan that meets them.
-        # When no candidate meets the capacity target at acceptable shares,
-        # find the highest capacity among candidates at acceptable shares.
-        key = (error > MAX_SHARE_ERROR, ratio < MIN_CAPACITY_RATIO,
+        key = (ratio < MIN_CAPACITY_RATIO, error > MAX_SHARE_ERROR,
                -ratio if ratio < MIN_CAPACITY_RATIO else 0,
                error if error > MAX_SHARE_ERROR else 0, f)
         if best is None or key < best[0]:
