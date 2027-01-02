@@ -229,10 +229,10 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 
 ### 构建用于对比的静态 TDMA 镜像
 
-可从[单客户端示例](../../tools/profiles/static-tdma-1.json)或[八客户端示例](../../tools/profiles/static-tdma-8.json)开始。两份示例均使用未经调优的值，负载上限为 32 B。设置客户端 ID、上报周期和 SF 或初始 SNR，然后生成写入闪存的计划。所有板卡使用同一构建产物。
+可从[单客户端示例](../../tools/plans/static-tdma-1.json)或[八客户端示例](../../tools/plans/static-tdma-8.json)开始。两份示例均使用未经调优的值，负载上限为 32 B。设置客户端 ID、上报周期和 SF 或初始 SNR，然后生成写入闪存的计划。所有板卡使用同一构建产物。
 
 ```sh
-python tools/static_tdma_plan.py tools/profiles/static-tdma-8.json include/static_tdma_plan.h
+python tools/static_tdma_plan.py tools/plans/static-tdma-8.json include/static_tdma_plan.h
 pio run -e heltec_static_tdma
 ```
 

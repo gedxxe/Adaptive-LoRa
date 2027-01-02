@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def example(count):
-    return json.loads((ROOT / f"tools/profiles/static-tdma-{count}.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / f"tools/plans/static-tdma-{count}.json").read_text(encoding="utf-8"))
 
 
 class StaticTdmaPlanTests(unittest.TestCase):

@@ -226,14 +226,14 @@ With a transmit-time limit, Adaptive and Rotation Mode [space their Beacons](RF_
 
 ### Build static TDMA for a comparison
 
-Choose the [one-Client example](../../tools/profiles/static-tdma-1.json) or the
-[eight-Client example](../../tools/profiles/static-tdma-8.json) as a starting
+Choose the [one-Client example](../../tools/plans/static-tdma-1.json) or the
+[eight-Client example](../../tools/plans/static-tdma-8.json) as a starting
 point. Both use example values without tuning and a 32 B payload ceiling. Set
 the Client IDs, reporting periods and SF or initial SNR, then regenerate the
 flash plan and use the same build on all boards.
 
 ```sh
-python tools/static_tdma_plan.py tools/profiles/static-tdma-8.json include/static_tdma_plan.h
+python tools/static_tdma_plan.py tools/plans/static-tdma-8.json include/static_tdma_plan.h
 pio run -e heltec_static_tdma
 ```
 

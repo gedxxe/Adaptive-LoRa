@@ -415,30 +415,15 @@ Checks at `3a3f92f6` on macOS arm64: both images build ([log](../../logs/build/i
 
 ## Iteration 107 static TDMA comparison image
 
-2027-01-02 WIB. Branch `gedxxe/107-static-tdma` from `d7152e65`. Firmware
-version, wire, PHY and role record schema stay in use.
-[ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image) adds the third
-build to compare Plan 9's baseline on boards. The plan generator and the
-firmware use one DATA slot per Client in each frame. Static TDMA on-air
-delivery and radio timing are NOT MEASURED.
+2027-01-02. Three Codex workers wrote the image, the comparison tools and the wording on their own branches, and a Claude supervisor reviewed and joined them. Wire, PHY, parameters, NVS schema and the rule of wire v11 unchanged.
 
-- Four generator settings matched the model before imposing a cycle. For 1,
-  8, 30, 60 and 128 Clients, the cycle retained 99.45%, 98.76%, 98.56%, 98.14%
-  and 98.71% of slots per frame. The largest difference in any Client's share
-  was 0.0973 percentage points.
-- In the first four native static TDMA cases, the firmware served eight
-  Clients under a 1% airtime limit. After a simulated Gateway reset, the first Sync
-  went out at 337.500 s and all eight Clients delivered again by 609.416 s,
-  with one overlap between sessions.
-- The queue follow-up at `9a68ec73` passed five static TDMA cases, including
-  eviction and selection with a full queue. With that queue policy, the same
-  reset case delivered from all eight Clients by 517.072 s with the same
-  first Sync delay and overlap count.
-- The Adaptive native run passed all 729 cases. The Rotation run found one
-  invalid overflow value accepted while the queue follow-up was in progress.
-  After limiting the setting to eight-record static TDMA, Rotation
-  `test_delivery` passed all 95 cases, including the rejected value.
-- The Adaptive, Rotation, static TDMA and application-only images built on
-  macOS arm64 with PlatformIO 6.2.0 and Xtensa GCC 14.2.0 at
-  `SOURCE_DATE_EPOCH=1798898401`. Both legacy images had 512,496 B and matched
-  the base outside the ELF digest and the image metadata derived from it.
+The eight-Client test needs the baseline of Plan 9 on the same boards. Before, static TDMA existed only in the model. [ADR-132](DECISIONS.md#adr-132---static-tdma-comparison-image) adds a third build for comparison tests, in which both roles follow one plan from flash. Static TDMA on air is NOT TESTED.
+
+- **The cycle keeps the capacity of the model.** The model plans without end, and the image repeats a cycle of up to 1,024 frames. The first generator lost up to 41.5 % of the slots at the seam. Now 1, 8, 30, 60 and 128 Clients keep 99.5 %, 98.8 %, 98.6 %, 98.1 % and 98.7 %. The supervisor measured the same ratios with own inputs. No Client gains or loses more than 0.1 percentage points of the slots.
+- **The Client queue follows the model.** Records that were never sent go first, and a full queue drops the oldest record that waits for a repeat. An earlier form refused the new record and made static TDMA weaker than in Plan 9.
+- **Two differences from the model stay.** The image allows one DATA per Client in a frame, because the boot and frame number may be used only once, while the model can allow more. And the model reserves airtime for the next periodic sample, which the image does not.
+- **Host runs of the complete firmware.** Eight Clients delivered under a limit of 1 % with clocks 100 ppm apart. After a simulated Gateway reset the first Sync went out at 337.5 s, all Clients delivered again by 517.1 s, and one overlap of old and new packets occurred.
+- **Tools.** `bench_acceptance.py` and `capture_join.py` read captures of the new mode, and `compare_bench_modes.py` compares the data age of three modes in paired blocks. It needs a test application that stamps generation and arrival on a common clock. The repository does not have one yet, so data age on air cannot be measured so far. [P1](EXPERIMENT_PROCEDURES.md#age-of-the-data-with-eight-clients)
+- **Words.** The documents and figures use one [glossary](../agents/README.md). The code and the logs keep "calendar" for the baseline.
+
+The Adaptive and Rotation images keep their size of 512,496 B and differ from `d7152e65` only in the embedded digests and the checksum. @@CHECKS@@
