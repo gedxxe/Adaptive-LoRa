@@ -2,10 +2,10 @@
 
 [Home](../../README.md) · [Protocol](SCHEDULED_LINK.md) · [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Operations](OPERATIONS.md) · [简体中文](../zh-CN/BENCH_RUNBOOK.md)
 
-From two boards in a box to a scored field test. You need two Heltec WiFi
-LoRa 32 V3.4 boards (902–928 MHz variant), their two antennas, two USB-C
-data cables and one Mac, Linux or Windows computer. Steps that need more
-equipment say "needs ...". One Gateway and one Client passed the measured
+Use the test sequence below to bring up a Gateway and Client, confirm delivery,
+then collect and score field data. Start with two Heltec WiFi LoRa 32 V3.4
+boards (902–928 MHz variant), their antennas, two USB-C data cables and a
+Mac, Linux or Windows computer. Steps that need extra equipment say "needs ...". One Gateway and one Client passed the measured
 acceptance checks for steady delivery and for Gateway, Client and simultaneous
 resets at close range in Adaptive Mode with `ID_920_923`. Range, several
 Clients and RF instrument checks are NOT MEASURED.
@@ -19,11 +19,12 @@ watchdog reserve before a board can transmit. [Analytical budgets](#what-a-duty-
 
 ## The first tests in order
 
-One person, two new boards, one computer, `ID_920_923` at 1 %. Do one row after the other. The first row needs no board and
-no permission. The times are planning
-values, and the times after a reset come from host runs of the complete firmware (`HOST_SM`). Copy the
-[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into the private folder and fill it during the work. The numbers
-name the open work in [STATE](../agents/STATE.md#on-boards).
+Follow the rows in order for two new boards and one computer, using
+`ID_920_923` at 1 %. Start with the computer while the boards are unplugged.
+Copy the [run record](../../logs/test/RUN_RECORD_TEMPLATE.md) into your private
+folder and fill it as you go. The test IDs match [STATE](../agents/STATE.md#on-boards).
+Times are planning values. Reset times come from host runs of the complete
+firmware (`HOST_SM`).
 
 | Test | Do | It is good when | Stop when | Save | Time |
 |---|---|---|---|---|---|
@@ -42,11 +43,13 @@ start, the end and the turnaround of a packet, the current and the power stay NO
 
 ## Prepare the computer
 
-These steps run in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7. CI repeats them on Windows up
-to the serial port ([job](../../.github/workflows/windows.yml)), without a board. With a clone from before start at
+Set up the tools with the boards unplugged. You can finish this section
+wherever you have Internet, before the owner confirms the RF setup. If you
+already have a clone, start at
 [Continue on another computer](../agents/README.md#continue-on-another-computer).
-
-This section needs no board and no permission for the site. You can do it to its end wherever there is Internet.
+The Windows commands work in the built-in Windows PowerShell 5.1 and in
+PowerShell 7. [Windows CI](../../.github/workflows/windows.yml) checks setup
+through software preparation for serial access, with no board connected.
 
 1. **Windows: choose a short folder first.** This page puts the source into `C:\Adaptive-LoRa` and the toolchain into
    `C:\pio`. Check that you may write to `C:\`:
@@ -151,12 +154,15 @@ This section needs no board and no permission for the site. You can do it to its
 
 6. <a name="first-build"></a>Build once, without option flags. The first build downloads the
    toolchain, which needs 6 GB on the disk, and took 9 min on the Windows computer of CI. A slower line or computer needs
-   longer. It ends with `SUCCESS`. Do the steps up to here where there is Internet. Afterwards this clone also builds
-   without it, but a new clone downloads RadioLib again.
+   longer.
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
+
+   Wait for `SUCCESS`. If the build fails, resolve the reported error before the
+   next step. After a successful build this clone can build offline. A new
+   clone downloads RadioLib again.
 
    The build installs a second Python for tools that access the flash, with the short name `esppython`. On Windows the
    [block for a new window](#a-new-window) defines it. On macOS and Linux define it here and in each new terminal:
@@ -173,7 +179,7 @@ This section needs no board and no permission for the site. You can do it to its
 
    If the file does not exist, `pio system info` shows the PlatformIO Core Directory to put in `PLATFORMIO_CORE_DIR`.
 
-7. Check. The first command prints `PASS`, the other three end with `OK`.
+7. Check the setup and the bench tools.
 
    ```sh
    python tools/check_consistency.py
@@ -181,6 +187,9 @@ This section needs no board and no permission for the site. You can do it to its
    python -m unittest discover -s tools -p "test_bench_acceptance.py"
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
+
+   Expect `PASS` from the first command and `OK` from the other three.
+   Stop on a failed check and read its output before connecting a board.
 
    To run the full tools suite on Windows, use the same Python environment.
    The compiler tests accept `CXX` as the path or executable name of a native
@@ -288,8 +297,15 @@ First [prepare the computer](#prepare-the-computer), with the [first build](#fir
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
 
-A board that ran older firmware of this project can hold keys in an old core dump. After its upload
-[remove it](OPERATIONS.md#migrate-or-roll-back-firmware) once. New boards do not need this.
+After upload, a new board reports `CONFIG_INVALID` with
+`result=nvs_missing_or_unreadable` and `PROVISIONING` with
+`result=radio_disabled`. Its radio stays off. The upload writes the bootloader,
+partition table and application, and this partition table keeps the plaintext
+role and credentials in `alora_nvs`.
+
+If the board ran older Adaptive-LoRa firmware, check the procedure to
+[remove its old core dump](OPERATIONS.md#migrate-or-roll-back-firmware) once
+after upload. The dump can hold keys.
 
 Record the commit and the SHA-256 of the image. On Linux use `sha256sum` in place of `shasum -a 256`. In
 PowerShell:
@@ -306,25 +322,19 @@ git rev-parse HEAD
 shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 ```
 
-The upload writes the bootloader, the partition table and the application.
-With this partition table it keeps `alora_nvs`, which holds role and
-credentials as plaintext. A new board reports `CONFIG_INVALID` with
-`result=nvs_missing_or_unreadable` and `PROVISIONING` with
-`result=radio_disabled`. This is normal, and its radio stays off.
-
 ## Confirm the site
 
-**Stop here until this section is done (B8).** The credentials let a board transmit. While a point is not confirmed do not
-install credentials, and do not power a board that has them.
+1. Have the owner confirm the permitted frequency, EIRP and airtime for the
+   site, including antenna and band filter requirements.
+2. Record the confirmed profile, frequency, power, antenna gain, feeder loss
+   and filter in the run record. Use these values to provision the boards.
+3. If any point is open (B8), stop before installing credentials or powering a
+   board that has them.
 
-The owner confirms that these boards may transmit at the site: frequency, power, airtime and antenna.
-One question is open: the Indonesian technical standard requires a band filter on a 920–923 MHz Gateway, and
-the settings of the first pair say `"band_filter": false`. This page does not decide whether a test may run without the
-filter. The tools only record the value, so `PASS` from `--check` is no permission.
-[Text of the rule](RF_PROFILES.md#profiles).
-
-Write the confirmed profile, frequency, power, antenna gain, feeder loss and filter into the run record. The next section
-uses these values.
+For the first pair, compare `"band_filter": false` with the Indonesian
+technical standard's band filter requirement for a 920–923 MHz Gateway.
+The tools record this field. Site permission still comes from the owner even
+when `--check` prints `PASS`. [Text of the rule](RF_PROFILES.md#profiles).
 
 ## Provision a new network
 
@@ -374,8 +384,8 @@ uses these values.
    python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
    ```
 
-   The tool refuses a network that the profile does not permit and names
-   the reason, for example `rf_eirp_exceeds_limit`.
+   Expect `PASS` from the check. If the tool refuses the profile, read its
+   reason, such as `rf_eirp_exceeds_limit`, and resolve it before installing.
 
 3. Connect only the Gateway board. The first command checks chip, partition
    table and flashed firmware and writes nothing.
@@ -402,12 +412,15 @@ uses these values.
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
-For a new network with more Clients set `clients` in step 1. The tool then also
-writes `client-3.bin` and so on. Repeat step 4 for each board with its own
-image, and test the Gateway with one Client first.
+   After each install, expect `Installed into alora_nvs and read back`.
+   The commands stop the running firmware. Press RESET afterwards, then
+   [check both boards](#check-both-boards).
 
-The installer writes only `alora_nvs` and reads it back. Both commands stop
-the running firmware: press RESET afterwards. A board that already has
+For more Clients, set `clients` in step 1 to generate `client-3.bin` and the
+other images. Repeat step 4 for each board with its own image, and test the
+Gateway with one Client first.
+
+The installer writes only `alora_nvs` and reads it back. A board that already has
 credentials needs the steps in
 [Replace or revoke credentials](OPERATIONS.md#replace-or-revoke-credentials).
 If the tool refuses the board after an interrupted installation, see

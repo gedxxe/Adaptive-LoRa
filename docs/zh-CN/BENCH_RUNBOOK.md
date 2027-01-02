@@ -2,9 +2,9 @@
 
 [首页](../../README.zh-CN.md) · [协议](SCHEDULED_LINK.md) · [配置](CONFIGURATION.md) · [区域射频配置](RF_PROFILES.md) · [运行](OPERATIONS.md) · [English](../en/BENCH_RUNBOOK.md)
 
-本页从开箱的两块板开始，到完成一次有评分的现场测试为止。英文页为准。需要两块 Heltec WiFi LoRa 32 V3.4
-（902–928 MHz 型号）、两根配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
-需要其他设备的步骤标有“需要……”。一台网关和一台客户端在近距离使用自适应模式和 `ID_920_923`，通过了已测的验收检查。
+按下表配置网关和客户端，确认样本交付，再采集现场数据并评分。准备两块 Heltec WiFi LoRa 32 V3.4
+（902–928 MHz 型号）、配套天线、两根 USB-C 数据线，以及一台 Mac、Linux 或 Windows 电脑。
+有额外设备要求的步骤标有“需要……”。英文页为准。一台网关和一台客户端在近距离使用自适应模式和 `ID_920_923`，通过了已测的验收检查。
 检查涵盖稳定交付、网关复位、客户端复位和两者同时复位。通信距离、多客户端运行和射频仪器检查均为 NOT MEASURED。
 [板卡测试记录](../en/BUILD_MEMORY.md#iteration-104-board-runs)
 
@@ -14,8 +14,9 @@
 
 ## 首批测试的顺序
 
-一人、两块新板、一台电脑，使用 `ID_920_923`，1 % 限制。逐行完成。第一行不需要板卡和许可。时间为计划值，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
-把[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)复制到私有目录，边做边填。编号对应 [STATE](../agents/STATE.md#on-boards) 中的未完成工作。
+两块新板和一台电脑即可按下表依次测试，使用 `ID_920_923`，限制为 1 %。先准备电脑，此时无需接板或取得现场许可。
+把[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)复制到私有目录，边做边填。测试编号对应 [STATE](../agents/STATE.md#on-boards)。
+表中的时间用于安排测试，复位后的时间来自完整固件的主机运行（`HOST_SM`）。
 
 | 测试 | 操作 | 合格 | 停止 | 保存 | 时间 |
 |---|---|---|---|---|---|
@@ -35,10 +36,10 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
 ## 准备电脑
 
-这些步骤可在每台 Windows 自带的 Windows PowerShell 5.1 中运行，也可在 PowerShell 7 中运行。CI 在 Windows 上重复这些步骤，直到打开串口为止
-（[任务](../../.github/workflows/windows.yml)）。已有旧克隆时，从[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
-
-本节不需要板卡，也不需要现场许可。可在任何有互联网的地方完成到最后一步。
+准备工具时无需连接板卡，也无需等待负责人确认现场许可。有互联网即可完成本节。已有克隆时，从
+[在另一台电脑上继续（英文）](../agents/README.md#continue-on-another-computer)开始。
+Windows 命令适用于系统自带的 Windows PowerShell 5.1 和 PowerShell 7。
+[Windows CI](../../.github/workflows/windows.yml) 无需连接板卡即可检查串口操作前的准备工作。
 
 1. **Windows：先选定短路径目录。** 本页把源码放在 `C:\Adaptive-LoRa`，把工具链放在 `C:\pio`。检查能否写入 `C:\`：
 
@@ -130,11 +131,13 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    在 Windows 中即 `C:\Users\NAME\alora-private`。不要放在 OneDrive 中。
 
-6. <a name="first-build"></a>不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时更久。结束时显示 `SUCCESS`。到此为止的步骤需要互联网。之后该克隆无需联网也能构建，但新的克隆会再次下载 RadioLib。
+6. <a name="first-build"></a>不加选项构建一次。首次构建会下载工具链，需要 6 GB 磁盘空间，在 CI 的 Windows 电脑上用时 9 min。网络或电脑较慢时用时更久。
 
    ```sh
    pio run -e heltec_wifi_lora_32_V3_secure
    ```
+
+   等待 `SUCCESS`。构建失败时，先按报错处理。首次构建完成后，此克隆可离线构建。新的克隆仍需下载 RadioLib。
 
    构建会为访问闪存的工具安装另一个 Python，短名称为 `esppython`。在 Windows 中，[新窗口的代码块](#a-new-window)已定义它。
    在 macOS 和 Linux 中，在此处和每个新终端中定义：
@@ -151,7 +154,7 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
 
    文件不存在时，用 `pio system info` 查看 PlatformIO Core Directory，并填入 `PLATFORMIO_CORE_DIR`。
 
-7. 检查。第一条命令输出 `PASS`，其余三条以 `OK` 结束。
+7. 检查环境和测试工具。
 
    ```sh
    python tools/check_consistency.py
@@ -159,6 +162,8 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    python -m unittest discover -s tools -p "test_bench_acceptance.py"
    python -m unittest discover -s tools -p "test_secure_provision.py"
    ```
+
+   第一条命令应输出 `PASS`，其余三条以 `OK` 结束。有检查失败时，先查看输出，暂缓连接板卡。
 
    在 Windows 上运行完整工具测试套件时，使用同一 Python 环境。
    编译器测试接受 `CXX`，其值为支持 GCC 风格选项、本机 C++17 编译器或包装程序的路径或可执行文件名。
@@ -252,6 +257,9 @@ B2 和 B3 无需改动板卡，也可在 B4 前一晚运行。没有仪器时，
    pio run -e heltec_wifi_lora_32_V3_secure -t upload --upload-port COMx
    ```
 
+上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
+新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
+
 运行过本项目旧固件的板卡，其旧的核心转储中可能含有密钥。上传后[清除一次](OPERATIONS.md#migrate-or-roll-back-firmware)。新板无需此步。
 
 记录提交号和镜像的 SHA-256。Linux 用 `sha256sum` 代替 `shasum -a 256`。PowerShell：
@@ -268,20 +276,16 @@ git rev-parse HEAD
 shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
 ```
 
-上传写入引导程序、分区表和应用程序。使用此分区表时会保留 `alora_nvs`，其中以明文存放角色和凭据。
-新板报告 `CONFIG_INVALID`（`result=nvs_missing_or_unreadable`）和 `PROVISIONING`（`result=radio_disabled`）。这属于正常，射频保持关闭。
-
 <a name="confirm-the-site"></a>
 
 ## 确认现场
 
-**在此停止，直到本节完成（B8）。** 凭据使板卡能够发射。有一项未确认时，不要安装凭据，也不要给已有凭据的板卡上电。
+1. 由负责人确认现场允许的频率、EIRP 和空口时间，包括天线和带通滤波器要求。
+2. 把确认的区域配置、频率、功率、天线增益、馈线损耗和滤波器写入测试记录。安装凭据时使用这些值。
+3. 有任何一项未确认（B8）就停下，暂不安装凭据，也不给已有凭据的板卡上电。
 
-由负责人确认这些板卡可以在该地点发射：频率、功率、空口时间和天线。有一个问题尚未解决：印度尼西亚技术标准要求
-920–923 MHz 网关安装带通滤波器，而第一对板卡的设置为 `"band_filter": false`。本页不决定测试能否在没有滤波器时进行。
-工具只记录该值，因此 `--check` 输出 `PASS` 不代表许可。[规则原文](RF_PROFILES.md#profiles)。
-
-把确认的区域配置、频率、功率、天线增益、馈线损耗和滤波器写入测试记录。下一节使用这些值。
+第一对板卡的设置为 `"band_filter": false`，需与印度尼西亚技术标准对 920–923 MHz 网关的带通滤波器要求核对。
+工具只记录该字段，即使 `--check` 输出 `PASS`，仍需负责人确认现场许可。[规则原文](RF_PROFILES.md#profiles)。
 
 <a name="provision-a-new-network"></a>
 
@@ -327,7 +331,7 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
    python tools/secure_provision.py --bin --out "$HOME/alora-private/gen1" --profile "$HOME/alora-private/pair.json"
    ```
 
-   配置不允许该网络时，工具拒绝生成并给出原因，例如 `rf_eirp_exceeds_limit`。
+   检查应输出 `PASS`。如果工具拒绝该配置，先根据原因处理，例如 `rf_eirp_exceeds_limit`，再安装凭据。
 
 3. 只连接网关板。第一条命令检查芯片、分区表和已烧录的固件，不写入。
 
@@ -353,10 +357,12 @@ shasum -a 256 .pio/build/heltec_wifi_lora_32_V3_secure/firmware.bin
    esppython tools/install_secure_nvs.py --port COMx --image "$HOME/alora-private/gen1/client-2.bin" --apply
    ```
 
+   每次安装应输出 `Installed into alora_nvs and read back`。命令会停止正在运行的固件，之后按 RESET，再[检查两块板](#check-both-boards)。
+
 新网络有更多客户端时，在第 1 步设置 `clients`，工具还会生成 `client-3.bin` 等镜像。对每块板用其自己的镜像重复第 4 步，
 先用一个客户端测试网关。
 
-安装工具只写 `alora_nvs` 并回读比对。两条命令都会停止正在运行的固件，之后按 RESET。已有凭据的板卡按
+安装工具只写 `alora_nvs` 并回读比对。已有凭据的板卡按
 [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作。安装中断后工具拒绝该板时，见[安装工具报告数据无法确定时](OPERATIONS.md#if-the-installer-reports-ambiguous-data)。
 其他情况下停止并保持板卡原样。
 只有从未存放过 Adaptive-LoRa 凭据的板卡，才可按[烧录固件](#flash-the-firmware)第 1 步擦除后重新设置。
