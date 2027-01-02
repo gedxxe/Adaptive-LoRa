@@ -694,7 +694,7 @@ def span_launch_windows(starts, windows):
                  f"{outside}/{checked} DATA outside receiver windows, {off_grid} Gateway sessions outside launch grid")
 
 
-def span_airtime_checks(logs, transmissions, envelopes, profile_name, *, static_tdma=False):
+def span_airtime_checks(logs, transmissions, envelopes, profile_name, *, static_tdma=False, plan_duty=None):
     errors, coverage, summary = 0, True, []
     active, measured_errors = False, 0
     missing_status = []
@@ -702,6 +702,11 @@ def span_airtime_checks(logs, transmissions, envelopes, profile_name, *, static_
         gateway = name == "gateway"
         intervals = envelopes.get(name, [])
         rules = access_rules(profile_name, gateway)
+        if plan_duty is not None:
+            planned = plan_duty[gateway]
+            require(planned is None or (rules[0] is not None and planned[0] == rules[0][0]
+                                       and 0 < planned[1] <= rules[0][1]), "plan duty limit differs from RF profile")
+            rules = planned or rules[0], rules[1]
         for index, rule in enumerate(rules):
             if rule is None:
                 continue
@@ -712,7 +717,9 @@ def span_airtime_checks(logs, transmissions, envelopes, profile_name, *, static_
                 if (gateway or static_tdma) and not statuses:
                     missing_status.append(name)
                 for status in statuses:
-                    errors += int(int(status["window_limit_us"]) != limit or int(status["window_used_us"]) > limit)
+                    reported = int(status["window_limit_us"])
+                    matches_limit = 0 < reported <= limit if static_tdma and plan_duty is None else reported == limit
+                    errors += int(not matches_limit or int(status["window_used_us"]) > reported)
             # Gateway completion log lines have no uptime. Beacon frame spacing is
             # checked separately; use DATA dispatch times within each Client boot.
             boots = defaultdict(list)
@@ -856,27 +863,34 @@ def read_static_plan(path):
             frame.append((node, sf))
         require(len({node for node, _ in frame}) == len(frame), "plan repeats a Client in a frame")
         table.append(frame)
-    return parameters, [node for node, _, _ in clients], table
+    window = int(constant("WindowUs", r"(\d+)ULL"))
+    limits = {gateway: int(constant(name, r"(\d+)ULL"))
+              for gateway, name in [(True, "GatewayLimitUs"), (False, "ClientLimitUs")]}
+    duty = {gateway: (window, limit) if limit else None for gateway, limit in limits.items()}
+    return parameters, [node for node, _, _ in clients], table, duty
 
 
-def static_schedule_checks(logs, nodes, plan_path):
-    plan, plan_nodes, table = read_static_plan(plan_path) if plan_path else ({}, nodes, [])
+def static_schedule_checks(logs, nodes, plan, plan_nodes, table):
     configs = {name: select_events(events, "SCHEDULE_CONFIG") for name, events in logs.items()}
     hashes = {row.get("plan_hash", "") for rows in configs.values() for row in rows}
     settings = dict(plan, scheduler="static_tdma", registered_count=str(len(nodes)), period_us=str(span.FRAME_US))
     settings_ok = (all(configs.values()) and len(hashes) == 1
                    and re.fullmatch(r"[0-9a-f]{12}", next(iter(hashes)))
                    and nodes == plan_nodes and all(row.get(key) == value for rows in configs.values()
-                                                   for row in rows for key, value in settings.items()))
+                                                   for row in rows for key, value in settings.items())
+                   and all(row.get("scheduler") == "static_tdma" and row.get("plan_hash") in hashes
+                           for events in logs.values() for row in select_events(events, "STATUS")))
     results = [check("plan_hash", settings_ok, "all boards report the same plan and configuration")]
     if not table:
         results.append(missing("plan_slots", "saved firmware plan header required (--static-plan)"))
     else:
         syncs = select_events(logs["gateway"], "V11_BEACON_TX", "sent")
         stride = int(plan["sync_stride"])
+        sync_air = span.airtime_us(span.beacon_bytes(0, span.MIN_FRAMES, 0, 0, 0, 0, wire=11), span.Phy(sf=span.BEACON_SF))
         empty = ("entries", "slots", "ack_back", "ack_slots", "open_acks", "echoes", "rescue_every", "rescue_choices")
         sync_errors = sum(int(row["frame_id"]) < 1 or (int(row["frame_id"]) - 1) % stride != 0
-                          or any(row[key] != "0" for key in empty) for row in syncs)
+                          or any(row[key] != "0" for key in empty) or int(row["airtime_us"]) != sync_air
+                          or row["ceiling"] != plan["payload_ceiling_bytes"] for row in syncs)
         sync_errors += sum(bool(select_events(events, "V11_ACK") or select_events(events, "V11_OPEN"))
                            for events in logs.values())
         results.append(check("sync_only", bool(syncs) and not sync_errors, f"{sync_errors} invalid Sync or feedback events"))
@@ -924,8 +938,9 @@ def static_schedule_checks(logs, nodes, plan_path):
 
 def static_results(logs, joined, nodes, meta, timing_path, timebase_path, plan_path):
     transmissions = tx_events(logs, 11)
+    plan, plan_nodes, table, duty = read_static_plan(plan_path) if plan_path else ({}, nodes, [], None)
     results = span_delivery_checks(logs["gateway"], joined, nodes, 11, static_tdma=True)
-    results.extend(static_schedule_checks(logs, nodes, plan_path))
+    results.extend(static_schedule_checks(logs, nodes, plan, plan_nodes, table))
     results.extend(not_applicable(name, detail) for name, detail in (
         ("acknowledgment", "static TDMA gives no acknowledgment"),
         ("serial_schedule", "the Sync carries no slot table"),
@@ -933,7 +948,8 @@ def static_results(logs, joined, nodes, meta, timing_path, timebase_path, plan_p
         ("client_reset_recovery", "the Adaptive and Rotation ACK-based recovery criterion needs an acknowledgment"),
     ))
     slots, envelopes = probe_checks(transmissions, timing_path)
-    accounted, measured = span_airtime_checks(logs, transmissions, envelopes, meta["rf_profile"], static_tdma=True)
+    accounted, measured = span_airtime_checks(logs, transmissions, envelopes, meta["rf_profile"],
+                                              static_tdma=True, plan_duty=duty)
     uncertain = sum(row.get("result") in {"tx_error", "completion_missing_or_late"}
                     for events in logs.values() for row in events
                     if row.get("event") in {"V11_BEACON_TX", "V11_DATA_TX"})
@@ -1535,7 +1551,7 @@ def span_a4_limits(observed, profile_name):
                              "latest_client_link_lost_ms": (threshold_ms, latest_ms)}
 
 
-def reliability_checks(path, *, wire=8, profile=None):
+def reliability_checks(path, *, wire=8, profile=None, static_tdma=False):
     limits_by_case = RELIABILITY_LIMITS if wire == 8 else RELIABILITY_LIMITS | {"A4": SPAN_A4_LIMITS}
     observed = defaultdict(dict)
     if path is not None:
@@ -1546,6 +1562,9 @@ def reliability_checks(path, *, wire=8, profile=None):
             observed[case][metric] = nonnegative(row["value"])
     for case, limits in limits_by_case.items():
         name = "operations_" + case
+        if static_tdma and case in {"A3", "A4", "A5"}:
+            yield not_applicable(name, "criterion assumes managed delivery or a Beacon-assigned schedule")
+            continue
         if case not in observed:
             yield missing(name, "dedicated fault fixture evidence absent")
             continue
@@ -1563,6 +1582,19 @@ def reliability_checks(path, *, wire=8, profile=None):
                 upper = str(maximum) if maximum is not None else "unbounded"
                 failures.append(f"{metric}={value}, expected [{minimum}, {upper}]")
         yield check(name, not failures, "; ".join(failures) or f"all {len(limits)} Operations limits met")
+
+
+def age_area(start, stop, freshest, arrivals, period):
+    """Integrate the age and time over two periods on one powered interval."""
+    area = over = 0
+    last = start
+    for rx, generated in arrivals:
+        area += (rx - last) * (last - freshest + (rx - last) / 2)
+        over += max(0, rx - max(last, freshest + 2 * period))
+        freshest, last = max(freshest, generated), rx
+    area += (stop - last) * (last - freshest + (stop - last) / 2)
+    over += max(0, stop - max(last, freshest + 2 * period))
+    return area, over
 
 
 def age_check(path, nodes, meta):
@@ -1593,14 +1625,8 @@ def age_check(path, nodes, meta):
             errors += 1
             continue
         period = periods.pop()
-        freshest, last = max(warmup), start
-        area = over = 0
         measured = [(rx, generated) for rx, generated, _, _ in events if start < rx <= stop]
-        for rx, generated in measured + [(stop, freshest)]:
-            span = rx - last
-            area += span * (last - freshest + Decimal(span) / 2)
-            over += max(0, rx - max(last, freshest + 2 * period))
-            freshest, last = max(freshest, generated), rx
+        area, over = age_area(start, stop, max(warmup), measured, period)
         normalized = area / ((stop - start) * period)
         above = over / (stop - start)
         summaries.append(f"ID {node}: normalized age {normalized:.3f}, over twice period {above:.2%}")
@@ -1635,7 +1661,7 @@ def score_capture(directory, joined_path, timing_path=None, instrument_path=None
         require(wire == 11, "static TDMA needs wire v11")
         results.extend(static_results(logs, computed_join, nodes, meta, timing_path, timebase_path, static_plan))
         results.extend(instruments(instrument_path, names, profile, logs if meta["evidence"] == "PHYSICAL" else None))
-        results.append(not_applicable("reliability", "use fault criteria specific to static TDMA"))
+        results.extend(reliability_checks(reliability_path, wire=wire, profile=meta["rf_profile"], static_tdma=True))
         results.append(age_check(age_path, nodes, meta))
         return meta["evidence"], results, window
     if wire >= 9:
