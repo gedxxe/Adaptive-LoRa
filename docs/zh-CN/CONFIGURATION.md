@@ -2,25 +2,41 @@
 
 [首页](../../README.zh-CN.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [协议](SCHEDULED_LINK.md) · [区域射频配置](RF_PROFILES.md) · [保证矩阵（英文）](../en/ASSURANCE.md) · [English](../en/CONFIGURATION.md)
 
-本页列出每项设置、保存它的记录以及[编译选项](#build-options)。固件在启动时、射频启动之前校验已配置的设置。
-值超出范围、记录损坏、记录的 schema 版本高于固件支持的版本，或记录不满足其[区域射频配置](RF_PROFILES.md)时，
-射频保持关闭，板卡停留在配置模式。
+在此查询设置的取值、修改方法和启动错误。固件先校验配置，再打开射频。
+值超出范围、记录损坏、schema 版本过新或不符合[区域射频配置](RF_PROFILES.md)时，板卡停留在配置模式，射频保持关闭。
 
-<a name="lifecycle"></a>
+| 要查什么 | 入口 |
+|---|---|
+| 取值范围或默认值 | [配置期设置](#provisioned-settings)、[编译期参数](#compile-time-parameters) |
+| 板卡已加载的设置 | [实际生效的配置](#effective-configuration) |
+| 射频未启动的原因 | [启动错误](#start-errors) |
+| 如何修改单块板卡或整个网络 | [修改设置](#changing-a-setting)、[部署配置文件](#deployment-profiles) |
+| 如何改变交付方式或构建其他镜像 | [交付模式](#delivery-mode)、[编译选项](#build-options) |
+| 设置存放在哪里、何时改变 | [生命周期](#lifecycle)、[角色记录格式](#role-record-format)、[凭据绑定网络配置](#credential-network-profile-binding) |
+| 固件资源上限及各模块使用的设置 | [可调度性与内存](#schedulability-and-memory)、[模块边界](#module-boundaries) |
 
-## 生命周期
+<a name="effective-configuration"></a>
 
-| 生命周期 | 何时改变 | 来源 | 设置 |
-|---|---|---|---|
-| 编译期不变量 | 随固件版本 | `include/radio_config.h`、`include/project_config.h`、`src/common/protocol/`、`src/common/protocol/demand_schedule.h` | 调制、SF、帧周期、保护时间、加密时间、帧和缓冲区大小、登记上限、ADR 参数。同一网络的所有板卡必须一致。 |
-| 板卡配置 | 随构建环境 | `include/board_profile.h` | SX1262 引脚、SPI 时钟、TCXO、稳压方式、PA 过流限制、射频频段、发射功率范围 |
-| 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
-| 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
-| 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话，并在原处写入 1 B，以后启动时同样不开始会话。若条目头损坏而 NVS 丢弃整个条目，则视为缺失。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
-| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v11 | 跨度长度，每个表内时隙的客户端、字节上限和 SF、名单成员及救援规则 |
-| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
-| 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
-| 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
+## 实际生效的配置
+
+启动时和执行 `status` 时，固件报告正在使用的值：
+
+```text
+event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
+event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
+event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
+event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
+```
+
+| 串口行 | 查阅内容 |
+|---|---|
+| `CONFIG` | 已加载的角色与设置。配置模式中，`scope=needs_rf_profile` 表示记录缺少区域配置。其他错误报告 `scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，显示内置默认值。 |
+| `RF_PROFILE` | 区域配置和发射许可。角色记录缺失或被拒绝时，显示与 `validity` 相同的原因。 |
+| `RF_CONFIG` | `sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，有错误使射频关闭时为 `inactive`。 |
+| `AIRTIME` | `available_us` 启动时为 0，随后随时间增长。见[空口时间核算](RF_PROFILES.md#airtime-accounting)。 |
+| `STATUS` | 固件版本、`protocol=11` 和主循环看门狗 |
+| `SECURE_PROFILE` | `schedule_version=8`、凭据代次、会话、会话下界及其是否已写入闪存（`floor_saved`） |
+| `SCHEDULE_CONFIG`（网关） | `period_us=7500000`（一帧）、`max_group=64`（Beacon 表项上限）、`registered_count`、`scheduler` 和最长报文的空口时间 |
 
 <a name="provisioned-settings"></a>
 
@@ -91,101 +107,14 @@
 | `invalid_command`、`too_many_tokens`、`line_too_long` | 不是 `help` 列出的命令、超过 6 个词，或一行超过 127 个字符或含有可打印 ASCII 以外的字符 | 重新发送命令 |
 | `nvs_open_failed`、`nvs_write_failed`、`nvs_verify_failed` | `config save` 无法写入角色记录，或回读内容不一致 | 重试一次。若仍有错误，更换板卡。 |
 
-<a name="role-record-format"></a>
-
-## 角色记录格式
-
-schema 3 为 36 B，小端序：
-
-| 偏移 | 长度 | 字段 |
-|---:|---:|---|
-| 0 | 4 | 魔数 `0x4344464D` |
-| 4 | 2 | schema，3 |
-| 6 | 1 | 角色：1 网关，2 客户端 |
-| 7 | 1 | 负载类型：0 应用，1 合成 |
-| 8 | 2 | 网络 ID |
-| 10 | 2 | 节点 ID |
-| 12 | 2 | 网关 ID |
-| 14 | 1 | 载荷上限，字节 |
-| 15 | 1 | 射频标志：第 0 位为已声明带通滤波器，其余位为 0 |
-| 16 | 4 | 上报间隔，毫秒 |
-| 20 | 4 | 信道频率，kHz |
-| 24 | 1 | 发射功率，dBm，二进制补码 |
-| 25 | 1 | 区域配置 ID：1 `ID_920_923`，2 `US_FCC_15_249`，3 `US_FCC_15_247_FHSS`，4 `EU_868_SRD` |
-| 26 | 1 | 区域配置修订号 |
-| 27 | 1 | 保留，0 |
-| 28 | 2 | 天线增益，0.1 dBi，二进制补码 |
-| 30 | 2 | 馈线损耗，0.1 dB |
-| 32 | 4 | 第 0–31 字节的 FNV-1a 校验和 |
-
-固件仍可读取两种旧 schema。schema 2 为 32 B：偏移 24 及之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
-schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保留字节，校验和位于偏移 20。
-两者都没有区域配置，因此板卡报告 `rf_profile_missing` 并停留在配置模式，控制台暂存旧字段。
-固件启动时从不改写记录。`config save` 和配置工具写入 schema 3。
-[为旧记录添加区域射频配置](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
-
-校验和检测意外损坏。每次保存都会回读记录并逐字节比较。
-
-<a name="credential-network-profile-binding"></a>
-
-## 凭据绑定网络配置
-
-`AL08` 凭据以 7 B 数据的 SHA-256 摘要结尾：频率 kHz（u32，小端序）、发射功率 dBm（有符号字节）、
-载荷上限（u8）和区域配置 ID（u8）。格式 2 的 `generation.json` 在 `network_profile` 中列出这四项，
-安装工具在连接板卡之前将其与两条记录核对。`SECURE_PROFILE` 报告 `profile_binding=bound`。
-旧 `AL07` 凭据没有摘要，加载时报告 `profile_binding=legacy,warning=legacy_unbound_profile`。
-
-<a name="schedulability-and-memory"></a>
-
-## 可调度性与内存
-
-所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的时隙越少。
-[容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
-
-<img src="../research/figures/firmware-memory.svg" alt="空口 v11 默认镜像的静态 RAM 和闪存用量，以及 CI 限值和闪存分区" width="100%">
-
-提交 `c5998a88` 的空口 v11 默认镜像使用 66,768 B 静态 RAM 和 497,648 B 闪存。静态 RAM 距 CI 限值还剩 4,912 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-100-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
-应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
-`event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
-静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
-
-<a name="effective-configuration"></a>
-
-## 实际生效的配置
-
-启动时和执行 `status` 时，固件报告正在使用的值：
-
-```text
-event=CONFIG,scope=loaded,role=CLIENT,network_id=7,node_id=2,gateway_id=1,schema=3,validity=valid,hello_interval_ms=3000,frequency_khz=921500,tx_power_dbm=14,payload_ceiling_bytes=48,workload=application,stored_schema=3
-event=RF_PROFILE,profile=ID_920_923,revision=1,table_version=1,evidence=verified,antenna_gain_ddbi=20,feeder_loss_ddb=5,band_filter=1,eirp_ddbm=165,eirp_limit_ddbm=200,duty_ppm=10000,duty_window_s=3600,tx_allowed=1,reason=ok
-event=RF_CONFIG,board=heltec_wifi_lora_32_v3,frequency_khz=921500,tx_power_dbm=14,bandwidth_khz=125,coding_rate=4/5,preamble_symbols=8,sync_word=0x12,control_sf=9,data_sf=7-10,ocp_ma=140,band_khz=902000-928000,sf_policy=gateway_slot
-event=AIRTIME,limited=1,tx_us=0,transmissions=0,refused=0,reserved_tx_us=0,calendar_us=0,frames_deferred=0,window_used_us=0,window_limit_us=36000000,window_s=3600,available_us=0,airtime_wait=0
-```
-
-`sf_policy` 在客户端为 `gateway_slot`，在网关为 `DATA_SNR` 或 `FIXED_SF`，错误使射频保持关闭时为 `inactive`。
-`STATUS` 报告版本、`protocol=11` 和主循环看门狗。`SECURE_PROFILE` 报告 `schedule_version=8`、凭据代次、会话、会话下界，以及该下界是否已写入闪存（`floor_saved`）。
-网关的 `SCHEDULE_CONFIG` 另外给出 `period_us=7500000`、`max_group=64`、`registered_count`、`scheduler` 和最长报文的空口时间。
-其中周期为一帧，`max_group` 为一个 Beacon 的表项数上限。刚启动时 `available_us` 为 0，随时间增长。
-`AIRTIME` 的说明见[空口时间核算](RF_PROFILES.md#airtime-accounting)。
-
-处于配置模式的板卡在记录没有区域配置时报告 `scope=needs_rf_profile`。其他错误均报告
-`scope=inactive_defaults`，原因见 `validity`。角色记录缺失或被拒绝时，各行显示内置默认值，而不是记录内容。
-此时 `RF_PROFILE` 显示与 `validity` 相同的原因。
-
 <a name="changing-a-setting"></a>
 
 ## 修改设置
 
-修改在离线状态下进行，重启后生效。
-
-1. **网络。** 用 `tools/secure_provision.py` 生成新记录，用 `tools/install_secure_nvs.py` 安装，
-   步骤见[安装与现场测试](BENCH_RUNBOOK.md#provision-a-new-network)。修改频率、发射功率、载荷上限或区域配置时，
-   每块活动板卡都需要新的凭据代次。对已经运行过的网络，请按
-   [更换或撤销凭据](OPERATIONS.md#replace-or-revoke-credentials)操作，该步骤同时延续会话号。
-2. **单块板卡。** 在配置模式下，`config set <键> <值>` 暂存修改，`config show` 显示修改，
-   `config save` 校验整条角色记录、写入并要求重启。控制台只写角色记录。使用 `AL08` 时，
-   四项绑定字段须保持该代次的值。重启后检查 `status`。运行中的板卡以 `secure_config_install_offline`
-   拒绝 `config save`。
+| 修改对象 | 操作 |
+|---|---|
+| 频率、发射功率、载荷上限或区域配置 | 用 `tools/secure_provision.py` 生成新代次，再用 `tools/install_secure_nvs.py` 安装到每块活动板卡。新网络按[首次配置](BENCH_RUNBOOK.md#provision-a-new-network)操作，已运行的网络按[更换凭据](OPERATIONS.md#replace-or-revoke-credentials)延续会话号。 |
+| 单块板卡的角色记录 | 在配置模式下用 `config set <键> <值>` 暂存，`config show` 核对，`config save` 校验并保存。使用 `AL08` 时保留绑定字段的代次值。重启后查 `status`。运行中的板卡以 `secure_config_install_offline` 拒绝保存。 |
 
 <a name="deployment-profiles"></a>
 
@@ -252,19 +181,17 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | 记录交付（`on`，空白分区时的默认值） | `alora_fifo` 闪存分区保存八条记录。记录保留到获得 ACK 为止。 | 去掉 6 B 记录头并过滤重复记录 |
 | 不使用闪存的交付（`off`） | RAM 中保留一条记录。新样本会替换它，即使旧记录正在等待 ACK。八次尝试失败后丢弃，复位也会丢失。 | 同上 |
 
-`alora_fifo` 位于 `0x680000`，占 256 KiB。其中的载荷在闪存中不加密。两种模式的记录头都占用载荷上限中的 6 B。上限为 6 B 时，端口直接保存仅含记录头的记录。记录未结束时，再提交返回 `BUSY`。
-模式仅改变客户端行为。网关保存设置，但两种模式的客户端都可接入。在客户端上，存储缺失、不可读或最新条目损坏时，链路保持关闭。损坏的旧条目在启动时丢弃。网关在任何情况下都会启动，并显示 `DELIVERY_MODE` 为 `blocked`。
-重试前请检查分区表和所存身份。
+`alora_fifo` 在 `0x680000` 处占 256 KiB，载荷以明文保存。客户端的存储缺失、不可读或最新条目损坏时链路保持关闭，
+损坏的旧条目会在启动时丢弃。网关仍可启动，并报告 `DELIVERY_MODE` 为 `blocked`。重试前核对分区表和存储中的身份。
+载荷上限为 6 B 时，直接端口需等待仅含记录头的记录处理完毕，期间返回 `BUSY`。
 
-`delivery on` 和 `delivery off` 停止接收新样本，等待本机待发样本发送完毕，保存设置并重启。
-输入当前模式的命令可取消待定的切换。
-客户端仍在发送时，`health` 显示其队列深度。
+| 操作 | 步骤 |
+|---|---|
+| 切换或取消交付模式 | 发送 `delivery on` 或 `delivery off`。板卡停止接受新样本，发送待发记录后保存并重启。发送当前模式可取消待执行的切换。用 `health` 查客户端队列深度，网关接受两种模式的客户端。 |
+| 更换代次、网络、节点或网关 ID | 先排空队列。旧身份的记录使板卡报告 `delivery_store_unavailable`。队列为空时按默认模式 `on` 启动，需要时再设为 `off`。 |
+| 回退到不支持记录交付的固件 | 先将客户端切换到 `off`，再切换网关。保留分区表和 NVS，仅在应用偏移量相同时使用旧应用镜像。 |
 
-换回不支持记录交付的固件之前，先把客户端切换为 `off`，最后切换网关。保留新分区表和 NVS，
-仅在应用分区偏移相同时使用旧应用镜像。安装新的凭据代次或更改网络、节点或网关 ID 之前，应先发送全部已存记录。
-旧身份的已存记录会使板卡以 `delivery_store_unavailable` 停止。队列为空时板卡可以启动，但处于默认模式 `on`，
-因此使用 `off` 的网络需要重新设置。
-板卡上的闪存耗时、寿命和断电恢复未实测（NOT MEASURED）。
+板卡上的闪存耗时、磨损和断电恢复均未实测（NOT MEASURED）。
 
 <a name="build-options"></a>
 
@@ -292,7 +219,7 @@ python tools/secure_provision.py --bin --out PRIVATE_NEW_DIRECTORY --profile too
 | `ADAPTIVE_LORA_LOOP_WATCHDOG` | `0`、`1` | `1` | 启动流程结束后，主循环 5 秒未返回时复位板卡。仅在断点调试时设为 `0`。 | `loop_watchdog=1` 或 `0` |
 
 关闭标为“定义即启用”的宏时应省略该宏，因为值 `0` 仍算定义。客户端接受两种模式的表内时隙，但只有自适应模式的网关有救援时隙。
-两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，针对每个网络单独调优的固定时隙表，其数据比自适应模式更新鲜（`MODEL`）。该固定时隙表是模型中的基线，不是轮换模式。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
+两种模式只有主机和模型结果，空口未实测（NOT MEASURED）。在规则从未见过的多种扰动同时出现的网络中，按网络调优的静态 TDMA 比自适应模式的数据更新鲜（`MODEL`）。代码和日志将这项模型基线称为 calendar。轮换模式用于板卡基线测试。[计划 9 的结果（英文）](../research/README.md#wire-v11-in-unseen-networks-plan-9)
 
 存在发射时间限额时，两种模式都遵循 [Beacon 节拍](RF_PROFILES.md#beacon-pacing)。
 
@@ -344,6 +271,80 @@ pio run -e heltec_wifi_lora_32_V3_secure
 主机测试通过 `PLATFORMIO_BUILD_FLAGS` 传入宏，例如
 `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1 pio test -e native -f test_wire_v9_pair`。
 [验证矩阵（英文）](../agents/VERIFY.md#verification-matrix)
+
+<a name="lifecycle"></a>
+
+## 生命周期
+
+| 生命周期 | 何时改变 | 来源 | 设置 |
+|---|---|---|---|
+| 编译期不变量 | 随固件版本 | `include/radio_config.h`、`include/project_config.h`、`src/common/protocol/`、`src/common/protocol/demand_schedule.h` | 调制、SF、帧周期、保护时间、加密时间、帧和缓冲区大小、登记上限、ADR 参数。同一网络的所有板卡必须一致。 |
+| 板卡配置 | 随构建环境 | `include/board_profile.h` | SX1262 引脚、SPI 时钟、TCXO、稳压方式、PA 过流限制、射频频段、发射功率范围 |
+| 编译选项 | 随选项构建 | [编译选项](#build-options) | 调度器、固定 SF 基线、默认负载、主循环看门狗 |
+| 配置期设置 | 离线写入后重启 | `alora_nvs`：角色记录 `alora_v7cfg/device`、凭据记录 `alora_sec/v7` | [站点和网络设置](#provisioned-settings)、密钥 |
+| 会话顺序 | 网关每次开始会话时，以及客户端确认更新的会话时 | `alora_nvs`：`alora_ses/gateway`、`alora_ses/floor`，各 4 B | 网关最近的会话号，客户端确认过的最高会话号。记录缺失时读为 0，客户端记录不可读时也读为 0。网关记录不可读时不开始会话，并在原处写入 1 B，以后启动时同样不开始会话。若条目头损坏而 NVS 丢弃整个条目，则视为缺失。NVS 镜像会替换这两条记录（ADR-071）。[恢复会话](OPERATIONS.md#recover-a-gateway-session) |
+| 协商 | 每个跨度一次，在签名 Beacon 中 | 空口 v11 | 跨度长度，每个表内时隙的客户端、字节上限和 SF、名单成员及救援规则 |
+| 客户端启动号 | 首次发射前及失去同步时 | `alora_ses/boot_v8` | 高 20 位存于闪存，低 12 位留在 RAM。存储记录为 8 B，含高位计数及其反码。[启动号（英文）](../en/THREAT_MODEL.md#cryptographic-design) |
+| 交付模式 | 执行 `delivery on` 或 `delivery off` 后重启 | `alora_fifo` 闪存分区 | [交付模式](#delivery-mode) |
+| 运行期 | 运行中 | 串口控制台 | `help`、`status`、`health`、`probe`、`reboot`、暂存的修改。射频运行时任何设置都不改变。 |
+
+<a name="role-record-format"></a>
+
+## 角色记录格式
+
+schema 3 为 36 B，小端序：
+
+| 偏移 | 长度 | 字段 |
+|---:|---:|---|
+| 0 | 4 | 魔数 `0x4344464D` |
+| 4 | 2 | schema，3 |
+| 6 | 1 | 角色：1 网关，2 客户端 |
+| 7 | 1 | 负载类型：0 应用，1 合成 |
+| 8 | 2 | 网络 ID |
+| 10 | 2 | 节点 ID |
+| 12 | 2 | 网关 ID |
+| 14 | 1 | 载荷上限，字节 |
+| 15 | 1 | 射频标志：第 0 位为已声明带通滤波器，其余位为 0 |
+| 16 | 4 | 上报间隔，毫秒 |
+| 20 | 4 | 信道频率，kHz |
+| 24 | 1 | 发射功率，dBm，二进制补码 |
+| 25 | 1 | 区域配置 ID：1 `ID_920_923`，2 `US_FCC_15_249`，3 `US_FCC_15_247_FHSS`，4 `EU_868_SRD` |
+| 26 | 1 | 区域配置修订号 |
+| 27 | 1 | 保留，0 |
+| 28 | 2 | 天线增益，0.1 dBi，二进制补码 |
+| 30 | 2 | 馈线损耗，0.1 dB |
+| 32 | 4 | 第 0–31 字节的 FNV-1a 校验和 |
+
+固件仍可读取两种旧 schema。schema 2 为 32 B：偏移 24 及之前的字段相同，偏移 15 和 25–27 为保留字节，校验和位于偏移 28。
+schema 1 为 24 B：偏移 19 及之前的字段，偏移 7、14 和 15 为保留字节，校验和位于偏移 20。
+两者都没有区域配置，因此板卡报告 `rf_profile_missing` 并停留在配置模式，控制台暂存旧字段。
+固件启动时从不改写记录。`config save` 和配置工具写入 schema 3。
+[为旧记录添加区域射频配置](OPERATIONS.md#add-a-regional-rf-profile-to-an-older-record)
+
+校验和检测意外损坏。每次保存都会回读记录并逐字节比较。
+
+<a name="credential-network-profile-binding"></a>
+
+## 凭据绑定网络配置
+
+`AL08` 凭据以 7 B 数据的 SHA-256 摘要结尾：频率 kHz（u32，小端序）、发射功率 dBm（有符号字节）、
+载荷上限（u8）和区域配置 ID（u8）。格式 2 的 `generation.json` 在 `network_profile` 中列出这四项，
+安装工具在连接板卡之前将其与两条记录核对。`SECURE_PROFILE` 报告 `profile_binding=bound`。
+旧 `AL07` 凭据没有摘要，加载时报告 `profile_binding=legacy,warning=legacy_unbound_profile`。
+
+<a name="schedulability-and-memory"></a>
+
+## 可调度性与内存
+
+所有缓冲区都能容纳 64 B 的 DATA 上限，因此载荷上限不改变内存上界。上限越大，每帧的时隙越少。
+[容量表](SCHEDULED_LINK.md#frame-capacity)按 32 B 计算。[启动时的准入检查](RF_PROFILES.md#schedule-feasibility)
+
+<img src="../research/figures/firmware-memory.svg" alt="空口 v11 默认镜像的静态 RAM 和闪存用量，以及 CI 限值和闪存分区" width="100%">
+
+提交 `c5998a88` 的空口 v11 默认镜像使用 66,768 B 静态 RAM 和 497,648 B 闪存。静态 RAM 距 CI 限值还剩 4,912 B。图中给出此次构建的总用量和闪存分区。[构建日志](../../logs/build/iteration-100-build.log) · [验证情况（英文）](../en/ASSURANCE.md#status)
+应用的热路径不使用堆。静态运行时对象容纳缓冲区。堆供任务栈、驱动、NVS 和 Mbed TLS 使用。
+`event=SECURITY_MEMORY` 报告空闲堆、其最低值和主循环任务未使用的栈，这些值在本版本未实测（NOT MEASURED）。
+静态 RAM 超过 71,680 B 或程序超过 524,288 B 时 CI 构建失败。[大小限制（英文）](../en/CI.md#what-each-check-does)
 
 <a name="module-boundaries"></a>
 

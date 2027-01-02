@@ -2,8 +2,11 @@
 
 [Configuration](CONFIGURATION.md) · [RF profiles](RF_PROFILES.md) · [Threat model](THREAT_MODEL.md) · [简体中文](../zh-CN/SCHEDULED_LINK.md)
 
-Wire v11, schedule revision 8. One half-duplex Gateway serves
-up to 128 registered Clients on one LoRa channel. On-air behavior is NOT MEASURED.
+Wire v11, schedule revision 8, defines how one half-duplex Gateway serves
+up to 128 registered Clients on a single LoRa channel. A Beacon opens each
+span, assigns DATA slots and acknowledges the previous span. The rules
+below define packet layout, timing, slot selection and delivery. On-air
+behavior is NOT MEASURED.
 
 ## Wire format
 
@@ -25,6 +28,8 @@ A Client with an empty queue sends nothing.
 
 ## Secure wire v11
 
+### Beacon length and acknowledgments
+
 With $`n`$ entries in $`F`$ frames, $`R`$ of them repeating, $`m`$ table slots and $`o`$ open receptions of the span
 that is acknowledged, $`e`$ tag echoes and $`U`$ bits of a list, the length of a Beacon is
 
@@ -40,6 +45,8 @@ the list with the bits of its table slots and with the frames of the open recept
 An attempt of an unconfirmed boot also needs the matching echo, the first 8 B of its DATA tag. The
 Gateway echoes only while the confirmation bit in DATA is zero. A Beacon carries up to six
 echoes, the longest wait first. While a Client has waited more than 16 Beacons for a slot, it carries at most one.
+
+### DATA length, record selection and sampling hints
 
 A DATA packet with $`L`$ payload bytes is $`49+L`$ B. The Client takes the record when it seals
 the DATA, so a record that became ready after the Beacon can go out. The newest sample and the line of the
@@ -255,12 +262,30 @@ slots in each frame.
 | 9 | 472.064 | 613.564 | 660.064 | 5 | 7 | 7 |
 | 10 | 862.208 | 1003.708 | 1050.208 | 3 | 4 | 4 |
 
-At a limit of 1 % a Beacon with 64 entries is allowed every 112.5 s. If each entry has four slots, one Beacon
-with 32 entries pays for 128 slots in the same time. With a 32 B ceiling and the full span search in Adaptive Mode,
-each of 128 Clients gets a slot or an authenticated DATA reception in any slot within 67 sent Beacons at 1 % and
-73 without a limit, or 33 and 35 if no slot is [taken back](#dead-span), not even in a part of a span. At 1 % it is 31, or 21, while no waiting Client is held back by its own limit after DATA in a rescue slot. The bound holds only under all premises of Proposition 3, among them one Gateway session, completed Beacon calendars and no wrap of the 16-bit count of Beacons. It counts every sent Beacon, also those whose spans are taken back in full or in part. [Proof and assumptions](../research/README.md#bound-on-the-wait)
+At a limit of 1 %, a Beacon with 64 entries is allowed every 112.5 s.
+If each entry repeats for four slots, 32 entries allow 128 slots at the
+same spacing.
+
+With a 32 B ceiling and the full span search in Adaptive Mode, each of
+128 Clients gets a slot or an authenticated DATA reception in any slot
+within the following number of sent Beacons.
+
+| Airtime and rescue conditions | General bound | With no slots taken back |
+|---|---:|---:|
+| 1 % limit | 67 | 33 |
+| No limit | 73 | 35 |
+| 1 % limit, with no waiting Client held back by its own airtime limit after rescue DATA | 31 | 21 |
+
+A slot counts as [taken back](#dead-span) even if only part of a span
+was taken back. The bounds require all premises of Proposition 3,
+including one Gateway session, completed Beacon schedules and no wrap
+of the 16-bit Beacon count. They count every sent Beacon, including
+those whose spans were taken back in full or in part.
+[Proof and assumptions](../research/README.md#bound-on-the-wait)
 
 ## Slot selection
+
+### Adaptive Mode span search
 
 Adaptive Mode is the default. Before each Beacon the Gateway builds a table for spans of 2, 3, ... 16, 18, ... 32 frames. For each it
 computes the largest table that its transmit-time limit pays for and places the slots. The search ends at the first span in which every known
@@ -343,37 +368,51 @@ An unconfirmed Client waits longer after each try without an ACK, up to 16 frame
 slots and open slots. After
 its refusal the Gateway therefore uses the learned report rate and not a due time.
 
+### Link-loss threshold
+
+Measure silence from the last verified Beacon's arrival. Let $`T`$ be the
+greatest of three observed Beacon intervals, 60 s and three lengths of the
+last announced span. Cap the observed interval at full-Beacon spacing for
+the profile, and use that spacing until timing is continuous. The Client
+reports `LINK_LOST` once silence exceeds $`T`$ plus the final Beacon's
+receive allowance: 80 ms + 100 ppm of $`T`$ + 3 × 60 ms + 1.168384 s.
+The additional 1.43 to 1.50 s lets the due Beacon finish (ERR-270).
+
+| At 1 % | Threshold $`T`$ | Including final Beacon allowance |
+|---|---:|---:|
+| 67.5 s observed spacing, if neither floor is larger | 202.5 s | Use the formula above |
+| Up to 18 frames, maximum with 135 s spacing for a full 237 B Beacon | 405 s | 406.469 s |
+| Longest span, 32 frames | 720 s | 721.500 s |
+
+[Beacon pacing](RF_PROFILES.md#beacon-pacing)
+
+| Role | When a stalled radio restarts | State retained |
+|---|---|---|
+| Gateway | When all Clients are unreachable and an announced sample after the last DATA is 480 s overdue, or after 4,200 s without DATA if there is no such sample. Repeat every 600 s until DATA. A low reporting rate can leave the Gateway in `LINK_LOST` between reports. | Session, schedule and Client state |
+| Client | At link loss and again every 600 s of silence | Session and timing unless a newer, correctly signed Beacon from that session was refused because it did not fit the time reference. An already accepted Beacon cannot cause this. A late replay of a missed Beacon can (ADR-117). |
+
+`stall_restarts` counts these retries on both roles. After Gateway reset,
+a full Beacon and reserve take about 347 s to earn at 1 %, visible as
+`airtime_wait`.
+
 ## Integration
 
-Run `Esp32Firmware` on the supported Heltec board and call its `setup()` and
-`loop()` from one task. Pin the commit, the build flags, the dependencies
-and the partition table. Another board needs its own radio and flash
-validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
-[Build options](CONFIGURATION.md#build-options)
+Call `Esp32Firmware::setup()` and `loop()` from one task on the supported
+Heltec board. Pin the commit, flags, dependencies and partition table, and
+validate radio and flash separately for other boards.
+[ESP32 adapter](../../src/app/esp32_firmware.h) · [Build options](CONFIGURATION.md#build-options)
 
-1. Provision the Clients with workload `application`, and the same network
-   settings on every board. The record header takes 6 B of the payload
-   ceiling, so 32 B leave 26 B for the application. Record delivery is on by
-   default, and a Gateway accepts Clients of either delivery mode. [Configuration](CONFIGURATION.md#delivery-mode)
-2. Define a versioned binary payload with byte order, units, sampling time
-   and a stable measurement ID. Submit it with
-   `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
-   passes its bytes to that loop through its own synchronized buffer. The
-   Client queue holds eight records, and one record goes out per slot. The newest one and the older ones take turns. Call
-   `Esp32Firmware::setNextSampleAt` with the time of the next sample in
-   microseconds of the board clock. 0 means that it is not known.
-   When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
-   `Esp32Firmware::holdSample` with its bytes if it may still use the next slot.
-   [Payload boundary](../../src/app/payload_port.h)
-3. Attach a `RecordSink` on the Gateway before `setup()`. Without
-   it the Gateway
-   acknowledges a record when its metadata line enters the serial log. The
-   measurement is not stored. The bytes are valid only during the callback,
-   so copy them.
-4. Test the receiver on the host first, with the cases in
-   [Connect an application](OPERATIONS.md#connect-an-application). Callback
-   and flash times on the board are NOT MEASURED.
-   [Open bench work](../agents/STATE.md)
+| Interface | Contract |
+|---|---|
+| Client provisioning | Use `application` workload and common network settings. The 6 B header leaves 26 B at a 32 B ceiling. Record delivery is the default. [Delivery modes](CONFIGURATION.md#delivery-mode) |
+| `Esp32Firmware::submitPayload` | Call from the firmware loop. Pass samples from another task through a synchronized buffer. Use a versioned binary payload with byte order, units, sampling time and stable measurement ID. The queue holds eight records and sends one per slot, newest and stored records in turns. |
+| `Esp32Firmware::setNextSampleAt` | Time of the next sample in board-clock microseconds, or 0 if unknown |
+| `Esp32Firmware::skipSample`, `Esp32Firmware::holdSample` | Call `skipSample` once when giving up a refused sample, or pass its bytes to `holdSample` if it may still use a slot. [Payload boundary](../../src/app/payload_port.h) |
+| Gateway `RecordSink` | Attach before `setup()` and copy any bytes needed after the callback. Without a sink, enqueuing the serial metadata acknowledges the record and leaves the sample unstored. |
+
+Test the receiver with the [host integration cases](OPERATIONS.md#connect-an-application)
+first. Callback and flash time on boards are NOT MEASURED.
+[Open bench work](../agents/STATE.md)
 
 | Submit result | Meaning and action |
 |---|---|
@@ -385,25 +424,30 @@ validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
 | `TOKEN_EXHAUSTED` | Not accepted, because the internal numbers since the last start are used up. Stored records still go out. Restart the Client. |
 | `INACTIVE` | Check the role, the configuration and a pending reboot. With a valid FIFO, submission still works while the radio is down. |
 
-A refused call uses no record number, so a new try with the same sample is
-free. `QUEUED`, `skipSample` and `holdSample` use one. The Gateway learns the report rate from these numbers. `skipSample`
-leaves a gap of one for a sample that is never sent. `holdSample` also
-keeps the bytes in one place in RAM, without a flash write. While stored records can be sent, a held sample gets one of
-five DATA outside the rescue slot. When samples come faster than slots all the time, this does not make the data
-younger: in one host run (8 Clients, a sample each 10 s, 10 % of the Beacons lost) the mean age is 7.28 report
-periods, 6.97 with `skipSample`, and 6.17 in the firmware before the records had their line. The turns of the records also cost age when the
-queue is full only at times: in the model with 4 Clients, a sample each 20 to 60 s and 20 % of the Beacons
-lost, the data is 1.2 to 1.5 times as old as with the older rule and nothing held. Without disturbances, but with a
-0.5 % airtime limit of the Gateway, it is 1.2 to 1.3 times as old. The older rule was younger because it left old
-records in the store, some for hundreds of report periods. It can repeat after a lost ACK. It is not accepted: the next sample that is held or queued
-replaces it, and a reset loses it. Do not submit it again, or it can arrive under two numbers. `false`
-means that it was only counted, as by `skipSample`. The built-in periodic
-sampler keeps a sample and its sampling time on `BUSY`. For the first eight
-consecutive `STORE_FAILED` results it waits at least one frame before retrying,
-so a later sector can take the sample. If the write still fails, it uses
-`holdSample` and tries each subsequent sample once when a write is possible.
-It also calls `holdSample` when the FIFO is full. If a sample expires while
-waiting to retry, the sampler calls `skipSample` (`SAMPLE_LOST`).
+Refusal leaves the record number free for a retry. `QUEUED`,
+`skipSample` and `holdSample` each consume one number, from which the
+Gateway learns the report rate. `skipSample` leaves a gap. `holdSample`
+keeps bytes in one RAM slot, can repeat after a lost ACK, and gets one of
+five non-rescue DATA turns while stored records are eligible. A newer hold
+or queue entry replaces the held record, and reset loses it. Do not submit
+it again because it could appear under two numbers. A `false` return means
+it was only counted, as with `skipSample`.
+
+| Built-in sampler result | Action |
+|---|---|
+| `BUSY` | Keep the sample and original sampling time. |
+| First eight consecutive `STORE_FAILED` | Wait at least one frame and retry so another sector can take the sample. |
+| Further `STORE_FAILED` | Use `holdSample` and try each later sample once when writes are possible. |
+| Full FIFO | Use `holdSample`. |
+| Sample expires during a retry | Use `skipSample` (`SAMPLE_LOST`). |
+
+Turns trade freshness for service of old records. Under sustained overload,
+holding samples also raised mean age in the eight-Client host run
+(`HOST_SM`). In the model, four Clients reporting every 20 to 60 s with
+20 % Beacon loss had 1.2 to 1.5 times the age of the older rule without
+holds. Without disturbances at a 0.5 % Gateway limit, age was 1.2 to 1.3
+times as high. The older rule left some records in flash for hundreds of
+periods. [Host run and model cases](DECISIONS.md#adr-126---give-stored-records-turns)
 
 After a failed write in this mode the held sample stays in RAM. It has not
 been accepted into the flash queue. `STORE_FAILED` still increments
@@ -431,33 +475,29 @@ durable storage (`app_persisted`).
 | `DUPLICATE` | Yes | An earlier copy was handled. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
-The Beacon carries the same ACK for acceptance and permanent refusal. Both
-give the Client the link result `ACCEPTED` and count as `delivered` in its
-queue. The Gateway reports permanent refusals separately from acceptance and
-persistence. The record filter acknowledges a repeat after a lost ACK while it
-remembers the record. Its memory is cleared on Gateway reset.
-For a durable record, return `PERSISTED` only after the commit. If the commit
-takes too long for the callback:
+The Client reports `ACCEPTED` and counts `delivered` on a positive ACK
+regardless of permanent refusal or acceptance. The Gateway tracks those
+outcomes separately. Its filter acknowledges repeats while it remembers
+their IDs, and loses that memory on reset.
 
-1. Copy the record to a bounded buffer and return `REFUSED`.
-2. Commit it outside the callback, with its measurement ID.
-3. When the same measurement ID is offered again, return `DUPLICATE` only if
-   its commit is confirmed, else `REFUSED`.
+For durable storage, return `PERSISTED` after commit. If storage takes
+too long inside a DATA slot, [commit outside the callback](OPERATIONS.md#connect-an-application)
+using a bounded buffer, `REFUSED` followed by `DUPLICATE` only after
+a confirmed commit. A plain `ACCEPTED` for RAM-only data acknowledges
+retries even though a Gateway reset can lose the sample. Measure the
+maximum callback time with `worst_sink_us`.
 
-The link retries eligible records in later slots. The application on the Client
-submits each sample once. Do not return
-`ACCEPTED` for a record that is only in RAM: the duplicate filter then
-acknowledges every repeat, and a Gateway reset loses the record. The
-callback runs inside the DATA slot, and `worst_sink_us` reports its longest
-time.
+The Gateway offers at most one authenticated DATA per Client per frame.
+Sealed bytes stay fixed during TX. The Client submits each sample once,
+and the link handles retries. A new submission creates a new record.
+There is no order across Clients.
 
-Within a frame the Gateway passes at most one authenticated DATA packet per Client to the application.
-Once sealed, that packet carries the same bytes through transmission. Without the flash queue the Client
-normally keeps one record. A new sample can replace it while it waits for an ACK, and a Client reset
-loses it. The record can retry after `MISSING` or `UNKNOWN` until it reaches eight attempts.
-A `NOT_ADMITTED` result drops an oversized record from the RAM queue. The flash queue retains that record
-and tries it again in later slots, also after a reset. A later submission of the same sample creates a new record. The link gives
-no order across Clients.
+| Client result or event | RAM queue | Flash queue |
+|---|---|---|
+| New sample while an ACK is pending | Can replace the usual sole record | Retains accepted records until ACK |
+| `MISSING` or `UNKNOWN` | Retry until eight attempts | Retry eligible records in later slots |
+| `NOT_ADMITTED` | Drop the oversized record | Retain for later slots or after reset |
+| Client reset | Lose the pending record | Preserve records |
 
 ### Bounded queue and duplicate filter
 

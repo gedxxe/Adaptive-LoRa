@@ -2,11 +2,11 @@
 
 [首页](../../README.zh-CN.md) · [配置](CONFIGURATION.md) · [协议](SCHEDULED_LINK.md) · [安装与现场测试](BENCH_RUNBOOK.md) · [English](../en/RF_PROFILES.md)
 
-每条角色记录都指定一个区域射频配置。射频启动前，固件按该配置和板卡检查记录，
-并按该配置的空口时间限值统计每次发射。没有有效配置时，射频保持关闭。
+先按板卡和现场条件选择区域射频配置。若射频无法启动，可查下文的启动检查。
+角色记录必须带有有效配置，固件才会打开射频。每次发射都计入该配置的空口时间限额。
 
-这些检查不证明合规。型式认证、杂散发射、许可条件和实际天线由运营方负责。
-请确认站点允许的频率、EIRP 和空口占用。
+请确认现场允许的频率、EIRP 和空口时间。型式认证、杂散发射、许可条件和实际安装的天线由运营方负责。
+固件检查只涵盖已写入的限值。
 
 <a name="profiles"></a>
 
@@ -23,7 +23,7 @@
 | `US_FCC_15_247_FHSS`，2 | 902–928 MHz | ≤ 500 kHz（20 dB） | 36 / 36 dBm，推导值 | 30 dBm，天线增益超过 6 dBi 时逐 dB 降低 | 20 秒内每信道 0.4 秒，至少 50 个信道 | `rf_hopping_required`：固件只用一个信道 |
 | `EU_868_SRD`，2 | 868.0–868.6 MHz | 信道位于频段内 | 16.1 / 16.1 dBm，推导值 | 无 | 1 小时内占空比 1 % | `rf_band_outside_board`：不在 902–928 MHz 射频版本内 |
 
-四行均标为已核实，即每项限值都有下文的出处。表中为固件保存的限值，下文条款可能允许其他组合：
+四行均标为已核实，即每项限值都有[出处](#sources)。表中为固件保存的限值，所引条款也可能允许其他组合。
 对于 § 15.247，固件把 500 kHz 上限与 50 信道规则一起保存，而法规中该规则适用于小于 250 kHz 的带宽。
 每条记录必须指定一个配置，没有默认配置。
 记录中的修订号较旧时，射频保持关闭。
@@ -35,28 +35,6 @@
 在 915 和 925 MHz 处的抑制大于 50 dB。没有该滤波器的网关不满足该条款。固件记录 `band_filter` 声明，但不检查。
 Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备，因此仅凭固件中的网关角色，不能说明 26 dBm 限值适用于该板卡。
 [部长决定](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf)
-
-<a name="sources"></a>
-
-### 出处
-
-文件于 2026-12-12 从监管机构或标准组织取得，并于 2026-12-26 与本页再次核对。印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。
-2026-12-26 未能打开 EUR-Lex 页面，其第 48 项和一小时占空比定义改与修订决定 (EU) 2025/105 的文本核对。
-2026-12-31 表中所有文件（包括 EUR-Lex 页面）均可打开，限值与表格一致。
-
-| 配置 | 限值 | 文件与条款 |
-|---|---|---|
-| `ID_920_923` | 频段、信道宽度、EIRP、占空比 | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2：End Node/SS ≤ 100 mW EIRP，Gateway/BS ≤ 400 mW EIRP，≤ 250 kHz，Uplink ≤ 1 %，Downlink ≤ 1 %。[postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
-| `ID_920_923` | 占空比统计窗口 | 同一决定，Bab III angka 3 huruf c 引用 ETSI EN 300 220-1。V3.1.1 (2017-02) 第 5.4.1 和 5.4.2 条：除非另有规定，为 1 小时。[etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
-| `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 要求使用满足技术标准的已认证设备。PM 2/2025 Pasal I angka 2 替换附件，Lampiran II bagian II nomor 2 保留 920–923 MHz 一行。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
-| `US_FCC_15_249` | 频段、场强 | 47 CFR (10-1-25 Edition) 15.249(a) 和 (c)：902–928 MHz，3 m 处 50 mV/m。远场中 EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm，向下取整为 −1.3 dBm。该换算不是法规原文，合规以场强测量为准。[§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
-| `US_FCC_15_249` | 其他限值 | § 15.249 未单独规定信道宽度、传导功率、驻留、占空比、跳频或先听后说（LBT）限值。§ 15.249(d) 规定带外发射。两种美国方案的设备授权：[§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
-| `US_FCC_15_247_FHSS` | 信道数、驻留、宽度、功率、天线 | § 15.247(a)(1)(i)：20 dB 带宽小于 250 kHz 时，至少 50 个信道，20 秒内每信道 0.4 秒；250 kHz 至 500 kHz 时，至少 25 个信道，10 秒内 0.4 秒。§ 15.247(b)(2) 和 (b)(4)：至少 50 个信道时传导功率 1 W，天线增益超过 6 dBi 时逐 dB 降低。[§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
-| `EU_868_SRD` | 频段、功率、接入 | 欧盟决定 2006/771/EC 附件表 2 第 48 项：868–868.6 MHz、25 mW ERP，以及 1 小时内 1 % 占空比方案。按偶极子增益 2.15 dB 换算，25 mW ERP 为 16.1 dBm EIRP，向下取整。[EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
-
-**ANALYTICAL。** SF9 的 237 B Beacon 用时 1.168 秒。SF10 的 113 B DATA 用时 1.108 秒。
-两者均超过 § 15.247(a)(1)(i) 的 0.4 秒，因此仅靠跳频也不能使其获准。§ 15.247(a)(2) 的数字调制方案要求
-实测 6 dB 带宽至少 500 kHz，BW125 不满足。
 
 <a name="checks-before-the-radio-starts"></a>
 
@@ -86,48 +64,6 @@ Bab I huruf A angka 3 把网关定义为具有其他技术回传链路的设备�
 1.0 dB 余量是暂定假设，传导功率未实测（NOT MEASURED）。应换成
 [台架验证](BENCH_RUNBOOK.md#validate-the-radio-on-the-bench)测得的最大超出量。
 
-<a name="airtime-engine"></a>
-
-## 空口时间计算
-
-[`include/lora_airtime.h`](../../include/lora_airtime.h) 计算空口时间，范围为载荷 0–255 B、SF5–SF12、
-SX1262 的十种 LoRa 带宽、CR 4/5–4/8、任意前导长度、CRC 开关、显式或隐式报头，
-以及自动（符号不短于 16.384 ms）或强制的低速率优化。计算依据 SX1261/2 数据手册第 6.1.4 节和 AN1200.13，
-SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是 500 kHz 除以整数，因此结果均为整微秒。
-
-主机上有两项独立计算作为核对：
-
-- `tools/lora_airtime.py` 使用有理数运算，在 3,932,160 个点上一致：SF5–SF12、10 种带宽、CR 4/5–4/8、
-  前导 1、8、12 和 65535、CRC、报头、三种优化模式和 0–255 B（摘要 `0xCE7D839B6343B31C`）。
-- RadioLib 7.8.1 在 327,680 个用例的网格中，于 31.25、62.5、125、250 和 500 kHz 下一致。其余五种带宽下
-  RadioLib 对符号时间取整，最大差值为 7.8 kHz 下的 359,730 µs。固件只用 125 kHz。
-  [日志](../../logs/test/iteration-054-rf-airtime-airtime-crosscheck.log)
-
-<a name="airtime-accounting"></a>
-
-## 空口时间核算
-
-`RadioDriver::transmit` 是通往 SET_TX 的唯一路径。它先询问
-[空口时间账户](../../src/common/radio/airtime_accountant.h)，因此所有报文都计入，包括在后续帧中重发的 DATA。
-被拒绝的发射返回 `txAirtimeRefused`，链路记录 `airtime_refused`，射频不受影响。
-
-- **限值。** 配置为每个角色给出最多两项限值：占空比窗口内的发射时间，以及驻留窗口内的信道占用。
-- **令牌桶。** 窗口长于一分钟时，账户按恒定速率 $`(D-b)/H`$ 累积空口时间，$`D`$ 为窗口 $`H`$ 内的限额，最多存 $`b`$，即本角色最长报文的空口时间加 2 秒发射看门狗时间。
-  每个报文在开始前全额计入。速率为偏快的时钟留 100 ppm 余量。因此无论复位多少次，任一窗口内的空口时间都不超过 $`D`$。[证明（英文）](../research/README.md#airtime-account)
-- **滚动账户。** 窗口更短的驻留规则，或限额小于 $`b`$ 时，使用 64 个桶。报文计入其结束时刻所在的桶，求和取 65 个桶，因此可能提前拒绝发射。
-- **预留时间。** 发送报文前，驱动预留其标称空口时间和 2 秒发射看门狗时间。确认报文没有开始发射时，退回预留。
-- **计入时间。** 收到 TX_DONE 并进入待机后，驱动计入从启动调用到待机的时间，下限为标称空口时间，上限为预留时间。
-  超时或发射状态不确定时，保留全部预留，因此 `tx_us` 中每个这样的报文最多可含 2 秒并未发射的时间。实际射频时长未实测（NOT MEASURED，ADR-094）。
-- **帧。** 网关为一个 Beacon 准入，客户端为一个 DATA 准入，各加 2 s 看门狗预留。
-  时间不足时网关跳过该网格点，客户端保留记录。每个报文发送时，账户仍会检查。
-- **复位。** 复位会丢失历史。令牌桶从空开始，第一个报文要等到累积出其空口时间和 2 秒预留。
-  1 % 时，满长 Beacon 需 347 秒，SF7 至 SF10 的 32 B DATA 需 233 至 311 秒。滚动账户启动时计入全部限值。
-- **更新后的首次启动。** 空口 v8 及更早的镜像核算方式不同。空口 v8 显示同一版本 `0.4.0-alpha.1`，因此须查看 `STATUS` 中的 `protocol`。这类板卡发射过之后，应先让射频静默一个窗口，再让新固件发射。
-
-`AIRTIME` 行报告计入的时间（`tx_us`）、已开始帧的最坏发射时间（`reserved_tx_us`）、其日程时间（`calendar_us`）、
-`refused`、`frames_deferred`、`available_us` 和 `airtime_wait`。显示屏显示 `AIR WAIT`。
-没有可用空口时间时，`RF_PROFILE` 仍可能显示 `tx_allowed=1`。
-
 <a name="schedule-feasibility"></a>
 
 ## 调度可行性
@@ -136,6 +72,26 @@ SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是
 网关和客户端分别检查包空口时间加 2 s 看门狗预留。准入错误为
 `schedule_invalid_network`、`schedule_gateway_frame_exceeds_access_rule` 或
 `schedule_client_frame_exceeds_access_rule`。
+
+<a name="airtime-accounting"></a>
+
+## 空口时间核算
+
+所有报文（包括重发）都经 `RadioDriver::transmit` 及其[空口时间账户](../../src/common/radio/airtime_accountant.h)
+进入 SET_TX。限额不足时返回 `txAirtimeRefused` 并记录 `airtime_refused`，射频保持原状。
+
+| 规则 | 核算方法 |
+|---|---|
+| 角色限值 | 最多两项，占空比和信道驻留。 |
+| 令牌桶 | 窗口长于一分钟时按 $`(D-b)/H`$ 累积，给偏快时钟留 100 ppm 余量。$`D`$ 为窗口 $`H`$ 的限额，容量 $`b`$ 为该角色最长报文加 2 秒发射看门狗时间。发射前扣除，多次复位后任一窗口仍不超过 $`D`$。[证明（英文）](../research/README.md#airtime-account) |
+| 滚动账户 | 驻留窗口更短或限额小于 $`b`$ 时使用 64 个桶，在报文结束时计入，汇总 65 个桶，因此可能提前拒绝。 |
+| 预留与实际扣除 | 预留标称空口时间加 2 秒。确定未开始发射才退回。TX_DONE 并进入待机后，计入从启动调用到待机的时间，以标称时长为下限、预留为上限。超时或状态不明则保留全部预留，`tx_us` 可含 2 秒未发射的时间（ADR-094）。实际射频时长未实测（NOT MEASURED）。 |
+| 帧准入 | 网关检查一个 Beacon，客户端检查一个 DATA，各加 2 s 预留。时间不足时网关跳过格点、客户端保留记录。发送时再查一次。 |
+| 复位 | 清除历史，滚动账户从计入全部限额开始，令牌桶从空开始。1 % 下，满长 Beacon 需等 347 秒，SF7 至 SF10 的 32 B DATA 需等 233 至 311 秒。 |
+| 从空口 v8 或更早版本更新 | 旧版核算方式不同。空口 v8 也报告 `0.4.0-alpha.1`，须看 `STATUS` 中的 `protocol`。已发射的旧板需先静默一个窗口，再用新固件发射。 |
+
+`AIRTIME` 报告计入时间（`tx_us`）、已启动帧的最坏发射时间及日程时间（`reserved_tx_us`、`calendar_us`），
+以及 `refused`、`frames_deferred`、`available_us` 和 `airtime_wait`。`RF_PROFILE` 为 `tx_allowed=1` 时，屏幕仍可能显示 `AIR WAIT`。
 
 <a name="beacon-pacing"></a>
 
@@ -211,3 +167,42 @@ Beacon 改用 SF10 时约需 1.8 倍时间。这些门限未在本板卡上测�
 超过 2 秒超时的发射全额计入。DIO1 中断只保存时间戳。
 收发切换、SF 切换、中断延迟、BUSY 时间和漂移均未实测（NOT MEASURED）。
 [时隙时序](SCHEDULED_LINK.md#schedule-timing) · [测量步骤（英文）](../en/EXPERIMENT_PROCEDURES.md#p3-check-slot-timing)
+
+<a name="airtime-engine"></a>
+
+## 空口时间计算
+
+[`include/lora_airtime.h`](../../include/lora_airtime.h) 计算空口时间，范围为载荷 0–255 B、SF5–SF12、
+SX1262 的十种 LoRa 带宽、CR 4/5–4/8、任意前导长度、CRC 开关、显式或隐式报头，
+以及自动（符号不短于 16.384 ms）或强制的低速率优化。计算依据 SX1261/2 数据手册第 6.1.4 节和 AN1200.13，
+SF5 和 SF6 使用 6.25 个同步符号且不含“+8”项。每种带宽都是 500 kHz 除以整数，因此结果均为整微秒。
+
+主机上有两项独立计算作为核对：
+
+- `tools/lora_airtime.py` 使用有理数运算，在 3,932,160 个点上一致：SF5–SF12、10 种带宽、CR 4/5–4/8、
+  前导 1、8、12 和 65535、CRC、报头、三种优化模式和 0–255 B（摘要 `0xCE7D839B6343B31C`）。
+- RadioLib 7.8.1 在 327,680 个用例的网格中，于 31.25、62.5、125、250 和 500 kHz 下一致。其余五种带宽下
+  RadioLib 对符号时间取整，最大差值为 7.8 kHz 下的 359,730 µs。固件只用 125 kHz。
+  [日志](../../logs/test/iteration-054-rf-airtime-airtime-crosscheck.log)
+
+<a name="sources"></a>
+
+## 出处
+
+文件于 2026-12-12 从监管机构或标准组织取得，并于 2026-12-26 与本页再次核对。印度尼西亚的部长决定为扫描件，表格内容从页面图像读取。
+2026-12-26 未能打开 EUR-Lex 页面，其第 48 项和一小时占空比定义改与修订决定 (EU) 2025/105 的文本核对。
+2026-12-31 表中所有文件（包括 EUR-Lex 页面）均可打开，限值与表格一致。
+
+| 配置 | 限值 | 文件与条款 |
+|---|---|---|
+| `ID_920_923` | 频段、信道宽度、EIRP、占空比 | Keputusan Menteri Komunikasi dan Informatika Nomor 05 Tahun 2024, Lampiran, Bab II angka 6, Tabel 1 nomor 2：End Node/SS ≤ 100 mW EIRP，Gateway/BS ≤ 400 mW EIRP，≤ 250 kHz，Uplink ≤ 1 %，Downlink ≤ 1 %。[postel.go.id](https://www.postel.go.id/downloads/39/20250208100940-kepmen_2024-05_standar_teknis_perangkat_LPWAN.pdf) |
+| `ID_920_923` | 占空比统计窗口 | 同一决定，Bab III angka 3 huruf c 引用 ETSI EN 300 220-1。V3.1.1 (2017-02) 第 5.4.1 和 5.4.2 条：除非另有规定，为 1 小时。[etsi.org](https://www.etsi.org/deliver/etsi_en/300200_300299/30022001/03.01.01_60/en_30022001v030101p.pdf) |
+| `ID_920_923` | 类别许可 | PM 2/2023 Pasal 11 要求使用满足技术标准的已认证设备。PM 2/2025 Pasal I angka 2 替换附件，Lampiran II bagian II nomor 2 保留 920–923 MHz 一行。[PM 2/2023](https://jdih.komdigi.go.id/storage/files/1683195383-Salinan_PM_Kominfo_Nomor_2_Tahun_2023_Tanpa_Paraf_TTE.pdf) · [PM 2/2025](https://www.postel.go.id/downloads/40/20250208094700-permen_2025-02_perubahan_PM_Izin_Kelas_BN.pdf#page=12) |
+| `US_FCC_15_249` | 频段、场强 | 47 CFR (10-1-25 Edition) 15.249(a) 和 (c)：902–928 MHz，3 m 处 50 mV/m。远场中 EIRP = (E·d)²/30 = 0.75 mW = −1.25 dBm，向下取整为 −1.3 dBm。该换算不是法规原文，合规以场强测量为准。[§ 15.249](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-249.pdf) |
+| `US_FCC_15_249` | 其他限值 | § 15.249 未单独规定信道宽度、传导功率、驻留、占空比、跳频或先听后说（LBT）限值。§ 15.249(d) 规定带外发射。两种美国方案的设备授权：[§ 15.201](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-201.pdf)(b) |
+| `US_FCC_15_247_FHSS` | 信道数、驻留、宽度、功率、天线 | § 15.247(a)(1)(i)：20 dB 带宽小于 250 kHz 时，至少 50 个信道，20 秒内每信道 0.4 秒；250 kHz 至 500 kHz 时，至少 25 个信道，10 秒内 0.4 秒。§ 15.247(b)(2) 和 (b)(4)：至少 50 个信道时传导功率 1 W，天线增益超过 6 dBi 时逐 dB 降低。[§ 15.247](https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol1/pdf/CFR-2025-title47-vol1-sec15-247.pdf) |
+| `EU_868_SRD` | 频段、功率、接入 | 欧盟决定 2006/771/EC 附件表 2 第 48 项：868–868.6 MHz、25 mW ERP，以及 1 小时内 1 % 占空比方案。按偶极子增益 2.15 dB 换算，25 mW ERP 为 16.1 dBm EIRP，向下取整。[EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02006D0771(01)-20250123) |
+
+**ANALYTICAL。** SF9 的 237 B Beacon 用时 1.168 秒。SF10 的 113 B DATA 用时 1.108 秒。
+两者均超过 § 15.247(a)(1)(i) 的 0.4 秒，因此仅靠跳频也不能使其获准。§ 15.247(a)(2) 的数字调制方案要求
+实测 6 dB 带宽至少 500 kHz，BW125 不满足。
