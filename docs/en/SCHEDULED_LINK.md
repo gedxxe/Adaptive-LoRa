@@ -397,35 +397,22 @@ a full Beacon and reserve take about 347 s to earn at 1 %, visible as
 
 ## Integration
 
-Run `Esp32Firmware` on the supported Heltec board and call its `setup()` and
-`loop()` from one task. Pin the commit, the build flags, the dependencies
-and the partition table. Another board needs its own radio and flash
-validation. [ESP32 adapter](../../src/app/esp32_firmware.h) ·
-[Build options](CONFIGURATION.md#build-options)
+Call `Esp32Firmware::setup()` and `loop()` from one task on the supported
+Heltec board. Pin the commit, flags, dependencies and partition table, and
+validate radio and flash separately for other boards.
+[ESP32 adapter](../../src/app/esp32_firmware.h) · [Build options](CONFIGURATION.md#build-options)
 
-1. Provision the Clients with workload `application`, and the same network
-   settings on every board. The record header takes 6 B of the payload
-   ceiling, so 32 B leave 26 B for the application. Record delivery is on by
-   default, and a Gateway accepts Clients of either delivery mode. [Configuration](CONFIGURATION.md#delivery-mode)
-2. Define a versioned binary payload with byte order, units, sampling time
-   and a stable measurement ID. Submit it with
-   `Esp32Firmware::submitPayload` from the firmware loop. A sampling task
-   passes its bytes to that loop through its own synchronized buffer. The
-   Client queue holds eight records, and one record goes out per slot. The newest one and the older ones take turns. Call
-   `Esp32Firmware::setNextSampleAt` with the time of the next sample in
-   microseconds of the board clock. 0 means that it is not known.
-   When you give up a refused sample, call `Esp32Firmware::skipSample` once, or
-   `Esp32Firmware::holdSample` with its bytes if it may still use the next slot.
-   [Payload boundary](../../src/app/payload_port.h)
-3. Attach a `RecordSink` on the Gateway before `setup()`. Without
-   it the Gateway
-   acknowledges a record when its metadata line enters the serial log. The
-   measurement is not stored. The bytes are valid only during the callback,
-   so copy them.
-4. Test the receiver on the host first, with the cases in
-   [Connect an application](OPERATIONS.md#connect-an-application). Callback
-   and flash times on the board are NOT MEASURED.
-   [Open bench work](../agents/STATE.md)
+| Interface | Contract |
+|---|---|
+| Client provisioning | Use `application` workload and common network settings. The 6 B header leaves 26 B at a 32 B ceiling. Record delivery is the default. [Delivery modes](CONFIGURATION.md#delivery-mode) |
+| `Esp32Firmware::submitPayload` | Call from the firmware loop. Pass samples from another task through a synchronized buffer. Use a versioned binary payload with byte order, units, sampling time and stable measurement ID. The queue holds eight records and sends one per slot, newest and stored records in turns. |
+| `Esp32Firmware::setNextSampleAt` | Time of the next sample in board-clock microseconds, or 0 if unknown |
+| `Esp32Firmware::skipSample`, `Esp32Firmware::holdSample` | Call `skipSample` once when giving up a refused sample, or pass its bytes to `holdSample` if it may still use a slot. [Payload boundary](../../src/app/payload_port.h) |
+| Gateway `RecordSink` | Attach before `setup()` and copy any bytes needed after the callback. Without a sink, enqueuing the serial metadata acknowledges the record and leaves the sample unstored. |
+
+Test the receiver with the [host integration cases](OPERATIONS.md#connect-an-application)
+first. Callback and flash time on boards are NOT MEASURED.
+[Open bench work](../agents/STATE.md)
 
 | Submit result | Meaning and action |
 |---|---|
@@ -488,33 +475,29 @@ durable storage (`app_persisted`).
 | `DUPLICATE` | Yes | An earlier copy was handled. If the application refused this record in its last offer, the Gateway counts it now, as accepted and stored. |
 
 A boolean `Receiver` maps `true` to `ACCEPTED` and `false` to `REFUSED`.
-The Beacon carries the same ACK for acceptance and permanent refusal. Both
-give the Client the link result `ACCEPTED` and count as `delivered` in its
-queue. The Gateway reports permanent refusals separately from acceptance and
-persistence. The record filter acknowledges a repeat after a lost ACK while it
-remembers the record. Its memory is cleared on Gateway reset.
-For a durable record, return `PERSISTED` only after the commit. If the commit
-takes too long for the callback:
+The Client reports `ACCEPTED` and counts `delivered` on a positive ACK
+regardless of permanent refusal or acceptance. The Gateway tracks those
+outcomes separately. Its filter acknowledges repeats while it remembers
+their IDs, and loses that memory on reset.
 
-1. Copy the record to a bounded buffer and return `REFUSED`.
-2. Commit it outside the callback, with its measurement ID.
-3. When the same measurement ID is offered again, return `DUPLICATE` only if
-   its commit is confirmed, else `REFUSED`.
+For durable storage, return `PERSISTED` after commit. If storage takes
+too long inside a DATA slot, [commit outside the callback](OPERATIONS.md#connect-an-application)
+using a bounded buffer, `REFUSED` followed by `DUPLICATE` only after
+a confirmed commit. A plain `ACCEPTED` for RAM-only data acknowledges
+retries even though a Gateway reset can lose the sample. Measure the
+maximum callback time with `worst_sink_us`.
 
-The link retries eligible records in later slots. The application on the Client
-submits each sample once. Do not return
-`ACCEPTED` for a record that is only in RAM: the duplicate filter then
-acknowledges every repeat, and a Gateway reset loses the record. The
-callback runs inside the DATA slot, and `worst_sink_us` reports its longest
-time.
+The Gateway offers at most one authenticated DATA per Client per frame.
+Sealed bytes stay fixed during TX. The Client submits each sample once,
+and the link handles retries. A new submission creates a new record.
+There is no order across Clients.
 
-Within a frame the Gateway passes at most one authenticated DATA packet per Client to the application.
-Once sealed, that packet carries the same bytes through transmission. Without the flash queue the Client
-normally keeps one record. A new sample can replace it while it waits for an ACK, and a Client reset
-loses it. The record can retry after `MISSING` or `UNKNOWN` until it reaches eight attempts.
-A `NOT_ADMITTED` result drops an oversized record from the RAM queue. The flash queue retains that record
-and tries it again in later slots, also after a reset. A later submission of the same sample creates a new record. The link gives
-no order across Clients.
+| Client result or event | RAM queue | Flash queue |
+|---|---|---|
+| New sample while an ACK is pending | Can replace the usual sole record | Retains accepted records until ACK |
+| `MISSING` or `UNKNOWN` | Retry until eight attempts | Retry eligible records in later slots |
+| `NOT_ADMITTED` | Drop the oversized record | Retain for later slots or after reset |
+| Client reset | Lose the pending record | Preserve records |
 
 ### Bounded queue and duplicate filter
 
