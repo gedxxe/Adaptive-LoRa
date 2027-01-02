@@ -550,9 +550,12 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-   A capture makes its folder even if a port does not open. For a second try use a new folder name in both commands.
-   With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6` the first command begins with
-   `python tools/capture_bench.py --gateway COM5 --client COM6`. A normal run prints nothing until it ends with `Capture COMPLETE`. `Capture ERROR` names the cause.
+   With `GATEWAY_PORT` = `COM5` and `CLIENT_PORT` = `COM6`, the first command
+   begins with `python tools/capture_bench.py --gateway COM5 --client COM6`.
+   Expect silence until `Capture COMPLETE`. Then run the join command.
+   If you see `Capture ERROR`, read its cause first. The capture creates a
+   folder even if a port fails to open. Use a new folder name in both
+   commands when retrying.
 
    To watch the Beacons and the DATA while the capture runs, open a second window. Ctrl+C ends only this view.
    Windows PowerShell:
@@ -578,11 +581,12 @@ Rotation Mode caps the span at 16 frames. A pacing gap can extend past the span.
    requests at its end. `app_accepted` must equal the number of `V11_DATA_RX` lines before it
    with this `session` and `fresh=1`.
 
-Keep `run1`. The `.chunks.jsonl` file of each board has the time of each piece of its log, so the time from the BOOT line to the
-first `STATUS` line can be calculated later.
-
-Do not score this run: it contains the resets. For the scored runs see
-[Score a hardware acceptance run](#score-a-hardware-acceptance-run).
+   If the count differs, keep both logs and check for a missing line or
+   another session before counting the run as a pass.
+6. Keep `run1` as the first-delivery capture. The two `.chunks.jsonl` files
+   let you calculate the time from BOOT to the first `STATUS` later.
+   This run contains the startup resets. Use a separate capture to
+   [score hardware acceptance](#score-a-hardware-acceptance-run).
 
 `probe` queues one extra test sample on the Client and answers
 `SECURE_PROBE` with `result=queued`. `busy` means that the radio or a mode
@@ -840,6 +844,15 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
+Expect `Capture COMPLETE` before joining. Keep the raw files under
+their original names with the filled
+[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) and the image hash.
+If the capture stops early, [score the recovered prefix](#score-an-incomplete-capture).
+If it finishes with a port gap, keep it for diagnosis and repeat the run
+for acceptance.
+
+### Capture files and interruptions
+
 The capture stores each board's raw serial bytes and receipt times. Every 60 s it
 atomically replaces `capture.json` with the current stream counts and reset pulses.
 The capture sends `status` at the start, then requests `health` and `status` after
@@ -852,8 +865,7 @@ If a board loses its USB power, its port closes. The capture goes on with the ot
 boards and opens the port again when the board is back. Use the same USB socket and
 check that the port name is the same. `gaps` in `capture.json` holds the times. If the port
 closed in the middle of a line, the capture ends that line with `,capture=cut`. Such a run
-can be joined. A completed capture with a port gap is invalid for acceptance. Keep the files and names as written. Add the filled
-[run record](../../logs/test/RUN_RECORD_TEMPLATE.md) with the image hash.
+can be joined. A completed capture with a port gap is invalid for acceptance.
 
 `capture_join.py` produces one row per Client `V11_DATA_TX` start. It joins Gateway evidence by
 session, frame, slot, Client and boot. A complete open summary can support `lost_open` when no

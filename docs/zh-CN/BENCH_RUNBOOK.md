@@ -478,9 +478,10 @@ pio device monitor --port COMx --baud 115200
    python tools/capture_join.py "$HOME/alora-private/run1" --out "$HOME/alora-private/run1/frames.csv"
    ```
 
-   即使端口未能打开，采集工具也会创建目录。重试时在两条命令中使用新的目录名。
-   当 `GATEWAY_PORT` 为 `COM5`、`CLIENT_PORT` 为 `COM6` 时，第一条命令以
-   `python tools/capture_bench.py --gateway COM5 --client COM6` 开头。正常运行在结束前没有输出，结束时显示 `Capture COMPLETE`。`Capture ERROR` 会给出原因。
+   若 `GATEWAY_PORT` 为 `COM5`、`CLIENT_PORT` 为 `COM6`，首条命令以
+   `python tools/capture_bench.py --gateway COM5 --client COM6` 开头。
+   正常采集在结束前不输出任何内容，看到 `Capture COMPLETE` 后再运行合并命令。
+   如果出现 `Capture ERROR`，请先查看原因。即使端口未打开，工具也会创建目录，重试时在两条命令中使用新目录名。
 
    采集期间要查看 Beacon 和 DATA，打开第二个窗口。Ctrl+C 只结束此查看。Windows PowerShell：
 
@@ -501,9 +502,9 @@ pio device monitor --port COMx --baud 115200
 5. 对照 `gateway.log` 中最后一条 `event=DELIVERY`。采集工具在结束时请求这条日志。
    `app_accepted` 必须等于它之前该 `session` 中 `fresh=1` 的 `V11_DATA_RX` 行数。
 
-保留 `run1`。每块板的 `.chunks.jsonl` 文件记录日志各段的时间，因此可以之后计算从 BOOT 行到首条 `STATUS` 行的时间。
-
-这次运行含有复位，不要评分。评分运行见[硬件验收评分](#score-a-hardware-acceptance-run)。
+   计数不符时，保留两份日志，查明是否有日志缺失或会话变化，再判定是否通过。
+6. 保留首次交付采集 `run1`。可用两块板的 `.chunks.jsonl` 文件计算从 BOOT 到首条 `STATUS` 的时间。
+   此次采集包含启动复位。另行采集，按[硬件验收评分](#score-a-hardware-acceptance-run)操作。
 
 `probe` 在客户端上额外排入一个测试样本，返回 `SECURE_PROBE`（`result=queued`）。`busy` 表示射频或模式切换阻止了闪存写入，
 `store_failed` 表示闪存未能存入该样本，请重试。使用测试样本的客户端通常返回 `queue_full`，链路正常时也是如此：它每 10 s 产生一个样本，发出的时隙可能少于产生的样本。由应用提供样本的客户端使用 `"workload": "application"`，
@@ -723,6 +724,13 @@ python tools/capture_join.py "$HOME/alora-private/run2" --out "$HOME/alora-priva
 python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private/run2/frames.csv"
 ```
 
+看到 `Capture COMPLETE` 后再合并。保留原始文件和文件名，附上填写好的
+[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
+采集提前结束时，可[对保留的前缀评分](#score-an-incomplete-capture)。
+采集完成但有端口缺口时，保留该次数据供诊断，并重新采集用于验收。
+
+### 采集文件与中断
+
 采集保存每块板的原始串口字节和接收时间。采集工具每 60 s 原子替换 `capture.json`，记录各数据流的计数和复位脉冲。
 工具在开始时发送 `status`，在测量窗口结束后请求 `health` 和 `status`。Ctrl+C、POSIX 的 SIGTERM、Windows 的 Ctrl+Break 或关闭控制台事件请求提前停止。
 正常提前停止时，工具关闭端口，写入 `INTERRUPTED`、最终计数和校验和，并以代码 130 退出。强制终止时会保留最后一次写入的 `RUNNING` 记录。
@@ -730,8 +738,6 @@ python tools/bench_acceptance.py "$HOME/alora-private/run2" "$HOME/alora-private
 板卡失去 USB 供电时，其端口关闭。采集继续记录其他板卡，并在该板恢复后重新打开端口。使用同一个 USB 插口，并确认端口名未变。
 `capture.json` 中的 `gaps` 记录时间。如果端口在一行中间关闭，采集工具以 `,capture=cut` 结束该行。
 这样的运行可以合并。带有端口缺口的已完成采集不符合验收要求。
-保留原始文件和文件名。附上填写好的[测试记录](../../logs/test/RUN_RECORD_TEMPLATE.md)和镜像哈希。
-
 `capture_join.py` 为每次客户端 `V11_DATA_TX` 开始发送保留一行，按会话、帧、时隙、客户端和启动号合并网关证据。
 若开放区汇总完整且没有匹配的接收行，可标为 `lost_open`。`unknown` 表示网关证据不完整。
 评分器检查原始日志和合并 CSV，回放工具用网关日志核对自适应模式的表。
@@ -801,6 +807,8 @@ python tools/bench_queue.py "$HOME/alora-private/reset-runs.json" --out "$HOME/a
 - 在 `reset-queue` 中创建 `STOP` 文件可暂停队列。当前步骤结束后队列才停止。准备继续时删除该文件。
 - 暂停或进程丢失后，使用同一个计划文件和输出目录重新运行原命令。保留计划内容。队列会跳过已完成的步骤，并等待仍在运行的步骤。
   需要重新采集时，队列使用带 `-retry1`、`-retry2` 等后缀的新目录。旧目录会保留，后续步骤使用已完成的采集。
+
+<a name="score-an-incomplete-capture"></a>
 
 ### 对不完整采集评分
 
