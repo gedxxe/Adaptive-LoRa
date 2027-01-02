@@ -4,6 +4,8 @@ Start with the archived rows to verify a result, or use the recorded commit to r
 
 [Report](README.md) · [Claims](CLAIMS.md) · [Study plans](../../tools/experiments/configs/STUDY_PLANS.md) · [Engine reference](../../tools/experiments/engine/README.md) · [Paper reproduction](../../REPRODUCE.md)
 
+<a name="current-capacity-and-figure-checks"></a>
+
 ## Current capacity, claims and figure checks
 
 | Result | Command | Expected output |
