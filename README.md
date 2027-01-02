@@ -24,7 +24,7 @@ A *span* is the 2 to 32 frames, or 15 to 240 s, covered by one Beacon. Sending B
 
 Open slots at the end of a frame serve Clients without an assigned slot. Adaptive Mode also provides an SF10 *rescue slot* for a Client that has been missing Beacons, subject to the timing and airtime rules. The last Beacon the Client heard tells it when the rescue slot is available. [Open and rescue slots](docs/en/SCHEDULED_LINK.md#rescue-slot)
 
-The default flash queue holds up to eight readings. A Client keeps each queued reading until it is acknowledged. New readings take priority, while regular turns outside the rescue slot give older readings a chance to go through. An application that needs only the newest reading can use the one-place queue. [`LATEST_VALUE` and queue rules](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)
+The default flash queue holds up to eight records. A Client keeps each queued record until it is acknowledged. New samples take priority, while regular turns outside the rescue slot give older records a chance to go through. An application that needs only the newest reading can use the one-place queue. [`LATEST_VALUE` and queue rules](docs/en/SCHEDULED_LINK.md#bounded-queue-and-duplicate-filter)
 
 The firmware and the model share the code for packet sizes, slot tables, SF and airtime. A replay can therefore check whether the Gateway chose the same slots as the host code. The research report gives the scheduling algorithms, the analytical bound on waiting for a slot and the comparison with prior work. [Scheduling rules](docs/research/README.md#5-adaptive-schedule) · [Waiting bound](docs/research/README.md#bound-on-the-wait) · [Prior work](docs/research/README.md#what-is-new)
 
@@ -34,7 +34,7 @@ The firmware and the model share the code for packet sizes, slot tables, SF and 
 
 Plan 9 compared wire v11 with *static TDMA*, which assigns fixed slots before operation. The baseline was tuned for each network using the initial links and reporting periods. Wire v11 uses one rule across all networks and learns those inputs during operation. The baseline can repeat packets without acknowledgment and release readings after sending them. The code and recorded logs call it the calendar.
 
-The confirming study (`MODEL`) ran 20 unseen networks with 40 to 128 Clients and 24 paired seeds per network. The networks combined drifting links, higher receiver thresholds, burst interference and extra Beacon losses. The scenarios, seeds and verdict rule were set before the run. Each Client had the same transmit-time limit as the Gateway in its network.
+The confirming study (`MODEL`) ran 20 unseen networks with 40 to 128 Clients and 24 paired seeds per network. The networks combined drifting links, higher receiver thresholds, burst interference and extra Beacon losses. The scenarios, seeds and verdict rule were set before the run. Each Client had the same airtime limit as the Gateway in its network.
 
 Data age measures how long ago the newest received reading was taken, in units of that Client's reporting period. The table gives the geometric mean of paired age ratios, with equal weight for each network. A ratio above 1 means older data with wire v11.
 
@@ -47,7 +47,7 @@ Data age measures how long ago the newest received reading was taken, in units o
 
 With the default queue, wire v11 had older data than static TDMA in 18 networks. The other two were undecided. It delivered 45.3 % of readings against 58.7 % for static TDMA, and the delivered readings arrived at a mean age of 481 s against 64 s. With the newest reading only, wire v11 had younger data in two networks, older data in 14 and an undecided result in four. [Full Plan 9 results and intervals](docs/research/README.md#wire-v11-in-unseen-networks-plan-9)
 
-Weak links matter because a Client that misses the Beacon loses the slots granted for that span. Static TDMA can keep its slots for up to 2 h after one synchronization. The confirming study measured the combined effect. Later development runs identified contributions from SF9 Beacon losses and rescue-slot collisions. [Follow-up runs](logs/test/iteration-095-weak-client-cause.md)
+Weak links matter because a Client that misses the Beacon loses the slots granted for that span. In the model, a static TDMA Client can keep its slots for up to 2 h after receiving a sync. The confirming study measured the combined effect. Later development runs identified contributions from SF9 Beacon losses and rescue-slot collisions. [Follow-up runs](logs/test/iteration-095-weak-client-cause.md)
 
 The report also covers stable networks, where the gap was smaller and the direction depended on the network, and development runs in which tuned pure ALOHA kept data younger while delivering fewer readings. It documents the comparisons with earlier formats and the costs of the queue and planner rules. [Development results](docs/research/README.md#wire-v11-development-results) · [Stable networks and ALOHA](docs/research/README.md#wire-v11-in-the-networks-of-plan-7) · [Earlier comparisons](docs/research/README.md#joint-disturbances-plan-8) · [Claims and evidence](docs/research/CLAIMS.md)
 
@@ -81,9 +81,9 @@ The first result should be 1.8126 [1.7420, 1.8859]. For the other paper results 
 
 <a name="mode-comparison"></a>
 
-### Two modes
+### Build modes
 
-Adaptive Mode is the default. Rotation Mode (`heltec_rotation`) uses the same packet format and security, and gives each Client one slot in registry order. It uses no announced reading times, compact list or rescue slots and serves as the baseline for board tests. [Rules of both modes](docs/en/SCHEDULED_LINK.md#slot-selection)
+Adaptive Mode is the default. Rotation Mode (`heltec_rotation`) uses the same packet format and security, and gives each Client one slot in registry order. It uses no announced reading times, compact list or rescue slots and serves as the baseline for board tests. Static TDMA (`heltec_static_tdma`) uses a plan in flash for comparison tests. [Rules of both modes](docs/en/SCHEDULED_LINK.md#slot-selection)
 
 ![Example of slot tables in Rotation and Adaptive Mode with eight Clients, and of a list with twelve](docs/research/figures/adaptive-slots.svg)
 

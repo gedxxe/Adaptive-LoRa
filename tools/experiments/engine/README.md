@@ -57,12 +57,12 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `tx_watchdog_reserve` | `1` keeps the 2 s of the TX watchdog free at every frame and packet admission, as the firmware does | `0` |
 | `aloha_delay_max_s` | Upper bound on uniform wait before each ALOHA attempt, from sample generation for the first one, in seconds. `period` uses each Client's configured period and `0` sends on generation. | `period` |
 | `aloha_sends`, `aloha_gap_s` | Sends of each sample, 1 to 16, and the seconds from one send to the next, 1 to 86400. Each send has its own random wait. A newer sample replaces the ones that are left. `ALOHA` only. | `1`, `60` |
-| `aloha_slotted` | `1` adds the paced sync Beacon of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
+| `aloha_slotted` | `1` adds the paced sync of `FIXED_TDMA`. A Client that has heard one within an hour starts its packets on a common grid of slots, the others send without slots. No ACK. `ALOHA` only. | `0` |
 | `aloha_sense` | 0 to 1. Carrier sense: a Client that hears a packet of another Client tries again after a random 0.05 to 2.05 s. The value is the probability that a pair of Clients hears each other, drawn once for each pair. Sensing is ideal: it takes no time and misses nothing. `ALOHA` only, without `aloha_slotted`. | `0` |
 | `aloha_sf`, `capture_db` | 7 to 10, and the capture margin | Largest SF any Client needs, `6` |
 | `fixed_repeats` | 0 to 15. A Client repeats its sample in up to this many of its next own slots, without an ACK. A newer sample replaces it. At an airtime limit the Client repeats only if the limit then also allows its next periodic sample. `FIXED_TDMA` only. | `0` |
 | `fixed_weight` | 0 to 1. A Client gets slots in proportion to its report period to the power of minus this value, 0.5 for the square root. 0 gives all Clients the same number. `FIXED_TDMA` only. | `0` |
-| `fixed_phase` | `1` gives the calendar each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `2` also plans each slot at a time at which the Client has the airtime for it. With `1` the plan counts frames only, and a Client can lose a slot because its airtime is used up. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
+| `fixed_phase` | `1` gives static TDMA each sampling time before the run. Each slot goes to the sample that waits longest in periods, then to repeats. `2` also plans each slot at a time at which the Client has the airtime for it. With `1` slot allocation counts frames only, and a Client can lose a slot because its airtime is used up. `FIXED_TDMA` with periodic traffic only, without `v8_fixed_gated`. | `0` |
 | `fixed_plan_ppm` | With `fixed_phase=2`, the largest share of the time that the plan gives to one Client, also if its limit is looser. 0 uses the limit. | `0` |
 | `fixed_dense` | `1` uses frames of 7.5 s without empty time: room for the sync only in frames with a sync, and more than one slot of a Client in a frame. `FIXED_TDMA` only, without `fixed_phase` and `v8_fixed_gated`. | `0` |
 | `fixed_sync_s` | 0 to 3600 s, the smallest distance of two syncs. An airtime limit can make it longer. `fixed_dense` only. | `0` |
@@ -74,16 +74,16 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 | `fixed_link_step` | 0 to 3. SF steps added to the lowest SF that has 3 dB of margin on the initial link, up to SF10. `FIXED_LINK` only. | `0` |
 | `energy_tx_ma`, `energy_rx_ma`, `energy_v`, `energy_source` | Currents, voltage and their citation. There are no default values. | Empty |
 | `frame_format` | `v10` (span table with all five parts on), `v9` (historical span configuration), `v8` (Beacon and DATA) or `handshake` (earlier-format model baseline) | `handshake` |
-| `v8_fixed_gated` | `1` limits fixed TDMA to frames with a received sync Beacon. Either fixed arm can send in the first accepted sync frame. By default the static table runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
+| `v8_fixed_gated` | `1` limits static TDMA to frames with a received sync. Either static TDMA arm can send in the first accepted sync frame. By default the static table runs every 15 s. Unlimited Clients can use a valid time reference after a missed sync. Airtime-limited Clients pause until the next accepted sync after any missed scheduled sync. Requires wire v8 and `FIXED_TDMA`. | `0` |
 | `v9_frames_min`, `v9_frames_max` | Set the v9 or v10 table span bounds between 1 and 32 frames. Idle frames after the table can extend the Beacon interval. | `2`, `32` |
 | `v9_repeat` | `0` gives each table entry only one slot, without repeats in later frames of the span. | `1` |
 | `v9_order` | `index` uses the age index. `request` orders known due samples by due time and other Clients by revisit wait. Both prioritize forced service. | `index` |
-| `v9_open` | `0` disables open access while retaining the two reserved slots in the layout. | `1` |
+| `v9_open` | `0` disables open access while retaining the two reserved open slots in the layout. | `1` |
 | `margin` | `1` weighs each answer and each loss in the SF correction by the SNR margin (`ds::linkAnswer()` with a width of 1 dB). For both span formats, as are the next four switches. | `0` in v9, `1` in v10 |
 | `dead_span` | `1` acts when three announced samples and no other Client in the table are answered. The polls of that span are taken back, except for Clients received in an open slot. After two such spans in a row the polls count again. The unanswered polls of one Client under one Beacon count as one. | `0` in v9, `1` in v10 |
 | `list` | `1` allows the compact list of Clients with a common period or with turns, if the ordinary table leaves known demand out or most Clients announce nothing. The guard of a slot covers the time since the Beacon. Without an announcement an empty poll counts as a loss after 3 expected samples, and the rate follows the mean interval. | `0` in v9, `1` in v10 |
 | `irregular` | `1` marks Clients that announce no next sample. The fast ones get steady slots, at least 0.15 expected samples apart and in at most 60 % of the time and 90 % of the slots. The others use open slots, 2.5 for each expected sample. | `0` in v9, `1` in v10 |
-| `rescue` | `1` replaces the two reserved slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved slots only up to 480 s. `2` gives every 3rd frame, up to 4 h after the last Beacon, and a Client sends there with a chance of 1 in 8 (ADR-121). `3` lets the Beacon tell with three more bits whether the slot comes in each frame, and the chance (ADR-122). | `0` in v9, `1` in v10 |
+| `rescue` | `1` replaces the two reserved open slots of every 7th frame by one SF10 slot. A Client uses it if it missed the Beacon and its last one is 480 to 2,400 s old. In the other frames it uses the reserved open slots only up to 480 s. `2` gives every 3rd frame, up to 4 h after the last Beacon, and a Client sends there with a chance of 1 in 8 (ADR-121). `3` lets the Beacon tell with three more bits whether the slot comes in each frame, and the chance (ADR-122). | `0` in v9, `1` in v10 |
 | `drain` | `1` gives a Client with older records and a period below two rests its slots one rest apart, as the firmware does (ERR-291), unless the table serves less than 80 % of the samples. `0` is the rule of iteration 096, where such a queue can stay full. For both span formats. | `0` |
 | `paced_duty` | `1` uses integer token-bucket duty accounting. | `0` |
 | `v8_next_hint` | `0` or `1`. `1` uses the announced time of the next sample. Wire v8, v9 and v10. | `1` |
@@ -102,6 +102,8 @@ One `key=value` on each line. `#` starts a comment. Times are modeled time.
 pass scenario files directly to the engine.
 
 ## Policies
+
+The engine uses calendar identifiers for some static TDMA policies and internal tables.
 
 `production` calls the code of the firmware. `adapted` changes a published
 rule for this test bed. `inspired` takes only an idea.
@@ -141,14 +143,14 @@ Access policies:
 | `QUEUE_GREEDY` | inspired | Largest expected decrease of the normalized age. It reads the true queues, which no Gateway can do. |
 | `FRESHNESS_SILENT_LIMIT` | inspired | Earlier-format baseline with a silent-Client cutoff of 3 unanswered polls and 2,700 s |
 | `WF_SILENT_LOSS` | adapted | WiFresh index with one success estimate. Silence counts as a loss. |
-| `FIXED_TDMA` | inspired | Wire v8 static TDMA with paced sync Beacons and unacknowledged DATA, sent once or with `fixed_repeats`. Requires a fixed SF policy. |
+| `FIXED_TDMA` | inspired | Wire v8 static TDMA with paced syncs and unacknowledged DATA, sent once or with `fixed_repeats`. Requires a fixed SF policy. |
 | `ADAPTIVE` | production | Wire v8 demand-based ordering using next-sample hints, estimated age gain and a poll revisit bound |
 
 The engine labels identify the source of a policy. Some `production` policies came from earlier firmware.
 
 - `frame_format=handshake` runs the earlier baseline selected by default.
-- For the wire v8 reference, use `frame_format=v8` with OUTER_LOOP and either ADAPTIVE or ROTATION. Its 15 s frames have feedback for DATA in the preceding frame and echoes for new boots. The Client sends only when it holds a record. Rotation with fixed link SF is the fixed schedule with ACKs. [Wire v8 study](../../v8_study.py)
-- With `frame_format=v9`, the five switches for margins, dead spans, lists, irregular traffic and rescue default to off. A Beacon can cover several 7.5 s frames, followed by a pause for airtime credit. The two reserved slots allow some Clients to send from an older time reference. The v9 study compares the index and due-time orders, an arm without open slots, a fixed 16-frame table, an arm without announcements and an arm without SF bias updates. [Wire v9 study](../../v9_study.py)
+- For the wire v8 reference, use `frame_format=v8` with OUTER_LOOP and either ADAPTIVE or ROTATION. Its 15 s frames have feedback for DATA in the preceding frame and echoes for new boots. The Client sends only when it holds a record. Rotation Mode with fixed link SF provides the comparison arm with ACKs. [Wire v8 study](../../v8_study.py)
+- With `frame_format=v9`, the five switches for margins, dead spans, lists, irregular traffic and rescue default to off. A Beacon can cover several 7.5 s frames, followed by a pause for airtime credit. The two reserved open slots allow some Clients to send from an older time reference. The v9 study compares the index and due-time orders, an arm without open slots, a fixed 16-frame table, an arm without announcements and an arm without SF bias updates. [Wire v9 study](../../v9_study.py)
 - With `frame_format=v10`, the same five switches default to on. The span engine uses adaptive access. The firmware's Rotation Mode is tested on the host. [Firmware timing](../../../docs/en/SCHEDULED_LINK.md#schedule-timing)
 
 ## Model assumptions
@@ -386,11 +388,11 @@ third unanswered poll uses SF10. See `spanFrame` and `data` in [v8_schedule.inc]
 `linkAnswer` and `linkSf` in [demand_schedule.h](../../../src/common/protocol/demand_schedule.h), and
 `timeIsFree` and `linkParams` in [span_schedule.h](../../../src/common/protocol/span_schedule.h).
 
-Open slots at SF9 are packed from the frame end, at most 32 including two reserved slots. A Client that
+Open slots at SF9 are packed from the frame end, at most 32 including two reserved open slots. A Client that
 heard the current Beacon uses them only when it has no slot in this or a later frame of the span. With `j`
 consecutive stretches between heard Beacons with an unacknowledged open attempt, draw a wait of 0 through
 `2^min(j,3)-1` frames on each new record, then choose uniformly from the open slots. A Client that missed
-the Beacon can use only the two reserved slots without a random frame wait. It needs confirmation, a last
+the Beacon can use only the two reserved open slots without a random frame wait. It needs confirmation, a last
 heard span longer than two frames, the current session and a timing reference no more than 480 s old. A
 pause or at least two contenders in one slot causes loss, but any sent packet still consumes airtime. Each
 record can be sent at most once between heard Beacons. Before confirmation, table and open sends have

@@ -27,7 +27,7 @@ python -m unittest discover -s tools -p "test_*.py" -v
 python tools/check_consistency.py
 ```
 
-For wire v11 exchanges, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`, `test_wire_v9_security` and `test_virtual_bench`. Run native suites in both modes. For Rotation Mode set `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1` and use a separate build directory. Recompute the protocol tables with `python tools/model_span_frame.py` and compare the timing terms with the schedule.
+For wire v11 exchanges, use `test_beacon_frame_v9`, `test_wire_v9_span`, `test_wire_v9_pair`, `test_wire_v9_security` and `test_virtual_bench`. Run native suites in Adaptive Mode and Rotation Mode. For Rotation Mode set `PLATFORMIO_BUILD_FLAGS=-DADAPTIVE_LORA_ROTATION=1` and use a separate build directory. Recompute the protocol tables with `python tools/model_span_frame.py` and compare the timing terms with the schedule.
 
 | Change | Also run |
 |---|---|
@@ -106,7 +106,7 @@ the same word after that.
 - Leave a sentence out if the reader would not miss it. Put a condition next to the statement that it limits, once.
 - Numbers that are compared belong in a table. The text says what they mean and names the one or two that matter.
 - Steps are a numbered list, parallel facts are a list, an argument is prose.
-- The baseline with fixed slots is *static TDMA*. File names, code and recorded logs call it the calendar.
+- Use *static TDMA* for the baseline with fixed slots.
 
 - No promotion words, no intensifier without a number, no em dash, no closing
   summary.

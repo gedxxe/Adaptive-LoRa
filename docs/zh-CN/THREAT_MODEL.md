@@ -116,7 +116,7 @@ Mbed TLS 使用 AES、SHA 和大数硬件。固件替换预编译 SDK 的闪存�
 
 | 编号 | 要求 | 实现与检查 |
 |---|---|---|
-| SR1 | 客户端只接受本代次网关签名且时隙安排有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v10_span_envelope_and_open_data_authenticate`。 |
+| SR1 | 客户端只接受本代次网关签名且时隙表有效的 Beacon | `inspectSpan`、`validCalendar`。见 `test_beacon_frame_v9` 和 `v10_span_envelope_and_open_data_authenticate`。 |
 | SR2 | 网关只接受发件客户端密钥下加密且经认证的 DATA | `inspectSpanData`、`openSpanData`。见 `test_wire_v9_security` 及 CCM、HKDF 已知答案测试。 |
 | SR3 | 确认只作用于客户端自上次 Beacon 后的对应发送 | `SpanAttempts::acknowledged`、`ack_binds_span_count_slot_session_and_confirmation_at_tx`。 |
 | SR4 | 同一 CCM 密钥和 nonce 对只覆盖一个明文，首次使用前保存启动号 | `allocateClientBoot`、`newBoot`、`sealSpanData`。测试计数器写入后断电、读回错误（`a_counter_that_reads_back_wrong_is_never_used`）及启动号耗尽。 |

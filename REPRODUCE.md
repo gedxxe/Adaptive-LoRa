@@ -99,7 +99,7 @@ Plan 9 archives tuning scores. A different compiler or processor can change the 
 ## Statistics that the paper does not spell out
 
 - **What was fixed when (Plan 9).** Networks, seeds, model and the rule for the verdict were fixed before the tuning and the evaluation. Then static TDMA was tuned for each network on 20 separate seeds, its setting was frozen, and the policies were compared on 24 paired evaluation seeds.
-- **Static TDMA search.** 1,116 settings for each network and queue: repeats, SF margin, slot weights, hold time, synchronization interval, guard time and use of the airtime limit.
+- **Static TDMA search.** 1,116 settings for each network and queue: repeats, SF margin, slot weights, hold, sync interval, clock guard and use of the airtime limit.
 - **Interval over seeds.** The unit is the mean log ratio over the networks for one seed. Student t with 23 degrees of freedom.
 - **Interval over networks.** The unit is the mean log ratio of one network. The variance is pooled within the two groups of limits, with 18 degrees of freedom.
 - **Other intervals of Plan 9.** Bonferroni correction for 867 comparisons.

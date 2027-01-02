@@ -35,7 +35,7 @@ Run locally from the repository root after [setup](#set-up-the-tools). Use Linux
 | Advisories | `python tools/ci/osv_check.py tools/ci/requirements.txt tools/ci/platformio.txt` | An advisory without a valid exception |
 | Dependency review | GitHub only, pull requests | A new dependency with a moderate or worse advisory. Off until the owner enables it. |
 
-CI builds Adaptive Mode, Rotation Mode, application-only, watchdog-disabled and fixed-SF images, and tests both scheduling modes. Check that nightly and release runs match the integrated candidate before citing them. Retain the image, SHA-256, build log and [size report](../../tools/ci/firmware_report.py), which enforces the CI budgets.
+CI builds Adaptive Mode, Rotation Mode, application-only, watchdog-disabled and fixed-SF images, and tests Adaptive Mode and Rotation Mode. Check that nightly and release runs match the integrated candidate before citing them. Retain the image, SHA-256, build log and [size report](../../tools/ci/firmware_report.py), which enforces the CI budgets.
 
 Nightly repeats the advisory query and adds:
 
@@ -47,7 +47,7 @@ Nightly repeats the advisory query and adds:
 | Fuzzing, 900 s per target with the inputs of earlier nights | `sh tools/ci/fuzz/run.sh .ci/fuzz 900 console` |
 | Two clean builds compared byte for byte | `sh tools/ci/reproducible_build.sh heltec_wifi_lora_32_V3_secure ci-logs` |
 
-The `HOST_SM` job runs the link code of the Gateway and ten Clients in both modes for 160 frames and ten seeds. The native
+The `HOST_SM` job runs the link code of the Gateway and ten Clients in Adaptive Mode and Rotation Mode for 160 frames and ten seeds. The native
 suite checks mixed reporting, 30 % DATA loss, a restart of two Clients and a small airtime budget with one seed. The nightly job adds 10 and 30 % Beacon loss,
 10 % DATA loss, restarts of the Gateway and of two Clients, stalls of 8, 24, 40 and 120 ms and a blockage of 10 frames. In each run it checks
 the radio contract, the frame reservation and airtime of every packet, the bound on the wait and that a delivered sample is one
@@ -119,7 +119,7 @@ $env:ADAPTIVE_LORA_MBEDTLS_DIR = Join-Path $mbedRoot 'mbedtls-3.6.6'
 | Airtime limit reached | `test_airtime_accountant`, `test_radio_driver`, `test_secure_link` |
 | Lost Beacons, clocks that differ and resets with the complete runtime | `test_virtual_bench` |
 | Queue rules | `test_model_check` runs every sequence of up to seven operations over the production span queue and port. It checks the configured bounds, token outcomes and atomic storage in six configurations |
-| Slot table and schedule bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive and Rotation Mode tables from a v11 Gateway log |
+| Slot table and schedule bounds | `test_beacon_frame_v9`, `test_wire_v9_span`, `test_schedule_replay` for Adaptive Mode and Rotation Mode tables from a v11 Gateway log |
 
 ## Fixed versions
 
