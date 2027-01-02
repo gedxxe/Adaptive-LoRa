@@ -207,18 +207,19 @@ def cycle(plan):
     shares = Counter(p for frame in frames for p, _ in frame)
     first, last = {}, {}
     counts = Counter()
-    apart = slot_spacing(plan)
+    apart_us = [math.ceil(apart * 1e6) for apart in slot_spacing(plan)]
+    sync_us = stride * FRAME_US
     best = None
     for f, frame in enumerate(frames[:MAX_CYCLE_FRAMES], 1):
         for p, at in frame:
-            instant = (f - 1) * 7.5 + at
+            instant = (f - 1) * FRAME_US + round(at * 1e6)
             first.setdefault(p, instant)
             last[p] = instant
             counts[p] += 1
         if f % stride or len(first) != len(plan.clients):
             continue
-        end = max(last[p] + apart[p] - first[p] for p in first)
-        length = max(f, stride * math.ceil(end / (stride * 7.5)))
+        end_us = max(last[p] + apart_us[p] - first[p] for p in first)
+        length = max(f, stride * ((end_us + sync_us - 1) // sync_us))
         if length > MAX_CYCLE_FRAMES:
             continue
         differences = [counts[p] / counts.total() - shares[p] / shares.total() for p in range(len(first))]

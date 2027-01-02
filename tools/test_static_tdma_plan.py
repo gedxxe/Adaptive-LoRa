@@ -4,6 +4,7 @@
 
 from dataclasses import replace
 import json
+import math
 from pathlib import Path
 import subprocess
 import tempfile
@@ -61,8 +62,12 @@ class StaticTdmaPlanTests(unittest.TestCase):
                     for p, at in frame:
                         start = f * 7.5 + at
                         if p in seen:
-                            self.assertGreaterEqual(start - seen[p] + 1e-8, apart[p])
-                        seen[p] = start
+                            previous_frame, previous, previous_us = seen[p]
+                            self.assertGreaterEqual(start - previous + 1e-8, apart[p])
+                            if previous_frame < len(frames) <= f:
+                                actual_us = f * tdma.FRAME_US + round(at * 1e6) - previous_us
+                                self.assertGreaterEqual(actual_us, math.ceil(apart[p] * 1e6))
+                        seen[p] = (f, start, f * tdma.FRAME_US + round(at * 1e6))
                 self.assertEqual(len(seen), count)
                 if count == 8:
                     self.assertEqual(tdma.header(plan, frames),
