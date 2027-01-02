@@ -1,9 +1,6 @@
 # Security policy
 
-Adaptive-LoRa is a research prototype for polling sensors over LoRa. It has
-had no independent security assessment. On-air behavior is NOT MEASURED. The [threat model](docs/en/THREAT_MODEL.md) lists what the firmware
-protects and what stays open. [简体中文](docs/zh-CN/THREAT_MODEL.md) Read
-[Operations](docs/en/OPERATIONS.md#check-every-board) before a pilot.
+Report suspected vulnerabilities through the private channel below. Adaptive-LoRa is a research prototype and has had no independent security assessment. The close-range pair runs provide limited board evidence. Wider on-air behavior is NOT MEASURED. [Board runs](docs/en/BUILD_MEMORY.md#iteration-104-board-runs) · [Threat model](docs/en/THREAT_MODEL.md) · [简体中文](docs/zh-CN/THREAT_MODEL.md)
 
 ## Supported versions
 
@@ -12,45 +9,25 @@ protects and what stays open. [简体中文](docs/zh-CN/THREAT_MODEL.md) Read
 | `main`, firmware `0.4.0-alpha.1`, wire v11, schedule revision 8 | Yes |
 | Other wire and schedule revisions | No. Upgrade the Gateway and Clients together. |
 
-An alpha release can change the packet, record or credential format. Every
-board of a network must run the same release.
+Run the same release on every board in a network. An alpha release can change the packet, record or credential format.
 
 ## Report a vulnerability
 
-Do not publish details in an issue.
+1. Choose "Report a vulnerability" under the Security tab when available.
+2. Otherwise open an issue titled "Security contact request" and keep it free of technical details. The maintainer opens a private channel.
 
-1. Use "Report a vulnerability" under the Security tab, if it is shown.
-2. If it is not shown, open an issue titled "Security contact request"
-   without technical details. The maintainer then opens a private channel.
+In private, give the firmware version and build options from `status`, the affected role, reproduction steps and whether the issue requires radio access, a Client key, a board or the provisioning computer. Keep credentials, NVS images, application records and serial captures out of the report. The maintainer asks privately if any are needed.
 
-Include firmware version and build options from `status`, the affected
-role, the steps to reproduce, and whether the attack needs radio access, a
-Client key, a board or the provisioning computer. Do not send credentials,
-NVS images, application records or serial captures. The maintainer asks
-privately if one is needed.
-
-There is one maintainer and no promised response time. A confirmed
-vulnerability gets an entry in the [error log](docs/en/ERROR_LOG.md).
-A fix that changes the packet, record or credential format also gets a
-[decision record](docs/en/DECISIONS.md). Details are published after the fix
-is on `main`, unless both sides agree otherwise.
+One maintainer handles reports, with no promised response time. A confirmed vulnerability goes in the [error log](docs/en/ERROR_LOG.md). A fix that changes packet, record or credential format also gets a [decision record](docs/en/DECISIONS.md). Details are published after the fix reaches `main` unless both sides agree otherwise.
 
 ## Scope
 
-In scope: firmware in `src/` and `include/`, wire v11, the tools in `tools/`
-and the documented procedures.
+This policy covers firmware in `src/` and `include/`, wire v11, `tools/` and documented procedures. It excludes jamming, a compromised Gateway, physical attacks on boards with flash encryption disabled, side channels and dependency faults.
 
-Out of scope: jamming, a compromised Gateway, physical attacks on a board
-while flash encryption is off, side channels, and faults in dependencies.
-Report a fault in a dependency to its project and tell the maintainer the
-affected version. If you are not sure, use the private channel.
+Report dependency faults to the dependency project and tell the maintainer the affected version. Use the private channel when the scope is unclear.
 
 ## Dependency security inventory
 
-Check the versions in [THIRD_PARTY.md](THIRD_PARTY.md) for known
-vulnerabilities before a pilot and after each update. RadioLib drives the
-SX1262. Mbed TLS does all the cryptography of the firmware. The two Python
-packages make the keys and the NVS images.
+Before a pilot, follow the [board checks](docs/en/OPERATIONS.md#check-every-board). Check [THIRD_PARTY.md](THIRD_PARTY.md) for dependency versions before a pilot and after updates, and review those versions for known vulnerabilities. RadioLib drives the SX1262, Mbed TLS provides the firmware cryptography, and the two Python packages generate keys and NVS images.
 
-Builds pin `SOURCE_DATE_EPOCH` to the commit time (ADR-054), so two
-builds of one commit with the same toolchain give the same image.
+The build uses `SOURCE_DATE_EPOCH` when set and otherwise takes the commit time (ADR-054). Two clean builds of the same commit on the same host type produce the same image with a matching toolchain and epoch.
